@@ -113,15 +113,16 @@ void DynarecWriteLong(u32 addr, u32 val) { MappedMemoryWriteLongNocache(CurrentS
 // for direct access: linkage_arm.s stores dataarray_map[0] (master) or [1]
 // (slave) into memory_map[0xC0000] whenever it switches CPUs. Code is never
 // compiled from there (see sh2_recompile_block), so writes need no
-// invalidation. -1 (unmapped) with cache emulation on.
-u32 dataarray_map[2] = { (u32)-1, (u32)-1 };
+// invalidation. -1 (unmapped) with cache emulation on. The entries are as wide
+// as memory_map's, a host pointer (linkage_arm64.s loads 64 bits).
+pointer dataarray_map[2] = { (pointer)-1, (pointer)-1 };
 void DynarecMapDataArrays(void)
 {
   if(!yabsys.sh2_cache_enabled && MSH2 && SSH2) {
-    dataarray_map[0]=((u32)(pointer)MSH2->DataArray-0xC0000000)>>2;
-    dataarray_map[1]=((u32)(pointer)SSH2->DataArray-0xC0000000)>>2;
+    dataarray_map[0]=((pointer)MSH2->DataArray-0xC0000000)>>2;
+    dataarray_map[1]=((pointer)SSH2->DataArray-0xC0000000)>>2;
   } else {
-    dataarray_map[0]=dataarray_map[1]=(u32)-1;
+    dataarray_map[0]=dataarray_map[1]=-1;
   }
 }
 void DynarecWDTExec(u32 cycles) { WDTExec(CurrentSH2, cycles); }
