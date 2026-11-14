@@ -2003,6 +2003,10 @@ void retro_unload_game(void)
 #endif
 	YabauseDeInit();
 	crash_log_uninstall();
+	/* A frontend that keeps the core loaded starts the next game from an
+	 * empty disc list: retro_load_game appends to it and boots disk_index */
+	disk_total = 0;
+	disk_index = 0;
 }
 
 unsigned retro_get_region(void)
