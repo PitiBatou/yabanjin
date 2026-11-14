@@ -4447,9 +4447,11 @@ static int VidsoftModeKey(const Vdp1 *regs)
  * count the right edge in units of 16 pixels. */
 static int VidsoftEraseRight(const Vdp1 *r)
 {
+   int x0 = (r->EWLR >> 6) & 0x1F8, x1 = (r->EWRR >> 6) & 0x3F8;
    if (r->TVMR & 1)
       return (r->EWRR >> 9) * 16;
-   return ((r->EWRR >> 6) & 0x3F8) + 8;
+   /* X3 is the first column not erased; at least one 8-pixel group is */
+   return x1 > x0 ? x1 : x0 + 8;
 }
 
 static int VidsoftEraseCovers(const Vdp1 *nw, const Vdp1Job *old)
@@ -7743,7 +7745,11 @@ static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer)
    {
       h = (regs->EWRR & 0x1FF) + 1;
       if (h > vdp1height) h = vdp1height;
-      w = ((regs->EWRR >> 6) & 0x3F8) + 8;
+      /* The erase window's X3 is the first column left alone (Mednafen:
+       * x_bound = X3 << 3), and at least one 8-pixel group is erased.
+       * Erasing one group more wiped the start of the off-screen area that
+       * Gokujou Parodius draws into and checksums at player select. */
+      w = VidsoftEraseRight(regs);
       if (w > vdp1width) w = vdp1width;
 
       if (vdp1pixelsize == 2)
