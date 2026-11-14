@@ -4570,6 +4570,12 @@ static int idle_loop(int i)
   }
   if(idle_cnt_desc!=0xFFFFFFFF) {
     if(via) return 0; // its pass length below assumes the direct back edge
+    // Counting loops are skipped on the slave only (NiGHTS', Burning
+    // Rangers'). A master's count can be the game's randomness: Batsugun
+    // reads the low bits of its idle-pass total (& 3, & 0x7F) to pick
+    // things, and counts stepped a slice at a time left its menu ignoring
+    // input until it timed out.
+    if(!slave) return 0;
     // cycles one pass charges: what the branch adds minus the adjustment of
     // the taken path back to the loop start (see do_cc())
     int adj=is_ds[t]?ccadj[t+1]-cycles[t]:ccadj[t];
