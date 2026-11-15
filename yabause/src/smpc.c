@@ -669,9 +669,12 @@ static void SmpcSetTiming(void) {
             }
             else if (SmpcRegs->IREG[1] & 0x8)
             {
-               //peripheral only
-               SmpcInternalVars->timing = 16000;
-               intback_wait_for_line = 1;
+               // Peripheral only: the first report comes back at once, as in Ymir.
+               // Batsugun asks at line 250 and masks the SMPC interrupt from just
+               // before line 207 until its next pad routine: a report held for line
+               // 207 always reaches it a frame late, and its library drops it.
+               // Continue requests keep the wait for line 207.
+               SmpcInternalVars->timing = 250;
             }
             else
                SmpcInternalVars->timing = 1; // nothing requested: finish anyway (SF must clear)
