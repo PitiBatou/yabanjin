@@ -356,7 +356,9 @@ void alloc_reg(struct regstat *cur,int i,signed char reg)
 
   // Ok, now we have to evict someone
   // Pick a register we hopefully won't need soon
-  unsigned char hsn[MAXREG+1];
+  // lsn() indexes it with any register number an instruction names, AGEN1
+  // and up included, and the lookups below with regmap&63: 64 entries.
+  unsigned char hsn[64];
   memset(hsn,10,sizeof(hsn));
   int j;
   lsn(hsn,i,&preferred_reg);
@@ -476,7 +478,9 @@ void alloc_reg_temp(struct regstat *cur,int i,signed char reg)
 
   // Ok, now we have to evict someone
   // Pick a register we hopefully won't need soon
-  unsigned char hsn[MAXREG+1];
+  // lsn() indexes it with any register number an instruction names, AGEN1
+  // and up included, and the lookups below with regmap&63: 64 entries.
+  unsigned char hsn[64];
   memset(hsn,10,sizeof(hsn));
   int j;
   lsn(hsn,i,&preferred_reg);
