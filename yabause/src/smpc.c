@@ -52,6 +52,17 @@ u8 * SmpcRegsT;
 SmpcInternal * SmpcInternalVars;
 int intback_wait_for_line = 0;
 
+// A clock change resets VDP1, VDP2, the SCU and the SCSP, then the SMPC waits
+// a few frames before its NMI wakes the master (Mednafen waits for three
+// VBlanks). VBlank interrupts raised meanwhile stay pending behind the reset
+// mask: Discworld polls IST for VBlank-OUT right after the NMI.
+static int ckchg_nmi_wait = 0;
+
+void SmpcVBlankOUT(void) {
+   if (ckchg_nmi_wait > 0 && --ckchg_nmi_wait == 0)
+      SH2NMI(MSH2);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 
 int SmpcInit(u8 regionid, int clocksync, u32 basetime) {
@@ -111,6 +122,7 @@ void SmpcReset(void) {
 
    SmpcRecheckRegion();
 
+   ckchg_nmi_wait = 0;
    SmpcInternalVars->dotsel = 0;
    SmpcInternalVars->mshnmi = 0;
    SmpcInternalVars->sysres = 0;
@@ -175,8 +187,8 @@ void SmpcCKCHG352(void) {
    // Set DOTSEL
    SmpcInternalVars->dotsel = 1;
 
-   // Send NMI
-   SH2NMI(MSH2);
+   // NMI after the second VBlank-OUT from now
+   ckchg_nmi_wait = 2;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -198,8 +210,8 @@ void SmpcCKCHG320(void) {
    // Set DOTSEL
    SmpcInternalVars->dotsel = 0;
 
-   // Send NMI
-   SH2NMI(MSH2);
+   // NMI after the second VBlank-OUT from now
+   ckchg_nmi_wait = 2;
 }
 
 struct movietime {

@@ -90,6 +90,7 @@ void SmpcExec(s32 t);
 void SmpcINTBACKEnd(void);
 void SmpcCKCHG320(void);
 void SmpcCKCHG352(void);
+void SmpcVBlankOUT(void);
 
 u8 FASTCALL	SmpcReadByte(SH2_struct *, u32);
 u16 FASTCALL	SmpcReadWord(SH2_struct *, u32);
