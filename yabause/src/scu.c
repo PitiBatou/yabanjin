@@ -4146,7 +4146,12 @@ void ScuSendHBlankIN(void) {
       if (ScuRegs->timer0 == ScuRegs->T0C)
          ScuSendTimer0();
 
-      // FIX ME - Should handle timer 1 as well
+      // Timer 1 fires once a line (Mednafen: reloaded from T1S at HBlank
+      // start, it reaches 0 within the line), or with T1MD bit 8 only on the
+      // line where timer 0 meets T0C. Virtual Hydlide feeds its sound driver
+      // from the timer 1 interrupt and waits on it after Start.
+      if (!(ScuRegs->T1MD & 0x100) || ScuRegs->timer0 == ScuRegs->T0C)
+         ScuSendTimer1();
    }
    ScuChekIntrruptDMA(2);
 }
