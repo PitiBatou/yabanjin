@@ -147,6 +147,20 @@ void FASTCALL Cs2WriteByte(SH2_struct *sh, u32 addr, u8 val)
  * \return     Word read from CS2 area
  * \bug        Mapping isn't quite correct(as noted in source)
  */
+// A periodic report that falls due while a command is in progress (CR1
+// written, CR4 of the response not yet read) waits for the response to be
+// read. Skipping it, as before, starved games that poll the CD block without
+// a pause: with SH-2 slices of a whole line the host is always mid-command at
+// the report, the status never carries PERI, and Rayman's stream library
+// waits for it forever.
+static int cs2_periodic_pending = 0;
+
+static void Cs2PeriodicReport(void) {
+   Cs2Area->status |= CDB_STAT_PERI;
+   doCDReport(Cs2Area->status);
+   Cs2Area->reg.HIRQ |= CDB_HIRQ_SCDQ;
+}
+
 u16 FASTCALL Cs2ReadWord(SH2_struct *sh, u32 addr) {
   u16 val = 0;
   addr &= 0xFFFFF; // fix me(I should really have proper mapping)
@@ -185,7 +199,12 @@ u16 FASTCALL Cs2ReadWord(SH2_struct *sh, u32 addr) {
     case 0x90022: return Cs2Area->reg.CR3;
     case 0x90024:
     case 0x90026: Cs2Area->_command = 0;
-                  return Cs2Area->reg.CR4;
+                  val = Cs2Area->reg.CR4;
+                  if (cs2_periodic_pending) {
+                     cs2_periodic_pending = 0;
+                     Cs2PeriodicReport();
+                  }
+                  return val;
     case 0x90028:
     case 0x9002A: return Cs2Area->reg.MPEGRGB;
     case 0x98000:
@@ -909,6 +928,7 @@ void Cs2Reset(void) {
   Cs2Area->lastbuffer = 0xFF;
 
   Cs2Area->_command = 0;
+  cs2_periodic_pending = 0;
   Cs2Area->_statuscycles = 0;
   Cs2Area->_statustiming = 1000000;
   Cs2Area->_periodiccycles = 0;
@@ -1126,14 +1146,12 @@ void Cs2Exec(u32 timing) {
       }
 
       if (Cs2Area->_command)
+      {
+         cs2_periodic_pending = 1;
          return;
-
-      Cs2Area->status |= CDB_STAT_PERI;
-
-      // adjust registers appropriately here(fix me)
-      doCDReport(Cs2Area->status);
-
-      Cs2Area->reg.HIRQ |= CDB_HIRQ_SCDQ;
+      }
+      cs2_periodic_pending = 0;
+      Cs2PeriodicReport();
    }
 
    if(Cs2Area->carttype == CART_NETLINK)
