@@ -2957,11 +2957,18 @@ scsp_get_w (u32 a)
 #define SCSP_GET_OUT_16B \
   out = (s32) slot->buf16[slot->fcnt >> SCSP_FREQ_LB];
 
+/* EGHOLD: during the attack phase the slot plays at full level (Mednafen's
+   AttackHold), whatever the attack rate; Marvel vs. SF streams its music
+   through slots with AR 0 and EGHOLD set. */
+#define SCSP_ENV_LEVEL \
+  ((slot->eghold && slot->ecurp == SCSP_ENV_ATTACK) ? SCSP_ENV_MASK : \
+   scsp_env_table[slot->ecnt >> SCSP_ENV_LB])
+
 #define SCSP_GET_ENV \
-  slot->env = scsp_env_table[slot->ecnt >> SCSP_ENV_LB] * slot->tl / 1024;
+  slot->env = SCSP_ENV_LEVEL * slot->tl / 1024;
 
 #define SCSP_GET_ENV_LFO \
-  slot->env = (scsp_env_table[slot->ecnt >> SCSP_ENV_LB] * slot->tl / 1024) - \
+  slot->env = (SCSP_ENV_LEVEL * slot->tl / 1024) - \
               (slot->lfoemw[(slot->lfocnt >> SCSP_LFO_LB) & SCSP_LFO_MASK] >> \
                slot->lfoems);
 
