@@ -5114,6 +5114,9 @@ void system_assemble(int i,struct regstat *i_regs)
     }
     emit_addimm(st,-4,st);
     store_regs_bt(i_regs->regmap,i_regs->dirty,-1);
+    // r15 is lowered by this instruction, so the dirty set before it may not
+    // list it: the handler would start with the old stack pointer.
+    emit_storereg(15,st);
     emit_movimm(start+i*2+2,sr);
     emit_addimm(b,imm[i]<<2,b);
     map=do_map_w(st,st,map,cache,0,0,0);
