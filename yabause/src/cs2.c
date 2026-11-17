@@ -1598,6 +1598,51 @@ void Cs2GetSessionInfo(void) {
  * CD Block command <a href="http://wiki.yabause.org/index.php5?title=CDCommands#Initialize_CD_System.280x04.29">Initialize CD System</a>
  * \bug Not fully reseting CD Block. Need to verify what all is reset with LLE code
  */
+// Initialize CD System with bit 0 set resets the CD block's software, as
+// Mednafen's SWReset does: filters back to their own partition with no
+// conditions, every partition and block emptied, the drive disconnected from
+// the filters, 2048-byte sectors. X-Men vs. Street Fighter resets the CD block
+// after its clock change and reads the volume descriptor: with its stream
+// filter left in place the sector was dropped and the game went back to the
+// BIOS.
+static void Cs2SoftwareReset(void) {
+  u32 i, i2;
+
+  for (i = 0; i < MAX_SELECTORS; i++)
+  {
+     Cs2Area->filter[i].condtrue = (u8)i;
+     Cs2Area->filter[i].condfalse = 0xFF;
+     Cs2Area->filter[i].FAD = 0;
+     Cs2Area->filter[i].range = 0xFFFFFFFF;
+     Cs2Area->filter[i].mode = 0;
+     Cs2Area->filter[i].chan = 0;
+     Cs2Area->filter[i].smmask = 0;
+     Cs2Area->filter[i].cimask = 0;
+     Cs2Area->filter[i].fid = 0;
+     Cs2Area->filter[i].smval = 0;
+     Cs2Area->filter[i].cival = 0;
+
+     Cs2Area->partition[i].size = -1;
+     Cs2Area->partition[i].numblocks = 0;
+     for (i2 = 0; i2 < MAX_BLOCKS; i2++)
+     {
+        Cs2Area->partition[i].block[i2] = NULL;
+        Cs2Area->partition[i].blocknum[i2] = 0xFF;
+     }
+  }
+
+  for (i = 0; i < MAX_BLOCKS; i++)
+     Cs2Area->block[i].size = -1;
+
+  Cs2Area->blockfreespace = MAX_BLOCKS;
+  Cs2Area->isbufferfull = 0;
+  Cs2Area->isonesectorstored = 0;
+  Cs2Area->datatranstype = CDB_DATATRANSTYPE_INVALID;
+  Cs2Area->outconcddev = NULL;
+  Cs2Area->outconcddevnum = 0xFF;
+  Cs2Area->getsectsize = Cs2Area->putsectsize = 2048;
+}
+
 void Cs2InitializeCDSystem(void) {
   u16 val = 0;
   u8 initflag = Cs2Area->reg.CR1 & 0xFF;
@@ -1609,9 +1654,7 @@ void Cs2InitializeCDSystem(void) {
   }
 
   if (initflag & 0x1)
-  {
-     // Reset CD block software
-  }
+     Cs2SoftwareReset();
 
   if (initflag & 0x2)
   {
