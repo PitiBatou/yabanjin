@@ -6447,6 +6447,33 @@ static void cull_unused_regs(void)
   }
 }
 
+// LDC Rm,SR and LDC.L @Rm+,SR
+static int writes_sr(u16 op)
+{
+  return (op&0xF0FF)==0x400E||(op&0xF0FF)==0x4007;
+}
+
+// The exit of a block that ends with a write to SR. The interpreter takes a
+// pending interrupt as soon as the mask allows it; compiled code only between
+// slices, so code that opens the mask for an instruction or two (Marvel Super
+// Heroes vs. Street Fighter's title waits on a flag that way) never let it in.
+// Here the registers are written back and the RTE check runs on the next
+// address: it returns the handler, or the next address when nothing is due.
+static void sr_write_exit(int i)
+{
+  int hr=get_reg(regs[i-1].regmap,SR);
+  store_regs_bt(regs[i-1].regmap,regs[i-1].dirty,-1);
+  if(hr>=0) emit_storereg(SR,hr);
+  hr=get_reg(regs[i-1].regmap,15);
+  if(hr>=0) emit_storereg(15,hr);
+  if(regs[i-1].regmap[HOST_CCREG]!=CCREG)
+    emit_loadreg(CCREG,HOST_CCREG);
+  emit_addimm(HOST_CCREG,CLOCK_DIVIDER*(ccadj[i-1]+1),HOST_CCREG);
+  emit_movimm(start+i*2,0);
+  emit_call(slave?(pointer)DynarecSlaveRteInterrupts:(pointer)DynarecMasterRteInterrupts);
+  emit_jmp(jump_vaddr_reg[slave][0]);
+}
+
 #ifdef YAB_PROFILE
 static int sh2_recompile_block_body(int addr);
 int sh2_recompile_block(int addr) { int r; YAB_PROF_BEGIN(PROF_SH2_COMPILE); r = sh2_recompile_block_body(addr); YAB_PROF_END(PROF_SH2_COMPILE); return r; }
@@ -7231,6 +7258,9 @@ int sh2_recompile_block(int addr)
       // Don't get too close to the limit
       if(i>MAXBLOCK/2) done=1;
     }
+    // A write to SR ends the block, whose exit then takes an interrupt the
+    // new mask allows (sr_write_exit)
+    if(writes_sr(source[i])&&!(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP))) done=1;
     if(yabsys.emulatebios) {
       if(start+i*2>=0x200&&start+i*2<0x600) {
         strcpy(insn[i],"(BIOS)");
@@ -8838,7 +8868,10 @@ int sh2_recompile_block(int addr)
   }
   // If the block did not end with an unconditional branch,
   // add a jump to the next instruction.
-  if(i>1) {
+  if(writes_sr(source[i-1])&&!(i>1&&(itype[i-2]==UJUMP||itype[i-2]==RJUMP||itype[i-2]==SJUMP))) {
+    sr_write_exit(i);
+  }
+  else if(i>1) {
     if(itype[i-2]!=UJUMP&&itype[i-2]!=RJUMP&&itype[i-1]!=DATA) {
       assert(i==slen);
       if(itype[i-2]!=SJUMP) {
