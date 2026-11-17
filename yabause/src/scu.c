@@ -1911,6 +1911,17 @@ void set_dsta(u32 addr)
 }
 
 
+// A DSP DMA read (bus to data RAM) steps the read address by 4 bytes when bit 1
+// of the add mode (instruction bit 16) is set, else not at all, on every bus,
+// as in Mednafen (scu.inc, DMAInstr). The write direction keeps the full
+// 0/2/4/.../128-byte table. Reading with the write table stepped add mode 3 by
+// 8 bytes and skipped every other longword (Marvel Super Heroes vs. Street
+// Fighter's palettes, faded on the DSP).
+static u32 dsp_read_add(u32 inst)
+{
+   return (inst & 0x10000) ? 1 : 0;
+}
+
 void dsp_dma01(scudspregs_struct *sc, u32 inst)
 {
     u32 imm = ((inst & 0xFF));
@@ -1971,7 +1982,7 @@ void dsp_dma01(scudspregs_struct *sc, u32 inst)
             sc->MD[sel][sc->CT[sel]] = MappedMemoryReadLongNocache(MSH2, (sc->RA0 << 2));
 			sc->CT[sel]++;
 			sc->CT[sel] &= 0x3F;
-			sc->RA0 += add;
+			sc->RA0 += dsp_read_add(inst);
 			
 		}
 	}
@@ -1981,7 +1992,7 @@ void dsp_dma01(scudspregs_struct *sc, u32 inst)
             sc->MD[sel][sc->CT[sel]] = MappedMemoryReadLongNocache(MSH2, (sc->RA0 << 2));
 			sc->CT[sel]++;
 			sc->CT[sel] &= 0x3F;
-			sc->RA0 += (add>>1);
+			sc->RA0 += dsp_read_add(inst);
 		}
 	}
 
@@ -2117,7 +2128,7 @@ void dsp_dma03(scudspregs_struct *sc, u32 inst)
 			sc->MD[sel][sc->CT[sel]] = MappedMemoryReadLongNocache(MSH2,(sc->RA0 << 2));
 			sc->CT[sel]++;
 			sc->CT[sel] &= 0x3F;
-			sc->RA0 += add;
+			sc->RA0 += dsp_read_add(inst);
 		}
 	}
 	else{
@@ -2126,7 +2137,7 @@ void dsp_dma03(scudspregs_struct *sc, u32 inst)
 			sc->MD[sel][sc->CT[sel]] = MappedMemoryReadLongNocache(MSH2, (sc->RA0 << 2));
 			sc->CT[sel]++;
 			sc->CT[sel] &= 0x3F;
-			sc->RA0 += (add>>1);
+			sc->RA0 += dsp_read_add(inst);
 		}
 	}
 
