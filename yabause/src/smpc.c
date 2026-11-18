@@ -133,8 +133,12 @@ void SmpcReset(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
+// SSHON releases the slave SH-2 from reset. A slave that is already running
+// is left alone: restarting it would drop the program the master has started
+// on it. SSHOFF clears IsSSH2Running, so SSHOFF then SSHON still restarts it.
 static void SmpcSSHON(void) {
-   YabauseStartSlave();
+   if (!yabsys.IsSSH2Running)
+      YabauseStartSlave();
 }
 
 //////////////////////////////////////////////////////////////////////////////
