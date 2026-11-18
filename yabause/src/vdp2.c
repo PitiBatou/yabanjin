@@ -1151,7 +1151,6 @@ void Vdp2VBlankOUT(void) {
    }
 
    ScuSendVBlankOUT();
-   SmpcVBlankOUT();
    
    if (Vdp2Regs->EXTEN & 0x200) // Should be revised for accuracy(should occur only occur on the line it happens at, etc.)
    {

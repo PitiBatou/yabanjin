@@ -52,16 +52,6 @@ u8 * SmpcRegsT;
 SmpcInternal * SmpcInternalVars;
 int intback_wait_for_line = 0;
 
-// A clock change resets VDP1, VDP2, the SCU and the SCSP, then the SMPC waits
-// a few frames before its NMI wakes the master (Mednafen waits for three
-// VBlanks). VBlank interrupts raised meanwhile stay pending behind the reset
-// mask: Discworld polls IST for VBlank-OUT right after the NMI.
-static int ckchg_nmi_wait = 0;
-
-void SmpcVBlankOUT(void) {
-   if (ckchg_nmi_wait > 0 && --ckchg_nmi_wait == 0)
-      SH2NMI(MSH2);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -122,7 +112,6 @@ void SmpcReset(void) {
 
    SmpcRecheckRegion();
 
-   ckchg_nmi_wait = 0;
    SmpcInternalVars->dotsel = 0;
    SmpcInternalVars->mshnmi = 0;
    SmpcInternalVars->sysres = 0;
@@ -187,8 +176,15 @@ void SmpcCKCHG352(void) {
    // Set DOTSEL
    SmpcInternalVars->dotsel = 1;
 
-   // NMI after the second VBlank-OUT from now
-   ckchg_nmi_wait = 2;
+   // The SMPC takes a few frames over a clock change (Mednafen waits for three
+   // VBlanks). The VBlank interrupts of that time are left pending behind the
+   // reset SCU's mask: Discworld polls IST for VBlank-OUT right after the
+   // NMI. The NMI itself stays immediate; delaying it broke Fighters Megamix.
+   ScuSendVBlankIN();
+   ScuSendVBlankOUT();
+
+   // Send NMI
+   SH2NMI(MSH2);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -210,8 +206,15 @@ void SmpcCKCHG320(void) {
    // Set DOTSEL
    SmpcInternalVars->dotsel = 0;
 
-   // NMI after the second VBlank-OUT from now
-   ckchg_nmi_wait = 2;
+   // The SMPC takes a few frames over a clock change (Mednafen waits for three
+   // VBlanks). The VBlank interrupts of that time are left pending behind the
+   // reset SCU's mask: Discworld polls IST for VBlank-OUT right after the
+   // NMI. The NMI itself stays immediate; delaying it broke Fighters Megamix.
+   ScuSendVBlankIN();
+   ScuSendVBlankOUT();
+
+   // Send NMI
+   SH2NMI(MSH2);
 }
 
 struct movietime {
