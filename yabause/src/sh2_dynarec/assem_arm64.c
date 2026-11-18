@@ -2194,17 +2194,20 @@ pointer DynarecLink(u32 vaddr,u32 *branch)
 // in the page is invalidated first (cached_code), as in linkage_arm.s
 void WriteInvalidateLong(u32 addr, u32 val)
 {
+  if(!DynarecCacheWrite(addr)) return;
   if((cached_code[addr>>15]>>((addr>>12)&7))&1) invalidate_addr(addr);
   DynarecWriteLong(addr,val);
 }
 void WriteInvalidateWord(u32 addr, u32 val)
 {
+  if(!DynarecCacheWrite(addr)) return;
   val&=0xFFFF;
   if((cached_code[addr>>15]>>((addr>>12)&7))&1) invalidate_addr(addr);
   DynarecWriteWord(addr,val);
 }
 void WriteInvalidateByte(u32 addr, u32 val)
 {
+  if(!DynarecCacheWrite(addr)) return;
   val&=0xFF;
   if((cached_code[addr>>15]>>((addr>>12)&7))&1) invalidate_addr(addr);
   DynarecWriteByte(addr,val);

@@ -922,6 +922,101 @@ static pointer map_address(u32 address)
 #ifdef __i386__
 #include "assem_x86.c"
 #endif
+// Cache effects some games rely on, which the recompiler cannot get from
+// main memory (it maps work RAM directly). Enabled per game by product code.
+//  - Astal: the slave calls SBL's SCU-mask routine, which stores its mask in
+//    the master's variable (0x06000348). The master keeps that line in its
+//    data cache and never sees the slave's value; here the store is dropped.
+//    Without it the master unmasks every interrupt and the game stops.
+//  - Dark Savior: the master loads its main program over the page where the
+//    slave spins in the loader's command loop. The slave keeps running that
+//    loop from its instruction cache; here the page's old bytes are kept as
+//    the slave's shadow, and its blocks there are compiled from it, until the
+//    slave purges its cache or stays out of the page for 300 frames.
+#include "../cs2.h"
+#define CACHEFIX_MASKVAR      1
+#define CACHEFIX_SLAVE_ICACHE 2
+void invalidate_blocks(u32 firstblock,u32 lastblock);
+static int cachefix_flags=-1;
+static u8 icache_shadow[4096];
+static int icache_shadow_page=-1;
+static int icache_shadow_away;
+static u8 icache_snap[4096];      // the slave's page, copied at the last VBlank-OUT
+static int icache_snap_page=-1;
+static int cachefix_get(void)
+{
+  static const struct { const char *id; int flags; } db[]={
+    { "MK-81019", CACHEFIX_MASKVAR },      // Astal (USA)
+    { "GS-9019",  CACHEFIX_MASKVAR },      // Astal (Japan)
+    { "MK-81304", CACHEFIX_SLAVE_ICACHE }, // Dark Savior (USA, Europe)
+    { "T-22101G", CACHEFIX_SLAVE_ICACHE }, // Dark Savior (Japan)
+  };
+  unsigned k;
+  // Worked out once after each reset (SH2DynarecReset clears it); the disc's
+  // header is read at reset, before the CPUs run.
+  if(cachefix_flags>=0) return cachefix_flags;
+  if(cdip==NULL) return 0;
+  cachefix_flags=0;
+  for(k=0;k<sizeof(db)/sizeof(db[0]);k++)
+    if(!strcmp(cdip->itemnum,db[k].id)) cachefix_flags=db[k].flags;
+  return cachefix_flags;
+}
+static void icache_release(void)
+{
+  int p=icache_shadow_page;
+  icache_shadow_page=-1;
+  invalidate_blocks((u32)p,(u32)p);
+}
+// DMA (SCU or SH-2) wrote [start, start+length) and is about to invalidate
+// it; its bytes are already in memory, so the shadow comes from the page as
+// it was at the last VBlank-OUT.
+void DynarecCacheDma(u32 start,u32 length)
+{
+  u32 a=start&0x0FFFFFFF,e=(start+length-1)&0x0FFFFFFF;
+  if(!(cachefix_get()&CACHEFIX_SLAVE_ICACHE)||icache_shadow_page>=0||icache_snap_page<0) return;
+  if(!yabsys.IsSSH2Running||((((u32)slave_pc)&0x0FFFFFFF)>>12)!=(u32)icache_snap_page) return;
+  if((u32)icache_snap_page<(a>>12)||(u32)icache_snap_page>(e>>12)) return;
+  memcpy(icache_shadow,icache_snap,4096);
+  icache_shadow_page=icache_snap_page;
+  icache_shadow_away=0;
+}
+// A store the generated code sends to C (its page holds compiled code):
+// returns 0 if it must not reach memory.
+int DynarecCacheWrite(u32 addr)
+{
+  int f=cachefix_get();
+  u32 a=addr&0x0FFFFFFF;
+  if(!f) return 1;
+  if((f&CACHEFIX_MASKVAR)&&CurrentSH2==SSH2&&(a&~3)==0x06000348) return 0;
+  if((f&CACHEFIX_SLAVE_ICACHE)&&CurrentSH2==MSH2&&icache_shadow_page<0&&yabsys.IsSSH2Running&&
+     (a>>12)>=0x6000&&(a>>12)<0x8000&&((((u32)slave_pc)&0x0FFFFFFF)>>12)==(a>>12)) {
+    memcpy(icache_shadow,(u8 *)HighWram+(a&0xFF000),4096);
+    icache_shadow_page=(int)(a>>12);
+    icache_shadow_away=0;
+  }
+  return 1;
+}
+// The slave purged its cache (CCR bit 4).
+void DynarecCachePurge(SH2_struct *sh)
+{
+  if(sh==SSH2&&icache_shadow_page>=0) icache_release();
+}
+// Once a frame (VBlank-OUT).
+void DynarecCacheTick(void)
+{
+  if(icache_shadow_page<0) {
+    u32 pc=((u32)slave_pc)&0x0FFFFFFF;
+    icache_snap_page=-1;
+    if((cachefix_get()&CACHEFIX_SLAVE_ICACHE)&&yabsys.IsSSH2Running&&(pc>>12)>=0x6000&&(pc>>12)<0x8000) {
+      memcpy(icache_snap,(u8 *)HighWram+(pc&0xFF000),4096);
+      icache_snap_page=(int)(pc>>12);
+    }
+    return;
+  }
+  if(((((u32)slave_pc)&0x0FFFFFFF)>>12)==(u32)icache_shadow_page) icache_shadow_away=0;
+  else if(++icache_shadow_away>=300) icache_release();
+}
+
 #ifdef __x86_64__
 #include "assem_x64.c"
 #endif
@@ -6055,6 +6150,8 @@ void sh2_dynarec_init()
 }
 
 void SH2DynarecReset(SH2_struct *context) {
+  icache_shadow_page=-1;
+  cachefix_flags=-1;
 
   //printf("SH2DynarecReset\n");
   if(context==MSH2) master_cc=0;
@@ -6521,6 +6618,10 @@ int sh2_recompile_block(int addr)
   else if (cached_addr >= 0x06000000 && cached_addr < 0x08000000) {
     source = (u16 *)((char *)HighWram+(start & 0xFFFFF));
     pagelimit = (addr|0xFFFFF) + 1;
+    if(slave&&icache_shadow_page>=0&&((cached_addr&0x0FFFFFFF)>>12)==(u32)icache_shadow_page) {
+      source = (u16 *)(icache_shadow+(start & 0xFFF));
+      pagelimit = (addr|0xFFF) + 1;
+    }
   }
   else if ((cached_addr & 0xFFF80000) == 0x05C00000 || (cached_addr & 0xFFF00000) == 0x05E00000) {
     // VDP1 RAM or VDP2 VRAM: compiled from the region's shadow
@@ -9364,6 +9465,7 @@ void SH2DynarecWriteNotify(u32 start, u32 length) {
     wp|=((cached_code[block>>3]>>(block&7))&1);
   if(!wp) return;
   //printf("SH2DynarecWriteNotify(%x,%x)\n",start,length);
+  DynarecCacheDma(start,length);
   invalidate_blocks(start>>12,(start+length-1)>>12);
 }
 

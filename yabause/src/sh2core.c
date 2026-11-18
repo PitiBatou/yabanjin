@@ -115,6 +115,10 @@ int SH1Init(int coreid)
 
 //////////////////////////////////////////////////////////////////////////////
 
+#ifdef SH2_DYNAREC
+void DynarecCachePurge(SH2_struct *sh);
+#endif
+
 void sh2_set_read_write_funcs(SH2_struct * sh)
 {
    if (yabsys.sh2_cache_enabled)
@@ -1495,6 +1499,9 @@ void FASTCALL OnchipWriteByte(SH2_struct *sh, u32 addr, u8 val) {
          sh->onchip.CCR = val & 0xCF;
 		 if (val & 0x10){
 			 cache_clear(&sh->onchip.cache);
+#ifdef SH2_DYNAREC
+			 DynarecCachePurge(sh);
+#endif
 		 }
 		 if ( (sh->onchip.CCR & 0x01)  ){
 			 cache_enable(&sh->onchip.cache);
@@ -1604,6 +1611,9 @@ void FASTCALL OnchipWriteWord(SH2_struct *sh, u32 addr, u16 val) {
          sh->onchip.CCR = val & 0xCF;
 		 if (val&0x10){
 			 cache_clear( &sh->onchip.cache );
+#ifdef SH2_DYNAREC
+			 DynarecCachePurge(sh);
+#endif
 		 }
 		 if ((sh->onchip.CCR & 0x01)){
 			 cache_enable(&sh->onchip.cache);

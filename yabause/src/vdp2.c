@@ -1151,6 +1151,9 @@ void Vdp2VBlankOUT(void) {
    }
 
    ScuSendVBlankOUT();
+#ifdef SH2_DYNAREC
+   { void DynarecCacheTick(void); DynarecCacheTick(); }
+#endif
    
    if (Vdp2Regs->EXTEN & 0x200) // Should be revised for accuracy(should occur only occur on the line it happens at, etc.)
    {
