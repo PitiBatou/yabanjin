@@ -2043,18 +2043,53 @@ void retro_deinit(void)
    libretro_supports_bitmasks = false;
 }
 
-/* Games that need a ROM cartridge get it in place of the add-on cartridge
- * option, when its image is in the system folder (file names as Mednafen's). */
+/* The cartridge a game needs, by product code (Mednafen's and Ymir's
+ * databases agree on these): it replaces the add-on cartridge option for that
+ * game. RAM: 1 MB (8 Mbit) or 4 MB (32 Mbit). ROM: from the system folder
+ * under Mednafen's file name. None: the game crashes with a RAM cartridge. */
 static char rom_cart_path[PATH_MAX_LENGTH];
 static void rom_cart_for_disc(void)
 {
-   static const struct { const char *id, *file; } carts[] = {
-      { "MK-81088", "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Europe) */
-      { "T-3101G",  "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Japan) */
-      { "T-13308G", "mpr-19367-mx.ic1" }, /* Ultraman: Hikari no Kyojin Densetsu */
+   static const struct { const char *id; int type; const char *file; } carts[] = {
+      { "MK-81088",   CART_ROM16MBIT, "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Europe) */
+      { "T-3101G",    CART_ROM16MBIT, "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Japan) */
+      { "T-13308G",   CART_ROM16MBIT, "mpr-19367-mx.ic1" }, /* Ultraman: Hikari no Kyojin Densetsu */
+      { "T-1521G",    CART_DRAM8MBIT,  NULL },  /* Astra Superstars */
+      { "T-9904G",    CART_DRAM8MBIT,  NULL },  /* Cotton 2 */
+      { "T-1217G",    CART_DRAM8MBIT,  NULL },  /* Cyberbots */
+      { "GS-9107",    CART_DRAM8MBIT,  NULL },  /* Fighter's History Dynamite */
+      { "T-20109G",   CART_DRAM8MBIT,  NULL },  /* Friends */
+      { "T-14411G",   CART_DRAM8MBIT,  NULL },  /* Groove on Fight */
+      { "T-7032H-50", CART_DRAM8MBIT,  NULL },  /* Marvel Super Heroes (Europe) */
+      { "T-1215G",    CART_DRAM8MBIT,  NULL },  /* Marvel Super Heroes (Japan) */
+      { "T-3111G",    CART_DRAM8MBIT,  NULL },  /* Metal Slug */
+      { "T-22205G",   CART_DRAM8MBIT,  NULL },  /* NOel 3 */
+      { "T-20114G",   CART_DRAM8MBIT,  NULL },  /* Pia Carrot e Youkoso!! 2 */
+      { "T-3105G",    CART_DRAM8MBIT,  NULL },  /* Real Bout Garou Densetsu */
+      { "T-99901G",   CART_DRAM8MBIT,  NULL },  /* Real Bout Garou Densetsu (demo) */
+      { "T-3119G",    CART_DRAM8MBIT,  NULL },  /* Real Bout Garou Densetsu Special */
+      { "T-3116G",    CART_DRAM8MBIT,  NULL },  /* Samurai Spirits: Amakusa Kourin */
+      { "T-3104G",    CART_DRAM8MBIT,  NULL },  /* Samurai Spirits: Zankurou Musouken */
+      { "T-16509G",   CART_DRAM8MBIT,  NULL },  /* Super Real Mahjong P7 */
+      { "T-16510G",   CART_DRAM8MBIT,  NULL },  /* Super Real Mahjong P7 */
+      { "610636008",  CART_DRAM8MBIT,  NULL },  /* Tech Saturn 1997.6 */
+      { "T-3108G",    CART_DRAM8MBIT,  NULL },  /* The King of Fighters '96 */
+      { "T-3121G",    CART_DRAM8MBIT,  NULL },  /* The King of Fighters '97 */
+      { "T-1515G",    CART_DRAM8MBIT,  NULL },  /* Waku Waku 7 */
+      { "T-1245G",    CART_DRAM32MBIT, NULL },  /* Dungeons & Dragons Collection */
+      { "T-1248G",    CART_DRAM32MBIT, NULL },  /* Final Fight Revenge */
+      { "T-1238G",    CART_DRAM32MBIT, NULL },  /* Marvel Super Heroes vs. Street Fighter */
+      { "T-1230G",    CART_DRAM32MBIT, NULL },  /* Pocket Fighter */
+      { "T-1246G",    CART_DRAM32MBIT, NULL },  /* Street Fighter Zero 3 */
+      { "T-1229G",    CART_DRAM32MBIT, NULL },  /* Vampire Savior */
+      { "6106881",    CART_DRAM32MBIT, NULL },  /* Vampire Savior (demo) */
+      { "T-1226G",    CART_DRAM32MBIT, NULL },  /* X-Men vs. Street Fighter */
+      { "GS-9123",    CART_NONE,       NULL },  /* Die Hard Trilogy (Japan) */
+      { "T-16103H",   CART_NONE,       NULL },  /* Die Hard Trilogy (Europe, USA) */
    };
    unsigned i;
    FILE *f;
+   const char *path = NULL;
    if (cdip == NULL)
       return;
    for (i = 0; i < sizeof(carts) / sizeof(carts[0]); i++)
@@ -2063,24 +2098,30 @@ static void rom_cart_for_disc(void)
          break;
    if (i == sizeof(carts) / sizeof(carts[0]))
       return;
-   snprintf(rom_cart_path, sizeof(rom_cart_path), "%s%c%s", g_system_dir, PATH_DEFAULT_SLASH_C(), carts[i].file);
-   if ((f = fopen(rom_cart_path, "rb")) == NULL)
+   if (carts[i].file)
    {
-      log_cb(RETRO_LOG_WARN, "%s needs its ROM cartridge, %s: not found\n", carts[i].id, rom_cart_path);
-      return;
+      snprintf(rom_cart_path, sizeof(rom_cart_path), "%s%c%s", g_system_dir, PATH_DEFAULT_SLASH_C(), carts[i].file);
+      if ((f = fopen(rom_cart_path, "rb")) == NULL)
+      {
+         log_cb(RETRO_LOG_WARN, "%s needs its ROM cartridge, %s: not found\n", carts[i].id, rom_cart_path);
+         return;
+      }
+      fclose(f);
+      path = rom_cart_path;
    }
-   fclose(f);
+   else if (CartridgeArea && CartridgeArea->carttype == carts[i].type)
+      return;   /* the option already gives it */
    CartDeInit();
-   if (CartInit(rom_cart_path, CART_ROM16MBIT) != 0)
+   if (CartInit(path, carts[i].type) != 0)
    {
-      log_cb(RETRO_LOG_ERROR, "ROM cartridge %s: cannot load\n", rom_cart_path);
+      log_cb(RETRO_LOG_ERROR, "%s: cartridge %d cannot be set up\n", carts[i].id, carts[i].type);
       CartDeInit();
       CartInit(NULL, CART_NONE);
       MappedMemoryCartChanged();
       return;
    }
    MappedMemoryCartChanged();
-   log_cb(RETRO_LOG_INFO, "ROM cartridge: %s\n", rom_cart_path);
+   log_cb(RETRO_LOG_INFO, "%s: cartridge %d (%s)\n", carts[i].id, carts[i].type, path ? path : "by product code");
 }
 
 /* Games whose VDP1 is drawn at every VBlank-OUT whatever the VDP1 Draw Timing
