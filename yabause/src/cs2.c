@@ -23,6 +23,7 @@
 */
 
 #include <stdlib.h>
+#include <string.h>
 #include <ctype.h>
 #include "cs2.h"
 #include "yabprof.h"
@@ -4267,8 +4268,15 @@ u8 Cs2GetIP(int autoregion) {
 
          if (autoregion)
          {
-            // Read first available region, that'll be what we'll use
-            switch (cdip->region[0])
+            // The first region listed, unless it is a minor one (Asia,
+            // Brazil, Korea, Latin America) and Japan, the USA or Europe
+            // is listed after it: a Japanese or US BIOS rejects "TUK" as
+            // Asia NTSC (Die Hard Trilogy, USA)
+            char pick = cdip->region[0];
+            const char *major = strpbrk(cdip->region, "JUE");
+            if (major && strchr("TBKAL", pick))
+               pick = *major;
+            switch (pick)
             {
                case 'J':
                          ret = 1;
