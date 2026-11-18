@@ -7297,6 +7297,29 @@ int sh2_recompile_block(int addr)
     ba[slen-1]=-1;
   }
 
+  // A delayed branch whose slot holds TRAPA, SLEEP or an illegal opcode is
+  // data the decoder ran into (a branch in a slot is handled above):
+  // X-Men vs. Street Fighter and Marvel Super Heroes vs. Street Fighter put a
+  // call's target address after their TRAPA #0x3E, where it decodes as BT/S
+  // with the next TRAPA #0x3F in its slot. Compiled as a slot, that TRAPA
+  // lost its stack store and the game's task scheduler found r15 8 bytes
+  // high. The block ends before such a branch, so the instruction after it
+  // starts a block of its own.
+  for(i=1;i<slen;i++) {
+    if((itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP)&&
+       (itype[i]==SYSTEM||itype[i]==SYSCALL)) {
+      if(i-1>0) slen=i-1;
+      else {
+        itype[0]=NI;
+        rs1[0]=rs2[0]=rs3[0]=rt1[0]=rt2[0]=-1;
+        ba[0]=-1;
+        slen=1;
+      }
+      break;
+    }
+  }
+
+
   /* Pass 2 - Register dependencies and branch targets */
 
   // Flag branch targets
