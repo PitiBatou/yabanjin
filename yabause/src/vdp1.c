@@ -48,6 +48,7 @@ u32 Vdp1RamDirty[4];
    change). Yabause draws the whole list at once, so the draw is repeated
    at the next VBlank-OUT (vdp2.c). */
 int Vdp1ListIncomplete;
+static int vdp1_plot_draw;   /* a plot trigger write is starting this list */
 int Vdp1FakeClipX2, Vdp1FakeClipY2;
 u8 * Vdp1FrameBuffer;
 
@@ -432,7 +433,12 @@ void FASTCALL Vdp1WriteWord(u32 addr, u16 val) {
       case 0x4:
          Vdp1Regs->COPR = 0;
          Vdp1Regs->PTMR = val;
-         if (val == 1) Vdp1Draw();
+         if (val == 1)
+         {
+            vdp1_plot_draw = 1;
+            Vdp1Draw();
+            vdp1_plot_draw = 0;
+         }
          break;
       case 0x6:
          Vdp1Regs->EWDR = val;
@@ -660,6 +666,38 @@ void Vdp1FakeDrawCommands(u8 * ram, Vdp1 * regs)
    Vdp1ListIncomplete = !(command & 0x8000);
 }
 
+/* Whether the list never reaches an end command: its links followed (with
+   one level of call and return, as Vdp1DrawCommands does) for as many
+   commands as VDP1 RAM holds. The chip draws such a list until the next
+   plot trigger or frame change, and never reports its end. */
+static int Vdp1ListLoops(void)
+{
+   u32 addr = 0, ret = 0xFFFFFFFF;
+   int n;
+   for (n = 0; n < 0x80000 / 0x20; n++)
+   {
+      u16 command = T1ReadWord(Vdp1Ram, addr);
+      if (command & 0x8000)
+         return 0;
+      switch ((command & 0x3000) >> 12)
+      {
+      case 0: addr += 0x20; break;
+      case 1: addr = T1ReadWord(Vdp1Ram, addr + 2) * 8; break;
+      case 2:
+         if (ret == 0xFFFFFFFF)
+            ret = addr + 0x20;
+         addr = T1ReadWord(Vdp1Ram, addr + 2) * 8;
+         break;
+      case 3:
+         if (ret != 0xFFFFFFFF) { addr = ret; ret = 0xFFFFFFFF; }
+         else addr += 0x20;
+         break;
+      }
+      addr &= 0x7FFFF;
+   }
+   return 1;
+}
+
 #ifdef YAB_PROFILE
 void Vdp1DrawBody(void);
 void Vdp1Draw(void) { YAB_PROF_BEGIN(PROF_VDP1DRAW); Vdp1DrawBody(); YAB_PROF_END(PROF_VDP1DRAW); }
@@ -703,7 +741,10 @@ void Vdp1Draw(void)
    /* draw end (CEF, COPR, the SCU interrupt): for a list drawn at its
       modelled end, when it ends there, as the chip reports it (games that
       wait for it rewrite their list only then) */
-   if (!later)
+   /* a list started by a plot trigger that never ends (Die Hard Trilogy's
+      boot screens) is still drawing: no draw end, or the game, which starts
+      the next list from that interrupt, starts hundreds a frame */
+   if (!later && !(vdp1_plot_draw && Vdp1ListIncomplete && Vdp1ListLoops()))
    {
       // we set two bits to 1
       Vdp1Regs->EDSR |= 2;
