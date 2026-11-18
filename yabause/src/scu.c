@@ -2261,7 +2261,8 @@ void dsp_dma04(scudspregs_struct *sc, u32 inst)
         MappedMemoryWriteLongNocache(MSH2, Adr, Val);
         sc->CT[sel]++;
         sc->CT[sel] &= 0x3F;
-		sc->WA0 += add;
+        // WA0 counts longwords and add is in words, as in dsp_dma02
+        sc->WA0 += add > 1 ? add >> 1 : add;
 
     }
     sc->ProgControlPort.part.T0 = 0;
