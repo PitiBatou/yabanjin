@@ -950,6 +950,7 @@ static int cachefix_get(void)
     { "GS-9019",  CACHEFIX_MASKVAR },      // Astal (Japan)
     { "MK-81304", CACHEFIX_SLAVE_ICACHE }, // Dark Savior (USA, Europe)
     { "T-22101G", CACHEFIX_SLAVE_ICACHE }, // Dark Savior (Japan)
+    { "GS-9184",  CACHEFIX_SLAVE_ICACHE }, // Dragon Force II (Japan)
   };
   unsigned k;
   // Worked out once after each reset (SH2DynarecReset clears it); the disc's
