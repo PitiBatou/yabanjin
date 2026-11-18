@@ -611,6 +611,21 @@ static void FillMemoryArea(SH2_struct *sh, unsigned short start, unsigned short 
 
 //////////////////////////////////////////////////////////////////////////////
 
+// Points both SH-2s' CS0 range at the current cartridge's handlers, after
+// the cartridge was changed once MappedMemoryInit had run.
+void MappedMemoryCartChanged(void)
+{
+   SH2_struct *sh2[2] = { MSH2, SSH2 };
+   int i;
+   for (i = 0; i < 2; i++)
+      FillMemoryArea(sh2[i], 0x200, 0x3FF, CartridgeArea->Cs0ReadByte,
+                                           CartridgeArea->Cs0ReadWord,
+                                           CartridgeArea->Cs0ReadLong,
+                                           CartridgeArea->Cs0WriteByte,
+                                           CartridgeArea->Cs0WriteWord,
+                                           CartridgeArea->Cs0WriteLong);
+}
+
 void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
 {
    SH2_struct *sh2[2] = { msh2, ssh2 };

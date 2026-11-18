@@ -59,6 +59,7 @@ static char g_save_dir[PATH_MAX_LENGTH];
 static char g_system_dir[PATH_MAX_LENGTH];
 static char bios_path[PATH_MAX_LENGTH];
 static char bup_path[PATH_MAX_LENGTH];
+static void rom_cart_for_disc(void);
 
 static char game_basename[PATH_MAX_LENGTH];
 
@@ -1948,6 +1949,7 @@ bool retro_load_game(const struct retro_game_info *info)
           yinit.biospath ? yinit.biospath : "HLE");
    if (ret == 0)
    {
+      rom_cart_for_disc();
       apply_video_format();
       crash_log_install();
    }
@@ -2036,6 +2038,46 @@ void retro_deinit(void)
    libretro_supports_bitmasks = false;
 }
 
+/* Games that need a ROM cartridge get it in place of the add-on cartridge
+ * option, when its image is in the system folder (file names as Mednafen's). */
+static char rom_cart_path[PATH_MAX_LENGTH];
+static void rom_cart_for_disc(void)
+{
+   static const struct { const char *id, *file; } carts[] = {
+      { "MK-81088", "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Europe) */
+      { "T-3101G",  "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Japan) */
+      { "T-13308G", "mpr-19367-mx.ic1" }, /* Ultraman: Hikari no Kyojin Densetsu */
+   };
+   unsigned i;
+   FILE *f;
+   if (cdip == NULL)
+      return;
+   for (i = 0; i < sizeof(carts) / sizeof(carts[0]); i++)
+      if (strncmp(cdip->itemnum, carts[i].id, strlen(carts[i].id)) == 0 &&
+          (cdip->itemnum[strlen(carts[i].id)] == 0 || cdip->itemnum[strlen(carts[i].id)] == ' '))
+         break;
+   if (i == sizeof(carts) / sizeof(carts[0]))
+      return;
+   snprintf(rom_cart_path, sizeof(rom_cart_path), "%s%c%s", g_system_dir, PATH_DEFAULT_SLASH_C(), carts[i].file);
+   if ((f = fopen(rom_cart_path, "rb")) == NULL)
+   {
+      log_cb(RETRO_LOG_WARN, "%s needs its ROM cartridge, %s: not found\n", carts[i].id, rom_cart_path);
+      return;
+   }
+   fclose(f);
+   CartDeInit();
+   if (CartInit(rom_cart_path, CART_ROM16MBIT) != 0)
+   {
+      log_cb(RETRO_LOG_ERROR, "ROM cartridge %s: cannot load\n", rom_cart_path);
+      CartDeInit();
+      CartInit(NULL, CART_NONE);
+      MappedMemoryCartChanged();
+      return;
+   }
+   MappedMemoryCartChanged();
+   log_cb(RETRO_LOG_INFO, "ROM cartridge: %s\n", rom_cart_path);
+}
+
 void retro_reset(void)
 {
    if (no_bios_screen)
@@ -2045,6 +2087,7 @@ void retro_reset(void)
 #endif
    YabauseResetButton();
    YabauseInit(&yinit);
+   rom_cart_for_disc();
    YabauseSetDecilineMode(deciline_mode);
 }
 
