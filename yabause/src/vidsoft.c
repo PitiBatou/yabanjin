@@ -1803,7 +1803,8 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
       if (info->islinescroll)
       {
          //line scroll interval bit
-         int need_increment = ((j != 0) && (((j + 1) % info->lineinc) == 0));
+         /* line 0 reads the table's first entry and moves on, like every line */
+         int need_increment = (((j + 1) % info->lineinc) == 0);
 
          //horizontal line scroll
          if (info->islinescroll & 0x1)
