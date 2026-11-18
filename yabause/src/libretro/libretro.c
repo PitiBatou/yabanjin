@@ -60,6 +60,9 @@ static char g_system_dir[PATH_MAX_LENGTH];
 static char bios_path[PATH_MAX_LENGTH];
 static char bup_path[PATH_MAX_LENGTH];
 static void rom_cart_for_disc(void);
+static void game_settings_for_disc(void);
+static int vdp1_every_frame_option;   /* the VDP1 Draw Timing core option */
+static int vdp1_every_frame_game;     /* the game is listed to draw every frame */
 
 static char game_basename[PATH_MAX_LENGTH];
 
@@ -1156,8 +1159,9 @@ static void check_variables(void)
 
    var.key = "yabadabadoo_vdp1_draw_timing";
    var.value = NULL;
-   Vdp2SetVdp1DrawEveryFrame(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
-                             strcmp(var.value, "every_frame") == 0);
+   vdp1_every_frame_option = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
+                             strcmp(var.value, "every_frame") == 0;
+   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
 
 #ifdef HAVE_MUSASHI
    var.key = "yabadabadoo_m68k_idle_skip";
@@ -1950,6 +1954,7 @@ bool retro_load_game(const struct retro_game_info *info)
    if (ret == 0)
    {
       rom_cart_for_disc();
+      game_settings_for_disc();
       apply_video_format();
       crash_log_install();
    }
@@ -2078,6 +2083,26 @@ static void rom_cart_for_disc(void)
    log_cb(RETRO_LOG_INFO, "ROM cartridge: %s\n", rom_cart_path);
 }
 
+/* Games whose VDP1 is drawn at every VBlank-OUT whatever the VDP1 Draw Timing
+ * option says: their sprites' cells are uploaded after the frame change, so a
+ * list drawn only right after it mixes two animation frames. */
+static void game_settings_for_disc(void)
+{
+   static const char *const every_frame[] = {
+      "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan) */
+   };
+   unsigned i;
+   vdp1_every_frame_game = 0;
+   if (cdip != NULL)
+      for (i = 0; i < sizeof(every_frame) / sizeof(every_frame[0]); i++)
+         if (strncmp(cdip->itemnum, every_frame[i], strlen(every_frame[i])) == 0 &&
+             (cdip->itemnum[strlen(every_frame[i])] == 0 || cdip->itemnum[strlen(every_frame[i])] == ' '))
+            vdp1_every_frame_game = 1;
+   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
+   if (vdp1_every_frame_game)
+      log_cb(RETRO_LOG_INFO, "VDP1 drawn every frame for %s\n", cdip->itemnum);
+}
+
 void retro_reset(void)
 {
    if (no_bios_screen)
@@ -2088,6 +2113,7 @@ void retro_reset(void)
    YabauseResetButton();
    YabauseInit(&yinit);
    rom_cart_for_disc();
+   game_settings_for_disc();
    YabauseSetDecilineMode(deciline_mode);
 }
 
