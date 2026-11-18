@@ -1892,6 +1892,21 @@ void FASTCALL AddressArrayWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
 
 //////////////////////////////////////////////////////////////////////////////
 
+// Without the cache model the data array holds no cached lines, only what was
+// written to it. With the cache on in four-way mode the hardware returns
+// whatever lines are cached; the stand-in is the 4 KB of memory around the
+// CPU's last known PC, code being the likeliest thing cached. A program that
+// reads stray addresses there sees memory, not an empty array (Dark Savior's
+// map scan ends on the first nonzero byte, reading zeros it runs for hours).
+static INLINE int DataArrayStandIn(SH2_struct *sh)
+{
+   return (sh->onchip.CCR & 0x09) == 0x01;
+}
+static INLINE u32 DataArrayStandInAddr(SH2_struct *sh, u32 addr)
+{
+   return (sh->regs.PC & 0x1FFFF000) | (addr & 0xFFF);
+}
+
 u8 FASTCALL DataArrayReadByte(SH2_struct *sh, u32 addr) {
    if (yabsys.sh2_cache_enabled)
    {
@@ -1899,6 +1914,8 @@ u8 FASTCALL DataArrayReadByte(SH2_struct *sh, u32 addr) {
       int entry = (addr >> 4) & 0x3f;
       return sh->onchip.cache.way[way][entry].data[addr & 0xf];
    }
+   else if (DataArrayStandIn(sh))
+      return MappedMemoryReadByteNocache(sh, DataArrayStandInAddr(sh, addr));
    else
       return T2ReadByte(sh->DataArray, addr & 0xFFF);
 }
@@ -1912,6 +1929,8 @@ u16 FASTCALL DataArrayReadWord(SH2_struct *sh, u32 addr) {
       int entry = (addr >> 4) & 0x3f;
       return ((u16)(sh->onchip.cache.way[way][entry].data[addr & 0xf]) << 8) | sh->onchip.cache.way[way][entry].data[(addr & 0xf) + 1];
    }
+   else if (DataArrayStandIn(sh))
+      return MappedMemoryReadWordNocache(sh, DataArrayStandInAddr(sh, addr));
    else
       return T2ReadWord(sh->DataArray, addr & 0xFFF);
 }
@@ -1929,6 +1948,8 @@ u32 FASTCALL DataArrayReadLong(SH2_struct *sh, u32 addr) {
          ((u32)(sh->onchip.cache.way[way][entry].data[(addr & 0xf) + 3]) << 0);
       return data;
    }
+   else if (DataArrayStandIn(sh))
+      return MappedMemoryReadLongNocache(sh, DataArrayStandInAddr(sh, addr));
    else
       return T2ReadLong(sh->DataArray, addr & 0xFFF);
 }
