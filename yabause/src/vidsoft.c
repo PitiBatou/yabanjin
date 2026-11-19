@@ -2163,6 +2163,9 @@ int CheckBanks(Vdp2* regs, int compare_value)
 
 int Rbg0CheckRam(Vdp2* regs)
 {
+   /* coefficients in colour RAM (CRKTE) are read per dot */
+   if (regs->RAMCTL & 0x8000)
+      return 0;
    if (((regs->RAMCTL >> 8) & 3) == 3)//both banks are divided
    {
       //ignore delta kax if the coefficient table
@@ -2175,8 +2178,9 @@ int Rbg0CheckRam(Vdp2* regs)
 }
 
 /* The coefficient read of Vdp2ReadCoefficientFP() (vidshared.h), inlined:
- * the rotation loop below does it for every dot */
-static INLINE __attribute__((always_inline)) void Vdp2ReadCoefficientFPInline(vdp2rotationparameterfp_struct *parameter, u32 addr, u8 *ram)
+ * the rotation loop below does it for every dot. cram is Vdp2CoefCram,
+ * held by the caller so the loop keeps it in a register */
+static INLINE __attribute__((always_inline)) void Vdp2ReadCoefficientFPInline(vdp2rotationparameterfp_struct *parameter, u32 addr, u8 *ram, u8 *cram)
 {
    fixed32 k;
    if (parameter->coefmode == 3)
@@ -2188,7 +2192,7 @@ static INLINE __attribute__((always_inline)) void Vdp2ReadCoefficientFPInline(vd
    {
       s32 i;
       addr &= 0x7FFFE;
-      i = T1ReadWord(ram, addr);
+      i = cram ? T2ReadWord(cram, 0x800 | (addr & 0x7FE)) : T1ReadWord(ram, addr);
       parameter->msb = (i >> 15) & 0x1;
       k = (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) * 64;
    }
@@ -2196,7 +2200,8 @@ static INLINE __attribute__((always_inline)) void Vdp2ReadCoefficientFPInline(vd
    {
       s32 i;
       addr &= 0x7FFFC;
-      i = T1ReadLong(ram, addr);
+      i = cram ? ((u32)T2ReadWord(cram, 0x800 | (addr & 0x7FC)) << 16) | T2ReadWord(cram, 0x800 | ((addr + 2) & 0x7FE))
+               : T1ReadLong(ram, addr);
       parameter->linescreen = (i >> 24) & 0x7F;
       parameter->msb = (i >> 31) & 0x1;
       k = (signed) ((i & 0x00FFFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000));
@@ -2239,6 +2244,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
    vdp2draw_struct *const info = L->info;
    vdp2rotationparameterfp_struct *const p = L->p, *const p2 = L->p2;
    u8 *const ram = L->ram, *const color_ram = L->color_ram;
+   u8 *const coef_cram = Vdp2CoefCram;
    const int j = L->j;
    const int colormode = Vdp2Internal.ColorMode;
    const int win_fixed = (info->wctl & 0x2a) == 0, win_pass = !(info->wctl & 0x80);
@@ -2268,13 +2274,13 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
 
       if (p->deltaKAx != 0)
       {
-         Vdp2ReadCoefficientFPInline(p, p->coeftbladdr + (L->coefy + coefx + toint(rcoefx + L->rcoefy)) * p->coefdatasize, ram);
+         Vdp2ReadCoefficientFPInline(p, p->coeftbladdr + (L->coefy + coefx + toint(rcoefx + L->rcoefy)) * p->coefdatasize, ram, coef_cram);
          coefx += toint(p->deltaKAx);
          rcoefx += decipart(p->deltaKAx);
       }
       if (p2_coef && (p2->deltaKAx != 0))
       {
-         Vdp2ReadCoefficientFPInline(p2, p2->coeftbladdr + (L->coefy2 + coefx2 + toint(rcoefx2 + L->rcoefy2)) * p2->coefdatasize, ram);
+         Vdp2ReadCoefficientFPInline(p2, p2->coeftbladdr + (L->coefy2 + coefx2 + toint(rcoefx2 + L->rcoefy2)) * p2->coefdatasize, ram, coef_cram);
          coefx2 += toint(p2->deltaKAx);
          rcoefx2 += decipart(p2->deltaKAx);
       }
@@ -2687,6 +2693,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
    int x, y;
    screeninfo_struct sinfo;
    vdp2rotationparameterfp_struct *p=&parameter[info->rotatenum];
+   Vdp2CoefCram = (regs->RAMCTL & 0x8000) ? color_ram : NULL;
    clipping_struct clip[2];
    u32 linewnd0addr, linewnd1addr;
 

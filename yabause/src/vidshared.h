@@ -267,6 +267,26 @@ void Vdp2ReadRotationTable(int which, vdp2rotationparameter_struct *parameter, V
 void Vdp2ReadRotationTableFP(int which, vdp2rotationparameterfp_struct *parameter, Vdp2* regs, u8* ram);
 void FASTCALL Vdp2ParameterAPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
 void FASTCALL Vdp2ParameterBPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
+/* Colour RAM while RAMCTL's CRKTE puts the coefficient tables there (its
+   upper half, 0x800-0xFFF, the address taken modulo 0x800), else NULL:
+   set by the rotation drawing (Mednafen's ReadCoeff) */
+extern u8 *Vdp2CoefCram;
+
+static INLINE u32 Vdp2CoefReadWord(u8 *ram, u32 addr)
+{
+   if (Vdp2CoefCram)
+      return T2ReadWord(Vdp2CoefCram, 0x800 | (addr & 0x7FE));
+   return T1ReadWord(ram, addr);
+}
+
+static INLINE u32 Vdp2CoefReadLong(u8 *ram, u32 addr)
+{
+   if (Vdp2CoefCram)
+      return ((u32)T2ReadWord(Vdp2CoefCram, 0x800 | (addr & 0x7FC)) << 16) |
+             T2ReadWord(Vdp2CoefCram, 0x800 | ((addr + 2) & 0x7FE));
+   return T1ReadLong(ram, addr);
+}
+
 float Vdp2ReadCoefficientMode0_2(vdp2rotationparameter_struct *parameter, u32 addr, u8* ram);
 fixed32 Vdp2ReadCoefficientMode0_2FP(vdp2rotationparameterfp_struct *parameter, u32 addr, u8* ram);
 
@@ -733,13 +753,13 @@ static INLINE void Vdp2ReadCoefficient(vdp2rotationparameter_struct *parameter, 
 
          if (parameter->coefdatasize == 2)
          {
-            i = T1ReadWord(ram, addr);
+            i = Vdp2CoefReadWord(ram, addr);
             parameter->msb = (i >> 15) & 0x1;
             parameter->Xp = (float) (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) / 4;
          }
          else
          {
-            i = T1ReadLong(ram, addr);
+            i = Vdp2CoefReadLong(ram, addr);
             parameter->msb = (i >> 31) & 0x1;
             parameter->Xp = (float) (signed) ((i & 0x007FFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000)) / 256;
          }
@@ -769,13 +789,13 @@ static INLINE void Vdp2ReadCoefficientFP(vdp2rotationparameterfp_struct *paramet
 
          if (parameter->coefdatasize == 2)
          {
-            i = T1ReadWord(ram, addr);
+            i = Vdp2CoefReadWord(ram, addr);
             parameter->msb = (i >> 15) & 0x1;
             parameter->Xp = (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) * 16384;
          }
          else
          {
-            i = T1ReadLong(ram, addr);
+            i = Vdp2CoefReadLong(ram, addr);
             parameter->msb = (i >> 31) & 0x1;
             parameter->linescreen = (i >> 24) & 0x7F;
             parameter->Xp = (signed) ((i & 0x007FFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000)) * 256;
