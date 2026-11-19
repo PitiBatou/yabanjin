@@ -218,6 +218,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "frame_change"
    },
    {
+      "yabadabadoo_deinterlace",
+      "Deinterlacing",
+      NULL,
+      "How a double-density interlaced screen (704x480 or 640x480: Virtua Fighter 2 and Fighting Vipers in play, some menus) is shown. 'Weave' shows both fields together, as a TV does: sharp when still, combed where things move. 'Bob' shows the field just drawn, at half the height, scaled up: no combing, softer text, and fine lines may shimmer.",
+      NULL,
+      NULL,
+      {
+         { "weave", "Weave" },
+         { "bob",   "Bob" },
+         { NULL, NULL },
+      },
+      "weave"
+   },
+   {
       "yabadabadoo_video_standard",
       "Video Standard",
       NULL,

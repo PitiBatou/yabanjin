@@ -89,6 +89,12 @@ static unsigned frameskip_interval         = 3;
  * without frameskip; VDP1 drawing is deferred and only what is shown is
  * drawn (vidsoft.c, VIDSoftVdp1LazyFrame). */
 static bool frameskip_sprites              = false;
+/* Deinterlacing: Bob shows the field just drawn (YuiSwapBuffers). The last
+   frame handed over, which a dupe repeats; NULL until a game's first. */
+static bool deinterlace_bob                = false;
+static const void *vout_data               = NULL;
+static unsigned vout_height;
+static size_t vout_pitch;
 static unsigned frameskip_counter          = 0;
 static bool frameskip_skip_current         = false;
 static bool retro_audio_buff_active        = false;
@@ -759,7 +765,21 @@ void YuiSwapBuffers(void)
       }
    }
 #endif
-   video_cb(dispbuffer, game_width, game_height, game_width * 2);
+   {
+      /* Bob: the double-density field drawn this frame (its lines are every
+         other one of the picture, from line 0 or 1), at half the height */
+      extern int vdp2_interlace, vdp2_is_odd_frame;
+      vout_data = dispbuffer;
+      vout_height = game_height;
+      vout_pitch = game_width * 2;
+      if (deinterlace_bob && vdp2_interlace && game_height >= 448)
+      {
+         vout_data = (const u8 *)dispbuffer + (vdp2_is_odd_frame ? vout_pitch : 0);
+         vout_height = game_height / 2;
+         vout_pitch *= 2;
+      }
+   }
+   video_cb(vout_data, game_width, vout_height, vout_pitch);
    one_frame_rendered = true;
 }
 
@@ -1175,6 +1195,11 @@ static void check_variables(void)
    M68KSetThreaded(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      strcmp(var.value, "disabled") == 0));
 
+   var.key = "yabadabadoo_deinterlace";
+   var.value = NULL;
+   deinterlace_bob = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
+                     !strcmp(var.value, "bob");
+
    var.key = "yabadabadoo_video_standard";
    var.value = NULL;
    video_standard = -1;
@@ -1469,6 +1494,7 @@ void retro_init(void)
    perf_get_cpu_features_cb = NULL;
    game_width               = 320;
    game_height              = 240;
+   vout_data                = NULL;
    uint64_t serialization_quirks = RETRO_SERIALIZATION_QUIRK_SINGLE_SESSION;
    /* Performance level for interpreter CPU core is 16 */
    unsigned level           = 16;
@@ -1851,6 +1877,7 @@ bool retro_load_game(const struct retro_game_info *info)
       no_bios_msg_sent = false;
       game_width       = 320;
       game_height      = 240;
+      vout_data        = NULL;
       return true;
    }
    no_bios_screen = false;
@@ -2268,7 +2295,12 @@ void retro_run(void)
     * frame, which is what dispbuffer holds. A frontend that can't dupe gets
     * that picture again. */
    if(!one_frame_rendered)
-      video_cb(can_dupe ? NULL : dispbuffer, game_width, game_height, game_width * 2);
+   {
+      if (vout_data)
+         video_cb(can_dupe ? NULL : vout_data, game_width, vout_height, vout_pitch);
+      else
+         video_cb(can_dupe ? NULL : dispbuffer, game_width, game_height, game_width * 2);
+   }
 #ifdef YABADABADOO_DEV
    /* 2: the picture didn't change, it wasn't drawn again (exact skip) */
    devsession_run_end(one_frame_rendered ? 1 : vdp2_exact_dupes != exact_dupes_before ? 2 : 0,
