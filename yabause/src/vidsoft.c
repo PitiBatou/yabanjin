@@ -3795,13 +3795,39 @@ static void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void LoadLineParamsSprite(vdp2draw_struct * info, int line, Vdp2* lines)
+/* The sprite priority numbers (PRISA-PRISD) and colour calculation ratios
+   (CCRSA-CCRSD) by the sprite data's priority and ratio fields */
+void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable)
+{
+   prioritytable[0] = regs->PRISA & 0x7;
+   prioritytable[1] = (regs->PRISA >> 8) & 0x7;
+   prioritytable[2] = regs->PRISB & 0x7;
+   prioritytable[3] = (regs->PRISB >> 8) & 0x7;
+   prioritytable[4] = regs->PRISC & 0x7;
+   prioritytable[5] = (regs->PRISC >> 8) & 0x7;
+   prioritytable[6] = regs->PRISD & 0x7;
+   prioritytable[7] = (regs->PRISD >> 8) & 0x7;
+   colorcalctable[0] = ((~regs->CCRSA & 0x1F) << 1) + 1;
+   colorcalctable[1] = ((~regs->CCRSA >> 7) & 0x3E) + 1;
+   colorcalctable[2] = ((~regs->CCRSB & 0x1F) << 1) + 1;
+   colorcalctable[3] = ((~regs->CCRSB >> 7) & 0x3E) + 1;
+   colorcalctable[4] = ((~regs->CCRSC & 0x1F) << 1) + 1;
+   colorcalctable[5] = ((~regs->CCRSC >> 7) & 0x3E) + 1;
+   colorcalctable[6] = ((~regs->CCRSD & 0x1F) << 1) + 1;
+   colorcalctable[7] = ((~regs->CCRSD >> 7) & 0x3E) + 1;
+}
+
+/* A line's colour offset, priorities and colour calculation ratios: games
+   change them in the HBlank (Resident Evil's title menu raises the sprite
+   priority of its text's lines) */
+static void LoadLineParamsSprite(vdp2draw_struct * info, int line, Vdp2* lines, u8 *prioritytable, u8 *colorcalctable)
 {
    Vdp2 * regs;
 
    regs = Vdp2RestoreRegs(line, lines);
    if (regs == NULL) return;
    ReadVdp2ColorOffset(regs, info, 0x40, 0x40);
+   VidsoftSpriteTables(regs, prioritytable, colorcalctable);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -6971,22 +6997,7 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
       int x, y;
       int output_y = 0;
 
-      prioritytable[0] = vdp2_regs->PRISA & 0x7;
-      prioritytable[1] = (vdp2_regs->PRISA >> 8) & 0x7;
-      prioritytable[2] = vdp2_regs->PRISB & 0x7;
-      prioritytable[3] = (vdp2_regs->PRISB >> 8) & 0x7;
-      prioritytable[4] = vdp2_regs->PRISC & 0x7;
-      prioritytable[5] = (vdp2_regs->PRISC >> 8) & 0x7;
-      prioritytable[6] = vdp2_regs->PRISD & 0x7;
-      prioritytable[7] = (vdp2_regs->PRISD >> 8) & 0x7;
-      colorcalctable[0] = ((~vdp2_regs->CCRSA & 0x1F) << 1) + 1;
-      colorcalctable[1] = ((~vdp2_regs->CCRSA >> 7) & 0x3E) + 1;
-      colorcalctable[2] = ((~vdp2_regs->CCRSB & 0x1F) << 1) + 1;
-      colorcalctable[3] = ((~vdp2_regs->CCRSB >> 7) & 0x3E) + 1;
-      colorcalctable[4] = ((~vdp2_regs->CCRSC & 0x1F) << 1) + 1;
-      colorcalctable[5] = ((~vdp2_regs->CCRSC >> 7) & 0x3E) + 1;
-      colorcalctable[6] = ((~vdp2_regs->CCRSD & 0x1F) << 1) + 1;
-      colorcalctable[7] = ((~vdp2_regs->CCRSD >> 7) & 0x3E) + 1;
+      VidsoftSpriteTables(vdp2_regs, prioritytable, colorcalctable);
 
       vdp1coloroffset = (vdp2_regs->CRAOFB & 0x70) << 4;
       vdp1spritetype = vdp2_regs->SPCTL & 0xF;
@@ -7046,9 +7057,9 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
          ReadLineWindowClip(islinewindow, clip, &linewnd0addr, &linewnd1addr, vdp2_ram, vdp2_regs);
 
          if (vdp2_interlace)
-            LoadLineParamsSprite(&info, i2 / 2, vdp2_lines);
+            LoadLineParamsSprite(&info, i2 / 2, vdp2_lines, prioritytable, colorcalctable);
          else
-            LoadLineParamsSprite(&info, i2, vdp2_lines);
+            LoadLineParamsSprite(&info, i2, vdp2_lines, prioritytable, colorcalctable);
          post_calc = clof_on && (info.cor | info.cog | info.cob);
 
          if (vdp2_interlace)

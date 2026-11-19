@@ -33,6 +33,8 @@
 #include "vdp2.h"
 #include "titan/titan.h"
 
+void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable); /* vidsoft.c */
+
 extern int vdp2width, vdp2height, vdp2_x_hires, vdp2_interlace;   /* vidsoft.c */
 
 /* vidsoft.c's COLSAT2YAB16/COLSAT2YAB32 and COLOR_ADD */
@@ -238,22 +240,16 @@ int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *col
        !(Vdp1External.disptoggle && (regs->TVMD & 0x8000)))
       return 0;
 
-   prioritytable[0] = regs->PRISA & 0x7;
-   prioritytable[1] = (regs->PRISA >> 8) & 0x7;
-   prioritytable[2] = regs->PRISB & 0x7;
-   prioritytable[3] = (regs->PRISB >> 8) & 0x7;
-   prioritytable[4] = regs->PRISC & 0x7;
-   prioritytable[5] = (regs->PRISC >> 8) & 0x7;
-   prioritytable[6] = regs->PRISD & 0x7;
-   prioritytable[7] = (regs->PRISD >> 8) & 0x7;
-   colorcalctable[0] = ((~regs->CCRSA & 0x1F) << 1) + 1;
-   colorcalctable[1] = ((~regs->CCRSA >> 7) & 0x3E) + 1;
-   colorcalctable[2] = ((~regs->CCRSB & 0x1F) << 1) + 1;
-   colorcalctable[3] = ((~regs->CCRSB >> 7) & 0x3E) + 1;
-   colorcalctable[4] = ((~regs->CCRSC & 0x1F) << 1) + 1;
-   colorcalctable[5] = ((~regs->CCRSC >> 7) & 0x3E) + 1;
-   colorcalctable[6] = ((~regs->CCRSD & 0x1F) << 1) + 1;
-   colorcalctable[7] = ((~regs->CCRSD >> 7) & 0x3E) + 1;
+   /* its tables are the frame's: lines with priorities or colour
+      calculation ratios of their own take the generic loop */
+   for (i2 = 0; i2 < vdp2height && i2 <= 270; i2++)
+   {
+      const Vdp2 *l = lines + i2;
+      if (l->PRISA != regs->PRISA || l->PRISB != regs->PRISB || l->PRISC != regs->PRISC || l->PRISD != regs->PRISD ||
+          l->CCRSA != regs->CCRSA || l->CCRSB != regs->CCRSB || l->CCRSC != regs->CCRSC || l->CCRSD != regs->CCRSD)
+         return 0;
+   }
+   VidsoftSpriteTables(regs, prioritytable, colorcalctable);
    Sprite8Setup(&t, regs, prioritytable, colorcalctable, !((regs->WCTLD >> 8) & 0x80) && (regs->CCCTL & 0x40),
                 (regs->LNCLEN >> 5) & 1, color_ram);
 
