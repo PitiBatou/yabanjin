@@ -89,6 +89,14 @@ static unsigned frameskip_interval         = 3;
  * without frameskip; VDP1 drawing is deferred and only what is shown is
  * drawn (vidsoft.c, VIDSoftVdp1LazyFrame). */
 static bool frameskip_sprites              = false;
+/* Sound DSP: 1 enabled, -1 disabled, 0 auto (the games in game_settings_for_disc) */
+static int sound_dsp_option                = 0;
+static int sound_dsp_game                  = 0;
+static void sound_dsp_apply(void)
+{
+   extern int scsp_dsp_enabled;
+   scsp_dsp_enabled = sound_dsp_option > 0 || (sound_dsp_option == 0 && sound_dsp_game);
+}
 /* Deinterlacing: Bob shows the field just drawn (YuiSwapBuffers). The last
    frame handed over, which a dupe repeats; NULL until a game's first. */
 static bool deinterlace_bob                = false;
@@ -1195,6 +1203,13 @@ static void check_variables(void)
    M68KSetThreaded(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      strcmp(var.value, "disabled") == 0));
 
+   var.key = "yabadabadoo_sound_dsp";
+   var.value = NULL;
+   sound_dsp_option = 0;
+   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+      sound_dsp_option = !strcmp(var.value, "enabled") ? 1 : !strcmp(var.value, "disabled") ? -1 : 0;
+   sound_dsp_apply();
+
    var.key = "yabadabadoo_deinterlace";
    var.value = NULL;
    deinterlace_bob = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
@@ -2154,18 +2169,34 @@ static void rom_cart_for_disc(void)
 /* Games whose VDP1 is drawn at every VBlank-OUT whatever the VDP1 Draw Timing
  * option says: their sprites' cells are uploaded after the frame change, so a
  * list drawn only right after it mixes two animation frames. */
+static int game_in_list(const char *const *list, unsigned n)
+{
+   unsigned i;
+   if (cdip != NULL)
+      for (i = 0; i < n; i++)
+         if (strncmp(cdip->itemnum, list[i], strlen(list[i])) == 0 &&
+             (cdip->itemnum[strlen(list[i])] == 0 || cdip->itemnum[strlen(list[i])] == ' '))
+            return 1;
+   return 0;
+}
+
 static void game_settings_for_disc(void)
 {
    static const char *const every_frame[] = {
       "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan) */
    };
-   unsigned i;
-   vdp1_every_frame_game = 0;
-   if (cdip != NULL)
-      for (i = 0; i < sizeof(every_frame) / sizeof(every_frame[0]); i++)
-         if (strncmp(cdip->itemnum, every_frame[i], strlen(every_frame[i])) == 0 &&
-             (cdip->itemnum[strlen(every_frame[i])] == 0 || cdip->itemnum[strlen(every_frame[i])] == ' '))
-            vdp1_every_frame_game = 1;
+   /* The sound DSP on 'Auto': games whose music, voices or effects go
+      through it (silent or too loud without it), within the frame budget
+      with it */
+   static const char *const sound_dsp[] = {
+      "GS-9174",                /* Burning Rangers (Japan) */
+      "GS-9184",                /* Dragon Force II (Japan) */
+      "GS-9060",                /* Virtua Cop (Japan): effects missing without it */
+      "T-1201G",                /* Street Fighter - Real Battle on Film (Japan): the same */
+   };
+   vdp1_every_frame_game = game_in_list(every_frame, sizeof(every_frame) / sizeof(every_frame[0]));
+   sound_dsp_game = game_in_list(sound_dsp, sizeof(sound_dsp) / sizeof(sound_dsp[0]));
+   sound_dsp_apply();
    Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
    if (vdp1_every_frame_game)
       log_cb(RETRO_LOG_INFO, "VDP1 drawn every frame for %s\n", cdip->itemnum);

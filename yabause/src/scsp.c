@@ -3733,10 +3733,69 @@ static void (*scsp_slot_update_p[2][2][2][2][2])(slot_t *slot) =
   }
 };
 
+/* The effect DSP (scspdsp.c's interpreter, which the new model uses), when
+   scsp_dsp_enabled: a slot with an input level (IMXL) is rendered at full
+   level into scsp_dsp_slot, then mixed into the output at its direct level
+   (DISDL/DIPAN) and into the DSP's input ISEL at IMXL; the DSP program runs
+   once a sample and its outputs EFREG 0-15 are mixed at EFSDL/EFPAN of the
+   slot with the same number. Off, a slot with no direct level plays at its
+   own EFSDL instead (its sound, unprocessed). Music streams sent only to the
+   DSP (Dragon Force II's) played at full level that way, twice what the
+   game's DSP program leaves of them, over the dry voices. */
+int scsp_dsp_enabled = 0;
+static int scsp_dsp_program_dirty = 1, scsp_dsp_has_program;
+#define SCSP_DSP_BLOCK 1024
+static s32 scsp_dsp_slot[SCSP_DSP_BLOCK];
+static s32 scsp_dsp_in[16][SCSP_DSP_BLOCK];
+
+static void scsp_dsp_run (s32 *bufL, s32 *bufR, u32 len)
+{
+   u32 t;
+   int c;
+
+   if (scsp_dsp_program_dirty)
+   {
+      scsp_dsp_has_program = 0;
+      for (c = 0; c < 128; c++)
+         if (dsp_inf.get_mpro(c)) scsp_dsp_has_program = 1;
+      scsp_dsp_program_dirty = 0;
+   }
+   if (!scsp_dsp_has_program)
+      return;
+   dsp_inf.set_rbl_rbp(scsp.rbl, scsp.rbp >> 13);
+   dsp_inf.set_exts(0, 0);
+   for (t = 0; t < len; t++)
+   {
+      for (c = 0; c < 16; c++)
+         if (scsp_dsp_in[c][t])
+            dsp_inf.set_mixs(c, (u32)scsp_dsp_in[c][t]);
+      dsp_inf.exec();
+      for (c = 0; c < 16; c++)
+      {
+         slot_t *sl = &scsp.slot[c];
+         s32 e;
+         if (sl->efsll == 31 && sl->efslr == 31)
+            continue;
+         e = (s32)(s16)dsp_inf.get_effect_out(c) << SCSP_ENV_HB;
+         if (sl->efsll != 31) bufL[t] += e >> sl->efsll;
+         if (sl->efslr != 31) bufR[t] += e >> sl->efslr;
+      }
+   }
+}
+
 static void
 scsp_update_slots (s32 *bufL, s32 *bufR, u32 len)
 {
    slot_t *slot;
+
+   if (scsp_dsp_enabled && len > SCSP_DSP_BLOCK)
+   {
+      /* the DSP's buffers hold a block: longer ones in parts */
+      for (; len > SCSP_DSP_BLOCK; len -= SCSP_DSP_BLOCK, bufL += SCSP_DSP_BLOCK, bufR += SCSP_DSP_BLOCK)
+         scsp_update_slots(bufL, bufR, SCSP_DSP_BLOCK);
+   }
+   if (scsp_dsp_enabled)
+      memset(scsp_dsp_in, 0, sizeof(scsp_dsp_in));
 
    scsp_bufL = bufL;
    scsp_bufR = bufR;
@@ -3771,8 +3830,38 @@ scsp_update_slots (s32 *bufL, s32 *bufR, u32 len)
       scsp_buf_len = len;
       scsp_buf_pos = 0;
 
+      if (scsp_dsp_enabled)
+      {
+         if (slot->imxl != 31 && !slot->sdir)
+         {
+            /* rendered once at full level, then sent both ways */
+            const u8 dl = slot->disll, dr = slot->dislr;
+            const int i = (int)(slot - &(scsp.slot[0]));
+            const int isel = (*(u16 *)&scsp_isr[(i * 0x20 + 0x14) ^ 2] >> 3) & 0xF;
+            const int ish = slot->imxl - SCSP_ENV_HB;
+            u32 t;
+            memset(scsp_dsp_slot, 0, len * sizeof(s32));
+            scsp_bufL = scsp_dsp_slot;
+            slot->disll = SCSP_ENV_HB;
+            slot->dislr = 31;
+            scsp_slot_update_p[(slot->lfofms == 31) ? 0 : 1]
+               [(slot->lfoems == 31) ? 0 : 1]
+            [(slot->pcm8b == 0) ? 1 : 0][1][0](slot);
+            slot->disll = dl;
+            slot->dislr = dr;
+            scsp_bufL = bufL;
+            for (t = 0; t < len; t++)
+            {
+               const s32 v = scsp_dsp_slot[t];
+               if (dl != 31) bufL[t] += v >> (dl - SCSP_ENV_HB);
+               if (dr != 31) bufR[t] += v >> (dr - SCSP_ENV_HB);
+               scsp_dsp_in[isel][t] += v >> ish;
+            }
+            continue;
+         }
+      }
       // take effect sound volume if no direct sound volume...
-      if ((slot->disll == 31) && (slot->dislr == 31))
+      else if ((slot->disll == 31) && (slot->dislr == 31))
       {
          slot->disll = slot->efsll;
          slot->dislr = slot->efslr;
@@ -3789,6 +3878,9 @@ scsp_update_slots (s32 *bufL, s32 *bufR, u32 len)
          [(slot->disll == 31) ? 0 : 1]
          [(slot->dislr == 31) ? 0 : 1](slot);
    }
+
+   if (scsp_dsp_enabled)
+      scsp_dsp_run(bufL, bufR, len);
 }
 
 /* CD audio for the next len samples: how many there are and where they
@@ -4286,6 +4378,7 @@ scsp_w_w (u32 a, u16 d)
      }
 
      dsp_inf.set_mpro(current_val, address);
+     scsp_dsp_program_dirty = 1;
   }
   else if (a < 0xee4)
     {

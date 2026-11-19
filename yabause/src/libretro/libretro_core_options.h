@@ -218,6 +218,21 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "frame_change"
    },
    {
+      "yabadabadoo_sound_dsp",
+      "Sound DSP",
+      NULL,
+      "Runs the sound chip's effect DSP: reverb and echo, and the mixing some games do through it. Without it, sound a game sends only to the DSP plays unprocessed at full level, or not at all (Dragon Force II's and Burning Rangers' music over their voices, sounds missing in Virtua Cop). It costs up to 3 ms a frame. 'Auto' runs it for the games checked with it.",
+      NULL,
+      NULL,
+      {
+         { "auto",     "Auto" },
+         { "enabled",  "Enabled" },
+         { "disabled", "Disabled" },
+         { NULL, NULL },
+      },
+      "auto"
+   },
+   {
       "yabadabadoo_deinterlace",
       "Deinterlacing",
       NULL,

@@ -147,7 +147,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
       shift_temp = saturate_24(dsp->acc * 2);
    else if (instruction.part.shift == 2)
       shift_temp = (dsp->acc * 2) & 0xffffff;
-   else if (instruction.part.shift == 2)
+   else if (instruction.part.shift == 3)
       shift_temp = dsp->acc & 0xffffff;
 
    if (instruction.part.ewt)
@@ -207,9 +207,12 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
 
    address += (dsp->rbp << 11) * 2;
 
+   /* The address is 19 bits of words; sound RAM is the lower 0x40000: past
+      it a read gives 0 and a write is dropped, as in Mednafen (it indexed up
+      to 0x7FFFF words, past the 512 KB buffer, and wrote unmasked) */
    if (dsp->need_read)
    {
-      u16 temp = sound_ram_16[dsp->io_addr & 0x7ffff];
+      u16 temp = (dsp->io_addr & 0x40000) ? 0 : sound_ram_16[dsp->io_addr & 0x3ffff];
       if (dsp->need_nofl)
          dsp->mrd_value = temp << 8;
       else
@@ -220,11 +223,12 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
 
    if (dsp->need_write)
    {
-      sound_ram_16[dsp->io_addr] = dsp->write_data;
+      if (!(dsp->io_addr & 0x40000))
+         sound_ram_16[dsp->io_addr & 0x3ffff] = dsp->write_data;
       dsp->need_write = 0;
    }
 
-   dsp->io_addr = address;
+   dsp->io_addr = address & 0x7ffff;
 
    if (instruction.part.mrd)
    {
