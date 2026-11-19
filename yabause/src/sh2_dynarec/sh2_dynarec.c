@@ -7403,8 +7403,14 @@ int sh2_recompile_block(int addr)
     ba[slen-1]=-1;
   }
 
-  // A delayed branch whose slot holds TRAPA, SLEEP or an illegal opcode is
-  // data the decoder ran into (a branch in a slot is handled above):
+  // A delayed branch whose slot holds TRAPA, SLEEP, an illegal opcode or
+  // another branch is data the decoder ran into (on the SH-2 a branch in a
+  // slot is an illegal slot instruction). Branches in slots inside a block
+  // come from speculative compilation past an unconditional branch into the
+  // data after it: register allocation across them failed its own check
+  // ("fail:" in the log) and the code compiled before them went wrong
+  // (Marvel Super Heroes vs. Street Fighter and X-Men vs. Street Fighter
+  // fell into the BIOS on a special move, the code loaded for it). Also:
   // X-Men vs. Street Fighter and Marvel Super Heroes vs. Street Fighter put a
   // call's target address after their TRAPA #0x3E, where it decodes as BT/S
   // with the next TRAPA #0x3F in its slot. Compiled as a slot, that TRAPA
@@ -7413,7 +7419,8 @@ int sh2_recompile_block(int addr)
   // starts a block of its own.
   for(i=1;i<slen;i++) {
     if((itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP)&&
-       (itype[i]==SYSTEM||itype[i]==SYSCALL)) {
+       (itype[i]==SYSTEM||itype[i]==SYSCALL||itype[i]==UJUMP||itype[i]==RJUMP||
+        itype[i]==CJUMP||itype[i]==SJUMP)) {
       if(i-1>0) slen=i-1;
       else {
         itype[0]=NI;
