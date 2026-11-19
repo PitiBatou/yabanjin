@@ -58,6 +58,7 @@ struct ScspDsp
 
 struct ScspDspInterface dsp_inf;
 
+
 //saturate 24 bit signed integer
 static INLINE s32 saturate_24(s32 value)
 {
@@ -70,6 +71,8 @@ static INLINE s32 saturate_24(s32 value)
    return value;
 }
 
+/* One step as the hardware runs it, the reference for dsp_fast_exec (which
+   runs the program instead; dspbench in the workbench compares the two) */
 void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
 {
    u16* sound_ram_16 = (u16*)sound_ram;
@@ -324,9 +327,234 @@ u32 int_to_float(u32 i_val)
    return i_val;
 }
 
+/* The program decoded once (dsp_decode, after MPRO changes): its fields
+   unpacked per step, and each run of all-zero steps kept as one. A zero
+   step writes nothing; it sets INPUTS from MEMS[0] and ACC from TEMP and
+   FRC, which zero steps leave alone, so a run leaves the state one step
+   leaves. Its memory access hand-over (a read or write started the step
+   before) happens in the first step of the run either way. */
+enum
+{
+   DSP_IWT = 1 << 0, DSP_BSEL = 1 << 1, DSP_NEGB = 1 << 2, DSP_ZERO = 1 << 3,
+   DSP_XSEL = 1 << 4, DSP_YRL = 1 << 5, DSP_EWT = 1 << 6, DSP_TWT = 1 << 7,
+   DSP_FRCL = 1 << 8, DSP_TABLE = 1 << 9, DSP_ADREB = 1 << 10, DSP_NXADR = 1 << 11,
+   DSP_MRD = 1 << 12, DSP_MWT = 1 << 13, DSP_NOFL = 1 << 14, DSP_ADRL = 1 << 15
+};
+
+struct DspStep
+{
+   u16 flags;
+   u8 ira_kind;   /* 0 MEMS, 1 MIXS, 2 EXTS, 3 none (INPUTS kept) */
+   u8 ira_idx, iwa, tra, twa, coef, ewa, masa, ysel, shift;
+};
+
+static struct DspStep dsp_steps[128];
+static int dsp_nsteps, dsp_dirty = 1;
+
+static void dsp_decode(const struct ScspDsp *dsp)
+{
+   int i;
+   dsp_nsteps = 0;
+   for (i = 0; i < 128; i++)
+   {
+      union ScspDspInstruction in;
+      struct DspStep *st;
+      in.all = dsp->mpro[i];
+      if (in.all == 0 && i > 0 && dsp->mpro[i - 1] == 0)
+         continue;
+      st = &dsp_steps[dsp_nsteps++];
+      st->flags = (in.part.iwt ? DSP_IWT : 0) | (in.part.bsel ? DSP_BSEL : 0) |
+                  (in.part.negb ? DSP_NEGB : 0) | (in.part.zero ? DSP_ZERO : 0) |
+                  (in.part.xsel ? DSP_XSEL : 0) | (in.part.yrl ? DSP_YRL : 0) |
+                  (in.part.ewt ? DSP_EWT : 0) | (in.part.twt ? DSP_TWT : 0) |
+                  (in.part.frcl ? DSP_FRCL : 0) | (in.part.table ? DSP_TABLE : 0) |
+                  (in.part.adreb ? DSP_ADREB : 0) | (in.part.nxadr ? DSP_NXADR : 0) |
+                  (in.part.mrd ? DSP_MRD : 0) | (in.part.mwt ? DSP_MWT : 0) |
+                  (((in.all >> 8) & 1) ? DSP_NOFL : 0) | (in.part.adrl ? DSP_ADRL : 0);
+      if (in.part.ira <= 0x1f)
+      {
+         st->ira_kind = 0;
+         st->ira_idx = in.part.ira & 0x1f;
+      }
+      else if (in.part.ira <= 0x2f)
+      {
+         st->ira_kind = 1;
+         st->ira_idx = in.part.ira - 0x20;
+      }
+      else if (in.part.ira <= 0x31)
+      {
+         st->ira_kind = 2;
+         st->ira_idx = in.part.ira & 1;
+      }
+      else
+      {
+         st->ira_kind = 3;
+         st->ira_idx = 0;
+      }
+      st->iwa = in.part.iwa;
+      st->tra = in.part.tra;
+      st->twa = in.part.twa;
+      st->coef = in.part.coef;
+      st->ewa = in.part.ewa;
+      st->masa = in.part.masa;
+      st->ysel = in.part.ysel;
+      st->shift = in.part.shift;
+   }
+}
+
+/* One sample of the decoded program: ScspDspExec's steps, with the
+   registers in locals for the whole sample */
+static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
+{
+   u16 *const ram16 = (u16 *)sound_ram;
+   const u32 mdec = dsp->mdec_ct;
+   const u32 rbl_mask = (0x2000u << (dsp->rbl & 3)) - 1;
+   const u32 rbase = (u32)(dsp->rbp << 11) * 2;
+   s32 inputs = dsp->inputs, acc = dsp->acc, y_reg = dsp->y_reg, b = dsp->b, x = dsp->x;
+   u32 frc = dsp->frc_reg, adrs = dsp->adrs_reg, mrd_value = dsp->mrd_value, io_addr = dsp->io_addr;
+   int need_read = dsp->need_read, need_nofl = dsp->need_nofl, need_write = dsp->need_write;
+   u16 write_data = dsp->write_data;
+   s16 y = dsp->y;
+   s32 mul_out = dsp->mul_out;
+   int k;
+
+   for (k = 0; k < dsp_nsteps; k++)
+   {
+      const struct DspStep *const st = &dsp_steps[k];
+      const u32 f = st->flags;
+      s32 t, ye, shift_temp;
+      u32 xt;
+      s64 mul;
+
+      switch (st->ira_kind)
+      {
+         case 0: inputs = dsp->mems[st->ira_idx]; break;
+         case 1: inputs = dsp->mixs[st->ira_idx] << 4; break;
+         case 2: inputs = dsp->exts[st->ira_idx]; break;
+         default: break;
+      }
+
+      if (f & DSP_IWT)
+         dsp->mems[st->iwa] = mrd_value;
+
+      t = dsp->temp[(st->tra + mdec) & 0x7f];
+      if (f & DSP_BSEL)
+         b = acc;
+      else
+      {
+         b = t;
+         if (b & 0x800000)
+            b |= 0x3000000;
+      }
+      if (f & DSP_NEGB)
+         b = 0 - b;
+      if (f & DSP_ZERO)
+         b = 0;
+
+      x = (f & DSP_XSEL) ? inputs : t;
+
+      switch (st->ysel)
+      {
+         case 0: y = frc; break;
+         case 1:
+         {
+            const u16 c = dsp->coef[st->coef];
+            y = c;
+            if (c & 0x8000)
+               y |= 0xE000;
+            break;
+         }
+         case 2: y = (y_reg >> 11) & 0x1FFF; break;
+         default: y = (y_reg >> 4) & 0xFFF; break;
+      }
+      ye = y;
+      if (y & (1 << 12))
+         ye |= 0xffffe000;
+
+      if (f & DSP_YRL)
+         y_reg = inputs;
+
+      switch (st->shift)
+      {
+         case 0: shift_temp = saturate_24(acc); break;
+         case 1: shift_temp = saturate_24(acc * 2); break;
+         case 2: shift_temp = (acc * 2) & 0xffffff; break;
+         default: shift_temp = acc & 0xffffff; break;
+      }
+
+      if (f & DSP_EWT)
+         dsp->efreg[st->ewa] = (shift_temp >> 8) & 0xffff;
+
+      xt = x;
+      if (x & 0x800000)
+         xt |= 0xff000000;
+      mul = (s64)(s32)xt * (s64)ye;
+      mul_out = (s32)(u32)((u64)mul >> 12);
+      acc = (s32)((u32)((u64)mul >> 12) + (u32)b);
+      acc &= 0xffffff;
+      if (acc & 0x800000)
+         acc |= 0xff000000;
+
+      if (f & DSP_TWT)
+         dsp->temp[(st->twa + mdec) & 0x7f] = shift_temp & 0xffffff;
+
+      if (f & DSP_FRCL)
+         frc = (st->shift == 3) ? (u32)(shift_temp & 0xFFF) : (u32)((shift_temp >> 11) & 0x1FFF);
+
+      /* the access the step before started; the address only matters to a
+         step that starts one */
+      if (need_read)
+      {
+         const u16 v = (io_addr & 0x40000) ? 0 : ram16[io_addr & 0x3ffff];
+         mrd_value = need_nofl ? (u32)v << 8 : (u32)(float_to_int(v) & 0xffffff);
+         need_read = need_nofl = 0;
+      }
+      if (need_write)
+      {
+         if (!(io_addr & 0x40000))
+            ram16[io_addr & 0x3ffff] = write_data;
+         need_write = 0;
+      }
+
+      if (f & (DSP_MRD | DSP_MWT))
+      {
+         u32 address = dsp->madrs[st->masa];
+         if (!(f & DSP_TABLE))
+            address += mdec;
+         if (f & DSP_ADREB)
+            address += adrs & 0xfff;
+         if (f & DSP_NXADR)
+            address += 1;
+         address &= (f & DSP_TABLE) ? 0xffff : rbl_mask;
+         address += rbase;
+         io_addr = address & 0x7ffff;
+         if (f & DSP_MRD)
+         {
+            need_read = 1;
+            need_nofl = (f & DSP_NOFL) != 0;
+         }
+         if (f & DSP_MWT)
+         {
+            need_write = 1;
+            write_data = (f & DSP_NOFL) ? (u16)(shift_temp >> 8) : (u16)int_to_float(shift_temp);
+         }
+      }
+
+      if (f & DSP_ADRL)
+         adrs = (st->shift == 3) ? (u32)((shift_temp >> 12) & 0xFFF) : (u16)(inputs >> 16);
+   }
+
+   dsp->inputs = inputs; dsp->acc = acc; dsp->y_reg = y_reg; dsp->b = b; dsp->x = x; dsp->y = y;
+   dsp->frc_reg = frc; dsp->adrs_reg = adrs; dsp->mrd_value = mrd_value; dsp->io_addr = io_addr;
+   dsp->need_read = need_read; dsp->need_nofl = need_nofl; dsp->need_write = need_write;
+   dsp->write_data = write_data; dsp->mul_out = mul_out;
+   dsp->shifted = acc & 0x3ffffff;
+}
+
 void int_set_mpro(u64 input, u32 addr)
 {
    scsp_dsp.mpro[addr] = input;
+   dsp_dirty = 1;
 }
 
 void int_set_coef(u32 input, u32 addr)
@@ -770,8 +998,12 @@ void scsp_dsp_int_exec()
 {
    int i;
 
-   for (i = 0; i < 128; i++)
-      ScspDspExec(&scsp_dsp, i, SoundRam);
+   if (dsp_dirty)
+   {
+      dsp_decode(&scsp_dsp);
+      dsp_dirty = 0;
+   }
+   dsp_fast_exec(&scsp_dsp, SoundRam);
 
    scsp_dsp.mdec_ct--;
 
@@ -782,6 +1014,7 @@ void scsp_dsp_int_exec()
 void scsp_dsp_int_init()
 {
    memset(&scsp_dsp, 0, sizeof(struct ScspDsp));
+   dsp_dirty = 1;
 
    dsp_inf.get_effect_out = int_get_effect_out;
    dsp_inf.set_coef = int_set_coef;
