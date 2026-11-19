@@ -55,6 +55,22 @@ scubp_struct * ScuBP;
 volatile ScuDmaNow_struct ScuDmaNow;
 /* Bit i set: CT[i] steps after the current bus moves (MC0-MC3 reads) */
 static u32 incMask = 0;
+
+/* Immediate DMA ends still to come, per level (see ScuDmaEndLater) */
+static struct
+{
+   s32 left;   /* SH-2 cycles until the end */
+   u8 pending;
+} scu_dma_end[3];
+
+/* SH-2 cycles of the current line already ticked by ScuDecilineTick */
+static u32 scu_line_ticked;
+
+/* Set once ends can be ticked finer than a line: by ScuDecilineTick (the
+   ARM64 recompiler) or ScuExec every tenth of a line (the interpreter's
+   deciline mode). Until then an end is sent at once, as before: due only at
+   the line's end, a chain of short DMAs falls behind */
+static int scu_fine_ticks;
 static void ScuTestInterruptMask(void);
 static void ScuWriteIST(u32 val);
 struct ScuDspInterface scu_dsp_inf;
@@ -117,6 +133,7 @@ void ScuReset(void) {
    ScuRegs->D0MD = ScuRegs->D1MD = ScuRegs->D2MD = 0x7;
    ScuRegs->DSTP = 0x0;
    ScuRegs->DSTA = 0x0;
+   memset(scu_dma_end, 0, sizeof(scu_dma_end));
 
    ScuDsp->ProgControlPort.all = 0;
    ScuRegs->PDA = 0x0;
@@ -1509,6 +1526,59 @@ static void ScuDmaTestMax(u32 entries, u32 bytes)
 }
 #endif
 
+/* Immediate DMA moves its data at once, but ends (the level's DSTA
+   operation bit clears and its end interrupt is sent) only after the time a
+   transfer of that size takes: 4 bytes an SH-2 cycle, the rate of the timed
+   path (use_scu_dma_timing). Sent at once, the ends of a run of DMAs started
+   from interrupt handlers reach a recompiled SH-2 together at its next slice
+   boundary, beside VBlank-IN: X-Men vs. Street Fighter's loader then takes
+   VBlank-IN inside SBL's DMA-end dispatch and never clears its busy flag
+   (white title with port 2 empty). */
+static void ScuDmaEndNow(int level)
+{
+   scu_dma_end[level].pending = 0;
+   ScuRegs->DSTA &= ~(0x10u << (4 * level));
+   switch (level)
+   {
+      case 0: ScuSendLevel0DMAEnd(); break;
+      case 1: ScuSendLevel1DMAEnd(); break;
+      case 2: ScuSendLevel2DMAEnd(); break;
+   }
+}
+
+static void ScuDmaEndLater(int level, u32 bytes)
+{
+   /* A level restarted before its last end: that end comes first */
+   if (scu_dma_end[level].pending)
+      ScuDmaEndNow(level);
+   ScuRegs->DSTA |= 0x10u << (4 * level);
+   scu_dma_end[level].left = (s32)((bytes + 3) / 4);
+   scu_dma_end[level].pending = 1;
+   if (!scu_fine_ticks)
+      ScuDmaEndNow(level);
+}
+
+static void ScuDmaEndTick(u32 cycles)
+{
+   int level;
+
+   for (level = 0; level < 3; level++)
+      if (scu_dma_end[level].pending && (scu_dma_end[level].left -= (s32)cycles) <= 0)
+         ScuDmaEndNow(level);
+}
+
+/* The recompiler's frame loop (linkage_arm64.s) runs ScuExec once a line but
+   the SH-2s in tenths of a line: it calls this after every tenth, so an end
+   due inside a line arrives in the next tenth, as a chain of short DMAs each
+   started from the last one's end needs (Marvel vs. Street Fighter's sprite
+   uploads). ScuExec then ticks only the rest of the line */
+void ScuDecilineTick(u32 cycles)
+{
+   scu_fine_ticks = 1;
+   scu_line_ticked += cycles;
+   ScuDmaEndTick(cycles);
+}
+
 static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
    u8 ReadAdd, WriteAdd;
 
@@ -1604,17 +1674,7 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
       ScuDmaTestMax(ScuDmaNow.entries, bytes);
 #endif
 
-      switch(dmainfo->mode) {
-         case 0:
-            ScuSendLevel0DMAEnd();
-            break;
-         case 1:
-            ScuSendLevel1DMAEnd();
-            break;
-         case 2:
-            ScuSendLevel2DMAEnd();
-            break;
-      }
+      ScuDmaEndLater(dmainfo->mode, bytes);
    }
    else {
       // Direct DMA
@@ -1638,17 +1698,7 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
       DoDMA(dmainfo->ReadAddress, ReadAdd, dmainfo->WriteAddress, WriteAdd,
             dmainfo->TransferNumber);
 
-      switch(dmainfo->mode) {
-         case 0:
-            ScuSendLevel0DMAEnd();
-            break;
-         case 1:
-            ScuSendLevel1DMAEnd();
-            break;
-         case 2:
-            ScuSendLevel2DMAEnd();
-            break;
-      }
+      ScuDmaEndLater(dmainfo->mode, dmainfo->TransferNumber);
    }
    ScuDmaNow.active = 0;
 }
@@ -2356,6 +2406,11 @@ void ScuExec(u32 cycles) {
    u32 timing = cycles / 2;
    int scu_dma_cycles = cycles;
    int real_timing = 1;
+
+   if (yabsys.DecilineMode)
+      scu_fine_ticks = 1;
+   ScuDmaEndTick(cycles > scu_line_ticked ? cycles - scu_line_ticked : 0);
+   scu_line_ticked = 0;
 
 #ifdef HAVE_PLAY_JIT
    if (yabsys.use_scu_dsp_jit)
@@ -4274,7 +4329,7 @@ int ScuSaveState(void ** stream)
 {
    int offset;
 
-   offset = MemStateWriteHeader(stream, "SCU ", 1);
+   offset = MemStateWriteHeader(stream, "SCU ", 2);
 
    // Write registers and internal variables
    MemStateWrite((void *)ScuRegs, sizeof(Scu), 1, stream);
@@ -4282,18 +4337,26 @@ int ScuSaveState(void ** stream)
    // Write DSP area
    MemStateWrite((void *)ScuDsp, sizeof(scudspregs_struct), 1, stream);
 
+   // Version 2: immediate DMA ends still to come
+   MemStateWrite((void *)scu_dma_end, sizeof(scu_dma_end), 1, stream);
+
    return MemStateFinishHeader(stream, offset);
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-int ScuLoadState(const void * stream, UNUSED int version, int size)
+int ScuLoadState(const void * stream, int version, int size)
 {
    // Read registers and internal variables
    MemStateRead((void *)ScuRegs, sizeof(Scu), 1, stream);
 
    // Read DSP area
    MemStateRead((void *)ScuDsp, sizeof(scudspregs_struct), 1, stream);
+
+   if (version >= 2)
+      MemStateRead((void *)scu_dma_end, sizeof(scu_dma_end), 1, stream);
+   else
+      memset(scu_dma_end, 0, sizeof(scu_dma_end));
 
    return size;
 }

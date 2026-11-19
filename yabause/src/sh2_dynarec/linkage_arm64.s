@@ -249,6 +249,9 @@ cc_interrupt:
 	.global	cc_interrupt_master
 	.type	cc_interrupt_master, %function
 cc_interrupt_master:
+	/* SCU DMA ends due in the tenth of a line that just ran (scu.c) */
+	ldr	w0, [x28, #DL_DECILINECYCLES]
+	bl	ScuDecilineTick
 	/* the 68K runs after every deciline, as in the interpreter's loop (yabause.c): decilines
 	   0-8 are owed (m68k_owed_decilines++, scsp.c runs them when due), the line's last one
 	   runs at nextline */

@@ -271,6 +271,7 @@ int ScuInit(void);
 void ScuDeInit(void);
 void ScuReset(void);
 void ScuExec(u32 timing);
+void ScuDecilineTick(u32 cycles);
 
 u8 FASTCALL	ScuReadByte(u32);
 u16 FASTCALL	ScuReadWord(u32);
