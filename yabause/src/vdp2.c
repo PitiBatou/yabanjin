@@ -459,6 +459,9 @@ void Vdp2VBlankIN(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2VBlankIN
 #endif
+   /* a manual frame change asked for before this VBlank: the swap below
+      (Vdp2DrawEnd) clears the flag before the status is ended */
+   const int manual_change = Vdp1External.manualchange;
    /* a list modelled as still drawing is complete first if the frame
       changes here (Vdp2DrawEnd); otherwise the chip draws on through the
       VBlank, as in Beetle */
@@ -498,7 +501,7 @@ void Vdp2VBlankIN(void) {
    /* I'm not 100% sure about this, but it seems that when using manual change
    we should swap framebuffers in the "next field" and thus, clear the CEF...
    now we're lying a little here as we're not swapping the framebuffers. */
-   if (Vdp1External.manualchange) Vdp1Regs->EDSR >>= 1;
+   if (manual_change) Vdp1Regs->EDSR >>= 1;
 
    Vdp2Regs->TVSTAT |= 0x0008;
    ScuSendVBlankIN();
@@ -1031,6 +1034,10 @@ void Vdp2VBlankOUT(void) {
          Vdp1External.changerequest = 0;
          vdp1_draw_pending = 1;
          VIDSoftVdp1SwapAtVBlankOut();
+         /* the frame change ends the shown frame's status, as at VBlank-IN
+            (BEF <- CEF, CEF <- 0): Virtual On asks for its change in the
+            VBlank and starts the next list only once CEF reads 0 */
+         Vdp1Regs->EDSR >>= 1;
          vblank_change = 1;
       }
       Vdp2LinesCatchUp(vblank_change);
