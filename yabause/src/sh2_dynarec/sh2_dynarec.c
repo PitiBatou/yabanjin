@@ -3268,6 +3268,23 @@ void ds_assemble(int i,struct regstat *i_regs)
 }
 
 // Is the branch target a valid internal jump?
+/* Back-ups to a branch target in one block's decoding (sh2_recompile_block),
+   and the targets backed up to */
+#define MAX_BACKUPS 1024
+#define MAX_BACKED 64
+static int n_backups, n_backed;
+static u32 backed[MAX_BACKED];
+
+/* Past MAX_BACKUPS, a target backed up to and the instruction after it (the
+   back-up is taken when either is data) are no longer skipped as data */
+static int keep_as_code(u32 addr)
+{
+  int k;
+  if(n_backups<=MAX_BACKUPS) return 0;
+  for(k=0;k<n_backed;k++) if(addr==backed[k]||addr==backed[k]+2) return 1;
+  return 0;
+}
+
 int internal_branch(int addr)
 {
   if(addr&1) return 0; // Indirect (register) jump
@@ -6659,6 +6676,7 @@ int sh2_recompile_block(int addr)
   /* Pass 10: garbage collection / free memory */
 
   slen=MAXBLOCK;
+  n_backups=n_backed=0;
 
   //printf("addr = %x source = %x %x\n", addr,source,source[0]);
   
@@ -7297,11 +7315,22 @@ int sh2_recompile_block(int addr)
       }
     }
 
-    // If the branch target was previously identified as data, back up
+    // If the branch target was previously identified as data, back up.
+    // Decoding from the target can mark it as data again (a constant pool
+    // skipped after an unconditional branch ends before the next branch
+    // target, and this branch is past it), and the next pass over this branch
+    // backs up again, forever (King of Fighters '95 hung in the recompiler).
+    // Past MAX_BACKUPS in one block, the constant pool skip stops at every
+    // target backed up to and the instruction after it (keep_as_code), so
+    // they stay code and the decoding ends.
     if(ba[i]>start&&ba[i]<start+i*2) {
       //assert(itype[(ba[i]-start)>>1]!=DATA);
       if(itype[(ba[i]-start)>>1]==DATA||itype[(ba[i]+2-start)>>1]==DATA) {
+        int k;
         //printf("back up and redecode %x\n",ba[i]);
+        n_backups++;
+        for(k=0;k<n_backed&&backed[k]!=ba[i];k++);
+        if(k==n_backed&&n_backed<MAX_BACKED) backed[n_backed++]=ba[i];
         i=(ba[i]-2-start)>>1;
         continue;
       }
@@ -7337,7 +7366,8 @@ int sh2_recompile_block(int addr)
         }
         // Skip constant pool
         // FIXME: check pagelimit
-        while(start+i*2+2<=lastconst&&start+i*2+2<firstbt&&start+i*2+1024<writelimit&&i<MAXBLOCK-1) {
+        while(start+i*2+2<=lastconst&&start+i*2+2<firstbt&&start+i*2+1024<writelimit&&i<MAXBLOCK-1&&
+              !keep_as_code(start+i*2+2)) {
           i++;
           rs1[i]=-1;
           rs2[i]=-1;
