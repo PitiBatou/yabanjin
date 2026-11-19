@@ -19,10 +19,9 @@
 
 /* SH-2 divide unit, 64-bit / 32-bit signed divide without a 64-bit division.
  *
- * Gives exactly what the former `s64 quotient = dividend / divisor; s32 remainder = dividend % divisor;`
- * gave, quirks included, but on 32-bit ARM that expression is a libgcc call (__aeabi_ldivmod, ~200
- * cycles). Here: magnitudes, then a 64/32 unsigned divide from two 32-bit divides (one hardware udiv
- * each on the Cortex-A7; Hacker's Delight, "divlu").
+ * On 32-bit ARM a 64-bit division is a libgcc call (__aeabi_ldivmod, ~200 cycles). Here: magnitudes,
+ * then a 64/32 unsigned divide from two 32-bit divides (one hardware udiv each on the Cortex-A7;
+ * Hacker's Delight, "divlu"), with the overflow rules of the SH7604 as Mednafen models them.
  */
 
 #ifndef SH2DIVU_H
@@ -71,11 +70,32 @@ static INLINE u32 SH2DivU64by32(u32 u1, u32 u0, u32 v, u32 *r)
    return q1 * b + q0;
 }
 
-/* DVDNTH:DVDNTL / DVSR (signed), dvsr != 0. Returns 1 on overflow, else 0. *l / *h get the new DVDNTL /
- * DVDNTH: quotient / remainder, or on overflow 0x7FFFFFFF (positive) or 0x80000000 (negative) / 0xFFFFFFFE.
- * Like the former code: a quotient from -1 down to -2^32 is not an overflow (DVDNTL = its low word), and
- * 0x8000000000000000 / -1 wraps to a negative quotient (a negative overflow). */
-static INLINE int SH2DivS64by32(u32 dvsr, u32 h, u32 l, u32 *nl, u32 *nh)
+/* The divider's state after an overflowing 64/32 divide: three steps of its
+ * non-restoring algorithm (Mednafen's DIVU64_Partial). DVDNTH is the high
+ * word; DVDNTL the low word when the overflow interrupt is enabled. */
+static INLINE u64 SH2DivPartial64(u64 dividend, u32 divisor)
+{
+   int m = divisor >> 31, q = dividend >> 63, x;
+
+   for (x = 0; x < 3; x++)
+   {
+      if (!(q ^ m))
+         dividend -= (u64)divisor << 32;
+      else
+         dividend += (u64)divisor << 32;
+      q = dividend >> 63;
+      dividend = (dividend << 1) | (u64)(q ^ 1 ^ m);
+   }
+   return dividend;
+}
+
+/* DVDNTH:DVDNTL / DVSR (signed), dvsr != 0, as the SH7604 divides (Mednafen's
+ * DIVU_S64_S32). Returns 1 on overflow, else 0; *l / *h get the new DVDNTL /
+ * DVDNTH. A quotient outside -2^31+1 .. 2^31-1 overflows, except +2^31 from
+ * an exact division by a negative divisor. On overflow DVDNTH holds the
+ * divider's partial result and DVDNTL 0x7FFFFFFF or 0x80000000 by the sign
+ * of DVDNTH ^ DVSR, or the partial result's low word when ovfie is set. */
+static INLINE int SH2DivS64by32(u32 dvsr, u32 h, u32 l, u32 *nl, u32 *nh, int ovfie)
 {
    int nneg = (s32) h < 0;
    int qneg = nneg != ((s32) dvsr < 0);
@@ -88,33 +108,29 @@ static INLINE int SH2DivS64by32(u32 dvsr, u32 h, u32 l, u32 *nl, u32 *nh)
       u1 = ~h + (l == 0);
    }
 
-   if (u1 >= v)
+   if (u1 < v)
    {
-      /* |quotient| >= 2^32 */
-      if (qneg && u1 == v && u0 < v)
+      q = SH2DivU64by32(u1, u0, v, &r);
+      if (!qneg && q == 0x80000000 && (s32) dvsr < 0 && r == 0)
       {
-         /* quotient = -2^32 exactly: not an overflow for the former code */
-         *nl = 0;
-         *nh = nneg ? 0 - u0 : u0;
+         *nl = q;
+         *nh = 0;
          return 0;
       }
-      if (h == 0x80000000 && l == 0 && dvsr == 0xFFFFFFFF)
-         qneg = 1;
-      *nl = qneg ? 0x80000000 : 0x7FFFFFFF;
-      *nh = 0xFFFFFFFE;
-      return 1;
+      if (q <= 0x7FFFFFFF)
+      {
+         *nl = qneg ? 0 - q : q;
+         *nh = nneg ? 0 - r : r;
+         return 0;
+      }
    }
 
-   q = SH2DivU64by32(u1, u0, v, &r);
-   if (!qneg && q > 0x7FFFFFFF)
    {
-      *nl = 0x7FFFFFFF;
-      *nh = 0xFFFFFFFE;
-      return 1;
+      u64 t = SH2DivPartial64(((u64) h << 32) | l, dvsr);
+      *nh = (u32) (t >> 32);
+      *nl = ovfie ? (u32) t : 0x7FFFFFFF + ((s32) (h ^ dvsr) < 0);
    }
-   *nl = qneg ? 0 - q : q;
-   *nh = nneg ? 0 - r : r;
-   return 0;
+   return 1;
 }
 
 #endif

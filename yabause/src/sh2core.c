@@ -1732,12 +1732,12 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
          {
             // the former s64 / s32 and % (a libgcc call on 32-bit ARM), bit for bit: sh2divu.h
             u32 nl, nh;
-            int overflow = SH2DivS64by32(sh->onchip.DVSR, sh->onchip.DVDNTH, val, &nl, &nh);
+            int overflow = SH2DivS64by32(sh->onchip.DVSR, sh->onchip.DVDNTH, val, &nl, &nh, sh->onchip.DVCR & 2);
 
             if (overflow)
                sh->onchip.DVCR |= 1;
             sh->onchip.DVDNTL = nl;
-            sh->onchip.DVDNTH = nh; // fix me (on overflow)
+            sh->onchip.DVDNTH = nh;
 
             if (overflow && (sh->onchip.DVCR & 0x2))
                SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (MSH2->onchip.IPRA >> 12) & 0xF);
