@@ -30,6 +30,7 @@ typedef struct SH2_struct SH2_struct;
 
 u8 * T1MemoryInit(u32);
 void T1MemoryDeInit(u8 *);
+void YabReleasePages(void *p, size_t size);
 
 static INLINE u8 T1ReadByte(u8 * mem, u32 addr)
 {

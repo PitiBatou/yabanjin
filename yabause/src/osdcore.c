@@ -121,6 +121,11 @@ void OSDPushMessage(int msgtype, int ttl, const char * format, ...)
    vsprintf(message, format, arglist);
    va_end(arglist);
 
+   /* A message still showing is replaced, so its copy is freed here: only
+      OSDDisplayMessages frees one that ran out, and a frontend that never
+      draws the OSD (libretro) never calls it */
+   if (osdmessages[msgtype].timeleft > 0)
+      free(osdmessages[msgtype].message);
    osdmessages[msgtype].type = msgtype;
    osdmessages[msgtype].message = strdup(message);
    osdmessages[msgtype].timetolive = ttl;

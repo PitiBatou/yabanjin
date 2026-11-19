@@ -4159,6 +4159,7 @@ void VIDSoftDeInit(void)
               vdp1_st_eager, vdp1_st_captured, vdp1_st_run, vdp1_st_sync, vdp1_st_replaced, vdp1_st_backoffs);
    }
    vdp1_job[0].pending = vdp1_job[1].pending = 0;
+   TitanReleaseMemory();
 
    if (dispbuffer)
    {

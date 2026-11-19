@@ -6167,6 +6167,10 @@ void sh2_dynarec_cleanup()
   // took the pages away from under the library, so the next access (and a
   // later sh2_dynarec_init for another game) faulted. Just drop exec rights.
   if (mprotect ((void *)BASE_ADDR, 1<<TARGET_SIZE_2, PROT_READ | PROT_WRITE) != 0) {printf("mprotect() failed\n");}
+  // The next sh2_dynarec_init starts the buffer over and rebuilds the memory
+  // map entry by entry: their pages go back to the system between games
+  YabReleasePages((void *)BASE_ADDR, 1<<TARGET_SIZE_2);
+  YabReleasePages(memory_map, sizeof(memory_map));
 #else
   if (munmap ((void *)BASE_ADDR, 1<<TARGET_SIZE_2) < 0) {printf("munmap() failed\n");}
 #endif

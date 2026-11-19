@@ -22,6 +22,7 @@
 #include "../vidshared.h"
 #include "../vidsoft.h"
 #include "../threads.h"
+#include "../memory.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -530,13 +531,14 @@ int TitanInit()
       tt_context.inited = 1;
    }
 
-   /* Freshly calloc()ed buffers are already zero; clearing them again would
-    * make all 6 x 1.4 MB resident, while a normal-resolution game only ever
-    * touches the first half of each. Re-inits clear the old contents. */
+   /* Freshly calloc()ed buffers are already zero; a memset would make all
+    * six resident, while a normal-resolution game only ever touches the
+    * first half of each. Re-inits zero the old contents by handing the pages
+    * back, which keeps them out of memory until they are drawn to again. */
    for(i = 0;i < 6;i++)
    {
       if (reinit)
-         memset(tt_context.vdp2framebuffer[i], 0, sizeof(struct PixelData) * 704 * TitanLayerRows(i));
+         YabReleasePages(tt_context.vdp2framebuffer[i], sizeof(struct PixelData) * 704 * TitanLayerRows(i));
       tt_context.layer_dirtied[i] = 0;
    }
 
@@ -563,6 +565,20 @@ void TitanErase()
       tt_context.layer_dirtied[i] = 0;
       tt_context.row_base[i] = vdp2_interlace && vdp2_is_odd_frame && i != TITAN_SPRITE ? 256 : 0;
    }
+}
+
+/* Titan keeps its buffers and threads from one game to the next (TitanInit
+   allocates them once); between games their contents are dead, so their
+   memory goes back to the system. The render threads must be idle */
+void TitanReleaseMemory(void)
+{
+   int i;
+
+   if (!tt_context.inited)
+      return;
+   for(i = 0;i < 6;i++)
+      YabReleasePages(tt_context.vdp2framebuffer[i], sizeof(struct PixelData) * 704 * TitanLayerRows(i));
+   YabReleasePages(tt_context.backscreen, sizeof(struct PixelData) * 704 * 512);
 }
 
 int TitanDeInit()

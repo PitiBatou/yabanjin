@@ -97,6 +97,7 @@ u32 TitanLayerHash(int layer);
 
 int TitanInit();
 int TitanDeInit();
+void TitanReleaseMemory(void);
 void TitanErase();
 
 void TitanSetResolution(int width, int height);

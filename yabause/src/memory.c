@@ -27,8 +27,13 @@
 #endif
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <ctype.h>
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 #include "memory.h"
 #include "coffelf.h"
@@ -107,6 +112,32 @@ u8 * T1MemoryInit(u32 size)
 }
 
 //////////////////////////////////////////////////////////////////////////////
+
+/* Zeroes [p, p+size) without making it resident: the pages wholly inside
+   go back to the system (private anonymous memory reads as zero when next
+   touched) and the partial pages at the ends are cleared in place. For large
+   buffers a resident core keeps between games, so it does not hold their
+   memory meanwhile, nor fault all of it in to clear it */
+void YabReleasePages(void *p, size_t size)
+{
+#if defined(MADV_DONTNEED)
+   const uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+   const uintptr_t start = (uintptr_t)p, end = start + size;
+   uintptr_t lo = (start + page - 1) & ~(page - 1);
+   uintptr_t hi = end & ~(page - 1);
+
+   if (!p)
+      return;
+   if (hi > lo && madvise((void *)lo, hi - lo, MADV_DONTNEED) == 0)
+   {
+      memset(p, 0, lo - start);
+      memset((void *)hi, 0, end - hi);
+      return;
+   }
+#endif
+   if (p)
+      memset(p, 0, size);
+}
 
 void T1MemoryDeInit(u8 * mem)
 {

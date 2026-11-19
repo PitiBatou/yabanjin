@@ -489,6 +489,17 @@ void YabauseDeInit(void) {
    }
    BupRam = NULL;
 
+   /* The CD block's SH-1 memory, allocated by every YabauseInit */
+   if (SH1Rom)
+      T2MemoryDeInit(SH1Rom);
+   SH1Rom = NULL;
+   if (SH1Dram)
+      T2MemoryDeInit(SH1Dram);
+   SH1Dram = NULL;
+   if (SH1MpegRom)
+      T2MemoryDeInit(SH1MpegRom);
+   SH1MpegRom = NULL;
+
    CartDeInit();
    Cs2DeInit();
    ScuDeInit();
