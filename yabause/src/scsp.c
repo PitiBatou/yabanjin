@@ -2144,15 +2144,15 @@ scsp_slot_set_b (u32 s, u32 a, u8 d)
       else
         slot->fsft = ((d >> 3) & 7) ^ 7;
 
-      slot->finct = (slot->finct & 0x7F80) + ((d & 3) << (8 + 7));
-      slot->finc = (0x20000 + slot->finct) >> slot->fsft;
+      slot->finct = (slot->finct & 0x7F80) + ((d & 7) << (8 + 7));
+      slot->finc = (0x20000 ^ slot->finct) >> slot->fsft;
 
       scsp_slot_refresh_einc (slot, 0xF);
       return;
 
     case 0x11: // FNS(low byte)
-      slot->finct = (slot->finct & 0x18000) + (d << 7);
-      slot->finc = (0x20000 + slot->finct) >> slot->fsft;
+      slot->finct = (slot->finct & 0x38000) + (d << 7);
+      slot->finc = (0x20000 ^ slot->finct) >> slot->fsft;
       return;
 
     case 0x12: // LFORE/LFOF/PLFOWS
@@ -2388,7 +2388,10 @@ scsp_slot_set_w (u32 s, s32 a, u16 d)
       else
         slot->fsft = (((d >> 11) & 7) ^ 7);
 
-      slot->finc = ((0x400 + (d & 0x3FF)) << 7) >> slot->fsft;
+      /* FNS is 11 bits: bit 10 flips the implied leading 1 (Mednafen,
+         Ymir), so 0x500 steps at 0.25 + 0x100/1024, not 1.25 + that */
+      slot->finct = (d & 0x7FF) << 7;
+      slot->finc = (0x20000 ^ slot->finct) >> slot->fsft;
 
       scsp_slot_refresh_einc (slot, 0xF);
       return;
