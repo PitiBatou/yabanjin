@@ -558,6 +558,9 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val);
 u32 FASTCALL AddressArrayReadLong(SH2_struct *sh, u32 addr);
 void FASTCALL AddressArrayWriteLong(SH2_struct *sh, u32 addr, u32 val);
 
+/* Set for the games whose reads of the data array, with the cache on in
+   four-way mode, need nonzero contents (sh2core.c, DataArrayStandIn) */
+extern int sh2_data_array_standin;
 u8 FASTCALL DataArrayReadByte(SH2_struct *sh, u32 addr);
 u16 FASTCALL DataArrayReadWord(SH2_struct *sh, u32 addr);
 u32 FASTCALL DataArrayReadLong(SH2_struct *sh, u32 addr);

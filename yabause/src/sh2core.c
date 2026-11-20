@@ -1894,13 +1894,17 @@ void FASTCALL AddressArrayWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
 
 // Without the cache model the data array holds no cached lines, only what was
 // written to it. With the cache on in four-way mode the hardware returns
-// whatever lines are cached; the stand-in is the 4 KB of memory around the
-// CPU's last known PC, code being the likeliest thing cached. A program that
-// reads stray addresses there sees memory, not an empty array (Dark Savior's
-// map scan ends on the first nonzero byte, reading zeros it runs for hours).
+// whatever lines are cached. For the games listed in libretro.c the stand-in
+// is the 4 KB at the CPU's last known PC: code under the interpreter, the BIOS
+// under the recompiler, which does not keep it. Dark Savior's map scan reads
+// stray addresses there and ends on the first nonzero byte (on zeros it runs
+// for hours). Other games read the buffer: Whizz waits for a zero at one such
+// address (0x86053960, a pointer plus a stray index) and on the stand-in never
+// gets past its loading screen.
+int sh2_data_array_standin;
 static INLINE int DataArrayStandIn(SH2_struct *sh)
 {
-   return (sh->onchip.CCR & 0x09) == 0x01;
+   return sh2_data_array_standin && (sh->onchip.CCR & 0x09) == 0x01;
 }
 static INLINE u32 DataArrayStandInAddr(SH2_struct *sh, u32 addr)
 {

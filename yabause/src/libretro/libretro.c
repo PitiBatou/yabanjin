@@ -2206,7 +2206,14 @@ static void game_settings_for_disc(void)
       "GS-9060",                /* Virtua Cop (Japan): effects missing without it */
       "T-1201G",                /* Street Fighter - Real Battle on Film (Japan): the same */
    };
+   /* Reads of the SH-2 cache's data array return nonzero stand-in contents
+      (sh2core.c, DataArrayStandIn) */
+   static const char *const data_array_standin[] = {
+      "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan): its map scan */
+   };
    vdp1_every_frame_game = game_in_list(every_frame, sizeof(every_frame) / sizeof(every_frame[0]));
+   sh2_data_array_standin = game_in_list(data_array_standin,
+                                         sizeof(data_array_standin) / sizeof(data_array_standin[0]));
    sound_dsp_game = game_in_list(sound_dsp, sizeof(sound_dsp) / sizeof(sound_dsp[0]));
    sound_dsp_apply();
    Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
