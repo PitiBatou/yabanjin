@@ -15,6 +15,8 @@ Mednafen's behaviour as the reference, and checked on the device.
 - `main`: moves only by fast-forward from `dev`, to a commit that passed the headless bench (every
   test game, picture by picture against the previous run) and was played on the device.
 - elderica's `aarch64-dynarec` is the upstream; it comes in by merge.
+- `experimental`: larger or riskier work from `dev` (speed work), merged into `dev` once it has passed
+  the bench and play on the device.
 
 ## Our changes
 
@@ -23,7 +25,10 @@ Each commit says what it changes, why, and what was checked.
 - **SH-2 recompiler:** counting idle loops skipped on the slave only; TRAPA keeps the lowered r15;
   a write to SR lets a pending interrupt in; register tables sized for every register; a TRAPA or a
   branch in a delay slot ends the block; a block's decoding can't back up to a branch target
-  forever; per-game SH-2 cache effects (Astal, Dark Savior, Dragon Force II).
+  forever; per-game SH-2 cache effects (Astal, Dark Savior, Dragon Force II). A store of the value
+  already in RAM leaves compiled code alone; the trapped writes to a code page's data are limited
+  per page and frame; the linker takes a dirty block from the hash table before walking the page's
+  list.
 - **SH-2:** cache data array reads return memory near the PC when no cache is modelled; the
   divider's overflow results as Mednafen models them.
 - **SMPC:** a peripheral-only INTBACK answers at once; the clock change keeps its VBlanks pending;
