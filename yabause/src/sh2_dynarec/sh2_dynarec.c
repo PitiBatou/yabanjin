@@ -1117,12 +1117,23 @@ void remove_hash(int vaddr)
   }
 }
 
+// Whether a code address lies in the same eighth of the translation cache
+// as base, counted from the cache's start. Shifted absolute addresses only
+// agree with the cache's eighths when it starts on a 2 MB boundary; the
+// static buffer doesn't, so the expiry missed the records in the eighths'
+// tails (the last one's never), and blocks overwritten after a wrap were
+// still entered or verified (crashes in recompiled code and in memcmp).
+static INLINE int same_region(pointer p,pointer base,int shift)
+{
+  return ((p-(pointer)BASE_ADDR)>>shift)==((base-(pointer)BASE_ADDR)>>shift);
+}
+
 void ll_remove_matching_addrs(struct ll_entry **head,pointer addr,int shift)
 {
   struct ll_entry *next;
   while(*head) {
-    if(((pointer)((*head)->addr)>>shift)==(addr>>shift) || 
-       ((pointer)(((char *)(*head)->addr)-MAX_OUTPUT_BLOCK_SIZE)>>shift)==(addr>>shift))
+    if(same_region((pointer)(*head)->addr,addr,shift) ||
+       same_region((pointer)(*head)->addr-MAX_OUTPUT_BLOCK_SIZE,addr,shift))
     {
       inv_debug("EXP: Remove pointer to %x (%x)\n",(int)(pointer)(*head)->addr,(*head)->vaddr);
       remove_hash((*head)->vaddr);
@@ -1158,8 +1169,8 @@ void ll_kill_pointers(struct ll_entry *head,pointer addr,int shift)
   while(head) {
     pointer ptr=get_pointer(head->addr);
     inv_debug("EXP: Lookup pointer to %x at %x (%x)\n",(int)ptr,(int)(pointer)head->addr,head->vaddr);
-    if(((ptr>>shift)==(addr>>shift)) ||
-       (((ptr-MAX_OUTPUT_BLOCK_SIZE)>>shift)==(addr>>shift)))
+    if(same_region(ptr,addr,shift) ||
+       same_region(ptr-MAX_OUTPUT_BLOCK_SIZE,addr,shift))
     {
       pointer host_addr;
       inv_debug("EXP: Kill pointer at %x (%x)\n",(int)(pointer)head->addr,head->vaddr);
@@ -9234,13 +9245,13 @@ int sh2_recompile_block(int addr)
         // Clear hash table
         for(i=0;i<32;i++) {
           pointer *ht_bin=hash_table[((expirep&2047)<<5)+i];
-          if((ht_bin[3]>>shift)==(base>>shift) ||
-             ((ht_bin[3]-MAX_OUTPUT_BLOCK_SIZE)>>shift)==(base>>shift)) {
+          if(same_region(ht_bin[3],base,shift) ||
+             same_region(ht_bin[3]-MAX_OUTPUT_BLOCK_SIZE,base,shift)) {
             inv_debug("EXP: Remove hash %x -> %x\n",ht_bin[2],ht_bin[3]);
             ht_bin[2]=ht_bin[3]=-1;
           }
-          if((ht_bin[1]>>shift)==(base>>shift) ||
-             ((ht_bin[1]-MAX_OUTPUT_BLOCK_SIZE)>>shift)==(base>>shift)) {
+          if(same_region(ht_bin[1],base,shift) ||
+             same_region(ht_bin[1]-MAX_OUTPUT_BLOCK_SIZE,base,shift)) {
             inv_debug("EXP: Remove hash %x -> %x\n",ht_bin[0],ht_bin[1]);
             ht_bin[0]=ht_bin[2];
             ht_bin[1]=ht_bin[3];
