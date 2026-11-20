@@ -512,6 +512,10 @@ void Vdp2VBlankIN(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* A frame start held from VBlank-OUT to the first HBlank after it */
+static int vdp2_frame_start_deferred;
+static void Vdp2FrameStart(void);
+
 #ifdef YAB_PROFILE
 void Vdp2HBlankINBody(void);
 void Vdp2HBlankIN(void) { YAB_PROF_BEGIN(PROF_HBLANK); Vdp2HBlankINBody(); YAB_PROF_END(PROF_HBLANK); }
@@ -521,6 +525,11 @@ void Vdp2HBlankIN(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2HBlankIN
 #endif
+   if (vdp2_frame_start_deferred)
+   {
+      vdp2_frame_start_deferred = 0;
+      Vdp2FrameStart();
+   }
    vdp1time_lines++;
    if (vdp1time_inflight) Vdp1TimeLine();
    Vdp2Regs->TVSTAT |= 0x0004;
@@ -968,56 +977,11 @@ static void Vdp2SpriteLayerVerify(void)
    last = h;
 }
 
-#ifdef YAB_PROFILE
-void Vdp2VBlankOUTBody(void);
-void Vdp2VBlankOUT(void) { YAB_PROF_BEGIN(PROF_VBLANKOUT); Vdp2VBlankOUTBody(); YAB_PROF_END(PROF_VBLANKOUT); }
-#define Vdp2VBlankOUT Vdp2VBlankOUTBody
-#endif
-void Vdp2VBlankOUT(void) {
-#ifdef YAB_PROFILE
-#undef Vdp2VBlankOUT
-#endif
-   Vdp1TimeVBlankOut();
-   static int framestoskip = 0;
-   static int framesskipped = 0;
-   static int skipnextframe = 0;
-   static u64 curticks = 0;
-   static u64 diffticks = 0;
-   static u32 framecount = 0;
-   static u64 onesecondticks = 0;
-
-   YabProfFrame();
-
-   if (vdp2_is_odd_frame)
-      vdp2_is_odd_frame = 0;
-   else
-      vdp2_is_odd_frame = 1;
-   vdp2_frame_number++;
-
-   Vdp2Regs->TVSTAT = ((Vdp2Regs->TVSTAT & ~0x0008) & ~0x0002) | (vdp2_is_odd_frame << 1);
-
-   if (externalframeskip >= 0)
-   {
-      skipnextframe = externalframeskip == VDP2_FRAMESKIP_ALL;
-      vdp2_skip_draw = externalframeskip == VDP2_FRAMESKIP_VDP2_ONLY;
-      framestoskip = 0;
-   }
-   else
-      /* Frameskip was switched off: a VDP2_ONLY frame must not stay in
-         effect, or VDP2 never draws again (black screen, sound running) */
-      vdp2_skip_draw = 0;
-
-   if (skipnextframe && (! vdp2_saved_vidcore))
-   {
-      vdp2_saved_vidcore = VIDCore;
-      VIDCore = &VIDDummy;
-   }
-   else if (vdp2_saved_vidcore && (! skipnextframe))
-   {
-      VIDCore = vdp2_saved_vidcore;
-      vdp2_saved_vidcore = NULL;
-   }
-
+/* The frame's start: a pending manual frame change, the lazy-VDP1 and
+   exact-skip decisions, VDP2's screens and the VDP1 list due now. At
+   VBlank-OUT, or at the first HBlank after it (vdp2_frame_start_deferred). */
+static void Vdp2FrameStart(void)
+{
    /* VBlank-IN takes a manual frame change asked for before it; one asked
       for during the VBlank (Die Hard Arcade: FBCR=3 in its VBlank-IN
       interrupt) is taken here, before anything is drawn, as Beetle swaps at
@@ -1087,6 +1051,67 @@ void Vdp2VBlankOUT(void) {
       if (draw && Vdp1ListIncomplete && VIDCore->id != VIDCORE_DUMMY && !vdp1_draw_every_frame)
          vdp1_draw_pending = 1;
    }
+}
+
+#ifdef YAB_PROFILE
+void Vdp2VBlankOUTBody(void);
+void Vdp2VBlankOUT(void) { YAB_PROF_BEGIN(PROF_VBLANKOUT); Vdp2VBlankOUTBody(); YAB_PROF_END(PROF_VBLANKOUT); }
+#define Vdp2VBlankOUT Vdp2VBlankOUTBody
+#endif
+void Vdp2VBlankOUT(void) {
+#ifdef YAB_PROFILE
+#undef Vdp2VBlankOUT
+#endif
+   Vdp1TimeVBlankOut();
+   static int framestoskip = 0;
+   static int framesskipped = 0;
+   static int skipnextframe = 0;
+   static u64 curticks = 0;
+   static u64 diffticks = 0;
+   static u32 framecount = 0;
+   static u64 onesecondticks = 0;
+
+   YabProfFrame();
+
+   if (vdp2_is_odd_frame)
+      vdp2_is_odd_frame = 0;
+   else
+      vdp2_is_odd_frame = 1;
+   vdp2_frame_number++;
+
+   Vdp2Regs->TVSTAT = ((Vdp2Regs->TVSTAT & ~0x0008) & ~0x0002) | (vdp2_is_odd_frame << 1);
+
+   if (externalframeskip >= 0)
+   {
+      skipnextframe = externalframeskip == VDP2_FRAMESKIP_ALL;
+      vdp2_skip_draw = externalframeskip == VDP2_FRAMESKIP_VDP2_ONLY;
+      framestoskip = 0;
+   }
+   else
+      /* Frameskip was switched off: a VDP2_ONLY frame must not stay in
+         effect, or VDP2 never draws again (black screen, sound running) */
+      vdp2_skip_draw = 0;
+
+   if (skipnextframe && (! vdp2_saved_vidcore))
+   {
+      vdp2_saved_vidcore = VIDCore;
+      VIDCore = &VIDDummy;
+   }
+   else if (vdp2_saved_vidcore && (! skipnextframe))
+   {
+      VIDCore = vdp2_saved_vidcore;
+      vdp2_saved_vidcore = NULL;
+   }
+
+   /* With manual frame changes (FBCR's FCM) and none pending, the frame
+      starts at the first HBlank after VBlank-OUT, where Mednafen swaps:
+      a change asked for in the VBlank-OUT interrupt (Waku Waku 7, FBCR=3
+      at line 0) is taken this frame. Taken here, it waited a whole frame:
+      the game's logic ran every second frame, at half speed. */
+   if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VIDCore->id == 2 /* VIDCORE_SOFT */)
+      vdp2_frame_start_deferred = 1;
+   else
+      Vdp2FrameStart();
 
    FPSDisplay();
    if ((Vdp1Regs->FBCR & 2) && (Vdp1Regs->TVMR & 8))
