@@ -2056,6 +2056,8 @@ void system_alloc(struct regstat *current,int i)
     dirty_reg(current,15);
     alloc_reg(current,i,SR); // Status/flags
     alloc_reg(current,i,VBR);
+    // the stack pushes need the memory map, whatever follows the trap
+    current->u&=~(1LL<<MOREG);
     alloc_reg(current,i,MOREG); // memory_map offset
     alloc_reg_temp(current,i,-1);
     minimum_free_regs[i]=1;
@@ -6701,7 +6703,7 @@ int sh2_recompile_block(int addr)
         op3=(source[i]>>4)&0xf;
         switch(op2)
         {
-          case 0x02: strcpy(insn[i],"STC"); type=MOV; break;
+          case 0x02: strcpy(insn[i],"STC"); type=op3<=2?MOV:NI; break;
           case 0x03:
             switch(op3)
             {
@@ -6716,26 +6718,26 @@ int sh2_recompile_block(int addr)
           case 0x08:
             switch(op3)
             {
-              case 0x00: strcpy(insn[i],"CLRT"); type=FLAGS; break;
-              case 0x01: strcpy(insn[i],"SETT"); type=FLAGS; break;
-              case 0x02: strcpy(insn[i],"CLRMAC"); type=MULTDIV; break;
+              case 0x00: strcpy(insn[i],"CLRT"); type=(source[i]&0xF00)?NI:FLAGS; break;
+              case 0x01: strcpy(insn[i],"SETT"); type=(source[i]&0xF00)?NI:FLAGS; break;
+              case 0x02: strcpy(insn[i],"CLRMAC"); type=(source[i]&0xF00)?NI:MULTDIV; break;
             }
             break;
           case 0x09:
             switch(op3)
             {
-              case 0x00: strcpy(insn[i],"NOP"); type=NOP; break;
-              case 0x01: strcpy(insn[i],"DIV0U"); type=MULTDIV; break;
+              case 0x00: strcpy(insn[i],"NOP"); type=(source[i]&0xF00)?NI:NOP; break;
+              case 0x01: strcpy(insn[i],"DIV0U"); type=(source[i]&0xF00)?NI:MULTDIV; break;
               case 0x02: strcpy(insn[i],"MOVT"); type=FLAGS; break;
             }
             break;
-          case 0x0A: strcpy(insn[i],"STS"); type=MOV; break;
+          case 0x0A: strcpy(insn[i],"STS"); type=op3<=2?MOV:NI; break;
           case 0x0B:
             switch(op3)
             {
-              case 0x00: strcpy(insn[i],"RTS"); type=RJUMP; break;
-              case 0x01: strcpy(insn[i],"SLEEP"); type=SYSTEM; break;
-              case 0x02: strcpy(insn[i],"RTE"); type=RJUMP; break;
+              case 0x00: strcpy(insn[i],"RTS"); type=(source[i]&0xF00)?NI:RJUMP; break;
+              case 0x01: strcpy(insn[i],"SLEEP"); type=(source[i]&0xF00)?NI:SYSTEM; break;
+              case 0x02: strcpy(insn[i],"RTE"); type=(source[i]&0xF00)?NI:RJUMP; break;
             }
             break;
           case 0x0C: strcpy(insn[i],"MOV.B"); type=LOAD;mode=DUALIND; break;
@@ -6807,8 +6809,8 @@ int sh2_recompile_block(int addr)
               case 0x02: strcpy(insn[i],"SHAR"); type=SHIFTIMM; break;
             }
             break;
-          case 0x02: strcpy(insn[i],"STS.L"); type=STORE;mode=PREDEC; break;
-          case 0x03: strcpy(insn[i],"STC.L"); type=STORE;mode=PREDEC; break;
+          case 0x02: strcpy(insn[i],"STS.L"); type=op3<=2?STORE:NI;mode=PREDEC; break;
+          case 0x03: strcpy(insn[i],"STC.L"); type=op3<=2?STORE:NI;mode=PREDEC; break;
           case 0x04:
             switch(op3)
             {
@@ -6824,8 +6826,8 @@ int sh2_recompile_block(int addr)
               case 0x02: strcpy(insn[i],"ROTCR"); type=SHIFTIMM; break;
             }
             break;
-          case 0x06: strcpy(insn[i],"LDS.L"); type=LOAD;mode=POSTINC; break;
-          case 0x07: strcpy(insn[i],"LDC.L"); type=LOAD;mode=POSTINC; break;
+          case 0x06: strcpy(insn[i],"LDS.L"); type=op3<=2?LOAD:NI;mode=POSTINC; break;
+          case 0x07: strcpy(insn[i],"LDC.L"); type=op3<=2?LOAD:NI;mode=POSTINC; break;
           case 0x08:
             switch(op3)
             {
@@ -6842,7 +6844,7 @@ int sh2_recompile_block(int addr)
               case 0x02: strcpy(insn[i],"SHLR16"); type=SHIFTIMM; break;
             }
             break;
-          case 0x0A: strcpy(insn[i],"LDS"); type=MOV; break;
+          case 0x0A: strcpy(insn[i],"LDS"); type=op3<=2?MOV:NI; break;
           case 0x0B:
             switch(op3)
             {
@@ -6851,7 +6853,7 @@ int sh2_recompile_block(int addr)
               case 0x02: strcpy(insn[i],"JMP"); type=RJUMP; break;
             }
             break;
-          case 0x0E: strcpy(insn[i],"LDC"); type=MOV; break;
+          case 0x0E: strcpy(insn[i],"LDC"); type=op3<=2?MOV:NI; break;
           case 0x0F: strcpy(insn[i],"MAC.W"); type=COMPLEX; break;
         }
         break;
@@ -6925,6 +6927,13 @@ int sh2_recompile_block(int addr)
     }
     // An invalid opcode takes the illegal instruction exception (vector 4), as
     // in the interpreter: compiled as TRAPA #4. In a delay slot it stays a no-op.
+    // CLRT, SETT, CLRMAC, NOP, DIV0U, RTS, SLEEP and RTE have bits 8-11 clear.
+    // LDS/LDC/STS/STC name their register in bits 4-7, 0 to 2 only: read as
+    // MACH/SR plus the field, a higher one named the recompiler's own
+    // registers. Marvel Super Heroes vs. Street Fighter keeps a call's target
+    // after its TRAPA #0x3E; its low half 0x4F76 read as LDS.L into MOREG
+    // made the memory map register look unneeded before it, and the TRAPA's
+    // stack push went to the raw SH-2 address (a crash mid-fight).
     illegal=0;
     if(type==NI&&!(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP))) {
       strcpy(insn[i],"ILLEGAL"); type=SYSTEM; opcode[i]=op=12; op2=op3=0; illegal=1;
