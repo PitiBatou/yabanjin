@@ -2158,7 +2158,14 @@ pointer DynarecLink(u32 vaddr,u32 *branch)
   for(;;) {
     u32 page=linker_page(vaddr);
     struct ll_entry *head;
-    pointer *ht_bin;
+    pointer *ht_bin=hash_table[((vaddr>>16)^vaddr)&0xFFFF];
+    /* A block the hash table holds as dirty (its page lost its protection)
+       is not in jump_in: it is entered through its check, unlinked, without
+       walking the page's list to its end first (a slave's polling loop in
+       Marvel Super Heroes vs. Street Fighter: 20,000 calls a frame, 200
+       entries each) */
+    if(ht_bin[0]==vaddr&&!isclean(ht_bin[1])) return ht_bin[1];
+    if(ht_bin[2]==vaddr&&!isclean(ht_bin[3])) return ht_bin[3];
     for(head=jump_in[page];head;head=head->next) {
       if(head->vaddr==vaddr) {
         pointer target=(pointer)head->addr;
@@ -2171,7 +2178,6 @@ pointer DynarecLink(u32 vaddr,u32 *branch)
         return target;
       }
     }
-    ht_bin=hash_table[((vaddr>>16)^vaddr)&0xFFFF];
     if(ht_bin[0]==vaddr) return ht_bin[1];
     if(ht_bin[2]==vaddr) return ht_bin[3];
     for(head=jump_dirty[page];head;head=head->next) {
