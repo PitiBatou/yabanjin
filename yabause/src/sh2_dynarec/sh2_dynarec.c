@@ -116,8 +116,10 @@ void DynarecWriteLong(u32 addr, u32 val) { MappedMemoryWriteLongNocache(CurrentS
 // invalidation. -1 (unmapped) with cache emulation on. The entries are as wide
 // as memory_map's, a host pointer (linkage_arm64.s loads 64 bits).
 pointer dataarray_map[2] = { (pointer)-1, (pointer)-1 };
+extern u32 invalidate_frame;
 void DynarecMapDataArrays(void)
 {
+  invalidate_frame++; // once a frame, for invalidate_addr's counts
   if(!yabsys.sh2_cache_enabled && MSH2 && SSH2) {
     dataarray_map[0]=((pointer)MSH2->DataArray-0xC0000000)>>2;
     dataarray_map[1]=((pointer)SSH2->DataArray-0xC0000000)>>2;
@@ -1293,14 +1295,26 @@ void invalidate_blocks(u32 firstblock,u32 lastblock)
   memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
   #endif
 }
+// Writes a frame to the data words of a page holding code that are let
+// through, trapped, before the page is invalidated
+#define INVALIDATE_PAGE_WRITES 1024
+u32 invalidate_frame;
+static u32 invalidate_page_frame[2048], invalidate_page_count[2048];
+
 void invalidate_addr(u32 addr)
 {
   u32 index=addr&0xDFFFFFFF;
   if(index>4194304) index=(addr|0x400000)&0x7fffff;
   if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)) {
-    // If we get an excessive number of these,
-    // then we probably do want to invalidate the page
-    if(invalidate_count++<500) {
+    // A page taking this many in a frame loses its protection (its blocks
+    // then compare their source on entry instead): counted by page, so that
+    // one page's data churn does not take another's away
+    u32 page=(index>>12)&2047;
+    if(invalidate_page_frame[page]!=invalidate_frame) {
+      invalidate_page_frame[page]=invalidate_frame;
+      invalidate_page_count[page]=0;
+    }
+    if(invalidate_page_count[page]++<INVALIDATE_PAGE_WRITES) {
       if((restore_candidate[index>>15]>>((index>>12)&7))&1) {
         recent_writes[recent_write_index]=addr;
         recent_write_index=(recent_write_index+1)&7;
