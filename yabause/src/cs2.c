@@ -988,6 +988,9 @@ int Cs2ForceCloseTray( int coreid, const char * cdpath ) {
  * CS2 devices execution cycle. 
  * @param[in]  timing Cycles to execute in usec
  */
+/* periodic reports left in a data play's seek (Cs2StartSeek) */
+static u32 cs2_seek_ticks;
+
 #ifdef YAB_PROFILE
 void Cs2ExecBody(u32 timing);
 void Cs2Exec(u32 timing) { YAB_PROF_BEGIN(PROF_CS2); Cs2ExecBody(timing); YAB_PROF_END(PROF_CS2); }
@@ -1138,6 +1141,9 @@ void Cs2Exec(u32 timing) {
             break;
          }
          case CDB_STAT_SEEK:
+            /* Cs2StartSeek: then the play's reads start */
+            if (cs2_seek_ticks == 0 || --cs2_seek_ticks == 0)
+               Cs2Area->status = CDB_STAT_PLAY;
             break;
          case CDB_STAT_SCAN:
             break;
@@ -1775,10 +1781,33 @@ void Cs2EndDataTransfer(void) {
 /*!
  * CD Block command <a href="http://wiki.yabause.org/index.php5?title=CDCommands#Play_Disc.280x10.29">Play Disc</a>
  */
+/* A play of a data track first seeks: reads start after Mednafen's seek
+   time, about 80 ms, plus 2.3 us a sector of distance, plus a sector's time
+   going back or 150 sectors or more ahead, counted in periodic reports.
+   Waku Waku 7 waits through it: it empties a buffer after a play and polls
+   for it to stay empty before the next; with reads at once, sectors kept
+   arriving and the stage's data was never loaded. Dragon Force II's movie
+   player stopped on error 0x301 without it. Loads take as long as
+   Mednafen's: Rockman X3 reads its files a sector at a time, each after a
+   seek, and comes to its first stage near frame 4,200 (Mednafen 5,400). */
+
+static void Cs2StartSeek(u32 from_fad, u32 to_fad)
+{
+  s32 delta = (s32)to_fad - (s32)from_fad;
+  u32 ad = delta < 0 ? (u32)-delta : (u32)delta;
+  /* microseconds: 12 sectors at 2x, 2.3 us a sector of distance */
+  u32 us = 80000 + (ad * 23) / 10 + ((delta < 0 || delta >= 150) ? 6667 : 0);
+  /* a report every _periodictiming / 3 us (6.67 ms at 2x, 13.3 ms at 1x) */
+  const u32 tick_us = Cs2Area->_periodictiming / 3;
+  cs2_seek_ticks = (us + tick_us - 1) / tick_us;
+  Cs2Area->status = CDB_STAT_SEEK;
+}
+
 void Cs2PlayDisc(void) {
   u32 pdspos;
   u32 pdepos;
   u32 pdpmode;
+  const u32 from_fad = Cs2Area->FAD;
 
   // Get all the arguments
   pdspos = ((Cs2Area->reg.CR1 & 0xFF) << 16) | Cs2Area->reg.CR2;
@@ -1865,6 +1894,14 @@ void Cs2PlayDisc(void) {
   Cs2SetTiming(1);
 
   Cs2Area->status = CDB_STAT_PLAY;
+  {
+     /* CD audio starts at once: with a seek there too, Waku Waku 7 stops
+        on Rai's portrait after starting its music */
+     u8 trk = Cs2FADToTrack(Cs2Area->FAD);
+     int data = trk >= 1 && trk <= 99 && ((Cs2Area->TOC[trk - 1] >> 24) & 0x40);
+     if (!((Cs2Area->reg.CR3 >> 8) & 0x80) && data)
+        Cs2StartSeek(from_fad, Cs2Area->FAD);
+  }
   Cs2Area->playtype = CDB_PLAYTYPE_SECTOR;
   Cs2Area->cdi->ReadAheadFAD(Cs2Area->FAD);
 
@@ -1878,7 +1915,17 @@ void Cs2PlayDisc(void) {
  * CD Block command <a href="http://wiki.yabause.org/index.php5?title=CDCommands#Seek_Disc.280x11.29">Seek Disc</a>
  */
 void Cs2SeekDisc(void) {
-  if (Cs2Area->reg.CR1 & 0x80)
+  const u32 sdpos = ((Cs2Area->reg.CR1 & 0xFF) << 16) | Cs2Area->reg.CR2;
+
+  if (sdpos == 0xFFFFFF)
+  {
+     /* Pause: the pickup stays where it is, as in Mednafen. Taken as a seek
+        by FAD it went to 0x0FFFFF (the TOC's unused entries are 0xFFFFFF),
+        past the end of the disc, where a play from the current position
+        started and the next seek's distance was measured from. */
+     Cs2Area->status = CDB_STAT_PAUSE;
+  }
+  else if (Cs2Area->reg.CR1 & 0x80)
   {
      // Seek by FAD
      u32 sdFAD;
