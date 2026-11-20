@@ -3680,8 +3680,15 @@ void scu_dsp_int_set_program_control(u32 val)
    ScuDsp->ProgControlPort.all = (ScuDsp->ProgControlPort.all & 0x00FC0000) | (val & 0x060380FF);
 
    if (ScuDsp->ProgControlPort.part.LE) {
-      // set pc
+      /* A PC load also drops a jump still pending from a stopped program
+         (a JMP's delay slot, a BTM or LPS loop), as the instruction fetch
+         restarts. Marvel Super Heroes vs. Street Fighter stops its palette
+         program part-way and restarts it at 0: the old loop's jump then
+         sent the new run past its set-up, and it wrote on past its buffer
+         over the game's variables (no sprites from the select screen on) */
       ScuDsp->PC = (u8)ScuDsp->ProgControlPort.part.P;
+      ScuDsp->jmpaddr = 0xFFFFFFFF;
+      ScuDsp->delayed = 0;
       LOG("scu\t: DSP set pc = %02X\n", ScuDsp->PC);
    }
 }
