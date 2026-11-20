@@ -31,6 +31,7 @@
 #include "../yabause.h"
 #include "sh2_dynarec.h"
 #include "../yabprof.h"
+#include "../scu.h"
 
 /* Where a CPU may pause. Games built on SGL drive the slave through a command list and wake it
    with the FRT input capture; two races in that protocol depend on where a slice ends:
@@ -9312,6 +9313,8 @@ static u32 rte_interrupts(SH2_struct *sh, int *reg, u32 pc)
     reg[SR] &= 0xFFFFFF0F;
     reg[SR] |= (sh->interrupts[sh->NumberOfInterrupts-1].level)<<4;
     pc = MappedMemoryReadLongNocache(sh, reg[VBR] + (sh->interrupts[sh->NumberOfInterrupts-1].vector << 2));
+    if (sh == MSH2)
+      ScuMasterTookInterrupt(sh->interrupts[sh->NumberOfInterrupts-1].vector, sh->interrupts[sh->NumberOfInterrupts-1].level);
     sh->NumberOfInterrupts--;
     sh->isIdle = 0;
     sh->isSleeping = 0;
@@ -9334,6 +9337,7 @@ void DynarecMasterHandleInterrupts()
     master_reg[SR] &= 0xFFFFFF0F;
     master_reg[SR] |= (MSH2->interrupts[MSH2->NumberOfInterrupts-1].level)<<4;
     master_pc = MappedMemoryReadLongNocache(MSH2, master_reg[VBR] + (MSH2->interrupts[MSH2->NumberOfInterrupts-1].vector << 2));
+    ScuMasterTookInterrupt(MSH2->interrupts[MSH2->NumberOfInterrupts-1].vector, MSH2->interrupts[MSH2->NumberOfInterrupts-1].level);
     master_ip = get_addr_ht(master_pc);
     MSH2->NumberOfInterrupts--;
     MSH2->isIdle = 0;

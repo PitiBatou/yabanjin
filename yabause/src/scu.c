@@ -3989,9 +3989,52 @@ void FASTCALL Sh2ScuWriteLong(SH2_struct *sh, u32 addr, u32 val) {
 
 //////////////////////////////////////////////////////////////////////////////
 
+// The SCU hands the master one interrupt at a time, the highest that IMS
+// lets through, and clears its IST bit. The others wait at the SCU with
+// their IST bits set until the master has taken it; taking it masks every
+// SCU interrupt (IMS 0xBFFF), until the program (or the BIOS's dispatcher)
+// writes IMS again. So an interrupt raised while another is waiting for the
+// master still obeys the mask written in between: Baku Baku masks Timer 0
+// before copying a program over its handler, while VBlank-IN waits for the
+// master. And IST shows what is pending: Bug! polls it for VBlank-OUT with
+// the CPU's interrupts masked and VBlank-IN handed over.
+static u32 ScuStatusBit(u8 vector, u8 level)
+{
+   static const u8 internal[14] = { 0xF, 0xE, 0xD, 0xC, 0xB, 0xA, 0x9, 0x8, 0x8, 0x6, 0x6, 0x5, 0x3, 0x2 };
+   static const u8 external[16] = { 7, 7, 7, 7, 4, 4, 4, 4, 1, 1, 1, 1, 1, 1, 1, 1 };
+
+   if (vector >= 0x40 && vector <= 0x4D)
+      return internal[vector - 0x40] == level ? 1u << (vector - 0x40) : 0;
+   if (vector >= 0x50 && vector <= 0x5F)
+      return external[vector - 0x50] == level ? 1u << (16 + vector - 0x50) : 0;
+   return 0;
+}
+
+// Whether an SCU interrupt handed over is still waiting in the master's queue
+static int ScuHandedOver(void)
+{
+   int i;
+
+   if (MSH2 == NULL)
+      return 0;
+   for (i = 0; i < MSH2->NumberOfInterrupts; i++)
+      if (ScuStatusBit(MSH2->interrupts[i].vector, MSH2->interrupts[i].level))
+         return 1;
+   return 0;
+}
+
+void ScuMasterTookInterrupt(u8 vector, u8 level)
+{
+   if (ScuStatusBit(vector, level))
+      ScuRegs->IMS = 0xBFFF;
+}
+
 void ScuTestInterruptMask()
 {
    unsigned int i, i2;
+
+   if (ScuHandedOver())
+      return;
 
    // Handle SCU interrupts
    for (i = 0; i < ScuRegs->NumberOfInterrupts; i++)
@@ -4072,7 +4115,7 @@ static void ScuQueueInterrupt(u8 vector, u8 level, u16 mask, u32 statusbit)
 
 static INLINE void SendInterrupt(u8 vector, u8 level, u16 mask, u32 statusbit) {
 
-	if (!(ScuRegs->IMS & mask)){
+	if (!(ScuRegs->IMS & mask) && !ScuHandedOver()){
 		//if (vector != 0x41) LOG("INT %d", vector);
 		SH2SendInterrupt(MSH2, vector, level);
 	}

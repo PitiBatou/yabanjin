@@ -287,6 +287,9 @@ void FASTCALL	Sh2ScuWriteByte(SH2_struct *, u32, u8);
 void FASTCALL	Sh2ScuWriteWord(SH2_struct *, u32, u16);
 void FASTCALL	Sh2ScuWriteLong(SH2_struct *, u32, u32);
 
+/* The master took the interrupt with this vector and level (sh2int.c,
+   sh2_dynarec.c): an SCU one masks every SCU interrupt (IMS 0xBFFF) */
+void ScuMasterTookInterrupt(u8 vector, u8 level);
 void ScuSendVBlankIN(void);
 void ScuSendVBlankOUT(void);
 void ScuSendHBlankIN(void);

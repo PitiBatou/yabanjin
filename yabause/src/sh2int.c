@@ -33,6 +33,7 @@
 #include "bios.h"
 #include "yabause.h"
 #include "ygr.h"
+#include "scu.h"
 #include "sh7034.h"
 
 #ifdef SH2_TRACE
@@ -2822,6 +2823,9 @@ static INLINE void SH2HandleInterrupts(SH2_struct *context)
          context->MappedMemoryWriteLong(context, context->regs.R[15], context->regs.PC);
          context->regs.SR.part.I = context->interrupts[context->NumberOfInterrupts-1].level;
          context->regs.PC = context->MappedMemoryReadLong(context, context->regs.VBR + (context->interrupts[context->NumberOfInterrupts-1].vector << 2));
+         if (context == MSH2)
+            ScuMasterTookInterrupt(context->interrupts[context->NumberOfInterrupts-1].vector,
+                                   context->interrupts[context->NumberOfInterrupts-1].level);
          context->NumberOfInterrupts--;
          context->isIdle = 0;
          context->isSleeping = 0;
