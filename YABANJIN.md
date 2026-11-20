@@ -1,8 +1,8 @@
 # Yabanjin: a Saturn core for the Anbernic RG ARC-S
 
 Yabanjin is a libretro Sega Saturn core for the Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55),
-part of RikuGame. It is Yabause, by way of Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork
-for small handhelds), on elderica's `aarch64-dynarec` branch, which brings Yabause's SH-2 recompiler
+part of RikuGame. It continues Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork of Yabause
+for small handhelds) from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler
 to ARM64. Our work starts after elderica's `a4b7c6e7`.
 
 The aim is the 2D library and as much of the 3D one as the A55s allow, at full speed, without a GPU
@@ -21,19 +21,35 @@ Mednafen's behaviour as the reference, and checked on the device.
 Each commit says what it changes, why, and what was checked.
 
 - **SH-2 recompiler:** counting idle loops skipped on the slave only; TRAPA keeps the lowered r15;
-  a write to SR lets a pending interrupt in; register tables sized for every register; a TRAPA in a
-  delay slot ends the block; per-game SH-2 cache effects (Astal, Dark Savior).
-- **SH-2:** cache data array reads return memory near the PC when no cache is modelled.
+  a write to SR lets a pending interrupt in; register tables sized for every register; a TRAPA or a
+  branch in a delay slot ends the block; a block's decoding can't back up to a branch target
+  forever; per-game SH-2 cache effects (Astal, Dark Savior, Dragon Force II).
+- **SH-2:** cache data array reads return memory near the PC when no cache is modelled; the
+  divider's overflow results as Mednafen models them.
 - **SMPC:** a peripheral-only INTBACK answers at once; the clock change keeps its VBlanks pending;
   SSHON leaves a running slave alone.
-- **SCU:** timer 1's mode bit; the DSP's DMA steps (read and count-from-RAM forms).
+- **SCU:** timer 1's mode bit; the DSP's DMA steps (read and count-from-RAM forms); the DSP's
+  idle loop is not interpreted, and the rest with fewer writes and branches. Immediate DMA
+  ends after the transfer's time, ticked every tenth of a line on the ARM64 recompiler.
 - **CD block:** periodic reports wait for the response; Initialize with bit 0 resets its software;
-  the auto region prefers Japan, the USA or Europe over a minor first region.
+  the auto region prefers Japan, the USA or Europe over a minor first region; Seek 0xFFFFFF pauses
+  where the pickup is; a play of a data track first waits the seek time (Mednafen's).
 - **VDP1:** the erase window stops before X3; a plot-triggered list that never ends reports no
   draw end.
-- **SCSP:** EGHOLD plays the attack at full level.
-- **libretro:** the disc list is emptied on unload; KOF '95 and Ultraman get their ROM cartridge
-  from the system folder.
+- **VDP2:** the line scroll table steps from line 0; a manual frame change ends VDP1's frame status
+  (CEF) at VBlank-IN or VBlank-OUT, wherever it is taken; the sprite layer's priorities and colour
+  calculation ratios are read per line; rotation coefficients come from colour RAM when CRKTE is set.
+- **SCSP:** EGHOLD plays the attack at full level; the effect DSP runs in the old sound model
+  ('Auto': for the games listed), decoded once per program, and its SHIFT 3 passes the accumulator
+  through; FNS is 11 bits, bit
+  10 flipping the implied leading 1.
+- **Memory:** the SH-1 buffers and replaced OSD messages are freed; buffers kept for the next game
+  (Titan's, the recompiler's code buffer and memory map) give their pages back between games.
+- **libretro:** the disc list is emptied on unload; the cartridge each listed game needs, by
+  product code (ROM cartridges from the system folder; RAM sizes from Mednafen's and Ymir's
+  databases); Dark Savior draws VDP1 every frame; a Deinterlacing option (Weave, Bob).
+
+Open work is in [TODO.md](TODO.md).
 
 ## Building for the ARC-S
 
@@ -48,12 +64,38 @@ docker run --rm -u "$(id -u):$(id -g)" -v plastron-work:/work:ro -v "$PWD":/src 
 The core is `yabause/src/libretro/yabadabadoo_libretro.so`. A plain `make` in the same folder builds
 it for the host (interpreter only).
 
+The cores played on the device are built with profile guidance and link-time optimisation, 4-11 %
+faster a frame in the heavy 3D games (Burning Rangers, Fighting Vipers, Panzer Dragoon Saga, Virtua
+Fighter 2, at a fixed 1.104 GHz); LTO alone gains nothing. A profile fits one source exactly: after
+any change it is made again.
+
+1. `make clean`, then the build above with `PGO=gen PGO_DIR=/tmp/pgo/o` (an instrumented core).
+2. On the device, `mkdir -p /tmp/pgo/o`, then the workbench's `sat-bench.py run LABEL 1 5 7` with
+   that core (29 games, about 90 minutes): each game's exit adds to the profile.
+3. The device's `/tmp/pgo/o` copied to `yabause/src/libretro/pgo-profile/o` (not tracked), then
+   `make clean` and the build with `PGO=use LTO=1`.
+4. The 60-game bench against the plain build: the same pictures and sound.
+
+A small change outside the hot code (a per-game list in `libretro.c`) can keep the old profile:
+`CC="...-gcc -Wno-error=coverage-mismatch"` makes GCC fall back to its own estimates for the
+functions whose lines moved, and warns which ones; anything in the emulation itself needs a new
+profile.
+
 ## Licence and credits
 
-GPL-2.0-or-later, as Yabause (`yabause/COPYING`). Yabause by Guillaume Duhamel, Theo Berkau and its
-contributors (`yabause/AUTHORS`); Yabadabadoo by ProRapSuperstarOriginalMaster; the ARM64 recompiler
-work by elderica. Hardware behaviour checked against Mednafen (GPL-2.0-or-later) and Ymir's notes;
-YabaSanshiro's comments pointed to the SSHON fix.
+GPL-2.0-or-later, as Yabause (`yabause/COPYING`).
+
+- **Yabause** by Guillaume Duhamel, Theo Berkau and its contributors (`yabause/AUTHORS`).
+- **The SH-2 recompiler** by Ari64 (2009-2011, in Yabause); its ARM64 backend (`assem_arm64.c`,
+  `linkage_arm64.s`) by elderica, whose `aarch64-dynarec` branch of Yabadabadoo is our base.
+- **Yabadabadoo**, the libretro fork for small handhelds, by ProRapSuperstarOriginalMaster.
+- **devMiyax** (YabaSanshiro, earlier uoYabause): his work merged into Yabause is in this tree,
+  among it the SH-2 cache model used to find the cache effects we model per game, and Yabadabadoo
+  took a recompiler fix from YabaSanshiro (MAC.L after DMULS.L). YabaSanshiro is a sibling fork,
+  not this one's base; its own recompiler (`sh2_dynarec_devmiyax`) is not used here.
+- Hardware behaviour checked against Mednafen (GPL-2.0-or-later) and Ymir's notes and game
+  database; the per-game cartridge list takes its product codes from both databases.
+  YabaSanshiro's comments pointed to the SSHON fix.
 
 ## About this project
 
