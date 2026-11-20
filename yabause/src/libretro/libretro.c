@@ -1543,7 +1543,7 @@ void retro_init(void)
    init_disk_control_interface();
 }
 
-#if defined(__linux__) && defined(__arm__)
+#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
 #include <signal.h>
 #include <ucontext.h>
 #include <fcntl.h>
@@ -1584,44 +1584,56 @@ static void crash_puts(int fd, const char *str)
 
 static void crash_hex(int fd, const char *label, uintptr_t v)
 {
-   char buf[16];
+   char buf[2 * sizeof(uintptr_t) + 1];
    int i;
    crash_puts(fd, label);
-   for (i = 7; i >= 0; i--, v >>= 4)
+   for (i = 2 * sizeof(uintptr_t) - 1; i >= 0; i--, v >>= 4)
       buf[i] = "0123456789abcdef"[v & 15];
-   buf[8] = 0;
+   buf[2 * sizeof(uintptr_t)] = 0;
    crash_puts(fd, buf);
 }
 
 static void crash_dump(int sig, siginfo_t *si, void *ctx)
 {
    const ucontext_t *uc = (const ucontext_t *)ctx;
-   const struct sigcontext *mc = &uc->uc_mcontext;
    int i, fd = open(crash_log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+#if defined(__aarch64__)
+   const uintptr_t pc = uc->uc_mcontext.pc, lr = uc->uc_mcontext.regs[30], spv = uc->uc_mcontext.sp;
+   const unsigned long long *regs = uc->uc_mcontext.regs;
+   const int nregs = 30;   /* x0-x29; x30 is lr */
+   const uintptr_t target_size = 16u << 20;
+#else
+   const struct sigcontext *mc = &uc->uc_mcontext;
+   const uintptr_t pc = mc->arm_pc, lr = mc->arm_lr, spv = mc->arm_sp;
+   const unsigned long regs[13] = { mc->arm_r0, mc->arm_r1, mc->arm_r2, mc->arm_r3, mc->arm_r4,
+      mc->arm_r5, mc->arm_r6, mc->arm_r7, mc->arm_r8, mc->arm_r9, mc->arm_r10, mc->arm_fp, mc->arm_ip };
+   const int nregs = 13;
+   const uintptr_t target_size = 8u << 20;
+#endif
 
    if (fd >= 0)
    {
-      const uintptr_t *sp = (const uintptr_t *)mc->arm_sp;
-      const uintptr_t regs[13] = { mc->arm_r0, mc->arm_r1, mc->arm_r2, mc->arm_r3, mc->arm_r4,
-         mc->arm_r5, mc->arm_r6, mc->arm_r7, mc->arm_r8, mc->arm_r9, mc->arm_r10, mc->arm_fp, mc->arm_ip };
+      const uintptr_t *sp = (const uintptr_t *)spv;
       crash_puts(fd, crash_header);
       crash_hex(fd, "signal ", sig);
       crash_hex(fd, " frame ", crash_frame);
       crash_hex(fd, " tid ", (uintptr_t)syscall(SYS_gettid));
       crash_hex(fd, " fault_addr ", (uintptr_t)si->si_addr);
       crash_hex(fd, "\ncore_base ", crash_base);
-      crash_hex(fd, " pc ", mc->arm_pc);
-      crash_hex(fd, " (core+", mc->arm_pc - crash_base);
-      crash_hex(fd, ") lr ", mc->arm_lr);
-      crash_hex(fd, " (core+", mc->arm_lr - crash_base);
-      crash_hex(fd, ") sp ", mc->arm_sp);
+      crash_hex(fd, " pc ", pc);
+      crash_hex(fd, " (core+", pc - crash_base);
+      crash_hex(fd, ") lr ", lr);
+      crash_hex(fd, " (core+", lr - crash_base);
+      crash_hex(fd, ") sp ", spv);
 #ifdef SH2_DYNAREC
-      if (mc->arm_pc - (uintptr_t)sh2_dynarec_target < (8u << 20))
+      if (pc - (uintptr_t)sh2_dynarec_target < target_size)
          crash_puts(fd, " [pc in dynarec code]");
+#else
+      (void)target_size;
 #endif
       crash_puts(fd, "\nregs");
-      for (i = 0; i < 13; i++)
-         crash_hex(fd, " ", regs[i]);
+      for (i = 0; i < nregs; i++)
+         crash_hex(fd, " ", (uintptr_t)regs[i]);
       crash_puts(fd, "\nstack code refs (core+)");
       for (i = 0; i < 512; i++)
       {
@@ -2234,7 +2246,7 @@ void retro_run(void)
    devsession_poll_start(!frameskip_skip_current && frameskip_counter == 0);
    devsession_run_begin();
 #endif
-#if defined(__linux__) && defined(__arm__)
+#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
    crash_in_run = 1;
 #endif
    if (++crash_frame == crash_test_frame)
@@ -2242,7 +2254,7 @@ void retro_run(void)
 #ifdef YAB_VDP1LOG
    vdp1log_frame = crash_frame - 1;   /* the harness's frame number */
 #endif
-#if defined(__linux__) && defined(__arm__)
+#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
    if (crash_frame == crash_stall_test_frame)
       sleep(STALL_SECONDS + 3);
 #endif
@@ -2337,7 +2349,7 @@ void retro_run(void)
    devsession_run_end(one_frame_rendered ? 1 : vdp2_exact_dupes != exact_dupes_before ? 2 : 0,
                       (const uint16_t *)dispbuffer, game_width, game_height);
 #endif
-#if defined(__linux__) && defined(__arm__)
+#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
    crash_in_run = 0;
 #endif
 }
