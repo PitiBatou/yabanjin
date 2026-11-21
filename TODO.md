@@ -76,6 +76,9 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 - **X-Men vs. Street Fighter's hang on the Capcom logo with no input:** fixed (a seek's last period
   reads the play's first sector, as Mednafen's drive). Found on Android; the bench's Start at frame
   900 had hidden it since e337aaad.
+- **SCSP interpolation's cost on the ARC-S** (merged 165a391d): main-thread frame time at 1.104 GHz,
+  frames 601-1800, with and without: Waku Waku 7 4.00/4.00 ms, Grandia 6.49/6.49, Burning Rangers
+  6.33/6.30, Daytona 7.75/7.67 (+1 %). Nothing to do.
 - **CD timing left:** CD audio plays seek as data plays do (5ca11316; the stall on Rai's portrait
   this once caused went with the 1-1.5 s audio buffer); the Seek command itself has no time; reads aren't paced as Mednafen's. Every CD timing
   change shifts nearly all the bench's games: check against Mednafen game by game.
