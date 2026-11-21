@@ -46,9 +46,13 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   shows blocks between; reproduced from Bap's state, the device's frames and QEMU's equal (not a
   race) and the 1ebcb09f core's too. The game alternates two VDP2 setups itself (NBG3 map
   MPABN3/MPCDN3 2524/2524 against 3830/3c34, CCCTL 0303/0404, SFCCMD 0203/0402, PRISA 0407/0307),
-  none changed within a frame; the close-up frames are setup A's. Next: Mednafen's frames of the
-  same super (mdfn-bench.sh with a script to it) for the colour calculation and the sprite
-  priority on those frames. Die Hard Trilogy's loading screen
+  none changed within a frame; the close-up frames are setup A's. Mednafen (a CPU Chun-Li's
+  super, every frame, `plastron/out/saturn/mdfn-xmen/`): no close-up ever, the stage and HUD
+  intact, and one all-white frame per hit: setup A is the hit flash, colour calculation by
+  addition (CCCTL 0303: NBG0 and NBG1, CCMD) that should whiten the screen. Blend mode, layers and
+  compositing read the same frame's registers. Next: each Titan layer of a setup-A frame from
+  Bap's state (`scratchpad` copy; QEMU, LOADSTATE) to see whether NBG0/NBG1 are drawn and why
+  nothing is added (SFCCMD 0203: special colour calculation per pixel). Die Hard Trilogy's loading screen
   now blue LOADING with the title shown briefly (as Mednafen's, to confirm).
 - **CD timing left (Waku Waku 7):** CD audio plays still start at once (with the data play's seek
   there too, the game stalls on Rai's portrait after its music starts: its master loops at
