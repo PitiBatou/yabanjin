@@ -1070,6 +1070,14 @@ void Cs2Exec(u32 timing) {
    {
       Cs2Area->_periodiccycles -= Cs2Area->_periodictiming; 
 
+      /* a seek's last report: the drive is on the track and reads its first
+         sector in the same period, as Mednafen's reports PLAY with it */
+      if ((Cs2Area->status & 0xF) == CDB_STAT_SEEK && cs2_seek_ticks <= 1)
+      {
+         cs2_seek_ticks = 0;
+         Cs2Area->status = CDB_STAT_PLAY;
+      }
+
       // Get Drive's current status and compare with old status
       switch (Cs2Area->status & 0xF) {
          case CDB_STAT_PAUSE:
