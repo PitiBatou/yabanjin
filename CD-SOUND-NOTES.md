@@ -77,8 +77,10 @@ Candidates:
 1. **Split `scsp.c`** into the register interface, the old model's rendering, the pipeline, CD audio,
    and the new model (if kept). No behaviour change; first, as everything else touches it.
 2. ~~Decide the new model's fate~~: switched on, it plays silence in our build (the recompiler's
-   frame loop never clocks it); left out of the build (`NO_NEW_SCSP`, branch `cleanup`), the code
-   kept for the rewrite to read.
+   frame loop never clocks it); left out of the build (`NO_NEW_SCSP`), its code in `scspnew.c` and
+   `scspnew.h` (branch `scsp-split`; `scsp.c` 7,241 -> 5,984 lines, pictures and sound identical on
+   seven games). YabaSanshiro 1.20.55 runs this model by default in its libretro core, brought to
+   bit agreement with a port of Mednafen's SCSP ("scsp3" in its comments): the candidate for 3.
 3. **The rewrite** (TODO, "Bigger steps"): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
    per-sample slots with interpolation, exponential envelopes, exact LFOs and FM, the DSP in place,
    the 68K run against the samples it makes. Cost to be measured: Mednafen runs the chip per sample;
