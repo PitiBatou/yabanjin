@@ -11,6 +11,11 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 - **Saturn ports 2-4 empty until claimed** (diatom 727b738, on the card since 2026-11-19): Virtual
   On passes its device select with one pad; a second pad joining mid-game still to check in play.
   Then for every system (Bap).
+- **Bench sound columns since the CD audio buffer change** (ce97cb76): lower levels and more silent
+  seconds in many games than before it (Fighters Megamix 2 -> 12 s, Saturn Bomberman 6 -> 16): the old
+  1-1.5 s buffer played on after a game stopped the drive itself (Megamix stops it 133 frames after each
+  play). Compare sound against runs after ce97cb76 only. Virtua Racing's bench ends paused by its
+  script's Start presses since the X-Men seek fix; a later Start resumes the race.
 - **The data-play seek, now for every game:** check in play that loads feel right. On the bench
   (3,600 frames) most games get less far than without it; Rockman X3 and Marvel Super Heroes only
   looked broken: run to 6,600 frames, both reach play (Rockman X3's first stage near frame 4,200,
