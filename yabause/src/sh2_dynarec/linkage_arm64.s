@@ -185,7 +185,8 @@ newline:
 	ldr	x7, [x7] /* MSH2 */
 	ldr	x8, [x8] /* NumberOfInterruptsOffset */
 	str	x7, [x9] /* CurrentSH2 */
-	map_dataarray 0 /* the master's data array */
+	/* the master's data array */
+	map_dataarray 0
 	ldr	w12, [x7, x8]
 	cbnz	w12, master_handle_interrupts
 	ldr	w25, [x28, #DL_MASTER_CC]
@@ -220,7 +221,8 @@ slave_entry:
 	ldr	x7, [x7]
 	ldr	x8, [x8]
 	str	x7, [x9] /* CurrentSH2 */
-	map_dataarray 1 /* the slave's data array */
+	/* the slave's data array */
+	map_dataarray 1
 	ldr	w12, [x7, x8]
 	cbnz	w12, slave_handle_interrupts
 	ldr	w25, [x28, #DL_SLAVE_CC]
@@ -279,7 +281,8 @@ cc_interrupt_master:
 	ldr	x7, [x7] /* MSH2 */
 	ldr	x8, [x8] /* NumberOfInterruptsOffset */
 	str	x7, [x9] /* CurrentSH2 */
-	map_dataarray 0 /* the master's data array */
+	/* the master's data array */
+	map_dataarray 0
 	ldr	w12, [x7, x8]
 	cbnz	w12, master_handle_interrupts
 	ldr	w25, [x28, #DL_MASTER_CC]

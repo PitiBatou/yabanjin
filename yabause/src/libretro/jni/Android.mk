@@ -16,6 +16,9 @@ USE_SCSP2    := 0
 
 ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
   #DYNAREC := 3
+else ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
+  # the ARM64 SH-2 recompiler (the DSP recompilers turn on by themselves on AArch64)
+  DYNAREC := 4
 else ifeq ($(TARGET_ARCH_ABI),x86_64)
   #DYNAREC := 2
 endif
