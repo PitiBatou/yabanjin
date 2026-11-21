@@ -1,0 +1,93 @@
+# The CD and sound code: state and candidates for rework
+
+What the CD block and the sound side are made of today, what is live and what is dead weight, where
+they fall short of the chip (with the evidence found so far), and a proposed order of work. Open bugs
+themselves stay in [TODO.md](TODO.md).
+
+## The CD side
+
+| File | Lines | Role | Live in the libretro core |
+|---|---|---|---|
+| `cs2.c` | 4,768 | The CD block, high level: commands, buffers and filters, the file system commands, the drive's timing, CD audio handed to the SCSP | yes |
+| `cd-libretro.c` | 2,206 | Disc images (cue/bin, CHD, ISO) | yes |
+| `cdbase.c` | 1,423 | The other frontends' CD interfaces | partly (shared types) |
+| `sh7034.c`, `cd_drive.c`, `ygr.c` | 5,821 + 910 + 908 | The CD block at low level (its SH-1 CPU, the drive, the YGR gate array) | **no**: built, never enabled (`use_cd_block_lle` is never set by `libretro.c`) |
+
+Shortcomings, with what showed them:
+
+- **Timing is a set of local patches, not a model.** A data play waits Mednafen's seek time (e337aaad),
+  Pause keeps the pickup, but a CD audio play starts at once, the Seek command takes no time, and
+  reads aren't paced as the drive paces them (Waku Waku 7, Discworld's logos, Die Hard Trilogy's
+  loading screen in TODO). Every change shifts nearly all the bench's games.
+- **The drive's clock lives in two places.** `Cs2Exec` steps the drive by `_periodictiming`
+  (40000 = 1x, 20000 = 2x, 50000 = 60 sectors a second, in units of a third of a microsecond), and
+  `scsp.c` (`ScspReceiveCDDA`) changes that period from the CD audio buffer's fill: the sound side
+  sets the CD drive's speed.
+- **CD audio was buffered 1-1.5 s ahead** (75-112 sectors kept): plays, pauses and track changes were
+  heard a second late and the drive reported a track ended while its last second was still to come.
+  Fixed (3-6 sectors); see TODO for Waku Waku 7.
+- **Commands logged**: `YAB_CDLOG=1` prints each command with its frame, in the format of the
+  workspace's Mednafen build (`MDFN_CDLOG=1`), so the two can be compared line for line.
+
+Candidates:
+
+1. **Drop the low-level CD block from the libretro build** (7,600 lines compiled and linked for
+   nothing; also the code most tied to the old frontends). Keep the files in the tree for research.
+2. **One drive model** in `cs2.c`, on Mednafen's (`cdb.cpp`): a state machine (seek, play, pause, stop)
+   clocked in sectors at 75 or 150 a second, seek times from the distance, the drive's periodic
+   reports, CD audio delivered as the drive plays it. The CD audio buffer then only absorbs the
+   frame's rendering (as now), and the SCSP no longer sets the drive's period. Checked against
+   Mednafen's command log game by game (the method that fixed Waku Waku 7's speed and Discworld).
+3. Split `cs2.c` by concern: commands and status, buffers/partitions/filters, the file system
+   commands, the drive. No behaviour change; makes 2. reviewable.
+
+## The sound side
+
+| File | Lines | Role | Live |
+|---|---|---|---|
+| `scsp.c` | 7,214 | Four things: the old SCSP model (slot rendering, 70 generated slot functions), d356's "new" SCSP model, the sound CPU pipeline (the 68K and the rendering on a second thread), CD audio mixing; plus the register interface | old model, pipeline, mixing: yes; new model: no (`use_new_scsp = 0` in `libretro.c`) |
+| `scspdsp.c` | 991 | The effect DSP: decoded interpreter | yes, on the games listed (or all, by option) |
+| `scsp_dsp_a64.c` | 536 | The effect DSP recompiled (AArch64) | yes |
+| `scsp_dsp_jit.cpp` | 762 | An x86 DSP recompiler for the new model, on the Play! library (`USE_PLAY_JIT`) | no |
+| `m68kmusashi.c`, `m68kcore.c` | 986 + 179 | The 68K (Musashi) and its interface | yes |
+
+The old model's shortcomings, against Mednafen (the reference) and the chip:
+
+- **Rendered once a frame.** The whole frame's samples are made at one point (the frame's last line):
+  a key-on, a pitch or level change made during the frame takes effect at the frame's boundary,
+  not when the 68K made it (up to 16.7 ms off; drum and voice attacks lose their timing).
+- **No interpolation between samples**: each slot plays the sample at its integer position. Branch
+  `scsp-interp` adds the chip's linear interpolation (6 fraction bits); a small part of the extra
+  treble measured against Mednafen in Waku Waku 7 (1.3-4x its share of energy above 5 kHz).
+- **Envelopes linear in amplitude**: a note half-way through its decay is at -6 dB, not -48: decays
+  and releases ring loud and long. Mednafen's curve is ready as a patch
+  (`plastron/out/saturn/patches/scsp-decay-in-db.patch`), to be judged by ear.
+- **Noise and zero sources unsupported** (SSCTL: "not yet supported!": the slot only advances).
+- **LFOs approximated**; FM (slot modulation) as the old Yabause had it, not checked.
+- **Output stage**: no analogue scaling (Mednafen's 27/32); the mix is 1.2x Mednafen's level.
+- **The effect DSP only in this model by an add-on** (7a6ef848): slots with an input level rendered
+  twice (direct and to the DSP), the DSP once a sample after.
+
+Candidates:
+
+1. **Split `scsp.c`** into the register interface, the old model's rendering, the pipeline, CD audio,
+   and the new model (if kept). No behaviour change; first, as everything else touches it.
+2. **Decide the new model's fate**: measure it (accuracy against Mednafen's recordings, cost on the
+   device). If it renders per sample correctly and is affordable on the sound thread, finish it;
+   otherwise remove it.
+3. **The rewrite** (TODO, "Bigger steps"): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
+   per-sample slots with interpolation, exponential envelopes, exact LFOs and FM, the DSP in place,
+   the 68K run against the samples it makes. Cost to be measured: Mednafen runs the chip per sample;
+   on the A55 that has to fit beside the SH-2s, on the sound thread. The interim steps above
+   (interpolation, the decay curve, rendering at the lines key-ons happen) can each go in alone.
+4. The x86 DSP recompiler (`scsp_dsp_jit.cpp`) serves only the new model: removed with it, or ported
+   to the old model's DSP state if an x86-64 build wants one (`scsp_dsp_a64.c`'s structure, with
+   x86 encodings).
+
+## Order proposed
+
+1. CD: the drive model on Mednafen's (fixes the most open bugs: Waku Waku 7, Discworld, Die Hard
+   Trilogy), with the command log as the check.
+2. Sound: split `scsp.c`; then interpolation and the decay curve once heard; then key-on timing within
+   the frame; the rewrite last, behind a core option until it matches.
+3. Housekeeping: drop the low-level CD block and (or) the new SCSP model from the libretro build.
