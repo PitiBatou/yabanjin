@@ -5902,6 +5902,13 @@ ScspConvert32uto16s (s32 *srcL, s32 *srcR, s16 *dst, u32 len)
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* Bytes of CD audio received and not yet played (the CD log) */
+u32
+ScspCddaBuffered (void)
+{
+   return cdda_out_left;
+}
+
 void
 ScspReceiveCDDA (const u8 *sector)
 {	

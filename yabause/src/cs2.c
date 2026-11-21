@@ -156,7 +156,31 @@ void FASTCALL Cs2WriteByte(SH2_struct *sh, u32 addr, u8 val)
 // waits for it forever.
 static int cs2_periodic_pending = 0;
 
+/* YAB_CDLOG=1: the CD log (commands, and the drive's status and position in the periodic reports) */
+static int Cs2CdLog(void)
+{
+   static int cdlog = -1;
+   if (cdlog < 0)
+      cdlog = getenv("YAB_CDLOG") && getenv("YAB_CDLOG")[0] == '1';
+   return cdlog;
+}
+
 static void Cs2PeriodicReport(void) {
+   if (Cs2CdLog())
+   {
+      /* a line when the status changes, and every 15th report */
+      static u8 last = 0xFF;
+      static u32 n = 0;
+      extern u32 vdp2_frame_number;
+      if ((Cs2Area->status & 0xF) != last || ++n % 15 == 0)
+      {
+         extern u32 ScspCddaBuffered(void);
+         fprintf(stderr, "rep %u st %x fad %06x audio %d period %u cdda %u\n", vdp2_frame_number,
+                 Cs2Area->status & 0xF, Cs2Area->FAD, Cs2Area->isaudio, Cs2Area->_periodictiming,
+                 ScspCddaBuffered());
+      }
+      last = Cs2Area->status & 0xF;
+   }
    Cs2Area->status |= CDB_STAT_PERI;
    doCDReport(Cs2Area->status);
    Cs2Area->reg.HIRQ |= CDB_HIRQ_SCDQ;
@@ -1226,10 +1250,7 @@ void Cs2Execute(void) {
   {
     /* YAB_CDLOG=1: each command and the frame it came in (VBlank-OUTs), in Mednafen's MDFN_CDLOG
        format, for the two logs to be compared line for line */
-    static int cdlog = -1;
-    if (cdlog < 0)
-      cdlog = getenv("YAB_CDLOG") && getenv("YAB_CDLOG")[0] == '1';
-    if (cdlog)
+    if (Cs2CdLog())
     {
       extern u32 vdp2_frame_number;
       fprintf(stderr, "cd %u %04x %04x %04x %04x\n", vdp2_frame_number, Cs2Area->reg.CR1,
