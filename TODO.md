@@ -51,8 +51,14 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   starts this list against the game's writes to it (manual frame change, b3af7e22's timeline).
   Also (Bap): ROUND 1 / FIGHT and the fighters' sprites flicker at the start of a fight; not in
   Beetle Saturn; likely the same VDP1 list timing. Its sound "too compressed, like Mega Drive
-  digitised voices" against Beetle Saturn: to compare with Mednafen's recording of the same
-  stretch (level, clipping, spectrum), then the dB decay curve and Mednafen's 27/32 output stage. X-Men vs. SF's super moves: fixed (Titan, layers sorted by the
+  digitised voices" against Beetle Saturn. Measured (Mednafen -soundrecord, the bench's script,
+  `plastron/out/saturn/mdfn-ww7/`; ours WAVOUT under QEMU): no clipping, ours a little quieter, but
+  1.3-4x Mednafen's share of energy above 5 kHz. Sample interpolation (Mednafen's linear, 6
+  fraction bits) is branch `scsp-interp` (5005d80d): only a small part of it. At the character
+  select Mednafen stops the music on the pick, 0.7 s of silence, then "RAI!" alone; ours (Bap's
+  state, A pressed) keeps the music over the voice: if that music is CD audio, its stop comes late
+  (the CD timing item above). Next: what plays the select music (CDDA or SCSP), and the voice clip
+  compared alone. Mednafen draws the move list whole (its frame 2,700). X-Men vs. SF's super moves: fixed (Titan, layers sorted by the
   drawn lines' priorities; the flash frames white as Mednafen's). Left: a narrow dark strip
   between the canopy and the trunk at the top centre of Ryu's stage during the super, to compare
   with Mednafen on that stage. Die Hard Trilogy's loading screen
