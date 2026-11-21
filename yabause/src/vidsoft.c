@@ -7683,6 +7683,25 @@ void VIDSoftVdp2DrawScreens(void)
 
    TitanErase();
 
+   /* the layers below are drawn from these lines: compositing sorts them by the same priorities */
+   {
+      const int n = vdp2_interlace ? vdp2height / 2 : vdp2height;
+      int prio[5], vary = 0, l;
+      prio[TITAN_NBG0] = Vdp2Lines[0].PRINA & 0x7;
+      prio[TITAN_NBG1] = (Vdp2Lines[0].PRINA >> 8) & 0x7;
+      prio[TITAN_NBG2] = Vdp2Lines[0].PRINB & 0x7;
+      prio[TITAN_NBG3] = (Vdp2Lines[0].PRINB >> 8) & 0x7;
+      prio[TITAN_RBG0] = Vdp2Lines[0].PRIR & 0x7;
+      for (l = 1; l < n && l < 270; l++)
+         if (((Vdp2Lines[l].PRINA ^ Vdp2Lines[0].PRINA) & 0x707) || ((Vdp2Lines[l].PRINB ^ Vdp2Lines[0].PRINB) & 0x707) ||
+             ((Vdp2Lines[l].PRIR ^ Vdp2Lines[0].PRIR) & 0x7))
+         {
+            vary = 1;
+            break;
+         }
+      TitanSetLinePriorities(prio, vary);
+   }
+
    if (Vdp2Regs->SFPRMD & 0x3FF)
    {
       draw_priority_0[TITAN_NBG0] = (Vdp2Regs->SFPRMD >> 0) & 0x3;

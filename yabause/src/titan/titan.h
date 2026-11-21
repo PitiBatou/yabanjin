@@ -81,6 +81,10 @@ int TitanClaimLayerLine(int layer, int y);
    maxprio (a claim alone assumes 7). Lets the compositor skip layers. */
 void TitanSetLineMaxPriority(int layer, int y, int maxprio);
 void TitanSetLayerDirty(int layer);
+/* The layers' priorities as the lines they are drawn from give them (NBG0-NBG3, RBG0, at line 0),
+   and whether any line gives another: compositing sorts by these, not by the live registers, which
+   by VBlank-IN already hold the next frame's (a game that changes them every frame) */
+void TitanSetLinePriorities(const int *prio, int vary);
 /* The frame number TitanErase advances (a layer line is valid while its stamp
    equals it) */
 u32 TitanFrame(void);

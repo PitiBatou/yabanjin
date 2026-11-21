@@ -31,6 +31,9 @@
 static u16 tt_render_regs[8];
 static int tt_render_regs_valid;
 
+/* see TitanSetLinePriorities; line_prio_valid is 0 until the first frame's layers are set up */
+static int line_prio[5], line_prio_vary, line_prio_valid;
+
 /* private */
 typedef u32 (*TitanBlendFunc)(u32 top, u32 bottom);
 typedef int FASTCALL (*TitanTransFunc)(u32 pixel);
@@ -497,6 +500,7 @@ int TitanInit()
    const int reinit = tt_context.inited;
 
    tt_render_regs_valid = 0;
+   line_prio_valid = 0;
 
    if (! tt_context.inited)
    {
@@ -1033,10 +1037,11 @@ void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
    }
 }
 
-/* What TitanRender and the line renderers read from the live registers (at
-   VBlank-IN), as they were at its last run: the exact skip (vdp2.c) asks
-   whether compositing the kept layers again would read the same. Anything
-   they come to read from Vdp2Regs must be added here, as it is read. */
+/* What TitanRender and the line renderers read at VBlank-IN (the live
+   registers, and the layers' priorities from TitanSetLinePriorities), as they
+   were at its last run: the exact skip (vdp2.c) asks whether compositing the
+   kept layers again would read the same. Anything they come to read from
+   Vdp2Regs must be added here, as it is read. */
 static void TitanReadRenderRegs(u16 *r)
 {
    r[0] = Vdp2Regs->SPCTL & 0x10;
@@ -1044,9 +1049,27 @@ static void TitanReadRenderRegs(u16 *r)
    r[2] = (Vdp2Regs->SFPRMD & 0x3ff) != 0;
    r[3] = (Vdp2Regs->LNCLEN & 0x1f) != 0;
    r[4] = (Vdp2Regs->SDCTL & 0x13F) != 0;
-   r[5] = Vdp2Regs->PRINA & 0x707;
-   r[6] = Vdp2Regs->PRINB & 0x707;
-   r[7] = Vdp2Regs->PRIR & 0x7;
+   if (line_prio_valid)
+   {
+      r[5] = (u16)(line_prio[TITAN_NBG0] | (line_prio[TITAN_NBG1] << 8));
+      r[6] = (u16)(line_prio[TITAN_NBG2] | (line_prio[TITAN_NBG3] << 8));
+      r[7] = (u16)(line_prio[TITAN_RBG0] | (line_prio_vary << 8));
+   }
+   else
+   {
+      r[5] = Vdp2Regs->PRINA & 0x707;
+      r[6] = Vdp2Regs->PRINB & 0x707;
+      r[7] = Vdp2Regs->PRIR & 0x7;
+   }
+}
+
+void TitanSetLinePriorities(const int *prio, int vary)
+{
+   int i;
+   for (i = 0; i < 5; i++)
+      line_prio[i] = prio[i];
+   line_prio_vary = vary;
+   line_prio_valid = 1;
 }
 
 int TitanRenderInputsSame(void)
@@ -1094,11 +1117,22 @@ void TitanRender(pixel_t * dispbuffer)
    if ((Vdp2Regs->SDCTL & 0x13F) != 0)
       can_use_simplified_rendering = 0;
 
-   tt_context.layer_priority[TITAN_NBG0] = Vdp2Regs->PRINA & 0x7;
-   tt_context.layer_priority[TITAN_NBG1] = ((Vdp2Regs->PRINA >> 8) & 0x7);
-   tt_context.layer_priority[TITAN_NBG2] = (Vdp2Regs->PRINB & 0x7);
-   tt_context.layer_priority[TITAN_NBG3] = ((Vdp2Regs->PRINB >> 8) & 0x7);
-   tt_context.layer_priority[TITAN_RBG0] = (Vdp2Regs->PRIR & 0x7);
+   if (line_prio_valid)
+   {
+      for (i = 0; i < 5; i++)
+         tt_context.layer_priority[i] = line_prio[i];
+      //priorities that change inside the display: the per-pixel path, which reads each pixel's
+      if (line_prio_vary)
+         can_use_simplified_rendering = 0;
+   }
+   else
+   {
+      tt_context.layer_priority[TITAN_NBG0] = Vdp2Regs->PRINA & 0x7;
+      tt_context.layer_priority[TITAN_NBG1] = ((Vdp2Regs->PRINA >> 8) & 0x7);
+      tt_context.layer_priority[TITAN_NBG2] = (Vdp2Regs->PRINB & 0x7);
+      tt_context.layer_priority[TITAN_NBG3] = ((Vdp2Regs->PRINB >> 8) & 0x7);
+      tt_context.layer_priority[TITAN_RBG0] = (Vdp2Regs->PRIR & 0x7);
+   }
 
    tt_context.num_active_layers = 0;
    for (i = TITAN_SPRITE; i >= 0; i--)
