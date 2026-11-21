@@ -110,6 +110,7 @@ static u16 keep_mask[5][KEEP_NREG];
    the last one, or with double-density interlace the one before (same
    parity: each field has its own Titan rows). */
 #define KEEP_HIST 4
+extern Vdp2 vidsoft_render_regs;   /* vidsoft.c */
 static Vdp2 keep_regs[KEEP_HIST];
 static Vdp2 keep_lines[KEEP_HIST][KEEP_LINES];
 static u32 keep_cells[KEEP_HIST][KEEP_LINES][2];
@@ -332,7 +333,7 @@ void VidsoftKeepFrame(void)
    if (keep_mode == 0)
       return;
    keep_cur = ++keep_seq % KEEP_HIST;
-   keep_regs[keep_cur] = *Vdp2Regs;
+   keep_regs[keep_cur] = vidsoft_render_regs;   /* the registers the layers are drawn with */
    n = vdp2height < KEEP_LINES ? vdp2height : KEEP_LINES;
    memcpy(keep_lines[keep_cur], Vdp2Lines, sizeof(Vdp2) * n);
    for (i = 0; i < n; i++)

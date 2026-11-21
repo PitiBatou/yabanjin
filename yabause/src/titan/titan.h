@@ -85,6 +85,9 @@ void TitanSetLayerDirty(int layer);
    and whether any line gives another: compositing sorts by these, not by the live registers, which
    by VBlank-IN already hold the next frame's (a game that changes them every frame) */
 void TitanSetLinePriorities(const int *prio, int vary);
+/* The registers compositing reads (the drawn picture's: vidsoft.c's vidsoft_render_regs); until
+   set, the live ones */
+void TitanSetRenderRegs(const void *regs);
 /* The frame number TitanErase advances (a layer line is valid while its stamp
    equals it) */
 u32 TitanFrame(void);

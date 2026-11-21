@@ -31,6 +31,15 @@
 static u16 tt_render_regs[8];
 static int tt_render_regs_valid;
 
+/* see TitanSetRenderRegs */
+static const Vdp2 *tt_regs;
+#define TT_REGS (tt_regs ? tt_regs : Vdp2Regs)
+
+void TitanSetRenderRegs(const void *regs)
+{
+   tt_regs = (const Vdp2 *)regs;
+}
+
 /* see TitanSetLinePriorities; line_prio_valid is 0 until the first frame's layers are set up */
 static int line_prio[5], line_prio_vary, line_prio_valid;
 
@@ -908,7 +917,7 @@ static INLINE void TitanRenderLinesM(const int mode, pixel_t * dispbuffer, int s
 {
    int y, layer_y;
    int line_increment, interlace_line;
-   const int sprite_window = (Vdp2Regs->SPCTL & 0x10) != 0;
+   const int sprite_window = (TT_REGS->SPCTL & 0x10) != 0;
 
    Vdp2GetInterlaceInfo(&interlace_line, &line_increment);
 
@@ -1044,11 +1053,11 @@ void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
    Vdp2Regs must be added here, as it is read. */
 static void TitanReadRenderRegs(u16 *r)
 {
-   r[0] = Vdp2Regs->SPCTL & 0x10;
-   r[1] = ((Vdp2Regs->CCCTL | tt_context.line_ccctl) & 0x807f) != 0;
-   r[2] = (Vdp2Regs->SFPRMD & 0x3ff) != 0;
-   r[3] = (Vdp2Regs->LNCLEN & 0x1f) != 0;
-   r[4] = (Vdp2Regs->SDCTL & 0x13F) != 0;
+   r[0] = TT_REGS->SPCTL & 0x10;
+   r[1] = ((TT_REGS->CCCTL | tt_context.line_ccctl) & 0x807f) != 0;
+   r[2] = (TT_REGS->SFPRMD & 0x3ff) != 0;
+   r[3] = (TT_REGS->LNCLEN & 0x1f) != 0;
+   r[4] = (TT_REGS->SDCTL & 0x13F) != 0;
    if (line_prio_valid)
    {
       r[5] = (u16)(line_prio[TITAN_NBG0] | (line_prio[TITAN_NBG1] << 8));
@@ -1057,9 +1066,9 @@ static void TitanReadRenderRegs(u16 *r)
    }
    else
    {
-      r[5] = Vdp2Regs->PRINA & 0x707;
-      r[6] = Vdp2Regs->PRINB & 0x707;
-      r[7] = Vdp2Regs->PRIR & 0x7;
+      r[5] = TT_REGS->PRINA & 0x707;
+      r[6] = TT_REGS->PRINB & 0x707;
+      r[7] = TT_REGS->PRIR & 0x7;
    }
 }
 
@@ -1102,19 +1111,19 @@ void TitanRender(pixel_t * dispbuffer)
    tt_render_regs_valid = 1;
 
    //using color calculation (on any line, when it changes inside the display)
-   if (((Vdp2Regs->CCCTL | tt_context.line_ccctl) & 0x807f) != 0)
+   if (((TT_REGS->CCCTL | tt_context.line_ccctl) & 0x807f) != 0)
       can_use_simplified_rendering = 0;
 
    //using special priority
-   if ((Vdp2Regs->SFPRMD & 0x3ff) != 0)
+   if ((TT_REGS->SFPRMD & 0x3ff) != 0)
       can_use_simplified_rendering = 0;
 
    //using line screen
-   if ((Vdp2Regs->LNCLEN & 0x1f) != 0)
+   if ((TT_REGS->LNCLEN & 0x1f) != 0)
       can_use_simplified_rendering = 0;
 
    //using shadow
-   if ((Vdp2Regs->SDCTL & 0x13F) != 0)
+   if ((TT_REGS->SDCTL & 0x13F) != 0)
       can_use_simplified_rendering = 0;
 
    if (line_prio_valid)
@@ -1127,11 +1136,11 @@ void TitanRender(pixel_t * dispbuffer)
    }
    else
    {
-      tt_context.layer_priority[TITAN_NBG0] = Vdp2Regs->PRINA & 0x7;
-      tt_context.layer_priority[TITAN_NBG1] = ((Vdp2Regs->PRINA >> 8) & 0x7);
-      tt_context.layer_priority[TITAN_NBG2] = (Vdp2Regs->PRINB & 0x7);
-      tt_context.layer_priority[TITAN_NBG3] = ((Vdp2Regs->PRINB >> 8) & 0x7);
-      tt_context.layer_priority[TITAN_RBG0] = (Vdp2Regs->PRIR & 0x7);
+      tt_context.layer_priority[TITAN_NBG0] = TT_REGS->PRINA & 0x7;
+      tt_context.layer_priority[TITAN_NBG1] = ((TT_REGS->PRINA >> 8) & 0x7);
+      tt_context.layer_priority[TITAN_NBG2] = (TT_REGS->PRINB & 0x7);
+      tt_context.layer_priority[TITAN_NBG3] = ((TT_REGS->PRINB >> 8) & 0x7);
+      tt_context.layer_priority[TITAN_RBG0] = (TT_REGS->PRIR & 0x7);
    }
 
    tt_context.num_active_layers = 0;

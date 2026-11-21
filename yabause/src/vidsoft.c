@@ -34,6 +34,8 @@
 #include "titan/titan.h"
 #include "vidsoftkeep.h"
 
+extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see VIDSoftVdp2DrawStart */
+
 #ifdef HAVE_LIBGL
 #define USE_OPENGL
 #endif
@@ -3214,7 +3216,7 @@ static void Vdp2DrawBackScreen(void)
    int i, j;
 
    // Only draw black if TVMD's DISP and BDCLMD bits are cleared
-   if ((Vdp2Regs->TVMD & 0x8000) == 0 && (Vdp2Regs->TVMD & 0x100) == 0)
+   if ((vidsoft_render_regs.TVMD & 0x8000) == 0 && (vidsoft_render_regs.TVMD & 0x100) == 0)
    {
       // Draw Black
       for (j = 0; j < vdp2height; j++)
@@ -3227,14 +3229,14 @@ static void Vdp2DrawBackScreen(void)
       u16 dot;
       vdp2draw_struct info = { 0 };
 
-      ReadVdp2ColorOffset(Vdp2Regs, &info, (1 << 5), 0);
+      ReadVdp2ColorOffset(&vidsoft_render_regs, &info, (1 << 5), 0);
 
-      if (Vdp2Regs->VRSIZE & 0x8000)
-         scrAddr = (((Vdp2Regs->BKTAU & 0x7) << 16) | Vdp2Regs->BKTAL) * 2;
+      if (vidsoft_render_regs.VRSIZE & 0x8000)
+         scrAddr = (((vidsoft_render_regs.BKTAU & 0x7) << 16) | vidsoft_render_regs.BKTAL) * 2;
       else
-         scrAddr = (((Vdp2Regs->BKTAU & 0x3) << 16) | Vdp2Regs->BKTAL) * 2;
+         scrAddr = (((vidsoft_render_regs.BKTAU & 0x3) << 16) | vidsoft_render_regs.BKTAL) * 2;
 
-      if (Vdp2Regs->BKTAU & 0x8000)
+      if (vidsoft_render_regs.BKTAU & 0x8000)
       {
          // Per Line
          for (i = 0; i < vdp2height; i++)
@@ -3267,17 +3269,17 @@ static void Vdp2DrawLineScreen(void)
 	int alpha;
 
    /* no need to go further if no screen is using the line screen */
-   if (Vdp2Regs->LNCLEN == 0)
+   if (vidsoft_render_regs.LNCLEN == 0)
       return;
 
-   if (Vdp2Regs->VRSIZE & 0x8000)
-      scrAddr = (Vdp2Regs->LCTA.all & 0x7FFFF) << 1;
+   if (vidsoft_render_regs.VRSIZE & 0x8000)
+      scrAddr = (vidsoft_render_regs.LCTA.all & 0x7FFFF) << 1;
    else
-      scrAddr = (Vdp2Regs->LCTA.all & 0x3FFFF) << 1;
+      scrAddr = (vidsoft_render_regs.LCTA.all & 0x3FFFF) << 1;
 
-   alpha = (Vdp2Regs->CCRLB & 0x1f) << 1;
+   alpha = (vidsoft_render_regs.CCRLB & 0x1f) << 1;
 
-   if (Vdp2Regs->LCTA.part.U & 0x8000)
+   if (vidsoft_render_regs.LCTA.part.U & 0x8000)
    {
       /* per line */
       for (i = 0; i < vdp2height; i++)
@@ -7018,13 +7020,24 @@ static u16 VidsoftCheckColorCalcLines(void)
    TitanSetLineColorCalc(vidsoft_cc_lines ? ctl_or : 0);
    if (vidsoft_cc_lines && (ctl_or & 0x300) == (ctl_and & 0x300))
       return ctl_or;
-   return Vdp2Regs->CCCTL;
+   return vidsoft_render_regs.CCCTL;
 }
+
+/* The registers a picture is drawn with: those of the display it shows, line 0 of the line copies
+   the layers are drawn from (Vdp2Lines, a frame behind as VDP1's pictures are), so that frame-wide
+   values (priorities, colour calculation, the layers' setup) and per-line ones come from the same
+   frame. The live registers at VBlank-OUT already hold the next frame's: a game changing its whole
+   setup for one frame (X-Men vs. SF's and Marvel vs. SF's flashes) got one frame's maps and scroll
+   under the next frame's priorities. TVMD stays live (the resolution sizes the buffers). */
+Vdp2 vidsoft_render_regs;
 
 void VIDSoftVdp2DrawStart(void)
 {
    int titanblendmode = TITAN_BLEND_TOP;
    u16 ccctl;
+   memcpy(&vidsoft_render_regs, &Vdp2Lines[0], sizeof(Vdp2));
+   vidsoft_render_regs.TVMD = Vdp2Regs->TVMD;
+   TitanSetRenderRegs(&vidsoft_render_regs);
    if (vdp2_skip_draw) return;
    ccctl = VidsoftCheckColorCalcLines();
    if (ccctl & 0x100) titanblendmode = TITAN_BLEND_ADD;
@@ -7035,14 +7048,14 @@ void VIDSoftVdp2DrawStart(void)
    Vdp2DrawLineScreen();
 
    //dracula x bad cycle setting
-   if (Vdp2Regs->CYCA0L == 0x5566 &&
-      Vdp2Regs->CYCA0U == 0x47ff &&
-      Vdp2Regs->CYCA1L == 0xffff &&
-      Vdp2Regs->CYCA1U == 0xffff &&
-      Vdp2Regs->CYCB0L == 0x12ff &&
-      Vdp2Regs->CYCB0U == 0x03ff &&
-      Vdp2Regs->CYCB1L == 0xffff &&
-      Vdp2Regs->CYCB1U == 0xffff)
+   if (vidsoft_render_regs.CYCA0L == 0x5566 &&
+      vidsoft_render_regs.CYCA0U == 0x47ff &&
+      vidsoft_render_regs.CYCA1L == 0xffff &&
+      vidsoft_render_regs.CYCA1U == 0xffff &&
+      vidsoft_render_regs.CYCB0L == 0x12ff &&
+      vidsoft_render_regs.CYCB0U == 0x03ff &&
+      vidsoft_render_regs.CYCB1L == 0xffff &&
+      vidsoft_render_regs.CYCB1U == 0xffff)
    {
       bad_cycle_setting[TITAN_NBG3] = 1;
    }
@@ -7608,7 +7621,7 @@ void VidsoftStartLayerThread(int * layer_priority, int * draw_priority_0, int * 
       {
         /* the colour RAM snapshot was just taken from Vdp2ColorRam (same
            bytes); drawing from it lets the layer use vidsoft_pal */
-        (*layer_func) (Vdp2Lines, Vdp2Regs, Vdp2Ram, vidsoft_thread_context.color_ram, cell_scroll_data);
+        (*layer_func) (Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, vidsoft_thread_context.color_ram, cell_scroll_data);
       }
    }
 }
@@ -7627,14 +7640,14 @@ int IsSpriteWindowEnabled(u16 wtcl)
 int CanUseSpriteThread()
 {
    //check if sprite window is enabled
-   if ((Vdp2Regs->SPCTL & (1 << 4)) == 0)
+   if ((vidsoft_render_regs.SPCTL & (1 << 4)) == 0)
       return 1;
 
    //check if any layers are using it
-   if (IsSpriteWindowEnabled(Vdp2Regs->WCTLA) ||
-      IsSpriteWindowEnabled(Vdp2Regs->WCTLB) ||
-      IsSpriteWindowEnabled(Vdp2Regs->WCTLC) ||
-      IsSpriteWindowEnabled(Vdp2Regs->WCTLD))
+   if (IsSpriteWindowEnabled(vidsoft_render_regs.WCTLA) ||
+      IsSpriteWindowEnabled(vidsoft_render_regs.WCTLB) ||
+      IsSpriteWindowEnabled(vidsoft_render_regs.WCTLC) ||
+      IsSpriteWindowEnabled(vidsoft_render_regs.WCTLD))
    {
       //thread cannot be used
       return 0;
@@ -7660,11 +7673,11 @@ void VIDSoftVdp2DrawScreens(void)
    if (vdp2_skip_draw) return;
 
    VIDSoftVdp2SetResolution(Vdp2Regs->TVMD);
-   layer_priority[TITAN_NBG0] = Vdp2Regs->PRINA & 0x7;
-   layer_priority[TITAN_NBG1] = ((Vdp2Regs->PRINA >> 8) & 0x7);
-   layer_priority[TITAN_NBG2] = (Vdp2Regs->PRINB & 0x7);
-   layer_priority[TITAN_NBG3] = ((Vdp2Regs->PRINB >> 8) & 0x7);
-   layer_priority[TITAN_RBG0] = (Vdp2Regs->PRIR & 0x7);
+   layer_priority[TITAN_NBG0] = vidsoft_render_regs.PRINA & 0x7;
+   layer_priority[TITAN_NBG1] = ((vidsoft_render_regs.PRINA >> 8) & 0x7);
+   layer_priority[TITAN_NBG2] = (vidsoft_render_regs.PRINB & 0x7);
+   layer_priority[TITAN_NBG3] = ((vidsoft_render_regs.PRINB >> 8) & 0x7);
+   layer_priority[TITAN_RBG0] = (vidsoft_render_regs.PRIR & 0x7);
    /* a layer is drawn when any displayed line gives it a priority (the lines
       take their own, LoadLinePriority) */
    {
@@ -7702,20 +7715,20 @@ void VIDSoftVdp2DrawScreens(void)
       TitanSetLinePriorities(prio, vary);
    }
 
-   if (Vdp2Regs->SFPRMD & 0x3FF)
+   if (vidsoft_render_regs.SFPRMD & 0x3FF)
    {
-      draw_priority_0[TITAN_NBG0] = (Vdp2Regs->SFPRMD >> 0) & 0x3;
-      draw_priority_0[TITAN_NBG1] = (Vdp2Regs->SFPRMD >> 2) & 0x3;
-      draw_priority_0[TITAN_NBG2] = (Vdp2Regs->SFPRMD >> 4) & 0x3;
-      draw_priority_0[TITAN_NBG3] = (Vdp2Regs->SFPRMD >> 6) & 0x3;
-      draw_priority_0[TITAN_RBG0] = (Vdp2Regs->SFPRMD >> 8) & 0x3;
+      draw_priority_0[TITAN_NBG0] = (vidsoft_render_regs.SFPRMD >> 0) & 0x3;
+      draw_priority_0[TITAN_NBG1] = (vidsoft_render_regs.SFPRMD >> 2) & 0x3;
+      draw_priority_0[TITAN_NBG2] = (vidsoft_render_regs.SFPRMD >> 4) & 0x3;
+      draw_priority_0[TITAN_NBG3] = (vidsoft_render_regs.SFPRMD >> 6) & 0x3;
+      draw_priority_0[TITAN_RBG0] = (vidsoft_render_regs.SFPRMD >> 8) & 0x3;
    }
 
    if (vidsoft_num_layer_threads > 0)
    {
       YAB_PROF_BEGIN(PROF_SNAPSHOT);
       memcpy(vidsoft_thread_context.lines, Vdp2Lines, sizeof(Vdp2) * 270);
-      memcpy(&vidsoft_thread_context.regs, Vdp2Regs, sizeof(Vdp2));
+      memcpy(&vidsoft_thread_context.regs, &vidsoft_render_regs, sizeof(Vdp2));
       VidsoftSyncRamCopy(vidsoft_thread_context.ram, Vdp2Ram, Vdp2RamDirty, "VDP2");
       memcpy(vidsoft_thread_context.color_ram, Vdp2ColorRam, 0x1000);
       memcpy(vidsoft_thread_context.cell_scroll_data, cell_scroll_data, sizeof(struct CellScrollData) * 270);
@@ -7737,9 +7750,9 @@ void VIDSoftVdp2DrawScreens(void)
       num_threads_dispatched++;
    }
    /* the common 8-bit framebuffer case has a lean loop (same output) */
-   else if (!(vdp1pixelsize == 1 && VidsoftDrawSprite8(Vdp2Regs, vdp1frontframebuffer, Vdp1Regs, Vdp2Lines, Vdp2ColorRam, vdp1width)))
+   else if (!(vdp1pixelsize == 1 && VidsoftDrawSprite8(&vidsoft_render_regs, vdp1frontframebuffer, Vdp1Regs, Vdp2Lines, Vdp2ColorRam, vdp1width)))
    {
-      VidsoftDrawSprite(Vdp2Regs, sprite_window_mask, vdp1frontframebuffer, Vdp2Ram, Vdp1Regs, Vdp2Lines, Vdp2ColorRam);
+      VidsoftDrawSprite(&vidsoft_render_regs, sprite_window_mask, vdp1frontframebuffer, Vdp2Ram, Vdp1Regs, Vdp2Lines, Vdp2ColorRam);
    }
 
    if (vidsoft_num_layer_threads > 0)
@@ -7752,11 +7765,11 @@ void VIDSoftVdp2DrawScreens(void)
    }
    else
    {
-      Vdp2DrawNBG0(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG1(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG2(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG3(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawRBG0(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG1(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG2(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG3(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawRBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
    }
 }
 
