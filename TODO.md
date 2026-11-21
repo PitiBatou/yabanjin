@@ -187,6 +187,12 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   the three repos' third-party files.
 - **Android build** to cross-test on a Unisoc T618 tablet once Yabanjin is in beta: the recompiler is
   plain ARM64; its code buffer may need an `mmap` path for Android's W^X rules.
+- **x86-64 recompiler**, after the Android build: Ari64's x64 backend (`assem_x64.c`,
+  `linkage_x64.s`) no longer builds (`DYNAREC=2`: 15 errors) because the shared code moved on with
+  the ARM64 work (`emit_addv` and `emit_subv`, `get_bounds`'s `u32` bounds, the map branches'
+  pointer types). Brought up to date, it shows how fast a desktop runs the core with fast forward,
+  and the bench runs natively instead of under QEMU. The PC build today is the interpreter
+  (`DYNAREC=0`).
 - **Offer upstream** what applies to elderica's branch (the disc list emptied on unload first), said
   to be produced with AI assistance and verified on hardware.
 - **From the references, for games not in the test set** (discs needed). Mednafen's "fixes game
