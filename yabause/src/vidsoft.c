@@ -2229,34 +2229,18 @@ void Rbg0PutPixel(vdp2draw_struct *info, u32 color, u32 dot, int i, int j)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int CheckBanks(Vdp2* regs, int compare_value)
-{
-   if (((regs->RAMCTL >> 0) & 3) == compare_value)//a0
-      return 0;
-   if (((regs->RAMCTL >> 2) & 3) == compare_value)//a1
-      return 0;
-   if (((regs->RAMCTL >> 4) & 3) == compare_value)//b0
-      return 0;
-   if (((regs->RAMCTL >> 6) & 3) == compare_value)//b1
-      return 0;
-
-   return 1;//no setting present
-}
-
+/* 1 when the coefficients are read once a line: per dot only from colour
+   RAM (CRKTE) or from a VRAM bank set to coefficient data (RDBS 1); an
+   undivided bank takes its first half's setting (as Mednafen) */
 int Rbg0CheckRam(Vdp2* regs)
 {
-   /* coefficients in colour RAM (CRKTE) are read per dot */
-   if (regs->RAMCTL & 0x8000)
+   const u16 r = regs->RAMCTL;
+   const int a0 = (r & 3) == 1, b0 = ((r >> 4) & 3) == 1;
+   const int a1 = (r & 0x100) ? ((r >> 2) & 3) == 1 : a0;
+   const int b1 = (r & 0x200) ? ((r >> 6) & 3) == 1 : b0;
+   if (r & 0x8000)
       return 0;
-   if (((regs->RAMCTL >> 8) & 3) == 3)//both banks are divided
-   {
-      //ignore delta kax if the coefficient table
-      //bank is unspecified
-      if (CheckBanks(regs, 1))
-         return 1;
-   }
-
-   return 0;
+   return !(a0 || a1 || b0 || b1);
 }
 
 /* The coefficient read of Vdp2ReadCoefficientFP() (vidshared.h), inlined:
@@ -2376,6 +2360,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
 
          x = touint(mulfixed(p2->kx, (fixed32)((u32)L->Xsp2 + cdx2)) + p2->Xp);
          y = touint(mulfixed(p2->ky, (fixed32)((u32)L->Ysp2 + cdy2)) + p2->Yp);
+         if (info->isbitmap)
+            info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
          switch(p2->screenover) {
             case 0:
@@ -2398,6 +2384,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
       {
          x = touint(mulfixed(p->kx, (fixed32)((u32)L->Xsp + cdx)) + p->Xp);
          y = touint(mulfixed(p->ky, (fixed32)((u32)L->Ysp + cdy)) + p->Yp);
+         if (p2 != NULL && info->isbitmap)
+            info->charaddr = info->bmcharaddr[info->rotatenum];
 
          switch(p->screenover) {
             case 0:
@@ -3057,6 +3045,8 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
                   q = p2; qs = &sinfo2; Xs = L.Xsp2; Ys = L.Ysp2;
                }
                /* (layer-line reuse, vidsoftkeep.c: 1 = the row was kept) */
+               if (q != NULL && p2 != NULL && info->isbitmap)
+                  info->charaddr = info->bmcharaddr[q == p ? info->rotatenum : 1 - info->rotatenum];
                if (q != NULL && !VidsoftKeepRot(info, q, qs, Xs, Ys, regs, ram, wintab, j))
                   vdp2_rot_kline[info->isbitmap ? 1 : 0][info->colornumber](info, q, qs, Xs, Ys, regs, ram, color_ram, wintab, clip, j);
             }
@@ -3105,6 +3095,8 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
                x = GenerateRotatedXPosFP(p2, i, xmul2, ymul2, C2);
                y = GenerateRotatedYPosFP(p2, i, xmul2, ymul2, F2);
+               if (info->isbitmap)
+                  info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
                switch(p2->screenover) {
                   case 0:
@@ -3135,6 +3127,8 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             {
                x = GenerateRotatedXPosFP(p, i, xmul, ymul, C);
                y = GenerateRotatedYPosFP(p, i, xmul, ymul, F);
+               if (p2 != NULL && info->isbitmap)
+                  info->charaddr = info->bmcharaddr[info->rotatenum];
 
                switch(p->screenover) {
                   case 0:
@@ -3332,6 +3326,20 @@ static __attribute__((noinline)) int VidsoftLayerAlpha(const Vdp2 *regs, u16 bit
    return alpha;
 }
 
+/* A line's priority from its own registers: a game may change a layer's
+   priority inside the display (Need for Speed's cockpit: RBG0, the steering
+   wheel, at 1 above line 112 and 6 below). The cached tile carries the
+   priority, so it is looked up again when the priority changes. Not with
+   special priority mode 1, whose bit 0 comes from each tile. */
+static INLINE void LoadLinePriority(vdp2draw_struct * info, screeninfo_struct * sinfo, int priority)
+{
+   if (info->specialprimode != 1 && info->priority != priority)
+   {
+      info->priority = priority;
+      sinfo->oldcellcheck = -1;
+   }
+}
+
 static void LoadLineParamsNBG0(vdp2draw_struct * info, screeninfo_struct * sinfo, int line, Vdp2* lines)
 {
    Vdp2 * regs;
@@ -3342,6 +3350,7 @@ static void LoadLineParamsNBG0(vdp2draw_struct * info, screeninfo_struct * sinfo
       info->alpha = VidsoftLayerAlpha(regs, 0x1, regs->CCRNA);
    ReadVdp2ColorOffset(regs, info, 0x1, 0x1);
    info->specialprimode = regs->SFPRMD & 0x3;
+   LoadLinePriority(info, sinfo, regs->PRINA & 0x7);
    info->enable = regs->BGON & 0x1 || regs->BGON & 0x20;//nbg0 or rbg1
    GeneratePlaneAddrTable(info, sinfo->planetbl, info->PlaneAddr, regs);//sonic 2, 2 player mode
 }
@@ -3497,6 +3506,7 @@ static void LoadLineParamsNBG1(vdp2draw_struct * info, screeninfo_struct * sinfo
       info->alpha = VidsoftLayerAlpha(regs, 0x2, regs->CCRNA >> 8);
    ReadVdp2ColorOffset(regs, info, 0x2, 0x2);
    info->specialprimode = (regs->SFPRMD >> 2) & 0x3;
+   LoadLinePriority(info, sinfo, (regs->PRINA >> 8) & 0x7);
    info->enable = regs->BGON & 0x2;//f1 challenge map when zoomed out
    GeneratePlaneAddrTable(info, sinfo->planetbl, info->PlaneAddr, regs);
 }
@@ -3608,6 +3618,7 @@ static void LoadLineParamsNBG2(vdp2draw_struct * info, screeninfo_struct * sinfo
       info->alpha = VidsoftLayerAlpha(regs, 0x4, regs->CCRNB);
    ReadVdp2ColorOffset(regs, info, 0x4, 0x4);
    info->specialprimode = (regs->SFPRMD >> 4) & 0x3;
+   LoadLinePriority(info, sinfo, regs->PRINB & 0x7);
    info->enable = regs->BGON & 0x4;
    GeneratePlaneAddrTable(info, sinfo->planetbl, info->PlaneAddr, regs);
 }
@@ -3685,6 +3696,7 @@ static void LoadLineParamsNBG3(vdp2draw_struct * info, screeninfo_struct * sinfo
       info->alpha = VidsoftLayerAlpha(regs, 0x8, regs->CCRNB >> 8);
    ReadVdp2ColorOffset(regs, info, 0x8, 0x8);
    info->specialprimode = (regs->SFPRMD >> 6) & 0x3;
+   LoadLinePriority(info, sinfo, (regs->PRINB >> 8) & 0x7);
    info->enable = regs->BGON & 0x8;
    GeneratePlaneAddrTable(info, sinfo->planetbl, info->PlaneAddr, regs);
 }
@@ -3764,6 +3776,7 @@ static void LoadLineParamsRBG0(vdp2draw_struct * info, screeninfo_struct * sinfo
       info->alpha = VidsoftLayerAlpha(regs, 0x10, regs->CCRR);
    ReadVdp2ColorOffset(regs, info, 0x10, 0x10);
    info->specialprimode = (regs->SFPRMD >> 8) & 0x3;
+   LoadLinePriority(info, sinfo, regs->PRIR & 0x7);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -3829,12 +3842,11 @@ static void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
       // Bitmap Mode
       ReadBitmapSize(&info, regs->CHCTLB >> 10, 0x1);
 
-      if (info.rotatenum == 0)
-         // Parameter A
-         info.charaddr = (regs->MPOFR & 0x7) * 0x20000;
-      else
-         // Parameter B
-         info.charaddr = (regs->MPOFR & 0x70) * 0x2000;
+      /* each rotation parameter has its own bitmap; where RPMD switches to
+         the other parameter, the drawer takes the other's */
+      info.bmcharaddr[0] = (regs->MPOFR & 0x7) * 0x20000;
+      info.bmcharaddr[1] = (regs->MPOFR & 0x70) * 0x2000;
+      info.charaddr = info.bmcharaddr[info.rotatenum];
 
       info.paladdr = (regs->BMPNB & 0x7) << 8;
       info.flipfunction = 0;
@@ -7653,6 +7665,21 @@ void VIDSoftVdp2DrawScreens(void)
    layer_priority[TITAN_NBG2] = (Vdp2Regs->PRINB & 0x7);
    layer_priority[TITAN_NBG3] = ((Vdp2Regs->PRINB >> 8) & 0x7);
    layer_priority[TITAN_RBG0] = (Vdp2Regs->PRIR & 0x7);
+   /* a layer is drawn when any displayed line gives it a priority (the lines
+      take their own, LoadLinePriority) */
+   {
+      const int n = vdp2_interlace ? vdp2height / 2 : vdp2height;
+      int l;
+      for (l = 0; l < n && l < 270; l++)
+      {
+         const Vdp2 *r = &Vdp2Lines[l];
+         if ((r->PRINA & 0x7) > layer_priority[TITAN_NBG0]) layer_priority[TITAN_NBG0] = r->PRINA & 0x7;
+         if (((r->PRINA >> 8) & 0x7) > layer_priority[TITAN_NBG1]) layer_priority[TITAN_NBG1] = (r->PRINA >> 8) & 0x7;
+         if ((r->PRINB & 0x7) > layer_priority[TITAN_NBG2]) layer_priority[TITAN_NBG2] = r->PRINB & 0x7;
+         if (((r->PRINB >> 8) & 0x7) > layer_priority[TITAN_NBG3]) layer_priority[TITAN_NBG3] = (r->PRINB >> 8) & 0x7;
+         if ((r->PRIR & 0x7) > layer_priority[TITAN_RBG0]) layer_priority[TITAN_RBG0] = r->PRIR & 0x7;
+      }
+   }
 
    TitanErase();
 

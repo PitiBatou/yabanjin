@@ -156,6 +156,7 @@ typedef struct
    int drawh;
    int rotatenum;
    int rotatemode;
+   u32 bmcharaddr[2]; /* RBG0 bitmap: rotation parameter A's, B's (MPOFR) */
    int mosaicxmask;
    int mosaicymask;
    int islinescroll;
