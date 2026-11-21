@@ -66,6 +66,11 @@ void SCITransmitByte(u8);
 
 int SH1Init(int coreid)
 {
+#ifdef NO_CD_LLE
+   /* built without the low-level CD block */
+   (void)coreid;
+   return -1;
+#else
    int i;
 
    if ((SH1 = (SH2_struct *)calloc(1, sizeof(SH2_struct))) == NULL)
@@ -111,6 +116,7 @@ int SH1Init(int coreid)
    sh1_init_func();
 
    return 0;
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -305,9 +311,11 @@ void FASTCALL SH2Exec(SH2_struct *context, u32 cycles)
 {
    context->core->Exec(context, cycles);
 
+#ifndef NO_CD_LLE
    if(context->model == SHMT_SH1)
       sh1_onchip_run_cycles(cycles);
    else
+#endif
       FRTExec(context, cycles);
 
    WDTExec(context, cycles);
@@ -2296,6 +2304,7 @@ u32 sh2_dma_access(u32 addr, u32 data, int is_read, int size)
    else if (addr >= 0x5800000 && addr <= 0x58fffff)
    {
       //cs2
+#ifndef NO_CD_LLE
       if (yabsys.use_cd_block_lle)
       {
          if (is_read)
@@ -2319,6 +2328,7 @@ u32 sh2_dma_access(u32 addr, u32 data, int is_read, int size)
          }
       }
       else
+#endif
       {
          if (is_read)
          {

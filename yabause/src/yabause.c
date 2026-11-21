@@ -169,6 +169,10 @@ int YabauseInit(yabauseinit_struct *init)
    yabsys.UseThreads = init->usethreads;
    yabsys.NumThreads = init->numthreads;
    yabsys.use_cd_block_lle = init->use_cd_block_lle;
+#ifdef NO_CD_LLE
+   /* built without the low-level CD block (the SH-1 and its firmware) */
+   yabsys.use_cd_block_lle = 0;
+#endif
    if (yabsys.use_cd_block_lle)
    {
       yabsys.use_sh2_dma_timing = 1;
@@ -543,7 +547,9 @@ void YabauseResetNoLoad(void) {
    SH2PowerOn(MSH2);
    if (yabsys.use_cd_block_lle)
    {
+#ifndef NO_CD_LLE
       sh1_init_func();
+#endif
       SH2PowerOn(SH1);
    }
 }
@@ -822,7 +828,9 @@ int YabauseEmulate(void) {
             // VBlankOUT
             PROFILE_START("VDP1/VDP2");
             Vdp2VBlankOUT();
+#ifndef NO_CD_LLE
             set_mpeg_video_irq();//guessing: set video irq once per frame
+#endif
             yabsys.LineCount = 0;
             oneframeexec = 1;
             PROFILE_STOP("VDP1/VDP2");
@@ -879,7 +887,9 @@ int YabauseEmulate(void) {
          
          saved_cdd_cycles += cdd_cycles_per_deciline;
          cdd_integer_part = saved_cdd_cycles >> SCSP_FRACTIONAL_BITS;
+#ifndef NO_CD_LLE
          cd_drive_exec(&cdd_cxt, cdd_integer_part);
+#endif
          saved_cdd_cycles -= cdd_integer_part << SCSP_FRACTIONAL_BITS;
       }
 
