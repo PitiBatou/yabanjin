@@ -6771,6 +6771,10 @@ SoundLoadState (const void * stream, int version, int size)
       MemStateRead((void *)cddabuf.data, sizeof(cddabuf.data), 1, stream);
       if (cdda_next_in >= sizeof(cddabuf.data) || cdda_out_left > sizeof(cddabuf.data))
         cdda_next_in = cdda_out_left = 0;
+      /* A state saved with more buffered (cores that kept the buffer half full)
+         plays on from its newest 6 sectors, as ScspReceiveCDDA keeps it */
+      if (cdda_out_left > 6 * 2352)
+        cdda_out_left = 6 * 2352;
     }
   else
     {
