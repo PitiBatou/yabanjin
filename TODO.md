@@ -40,9 +40,9 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 - **Radiant Silvergun's WARNING screen before Aka-O:** not a bug (Bap: Beetle Saturn shows the same).
 - **Reported in play (Bap, 2026-11-21, card fa2f2ace):** Grandia's intro silent and its music too
   quiet: it goes through the sound DSP (the bench's 80 s under QEMU: silent from 25 s on without
-  it), now on its list. Its opening movie can't be skipped on the device (Start, early,
-  tapped or held; card 2f34b31b), where under QEMU Start skips it at any point, the DSP on or off:
-  the device's input path (diatom) or real-time pacing; next, the harness with REALTIME=1 there. Waku Waku 7's character voices crackling and too low: not the DSP (the
+  it), now on its list. Its opening movie (after New Game) can't be skipped: the game's
+  (Mednafen plays it through the same Start presses); the movie before the title skips with Start,
+  under QEMU and on the device in real time. Waku Waku 7's character voices crackling and too low: not the DSP (the
   same sound with it on and off), open.
   Waku Waku 7's move list at the character select cut off on the right, steady, in full the moment
   a character is picked: reproduced from Bap's slot-1 state under QEMU. The panel is VDP1 sprites,
