@@ -34,7 +34,9 @@ Each commit says what it changes, why, and what was checked.
 - **SMPC:** a peripheral-only INTBACK answers at once; the clock change keeps its VBlanks pending;
   SSHON leaves a running slave alone.
 - **SCU:** timer 1's mode bit; the DSP's DMA steps (read and count-from-RAM forms); the DSP's
-  idle loop is not interpreted, and the rest with fewer writes and branches. Immediate DMA
+  idle loop is not interpreted, and the rest with fewer writes and branches. On ARM64 hosts the
+  DSP's programs are recompiled (`scu_dsp_a64.c`, [DSP-JIT.md](DSP-JIT.md)): Grandia's movies
+  6 ms a frame faster at 1.104 GHz, Marvel's and X-Men's fights 1.4 ms. Immediate DMA
   ends after the transfer's time, ticked every tenth of a line on the ARM64 recompiler.
 - **CD block:** periodic reports wait for the response; Initialize with bit 0 resets its software;
   the auto region prefers Japan, the USA or Europe over a minor first region; Seek 0xFFFFFF pauses

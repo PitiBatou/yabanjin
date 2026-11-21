@@ -1,7 +1,7 @@
-# The SCU DSP recompiler: plan
+# The SCU DSP recompiler
 
-Branch `dsp-jit`, from `experimental`. `experimental` stays the card's line and keeps taking fixes;
-`dsp-jit` merges them in and goes back to `experimental` only when every check below passes.
+`yabause/src/scu_dsp_a64.c` (AArch64 hosts; elsewhere the interpreter runs alone). Built on the
+branch `dsp-jit` from this plan; every check below passed before it went to `experimental`.
 
 ## Why
 
@@ -55,7 +55,7 @@ stay lower (battery), and for the heavier scenes. The recompiler is worth buildi
 
 ## Design
 
-- **Own emitter, in C**, `scu_dsp_jit.c` (AArch64 only; other builds keep the interpreter):
+- **Own emitter, in C**, `scu_dsp_a64.c` (AArch64 only; other builds keep the interpreter):
   about 40 instruction encodings. Not d356's 2016 recompiler already in the tree
   (`scu_dsp_jit.cpp`, behind `HAVE_PLAY_JIT`, off): it calls one compiled function per
   instruction through a pointer, saving no dispatch; it keeps its own copy of the DSP state;
@@ -67,7 +67,7 @@ stay lower (battery), and for the heavier scenes. The recompiler is worth buildi
   The interpreter and the compiled code can then hand over at any instruction boundary, and
   save states, the debugger and `dsp-compare.sh` see one state.
 - **One compiled body per program**: all 256 instructions in order, with an entry point per PC
-  (a table of 256 offsets). Static jumps (JMP, MVI to PC, LPS, BTM to a known TOP) are direct
+  (a table of 256 addresses). Static jumps (JMP, MVI to PC, LPS, BTM to a known TOP) are direct
   branches; BTM to TOP when TOP is loaded at run time goes through the table.
 - **Exact timing:** each instruction costs one step of the slice's budget, as now
   (`timing = cycles / 2`): a decrement and a conditional branch to an exit stub that stores
@@ -83,41 +83,56 @@ stay lower (battery), and for the heavier scenes. The recompiler is worth buildi
   interpreter does.
 - **Calls into C:** DMA commands (`dsp_dma01`-`08`; after one, DMA left active ends the run),
   END and ENDI (`ScuSendDSPEnd`). The slice ends with `MUL = RX * RY` as now.
-- **Flags** (Z, S, C, T0) live in a host register as bits and are merged into
-  `ProgControlPort` on exits; Z and S worked out only where a later instruction reads them,
-  once the plain version passes.
-- **Program changes:** `scu_dsp_int_set_program` and a save state load mark the program dirty;
-  the next start hashes it and takes the compiled body from the cache (8 programs, replaced
-  least recently used) or compiles it. The code buffer is mapped as the SH-2 recompiler's
+- **Flags:** `ProgControlPort` whole lives in a host register (w26), stored on exits and before
+  calls into C; every ALU operation works out Z, S and C, as the interpreter does.
+- **Counters:** CT0-CT3 stay in memory. A counter written whole (D1 to CTn) may leave 0-63, and
+  bank 3 past 63 reads the registers stored after MD: the run ends after that instruction and
+  the interpreter goes on; a run starts only with every counter in range.
+- **The interpreter's widths:** AND's result sign-extended, OR, XOR, ADD, SUB and the shifts
+  zero-extended, each with bits 32-47 from AC's sign (`AC.part.L & 0xffff00000000` on a signed
+  bit-field); MVI to P zero-extended, D1 to P sign-extended; a conditional MVI with an unknown
+  condition (0 among them) does nothing; MVI to PC with the value -1 sets TOP and clears
+  `delayed` but leaves no jump.
+- **Program changes:** every write to program RAM (the SH-2's uploads, DSP DMA into program
+  RAM, `ScuDspSetRegisters`, a save state load) bumps `scu_dsp_prog_gen`; the next run compares
+  the program with the 8 kept (replaced least recently used) and compiles it if new. A DMA
+  command that loads a program ends the run. The code buffer is mapped as the SH-2 recompiler's
   (RWX), and `__builtin___clear_cache` follows each compile.
-- **A switch to turn it off:** `YAB_SCU_DSP_JIT=0` in the environment (diagnosis, A/B timing).
+- **Switches:** `YAB_SCU_DSP_JIT=0` in the environment turns it off (diagnosis, A/B timing);
+  `YAB_DSPJIT_CHECK=1` runs each run of compiled code again by the interpreter from the same
+  state and reports differences (DMA and END are then left to the interpreter, as they act
+  outside the DSP); `YAB_DSPJIT_LOG=1` logs each compile.
   The interpreter stays the reference: any change to the DSP's behaviour goes into both, and the
   fuzzer below checks them against each other.
 
-## Checks, in order
+## Checks
 
-1. **Fuzzer** (`workbench/saturn/scudspfuzz.c`): random valid programs (every operation, MVI,
-   JMP, LPS and BTM form; no DMA, no END) and random registers and data RAM, run a random number
-   of steps by the interpreter and by the compiled code; the whole state compared after each
-   slice. Under qemu-aarch64 on the PC, then on the device.
-2. **Lockstep in the core** (`YAB_DSPJIT_CHECK=1`): every slice run twice, by the interpreter
-   on a copy and by the compiled code; the first difference reported with its PC and
-   instruction. On the 13 DSP games plus Grandia under QEMU.
-3. **`dsp-compare.sh`**, the interpreter core against the compiled core: SAME on every game.
-4. **The 98-game QEMU bench:** the same pictures (Virtua Fighter 2 apart).
-5. **Long play:** `SCENEPAD=fighter,30000` on Marvel and X-Men; Grandia's opening movie whole.
-6. **Timing on the device** at 1.104 GHz, A/B: Grandia's movie, Marvel and X-Men fights,
-   Sonic R, Virtua Racing.
+1. **Fuzzer** (`workbench/saturn/scudspfuzz.sh`): random programs (every operation, MVI, JMP,
+   LPS and BTM form, the idle loop; no DMA, no END) and registers, one slice each with the
+   lockstep check on. It found three bugs on its first runs (the counter check before the step
+   was counted, MVI's condition 0, both fixed); then 300,000 trials under QEMU, no difference.
+2. **Lockstep in the core** (`YAB_DSPJIT_CHECK=1`): the 13 DSP games of the bench under QEMU,
+   their bench frames, no difference.
+3. **`dsp-compare.sh`**, the interpreter core (1ebcb09f) against the recompiler: SAME on all 13,
+   every frame. This is the check for DMA and END, which the first two leave out (a DMA call
+   without its arguments crashed on the device before it).
+4. **The 98-game QEMU bench:** the pictures as the interpreter core's (see the merge commit).
+5. **Long play on the device**, handover's `DSPHASH` every frame: Marvel's and X-Men's
+   15,000-frame `SCENEPAD=fighter,5` fights and Grandia's 16,000 frames (`rpg,1`), the DSP's
+   state the same on both cores every frame.
+6. **Timing on the device** at a locked 1.104 GHz, plain builds, interpreter -> recompiler:
 
-Then PGO+LTO, and the card.
+| Run | Frame, interpreter | Frame, recompiler | The DSP's share after |
+|---|---|---|---|
+| Grandia, the movie (frames 3,601-6,600) | 16.69 ms | 10.68 ms | 21 % (about 2.2 ms, 20 cycles an instruction) |
+| Grandia, 16,000 frames, the movie's stretches | 16.7-16.8 ms | 10.6-10.7 ms | |
+| Marvel vs. SF, 15,000-frame fight, worst 2,500 | 17.61 ms | 16.21 ms | 3.8 % (bench run) |
+| X-Men vs. SF, the same | 15.11 ms | 13.65 ms | 4.2 % (bench run) |
+| Sonic R (bench run) | 5.43 ms | 5.27 ms | |
+| Virtua Racing (bench run) | 5.41 ms | 5.22 ms | |
 
-## Order of work
+## Not done
 
-1. Step 0 (device timing): done, above.
-2. The emitter and the operation commands with their bus moves; everything else exits.
-   Fuzzer from the first day.
-3. MVI, JMP, LPS, BTM, END, DMA calls, the idle loop.
-4. Lockstep, `dsp-compare.sh`, the bench.
-5. Flags worked out lazily, registers kept across instructions: only where step 0's numbers
-   say the plain version leaves time on the table.
-6. Merge to `experimental`; TODO.md and YABANJIN.md updated; PGO+LTO; card.
+Step 5 of the plan (flags worked out only where read, counters in host registers): the
+compiled code is 4 % of a fight's frame, so it can save under 0.6 ms there; only Grandia's
+movie, already 6 ms inside its frame, has about 2 ms left to gain.

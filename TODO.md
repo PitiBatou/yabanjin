@@ -100,14 +100,14 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Speed
 
-- **SCU DSP recompiler:** planned on the branch `dsp-jit` (its `DSP-JIT.md`): Grandia runs 120,000
-  DSP instructions a frame, Marvel and X-Men 22,000-27,000.
+- **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done"): flags worked out only
+  where read, counters in host registers; about 2 ms of Grandia's movie frames, under 0.6 ms of
+  a fight's.
 - **Marvel vs. SF and X-Men vs. SF at full speed (2026-11-21, `experimental` d4430524, f726690b):**
   their fights at 1.8 GHz now take 12-13.6 ms and 9.3-11.4 ms of main thread a frame (fix60:
   15.9-21.7 and 11.6-12.7); RikuGame's TEST-GAMES.md has the profile and the runs. What is left in
-  Marvel's fights (sampled, `samples.py`): recompiled SH-2 code 26 %, the SCU DSP 14 % (about 22,000
-  instructions a frame; keeping its registers in locals gained nothing, so a deeper rewrite means
-  decoding each instruction once into handlers), Titan and VDP2 layers 13 %, the 68000 5 %.
+  Marvel's fights (sampled, `samples.py`): recompiled SH-2 code 26 %, the SCU DSP 14 % (4 % since
+  the DSP recompiler), Titan and VDP2 layers 13 %, the 68000 5 %.
 - **Dirty blocks reached by indirect jumps:** a block whose page lost its protection stays entered
   through its check (the hash table holds the dirty stub) until `clean_blocks` restores it, which
   needs the page protected again. Re-protecting from the check itself thrashed pages that really
