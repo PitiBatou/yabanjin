@@ -46,7 +46,11 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   16x16 scaled tiles in columns (x 156-220, colour bank 55e0); the list we draw ends (end bit) after
   the last column's first tile, every frame (YAB_VDP1LOG). The game most likely still appends the
   panel's tiles when we draw the list at once; hardware draws over the frame. Next: when Mednafen
-  starts this list against the game's writes to it (manual frame change, b3af7e22's timeline). X-Men vs. SF's super moves: fixed (Titan, layers sorted by the
+  starts this list against the game's writes to it (manual frame change, b3af7e22's timeline).
+  Also (Bap): ROUND 1 / FIGHT and the fighters' sprites flicker at the start of a fight; not in
+  Beetle Saturn; likely the same VDP1 list timing. Its sound "too compressed, like Mega Drive
+  digitised voices" against Beetle Saturn: to compare with Mednafen's recording of the same
+  stretch (level, clipping, spectrum), then the dB decay curve and Mednafen's 27/32 output stage. X-Men vs. SF's super moves: fixed (Titan, layers sorted by the
   drawn lines' priorities; the flash frames white as Mednafen's). Left: a narrow dark strip
   between the canopy and the trunk at the top centre of Ryu's stage during the super, to compare
   with Mednafen on that stage. Die Hard Trilogy's loading screen
