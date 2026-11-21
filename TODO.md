@@ -37,6 +37,7 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   Bap's ears on the current card;
   if it's still noisy, the dropped frames in that session's log say whether it's speed or level. The
   BIOS's start-up chime runs through the DSP, so games off the DSP list play it at about 2x.
+- **Radiant Silvergun's WARNING screen before Aka-O:** not a bug (Bap: Beetle Saturn shows the same).
 - **Reported in play (Bap, 2026-11-21, card fa2f2ace):** Grandia's intro silent and its music too
   quiet: it goes through the sound DSP (the bench's 80 s under QEMU: silent from 25 s on without
   it), now on its list. Its opening movie can't be skipped on the device (Start, early,
