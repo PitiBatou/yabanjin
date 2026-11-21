@@ -515,7 +515,7 @@ void *get_addr(u32 vaddr)
           u32 vend=end-(pointer)HighWram+0x6000000;
           int i;
           //printf("write protect: start=%x, end=%x\n",vstart,vend);
-          for(i=0;i<vend-vstart;i+=4) {
+          for(i=-(int)(vstart&3);i<(int)(vend-vstart);i+=4) { // every word the range touches
             cached_code_words[((vstart<4194304?vstart:((vstart|0x400000)&0x7fffff))+i)>>5]|=1<<(((vstart+i)>>2)&7);
           }
         }
@@ -524,7 +524,7 @@ void *get_addr(u32 vaddr)
           u32 vend=end-(pointer)LowWram+0x200000;
           int i;
           //printf("write protect: start=%x, end=%x\n",vstart,vend);
-          for(i=0;i<vend-vstart;i+=4) {
+          for(i=-(int)(vstart&3);i<(int)(vend-vstart);i+=4) { // every word the range touches
             cached_code_words[((vstart<4194304?vstart:((vstart|0x400000)&0x7fffff))+i)>>5]|=1<<(((vstart+i)>>2)&7);
           }
         }
@@ -1221,33 +1221,39 @@ void invalidate_blocks(u32 firstblock,u32 lastblock)
   u32 page;
   int block;
   u32 first,last;
+  u32 tfirst,tlast;
   first=firstblock<1024?firstblock:1024+(firstblock&1023);
   last=lastblock<1024?lastblock:1024+(lastblock&1023);
-  // Invalidate the adjacent pages if a block crosses a 4K boundary
-  for(block=firstblock;block<=lastblock;block++) {
+  tfirst=first;tlast=last;
+  // Invalidate every page a block reaching the written pages spans: blocks
+  // that start in them and run on, and blocks that start up to two pages
+  // before (a block is at most MAXBLOCK instructions, 8 KB, constant pool
+  // included) and run into them. Grandia's movie decoder keeps its bit
+  // position in words of a constant pool past a page boundary (0x06038138),
+  // which a block starting in the page before loads as constants.
+  for(block=firstblock>=2?firstblock-2:0;block<=lastblock;block++) {
     struct ll_entry *head;
     page=block&0xDFFFF;
     if(page>1024) page=1024+(page&1023);
     inv_debug("INVALIDATE: %x..%x (%d)\n",firstblock<<12,lastblock<<12,page);
-    //inv_debug("invalid_code[block]=%d\n",invalid_code[block]);
     head=jump_dirty[page];
-    //printf("page=%d vpage=%d\n",page,vpage);
     while(head!=NULL) {
       pointer start,end;
       if((head->vaddr>>12)==block) { // Ignore vaddr hash collision
         get_bounds((pointer)head->addr,&start,&end);
-        //printf("start: %x end: %x\n",start,end);
         if(start>=(pointer)LowWram&&end<(pointer)LowWram+1048576) {
-          if(((start-(pointer)LowWram)>>12)<=page&&((end-1-(pointer)LowWram)>>12)>=page) {
-            if((((start-(pointer)LowWram)>>12)+512)<first) first=((start-(pointer)LowWram)>>12)&1023;
-            if((((end-1-(pointer)LowWram)>>12)+512)>last) last=((end-1-(pointer)LowWram)>>12)&1023;
+          u32 s=512+(((start-(pointer)LowWram)>>12)&255), e=512+(((end-1-(pointer)LowWram)>>12)&255);
+          if(s<=tlast&&e>=tfirst) {
+            if(s<first) first=s;
+            if(e>last) last=e;
           }
         }
         // FIXME: Aliasing/mirroring is wrong here
         if(start>=(pointer)HighWram&&end<(pointer)HighWram+1048576) {
-          if(((start-(pointer)HighWram)>>12)<=page-1024&&((end-1-(pointer)HighWram)>>12)>=page-1024) {
-            if((((start-(pointer)HighWram)>>12)&255)<first-1024) first=(((start-(pointer)HighWram)>>12)&255)+1024;
-            if((((end-1-(pointer)HighWram)>>12)&255)>last-1024) last=(((end-1-(pointer)HighWram)>>12)&255)+1024;
+          u32 s=1024+(((start-(pointer)HighWram)>>12)&255), e=1024+(((end-1-(pointer)HighWram)>>12)&255);
+          if(s<=tlast&&e>=tfirst) {
+            if(s<first) first=s;
+            if(e>last) last=e;
           }
         }
       }
@@ -1434,7 +1440,7 @@ void clean_blocks(u32 page)
             }
             if(vstart) {
               //printf("start=%x, end=%x\n",vstart,vend);
-              for(i=0;i<vend-vstart;i+=4) {
+              for(i=-(int)(vstart&3);i<(int)(vend-vstart);i+=4) { // every word the range touches
                 cached_code_words[((vstart<4194304?vstart:((vstart|0x400000)&0x7fffff))+i)>>5]|=1<<(((vstart+i)>>2)&7);
               }
             }
