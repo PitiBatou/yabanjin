@@ -507,7 +507,41 @@ div1:
 	.size	\name, .-\name
 .endm
 	mac	macl, DynarecMacL
-	mac	macw, DynarecMacW
+	mac	macw_c, DynarecMacW
+
+/* MAC.W without S, both operands in memory memory_map maps (work RAM): the
+   two halfwords read straight from the page, as mac_read_word does, the
+   product added to MACH:MACL. Anything else (S set, an operand behind a
+   handler) goes through DynarecMacW. Uses only registers the C call
+   clobbers. */
+	.align	2
+	.global	macw
+	.type	macw, %function
+macw:
+	tbnz	w19, #1, macw_c		/* S: saturating, in C */
+	add	x9, x28, #DL_MEMORY_MAP
+	mov	w10, w21		/* @Rn */
+	lsr	w11, w10, #12
+	ldr	x12, [x9, x11, lsl #3]
+	tbnz	x12, #63, macw_c	/* a handler */
+	mov	w13, w20		/* @Rm */
+	lsr	w14, w13, #12
+	ldr	x15, [x9, x14, lsl #3]
+	tbnz	x15, #63, macw_c
+	add	x12, x10, x12, lsl #2
+	add	x15, x13, x15, lsl #2
+	ldrsh	w12, [x12]
+	ldrsh	w15, [x15]
+	smull	x12, w12, w15
+	mov	w0, w0
+	orr	x16, x0, x1, lsl #32
+	add	x16, x16, x12
+	mov	w0, w16
+	lsr	x1, x16, #32
+	add	w20, w20, #2
+	add	w21, w21, #2
+	ret
+	.size	macw, .-macw
 
 /* BIOS functions (emulated BIOS): w0 = PC */
 	.align	2
