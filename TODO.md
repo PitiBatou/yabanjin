@@ -66,8 +66,10 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   9 ms with it, candidates for the list once heard; Burning Rangers on fix51: 5.2-5.4 off, 7.7-8.0
   on). The program is now decoded once (50035242) and recompiled on ARM64 (`scsp_dsp_a64.c`):
   Burning Rangers at 1.104 GHz 7.26 ms a frame with the DSP off, 9.38 on with the interpreter,
-  8.08 with the recompiler (the sound work 2.03, 5.28, 3.66 ms). Next: the other games' cost with
-  it; if it is cheap enough, on everywhere; then the games it changes (20 of the bench's, and sounds back in Virtua Cop, Street
+  8.08 with the recompiler (the sound work 2.03, 5.28, 3.66 ms). With the recompiler, games off
+  the list, 'Auto' against on: Fighters Megamix 6.76 / 7.99 ms, VF2 8.90 / 10.28, Daytona 7.90 /
+  8.52, Panzer Dragoon Saga 7.47 / 8.43 (the interpreter cost Megamix 2.8 ms, VF2 3.4): cheap
+  enough for every game. Next: on everywhere; then the games it changes (20 of the bench's, and sounds back in Virtua Cop, Street
   Fighter Real Battle on Film) checked against Mednafen with `mdfn-bench.sh`'s `-soundrecord`, and
   added to the list. The BIOS chime goes through it too (its level depends on the setting). The
   dialogue of Dragon Force II still averages about 1.5x Mednafen's level: check by ear.
