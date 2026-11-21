@@ -78,7 +78,7 @@ u32 const_one=1;
 
 /* Linker */
 
-void add_to_linker(int addr, int target, int ext);
+void add_to_linker(pointer addr, int target, int ext);
 
 void set_jump_target(pointer addr,pointer target)
 {
@@ -180,7 +180,7 @@ int isclean(pointer addr)
   return 0;
 }
 
-void get_bounds(pointer addr,u32 *start,u32 *end)
+void get_bounds(pointer addr,pointer *start,pointer *end)
 {
   u8 *ptr=(u8 *)addr;
   if(ptr[0]==0xB8) {
@@ -1650,6 +1650,28 @@ void emit_subc(int s, int t, int sr)
   emit_shrimm(sr,1,sr);
   emit_sbb(s,t);
   emit_adc(sr,sr);
+}
+/* ADDV/SUBV: T = the signed overflow of t+s / t-s. The flag is moved to the
+   carry (jno: clc, else stc) and shifted into SR as emit_addc does it */
+static void emit_overflow_to_t(int sr)
+{
+  output_byte(0x71); output_byte(0x03); // jno +3
+  output_byte(0xF9);                    // stc
+  output_byte(0xEB); output_byte(0x01); // jmp +1
+  output_byte(0xF8);                    // clc
+  emit_adc(sr,sr);
+}
+void emit_addv(int s, int t, int sr)
+{
+  emit_shrimm(sr,1,sr);
+  emit_add(t,s,t);
+  emit_overflow_to_t(sr);
+}
+void emit_subv(int s, int t, int sr)
+{
+  emit_shrimm(sr,1,sr);
+  emit_sub(t,s,t);
+  emit_overflow_to_t(sr);
 }
 void emit_shrsr(int t, int sr)
 {
@@ -3421,11 +3443,11 @@ int do_map_r(int s,int ar,int map,int cache,int x,int a,int shift,int c,u32 addr
   }
   return map;
 }
-int do_map_r_branch(int map, int c, u32 addr, int *jaddr)
+int do_map_r_branch(int map, int c, u32 addr, pointer *jaddr)
 {
   if(!c) {
     emit_test64(map,map);
-    *jaddr=(int)out;
+    *jaddr=(pointer)out;
     emit_js(0);
   }
   return map;
@@ -3457,10 +3479,10 @@ int do_map_w(int s,int ar,int map,int cache,int x,int c,u32 addr)
   emit_shlimm64(map,2,map);
   return map;
 }
-void do_map_w_branch(int map, int c, u32 addr, int *jaddr)
+void do_map_w_branch(int map, int c, u32 addr, pointer *jaddr)
 {
   if(!c||can_direct_write(addr)) {
-    *jaddr=(int)out;
+    *jaddr=(pointer)out;
     emit_jc(0);
   }
 }
