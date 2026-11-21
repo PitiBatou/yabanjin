@@ -2205,6 +2205,7 @@ static void game_settings_for_disc(void)
       "GS-9184",                /* Dragon Force II (Japan) */
       "GS-9060",                /* Virtua Cop (Japan): effects missing without it */
       "T-1201G",                /* Street Fighter - Real Battle on Film (Japan): the same */
+      "T-4507G",                /* Grandia (Japan): the opening and music silent without it */
    };
    /* Reads of the SH-2 cache's data array return nonzero stand-in contents
       (sh2core.c, DataArrayStandIn) */

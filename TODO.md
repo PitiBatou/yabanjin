@@ -36,14 +36,19 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   Bap's ears on the current card;
   if it's still noisy, the dropped frames in that session's log say whether it's speed or level. The
   BIOS's start-up chime runs through the DSP, so games off the DSP list play it at about 2x.
-- **Reported in play (Bap, 2026-11-21, card fa2f2ace):** Grandia's music too quiet against the
-  effects and its intro silent; Waku Waku 7's character voices crackling and too low (both off the
-  sound DSP's list: likely sound sent only to the DSP, checked under QEMU with it on and off).
+- **Reported in play (Bap, 2026-11-21, card fa2f2ace):** Grandia's intro silent and its music too
+  quiet: it goes through the sound DSP (the bench's 80 s under QEMU: silent from 25 s on without
+  it), now on its list. Waku Waku 7's character voices crackling and too low: not the DSP (the
+  same sound with it on and off), open.
   Waku Waku 7's move list at the character select cut off on the right, steady, in full the moment
-  a character is picked (not reached by the bench). X-Men vs. SF: during Ryu's Shinku Hadoken
-  (the screen's flash) the stage's upper middle shows as blocks; the same state under QEMU draws
-  the stage cleanly with today's and the previous core (pictures equal), the super itself not yet
-  reproduced: a MENU capture and the state at that moment next. Die Hard Trilogy's loading screen
+  a character is picked (not reached by the bench). X-Men vs. SF: during Ryu's Shinku Hadoken the
+  picture alternates with a close-up of the stage over the HUD's right half, and the upper middle
+  shows blocks between; reproduced from Bap's state, the device's frames and QEMU's equal (not a
+  race) and the 1ebcb09f core's too. The game alternates two VDP2 setups itself (NBG3 map
+  MPABN3/MPCDN3 2524/2524 against 3830/3c34, CCCTL 0303/0404, SFCCMD 0203/0402, PRISA 0407/0307),
+  none changed within a frame; the close-up frames are setup A's. Next: Mednafen's frames of the
+  same super (mdfn-bench.sh with a script to it) for the colour calculation and the sprite
+  priority on those frames. Die Hard Trilogy's loading screen
   now blue LOADING with the title shown briefly (as Mednafen's, to confirm).
 - **CD timing left (Waku Waku 7):** CD audio plays still start at once (with the data play's seek
   there too, the game stalls on Rai's portrait after its music starts: its master loops at
