@@ -26,7 +26,7 @@ set(yabause_HEADERS
 
 set(yabause_SOURCES
 	bios.c
-	cdbase.c cheat.c coffelf.c cs0.c cs1.c cs2.c
+	cdbase.c cheat.c coffelf.c cs0.c cs1.c cs2.c cs2buffer.c cs2drive.c cs2fs.c cs2mpeg.c
 	debug.c
 	error.c
 	gameinfo.c

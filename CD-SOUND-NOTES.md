@@ -8,7 +8,12 @@ themselves stay in [TODO.md](TODO.md).
 
 | File | Lines | Role | Live in the libretro core |
 |---|---|---|---|
-| `cs2.c` | 4,768 | The CD block, high level: commands, buffers and filters, the file system commands, the drive's timing, CD audio handed to the SCSP | yes |
+| `cs2.c` | 2,259 | The CD block, high level: the register interface, command dispatch and the basic commands, the periodic step, states | yes |
+| `cs2drive.c` | 556 | The drive: play, seek, scan, subcode, sector reads, track and FAD conversions, CD audio handed to the SCSP | yes |
+| `cs2buffer.c` | 1,027 | Buffers: device connection, filters, selectors, partitions, blocks, the sector data commands | yes |
+| `cs2fs.c` | 518 | The file system commands and the ISO 9660 directory reader | yes |
+| `cs2mpeg.c` | 458 | The MPEG card commands | yes |
+| `cs2_local.h` | 115 | What those files share: register bits, statuses, the report helpers | yes |
 | `cd-libretro.c` | 2,206 | Disc images (cue/bin, CHD, ISO) | yes |
 | `cdbase.c` | 1,423 | The other frontends' CD interfaces | partly (shared types) |
 | `sh7034.c`, `cd_drive.c`, `ygr.c` | 5,821 + 910 + 908 | The CD block at low level (its SH-1 CPU, the drive, the YGR gate array) | **no**: built, never enabled (`use_cd_block_lle` is never set by `libretro.c`) |
@@ -39,8 +44,8 @@ Candidates:
    reports, CD audio delivered as the drive plays it. The CD audio buffer then only absorbs the
    frame's rendering (as now), and the SCSP no longer sets the drive's period. Checked against
    Mednafen's command log game by game (the method that fixed Waku Waku 7's speed and Discworld).
-3. Split `cs2.c` by concern: commands and status, buffers/partitions/filters, the file system
-   commands, the drive. No behaviour change; makes 2. reviewable.
+3. ~~Split `cs2.c` by concern~~ done (branch `cd-split`): the files above; pictures and sound identical
+   on seven games (four of them CD-heavy) and X-Men's boot with no input.
 
 ## The sound side
 

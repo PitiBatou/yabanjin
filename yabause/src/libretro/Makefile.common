@@ -36,6 +36,10 @@ SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/cs0.c \
 	$(SOURCE_DIR)/cs1.c \
 	$(SOURCE_DIR)/cs2.c \
+	$(SOURCE_DIR)/cs2buffer.c \
+	$(SOURCE_DIR)/cs2drive.c \
+	$(SOURCE_DIR)/cs2fs.c \
+	$(SOURCE_DIR)/cs2mpeg.c \
 	$(SOURCE_DIR)/debug.c \
 	$(SOURCE_DIR)/error.c \
 	$(SOURCE_DIR)/gameinfo.c \
