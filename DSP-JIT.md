@@ -116,7 +116,7 @@ stay lower (battery), and for the heavier scenes. The recompiler is worth buildi
 3. **`dsp-compare.sh`**, the interpreter core (1ebcb09f) against the recompiler: SAME on all 13,
    every frame. This is the check for DMA and END, which the first two leave out (a DMA call
    without its arguments crashed on the device before it).
-4. **The 98-game QEMU bench:** the pictures as the interpreter core's (see the merge commit).
+4. **The 98-game QEMU bench:** all 98 the same pictures as the interpreter core's, every game exiting cleanly.
 5. **Long play on the device**, handover's `DSPHASH` every frame: Marvel's and X-Men's
    15,000-frame `SCENEPAD=fighter,5` fights and Grandia's 16,000 frames (`rpg,1`), the DSP's
    state the same on both cores every frame.
