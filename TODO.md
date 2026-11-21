@@ -49,8 +49,13 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   the last column's first tile, every frame (YAB_VDP1LOG). The game most likely still appends the
   panel's tiles when we draw the list at once; hardware draws over the frame. Next: when Mednafen
   starts this list against the game's writes to it (manual frame change, b3af7e22's timeline).
-  Also (Bap): ROUND 1 / FIGHT and the fighters' sprites flicker at the start of a fight; not in
-  Beetle Saturn; likely the same VDP1 list timing. Its sound "too compressed, like Mega Drive
+  Move list: fixed (aa25c12e, the VDP1 list read on past an end the CPU rewrote). Also (Bap):
+  ROUND 1 / FIGHT and the fighters' shadows flicker at the start of a fight, not in Beetle Saturn.
+  The game's own: it draws the shadows on alternate frames (two lists, 131 and 103 commands, a
+  frame change each frame), a 30 Hz see-through on a CRT; Mednafen's frames alternate the same
+  (126 of 450 frames of a fight). Seen as flicker when the display repeats a refresh (the device's
+  session log: 200 of 4,632 refreshes repeated, 22 long gaps), which breaks the alternation.
+  Next: the device's pacing in a fight; else a frame-blend option for such games. Its sound "too compressed, like Mega Drive
   digitised voices" against Beetle Saturn. Measured (Mednafen -soundrecord, the bench's script,
   `plastron/out/saturn/mdfn-ww7/`; ours WAVOUT under QEMU): no clipping, ours a little quieter, but
   1.3-4x Mednafen's share of energy above 5 kHz. Sample interpolation (Mednafen's linear, 6
