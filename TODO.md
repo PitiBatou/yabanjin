@@ -112,7 +112,7 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   through its check (the hash table holds the dirty stub) until `clean_blocks` restores it, which
   needs the page protected again. Re-protecting from the check itself thrashed pages that really
   take writes (440 ms a frame); a rule that re-protects only pages quiet for a while would help
-  games that wrote near their code once. That rule is branch `reprotect` (b4d4ca41, not benched):
+  games that wrote near their code once. That rule is branch `reprotect` (b4d4ca41; the 98-game bench under QEMU as the `speed` build, not timed on the device):
   under QEMU Fighters Megamix's checks 1,138 -> 8 a frame, Madden's bytes compared 947 -> 280 KB a
   frame; Marvel vs. SF (3,900 checks, 1.1 MB a frame) and Grandia (6,300) unchanged, as their hot
   pages hold data written over 1,024 times a frame at times (lost again 8-44 times a run). Those
