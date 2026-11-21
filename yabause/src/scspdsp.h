@@ -137,4 +137,59 @@ struct ScspDspInterface
 extern struct ScspDspInterface dsp_inf;
 
 void scsp_dsp_int_init();
+
+/* The DSP's state (scspdsp.c), read and written by the recompiler (scsp_dsp_a64.c) */
+struct ScspDsp
+{
+   u16 coef[64];
+   u16 madrs[32];
+   u64 mpro[128];
+   s32 temp[128];
+   s32 mems[32];
+   s32 mixs[16];
+   s16 efreg[16];
+   s16 exts[2];
+
+   u32 mdec_ct;
+   s32 inputs;
+   s32 b;
+   s32 x;
+   s16 y;
+   s32 acc;
+   s32 shifted;
+   s32 y_reg;
+   u16 frc_reg;
+   u16 adrs_reg;
+
+   s32 mul_out;
+
+   u32 mrd_value;
+
+   int rbl;
+   int rbp;
+
+   int need_read;
+   int need_nofl;
+   u32 io_addr;
+   int need_write;
+   u16 write_data;
+};
+extern struct ScspDsp scsp_dsp;
+
+/* One step of the program as dsp_decode unpacks it (scspdsp.c) */
+enum
+{
+   DSP_IWT = 1 << 0, DSP_BSEL = 1 << 1, DSP_NEGB = 1 << 2, DSP_ZERO = 1 << 3,
+   DSP_XSEL = 1 << 4, DSP_YRL = 1 << 5, DSP_EWT = 1 << 6, DSP_TWT = 1 << 7,
+   DSP_FRCL = 1 << 8, DSP_TABLE = 1 << 9, DSP_ADREB = 1 << 10, DSP_NXADR = 1 << 11,
+   DSP_MRD = 1 << 12, DSP_MWT = 1 << 13, DSP_NOFL = 1 << 14, DSP_ADRL = 1 << 15
+};
+
+struct DspStep
+{
+   u16 flags;
+   u8 ira_kind;   /* 0 MEMS, 1 MIXS, 2 EXTS, 3 none (INPUTS kept) */
+   u8 ira_idx, iwa, tra, twa, coef, ewa, masa, ysel, shift;
+};
+
 #endif

@@ -19,42 +19,9 @@
 
 #include "scsp.h"
 #include "scspdsp.h"
+#include "scsp_dsp_a64.h"
 
-struct ScspDsp
-{
-   u16 coef[64];
-   u16 madrs[32];
-   u64 mpro[128];
-   s32 temp[128];
-   s32 mems[32];
-   s32 mixs[16];
-   s16 efreg[16];
-   s16 exts[2];
-
-   u32 mdec_ct;
-   s32 inputs;
-   s32 b;
-   s32 x;
-   s16 y;
-   s32 acc;
-   s32 shifted;
-   s32 y_reg;
-   u16 frc_reg;
-   u16 adrs_reg;
-
-   s32 mul_out;
-
-   u32 mrd_value;
-
-   int rbl;
-   int rbp;
-
-   int need_read;
-   int need_nofl;
-   u32 io_addr;
-   int need_write;
-   u16 write_data;
-} scsp_dsp;
+struct ScspDsp scsp_dsp;
 
 struct ScspDspInterface dsp_inf;
 
@@ -333,23 +300,10 @@ u32 int_to_float(u32 i_val)
    FRC, which zero steps leave alone, so a run leaves the state one step
    leaves. Its memory access hand-over (a read or write started the step
    before) happens in the first step of the run either way. */
-enum
-{
-   DSP_IWT = 1 << 0, DSP_BSEL = 1 << 1, DSP_NEGB = 1 << 2, DSP_ZERO = 1 << 3,
-   DSP_XSEL = 1 << 4, DSP_YRL = 1 << 5, DSP_EWT = 1 << 6, DSP_TWT = 1 << 7,
-   DSP_FRCL = 1 << 8, DSP_TABLE = 1 << 9, DSP_ADREB = 1 << 10, DSP_NXADR = 1 << 11,
-   DSP_MRD = 1 << 12, DSP_MWT = 1 << 13, DSP_NOFL = 1 << 14, DSP_ADRL = 1 << 15
-};
-
-struct DspStep
-{
-   u16 flags;
-   u8 ira_kind;   /* 0 MEMS, 1 MIXS, 2 EXTS, 3 none (INPUTS kept) */
-   u8 ira_idx, iwa, tra, twa, coef, ewa, masa, ysel, shift;
-};
-
 static struct DspStep dsp_steps[128];
 static int dsp_nsteps, dsp_dirty = 1;
+/* the decoded program recompiled (scsp_dsp_a64.c), or NULL */
+static ScspDspJitFn dsp_jit;
 
 static void dsp_decode(const struct ScspDsp *dsp)
 {
@@ -1001,9 +955,13 @@ void scsp_dsp_int_exec()
    if (dsp_dirty)
    {
       dsp_decode(&scsp_dsp);
+      dsp_jit = ScspDspJitCompile(dsp_steps, dsp_nsteps);
       dsp_dirty = 0;
    }
-   dsp_fast_exec(&scsp_dsp, SoundRam);
+   if (dsp_jit && scsp_dsp_jit_on)
+      dsp_jit(&scsp_dsp, (u16 *)SoundRam);
+   else
+      dsp_fast_exec(&scsp_dsp, SoundRam);
 
    scsp_dsp.mdec_ct--;
 
