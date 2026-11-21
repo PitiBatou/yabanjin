@@ -74,12 +74,17 @@ faster a frame in the heavy 3D games (Burning Rangers, Fighting Vipers, Panzer D
 Fighter 2, at a fixed 1.104 GHz); LTO alone gains nothing. A profile fits one source exactly: after
 any change it is made again.
 
-1. `make clean`, then the build above with `PGO=gen PGO_DIR=/tmp/pgo/o` (an instrumented core).
-2. On the device, `mkdir -p /tmp/pgo/o`, then the workbench's `sat-bench.py run LABEL 1 5 7` with
-   that core (29 games, about 90 minutes): each game's exit adds to the profile.
-3. The device's `/tmp/pgo/o` copied to `yabause/src/libretro/pgo-profile/o` (not tracked), then
-   `make clean` and the build with `PGO=use LTO=1`.
-4. The 60-game bench against the plain build: the same pictures and sound.
+1. `make clean`, then the build above with `PGO=gen PGO_DIR=/src/pgo/o` (an instrumented core).
+2. The workbench's `sat-bench.py run LABEL --qemu` with that core as
+   `plastron/out/saturn/yaba-LABEL.so` (in its container `/src` is `plastron/out/saturn`): every game (98,
+   about 3 hours with the four groups `sh2 cache`, `scu vdp1 vdp2`, `cd sound smpc` and
+   `cart speed` side by side), each game's exit adding to `plastron/out/saturn/pgo/o`. QEMU runs
+   the same instructions as the device, so the counts are the device's; the device itself does as
+   well (`PGO_DIR=/tmp/pgo/o`, `mkdir -p /tmp/pgo/o` there first), slower and for fewer games.
+3. Those .gcda files copied to `yabause/src/libretro/pgo-profile/o` (not tracked), then
+   `make clean` and the build with `PGO=use LTO=1`, with this tree at `/src` as in the training
+   build: the files are named after the object paths.
+4. The bench against the plain build: the same pictures and sound.
 
 A small change outside the hot code (a per-game list in `libretro.c`) can keep the old profile:
 `CC="...-gcc -Wno-error=coverage-mismatch"` makes GCC fall back to its own estimates for the
