@@ -19,7 +19,8 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   4-13, +20 past 10,000 sectors, +27 to another track, +2 going back) is faster for short seeks
   (27-53 ms against 80 ms and more): a candidate if loads feel slow, where Mednafen's timeline is the
   one ours matches command for command.
-- **Titan's fast compositor and per-line priorities:** layers take their priority per line (1ebcb09f,
+- **Titan's fast compositor and per-line priorities (fixed for the frame's priorities; the
+  per-pixel path where lines differ):** layers take their priority per line (1ebcb09f,
   Need for Speed's cockpit), but `TitanRenderLinesSimplified` sorts whole layers by the frame's
   registers. Need for Speed takes the per-pixel path (colour calculation on); a game that changes a
   priority mid-frame with nothing else forcing that path would sort wrong: take the per-pixel path
@@ -41,18 +42,10 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   it), now on its list. Waku Waku 7's character voices crackling and too low: not the DSP (the
   same sound with it on and off), open.
   Waku Waku 7's move list at the character select cut off on the right, steady, in full the moment
-  a character is picked (not reached by the bench). X-Men vs. SF: during Ryu's Shinku Hadoken the
-  picture alternates with a close-up of the stage over the HUD's right half, and the upper middle
-  shows blocks between; reproduced from Bap's state, the device's frames and QEMU's equal (not a
-  race) and the 1ebcb09f core's too. The game alternates two VDP2 setups itself (NBG3 map
-  MPABN3/MPCDN3 2524/2524 against 3830/3c34, CCCTL 0303/0404, SFCCMD 0203/0402, PRISA 0407/0307),
-  none changed within a frame; the close-up frames are setup A's. Mednafen (a CPU Chun-Li's
-  super, every frame, `plastron/out/saturn/mdfn-xmen/`): no close-up ever, the stage and HUD
-  intact, and one all-white frame per hit: setup A is the hit flash, colour calculation by
-  addition (CCCTL 0303: NBG0 and NBG1, CCMD) that should whiten the screen. Blend mode, layers and
-  compositing read the same frame's registers. Next: each Titan layer of a setup-A frame from
-  Bap's state (`plastron/out/saturn/mdfn-xmen/xmen-super.state`; QEMU, LOADSTATE) to see whether NBG0/NBG1 are drawn and why
-  nothing is added (SFCCMD 0203: special colour calculation per pixel). Die Hard Trilogy's loading screen
+  a character is picked (not reached by the bench). X-Men vs. SF's super moves: fixed (Titan, layers sorted by the
+  drawn lines' priorities; the flash frames white as Mednafen's). Left: a narrow dark strip
+  between the canopy and the trunk at the top centre of Ryu's stage during the super, to compare
+  with Mednafen on that stage. Die Hard Trilogy's loading screen
   now blue LOADING with the title shown briefly (as Mednafen's, to confirm).
 - **CD timing left (Waku Waku 7):** CD audio plays still start at once (with the data play's seek
   there too, the game stalls on Rai's portrait after its music starts: its master loops at
