@@ -42,7 +42,11 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   it), now on its list. Waku Waku 7's character voices crackling and too low: not the DSP (the
   same sound with it on and off), open.
   Waku Waku 7's move list at the character select cut off on the right, steady, in full the moment
-  a character is picked (not reached by the bench). X-Men vs. SF's super moves: fixed (Titan, layers sorted by the
+  a character is picked: reproduced from Bap's slot-1 state under QEMU. The panel is VDP1 sprites,
+  16x16 scaled tiles in columns (x 156-220, colour bank 55e0); the list we draw ends (end bit) after
+  the last column's first tile, every frame (YAB_VDP1LOG). The game most likely still appends the
+  panel's tiles when we draw the list at once; hardware draws over the frame. Next: when Mednafen
+  starts this list against the game's writes to it (manual frame change, b3af7e22's timeline). X-Men vs. SF's super moves: fixed (Titan, layers sorted by the
   drawn lines' priorities; the flash frames white as Mednafen's). Left: a narrow dark strip
   between the canopy and the trunk at the top centre of Ryu's stage during the super, to compare
   with Mednafen on that stage. Die Hard Trilogy's loading screen
