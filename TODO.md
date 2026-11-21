@@ -19,11 +19,11 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   4-13, +20 past 10,000 sectors, +27 to another track, +2 going back) is faster for short seeks
   (27-53 ms against 80 ms and more): a candidate if loads feel slow, where Mednafen's timeline is the
   one ours matches command for command.
-- **Recompiler, a block across a page boundary:** a write to a block's second 4 KB page doesn't
-  invalidate it when all its entry points are in the first (`invalidate_blocks` looks only at blocks
-  listed under the written page). Seen in Marvel vs. SF: a block from 0x0603FFA4 to 0x0604010C ran
-  stale from frame 1,685 to 1,860, harmlessly. Fix tried in a debug build (blocks starting up to two
-  pages before the written one); to commit after its own bench run.
+- **Titan's fast compositor and per-line priorities:** layers take their priority per line (1ebcb09f,
+  Need for Speed's cockpit), but `TitanRenderLinesSimplified` sorts whole layers by the frame's
+  registers. Need for Speed takes the per-pixel path (colour calculation on); a game that changes a
+  priority mid-frame with nothing else forcing that path would sort wrong: take the per-pixel path
+  when any line's PRINA, PRINB or PRIR differs from the frame's (one bench run).
 - **SH-2 DMA, write notice:** `dma_tick` passes `*DAR + dst_increment` as the length to
   `SH2WriteNotify`, so a stepped SH-2 DMA invalidates far more compiled code than it wrote. Only a
   cost; nothing breaks.
@@ -100,6 +100,8 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Speed
 
+- **SCU DSP recompiler:** planned on the branch `dsp-jit` (its `DSP-JIT.md`): Grandia runs 120,000
+  DSP instructions a frame, Marvel and X-Men 22,000-27,000.
 - **Marvel vs. SF and X-Men vs. SF at full speed (2026-11-21, `experimental` d4430524, f726690b):**
   their fights at 1.8 GHz now take 12-13.6 ms and 9.3-11.4 ms of main thread a frame (fix60:
   15.9-21.7 and 11.6-12.7); RikuGame's TEST-GAMES.md has the profile and the runs. What is left in
@@ -201,7 +203,7 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
     (flickering sprites).
   - Ymir, slow VDP1: Jikkyou Oshaberi Parodius (no boot), 3D Baseball, Fishing Koushien II, Funky
     Fantasy; Sekai no Shasou kara (invalid VDP1 commands).
-  - Need for Speed (RBG0 priority mid-frame), Christmas NiGHTS (CD filters), Snatcher (VDP2 windows).
+  - Christmas NiGHTS (CD filters), Snatcher (VDP2 windows).
   - Light-gun games (Virtua Cop, House of the Dead, Death Crimson) wait on controller support.
 - **From YabaSanshiro's notes:** the SH-2's stores to sound RAM must stay ordered with the
   threaded sound CPU's (Techno Motor's mailbox). (Its other note, SCU interrupts latching in IST, is
