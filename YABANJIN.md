@@ -47,8 +47,9 @@ Each commit says what it changes, why, and what was checked.
   (CEF) at VBlank-IN or VBlank-OUT, wherever it is taken; the sprite layer's priorities and colour
   calculation ratios are read per line; rotation coefficients come from colour RAM when CRKTE is set.
 - **SCSP:** EGHOLD plays the attack at full level; the effect DSP runs in the old sound model
-  ('Auto': for the games listed), decoded once per program, and its SHIFT 3 passes the accumulator
-  through; FNS is 11 bits, bit
+  ('Auto': for the games listed), decoded once per program and recompiled on ARM64 hosts
+  (`scsp_dsp_a64.c`; Burning Rangers 1.3 ms a frame faster at 1.104 GHz), and its SHIFT 3 passes
+  the accumulator through; FNS is 11 bits, bit
   10 flipping the implied leading 1.
 - **Memory:** the SH-1 buffers and replaced OSD messages are freed; buffers kept for the next game
   (Titan's, the recompiler's code buffer and memory map) give their pages back between games.

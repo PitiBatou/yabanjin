@@ -64,8 +64,10 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   11.8, Burning Rangers 6.1 to 8.3, Virtua Cop 4.0 to 8.3; Daytona 6.4 to 6.7, Radiant Silvergun +0.7,
   Clockwork Knight 2 +1.1, Gokujou Parodius +1.6, Panzer Dragoon Saga +1.7, Lunar +3.0: all under
   9 ms with it, candidates for the list once heard; Burning Rangers on fix51: 5.2-5.4 off, 7.7-8.0
-  on). The program is now decoded once (50035242): 1.9-3x faster on the PC, the device not yet timed.
-  Next: time it on the device; if it is cheap enough, on everywhere; then the games it changes (20 of the bench's, and sounds back in Virtua Cop, Street
+  on). The program is now decoded once (50035242) and recompiled on ARM64 (`scsp_dsp_a64.c`):
+  Burning Rangers at 1.104 GHz 7.26 ms a frame with the DSP off, 9.38 on with the interpreter,
+  8.08 with the recompiler (the sound work 2.03, 5.28, 3.66 ms). Next: the other games' cost with
+  it; if it is cheap enough, on everywhere; then the games it changes (20 of the bench's, and sounds back in Virtua Cop, Street
   Fighter Real Battle on Film) checked against Mednafen with `mdfn-bench.sh`'s `-soundrecord`, and
   added to the list. The BIOS chime goes through it too (its level depends on the setting). The
   dialogue of Dragon Force II still averages about 1.5x Mednafen's level: check by ear.
@@ -130,9 +132,9 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   layers take 4.0 ms of thread time, the rotation layer); draining the sound queue 0.1-0.6 ms, but
   1.9 ms in Burning Rangers (its sound work 5.4 ms of thread time with the DSP); HBlank's per-line
   capture 0.2-1.2 ms (Radiant Silvergun 1.2). Candidates, by gain: the rotation layer split across
-  threads by lines (Panzer Dragoon Saga's wait); NEON for Titan's compositing (every 3D game, 1.5-2
-  ms on the main thread); the DSP's work kept off the main thread (Burning Rangers' 1.9 ms);
-  Radiant Silvergun's HBlank capture. Per-game logs: `plastron/out/saturn/bench/prof54/`.
+  threads by lines (Panzer Dragoon Saga's wait); Radiant Silvergun's HBlank capture. Burning
+  Rangers' drains are 1.0 ms since the sound DSP's recompiler (the DSP's work halved; they wait for
+  the frame's sample rendering, which an SH-2 access to sound RAM needs done). Per-game logs: `plastron/out/saturn/bench/prof54/`.
 - **Worker priority (2026-11-20):** `yabadabadoo_worker_priority` low against normal, five heavy games
   at a locked 1.104 GHz, ABBA: within 0.6 % on every game (noise). Panzer Dragoon Saga's wait for its
   rotation layer (3.1 ms on one thread) isn't scheduling: it needs the layer split across threads by
@@ -147,6 +149,13 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   1.6 % either way on every game (Batsugun, Radiant Silvergun, Daytona, Panzer Dragoon II, Fighters
   Megamix, VF2, Fighting Vipers), less than the clock's own swing. At 70-73 C the RK3566 ran at
   1.1-1.6 GHz throughout. Next candidates: LTO, PGO, hand-written NEON for Titan's compositing.
+- **NEON for Titan's compositing, tried (2026-11-21):** four pixels at a time in both loops (the
+  simplified one, and the per-pixel one with its opaque top pixels; a group with a blend, shadow or
+  line colour fell back to the scalar code), exact against the scalar code on random scenes. On the
+  device, compositing threads' time a frame, scalar against NEON: Burning Rangers 2.52 / 2.69 ms,
+  Fighting Vipers 2.95 / 4.3-5.3, VF2 3.03 / 4.5, Radiant Silvergun 2.72 / 3.43, Panzer Dragoon Saga
+  1.33 / 1.39, Daytona 2.70 / 2.56. The in-order A55 waits on each load, compare and lane test, where
+  the scalar loop stops at the first opaque row; dropped.
 - **Burning Rangers' fast forward** reaches only 0.50x.
 - **Heat:** after half an hour of play the RK3566 sits near 70 C and runs at 1.1-1.4 GHz. Raising the
   first trip point is a plastron decision (Bap); the core should leave headroom anyway.
