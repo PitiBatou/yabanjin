@@ -1929,14 +1929,11 @@ void Cs2PlayDisc(void) {
   Cs2SetTiming(1);
 
   Cs2Area->status = CDB_STAT_PLAY;
-  {
-     /* CD audio starts at once: with a seek there too, Waku Waku 7 stops
-        on Rai's portrait after starting its music */
-     u8 trk = Cs2FADToTrack(Cs2Area->FAD);
-     int data = trk >= 1 && trk <= 99 && ((Cs2Area->TOC[trk - 1] >> 24) & 0x40);
-     if (!((Cs2Area->reg.CR3 >> 8) & 0x80) && data)
-        Cs2StartSeek(from_fad, Cs2Area->FAD);
-  }
+  /* CD audio seeks too: Waku Waku 7 times its voices (CD tracks) from the
+     play's start, and pauses the drive that long after it; without the seek
+     the pause cut each voice short */
+  if (!((Cs2Area->reg.CR3 >> 8) & 0x80))
+     Cs2StartSeek(from_fad, Cs2Area->FAD);
   Cs2Area->playtype = CDB_PLAYTYPE_SECTOR;
   Cs2Area->cdi->ReadAheadFAD(Cs2Area->FAD);
 
