@@ -91,6 +91,10 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once, not rechecked).
 - **Waku Waku 7's cache:** Ymir forces the SH-2 cache for "flickering sprites"; none seen in a
   24-frame fight sample, and the cache model shows only two stale reads at a load. Watch in play.
+- **Grandia:** plays into its opening on the recompiler (d047df58, 6e44c88d). The end of disc 1
+  hangs in Mednafen without its full cache and its VDP1 VRAM 0x5000 fix: check when a save gets
+  there. Whizz, Bug! and Baku Baku Animal play too (06e1e04e, 023417da); Baku Baku's Movie Viewer
+  (Ymir: cache) still to check.
 - **Dragon Force II:** check a 100 vs 100 battle in play (Ymir: jump to 0 without the cache; the
   slave's code page is now kept, f88e11e8).
 
@@ -199,7 +203,7 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
     Fantasy; Sekai no Shasou kara (invalid VDP1 commands).
   - Need for Speed (RBG0 priority mid-frame), Christmas NiGHTS (CD filters), Snatcher (VDP2 windows).
   - Light-gun games (Virtua Cop, House of the Dead, Death Crimson) wait on controller support.
-- **From YabaSanshiro's notes:** SCU interrupts should latch in IST until a CPU accepts them (Bug!
-  polls IST with SR masked; Yabause sets IST only for masked interrupts), and the SH-2's stores to
-  sound RAM must stay ordered with the threaded sound CPU's (Techno Motor's mailbox). Area 51 and
+- **From YabaSanshiro's notes:** the SH-2's stores to sound RAM must stay ordered with the
+  threaded sound CPU's (Techno Motor's mailbox). (Its other note, SCU interrupts latching in IST, is
+  done: 023417da, Bug! and Baku Baku.) Area 51 and
   Cyberia's notes are about its replacement BIOS: not ours.
