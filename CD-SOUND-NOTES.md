@@ -32,7 +32,8 @@ Shortcomings, with what showed them:
 Candidates:
 
 1. ~~Drop the low-level CD block from the libretro build~~ done (branch `cleanup`, `NO_CD_LLE`): the
-   files stay in the tree; pictures and sound identical on four games.
+   files stay in the tree; pictures and sound identical on four games, and with `NO_NEW_SCSP`
+   pictures identical on the 98-game bench (two games vary between runs of either core).
 2. **One drive model** in `cs2.c`, on Mednafen's (`cdb.cpp`): a state machine (seek, play, pause, stop)
    clocked in sectors at 75 or 150 a second, seek times from the distance, the drive's periodic
    reports, CD audio delivered as the drive plays it. The CD audio buffer then only absorbs the
