@@ -43,7 +43,11 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   it), now on its list. Its opening movie (after New Game) can't be skipped: the game's
   (Mednafen plays it through the same Start presses); the movie before the title skips with Start,
   under QEMU and on the device in real time. Waku Waku 7's character voices crackling and too low: not the DSP (the
-  same sound with it on and off), open.
+  same sound with it on and off). The select voices ("RAI!", CD track 43) were cut short: the game
+  pauses the drive a set time after a play reaches its track, and CD audio played at once (no seek);
+  fixed (5ca11316): the voice plays to its end bit for bit (Mednafen likewise). The fight voices are
+  SCSP samples (the fight music is CD track 13): their "Mega Drive" tone is the SCSP model's (the
+  treble item below).
   Waku Waku 7's move list at the character select cut off on the right, steady, in full the moment
   a character is picked: reproduced from Bap's slot-1 state under QEMU. The panel is VDP1 sprites,
   16x16 scaled tiles in columns (x 156-220, colour bank 55e0); the list we draw ends (end bit) after
@@ -69,10 +73,8 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   between the canopy and the trunk at the top centre of Ryu's stage during the super, to compare
   with Mednafen on that stage. Die Hard Trilogy's loading screen
   now blue LOADING with the title shown briefly (as Mednafen's, to confirm).
-- **CD timing left (Waku Waku 7):** CD audio plays still start at once (with the data play's seek
-  there too, the game stalls on Rai's portrait after its music starts: its master loops at
-  0x06022F92-0x060232E4, where Mednafen's waits in a handshake at 0x06022018 and goes on to
-  0x06025D6A); the Seek command itself has no time; reads aren't paced as Mednafen's. Every CD timing
+- **CD timing left:** CD audio plays seek as data plays do (5ca11316; the stall on Rai's portrait
+  this once caused went with the 1-1.5 s audio buffer); the Seek command itself has no time; reads aren't paced as Mednafen's. Every CD timing
   change shifts nearly all the bench's games: check against Mednafen game by game.
 - **Discworld's studio logos:** each runs shorter than Mednafen's at boot (the next logo's CD play
   comes 4-12 s later there; Ymir is like Yabanjin), so their sounds are cut sooner. The pause before
