@@ -27,38 +27,23 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 - **SH-2 DMA, write notice:** `dma_tick` passes `*DAR + dst_increment` as the length to
   `SH2WriteNotify`, so a stepped SH-2 DMA invalidates far more compiled code than it wrote. Only a
   cost; nothing breaks.
-- **Dragon Force II: "CPK error 0x00000301"** after the map (found by the scene-driven pad):
-  fixed by the data-play seek.
 - **Burning Rangers noisy in busy scenes** (Bap, fix51): its play sessions' logs show the output at
   full scale (peak 32768) and 150-1,453 audio frames dropped in two minutes. The level isn't ours:
   Yabanjin's mix is 1.2x Mednafen's recording, but Mednafen scales the chip's output by 27/32 after
   it (sound.cpp, the analogue stage), and both clip at the chip's own limit before that. The dropped
   frames point at speed (the core falling behind in loud, busy scenes). Since then: the decoded DSP,
-  the performance governor while a Saturn game runs (TortOS), PGO+LTO. Next: Bap's ears on fix55;
+  the performance governor while a Saturn game runs (TortOS), PGO+LTO, the DSP's recompiler. Next:
+  Bap's ears on the current card;
   if it's still noisy, the dropped frames in that session's log say whether it's speed or level. The
   BIOS's start-up chime runs through the DSP, so games off the DSP list play it at about 2x.
-- **Waku Waku 7 at half speed** (Bap: "awfully slow"): fixed (b3af7e22), the frame starts at line
-  0's HBlank when manual frame changes are on. Found with the master's PC per line (a wait loop at
-  0x06022028 most of the frame) and the interrupt order against Mednafen's (MDFN_IRQLOG in our build:
-  slave signal and VDP1 draw end in every frame there, alternating frames here).
-- **Waku Waku 7, Slash's stage:** fixed (e337aaad): a data play seeks first (Mednafen's seek time),
-  so the game's buffer stays empty after its selector reset and it goes on to read the stage. The
-  break this first caused in Discworld was Pause (Seek 0xFFFFFF) taken as a seek to 0x0FFFFF: the
-  next seek counted 358 reports from past the disc's end; Pause now keeps the pickup, and Discworld's
-  CD commands follow Mednafen's frame for frame. Left: CD audio plays still start at once (with the
-  seek there too, the game stalls on Rai's portrait after its music starts: its master loops at
+- **CD timing left (Waku Waku 7):** CD audio plays still start at once (with the data play's seek
+  there too, the game stalls on Rai's portrait after its music starts: its master loops at
   0x06022F92-0x060232E4, where Mednafen's waits in a handshake at 0x06022018 and goes on to
   0x06025D6A); the Seek command itself has no time; reads aren't paced as Mednafen's. Every CD timing
   change shifts nearly all the bench's games: check against Mednafen game by game.
-- **Clockwork Knight 2's title:** fixed (e857606e). The title zooms RBG0 in with per-dot Xp
-  coefficients kept in colour RAM (RAMCTL's CRKTE); Yabanjin read them from VRAM, scrambling the
-  columns. The VRAM difference against Ymir noted before was Ymir's (Mednafen decompresses the
-  picture there too and shows it).
-- **Discworld's speech**: fixed (f1664907). Its stream slot is written OCT 1, FNS 0x500; bit 10 of
-  FNS flips the implied leading 1 (Mednafen, Ymir), so it plays at 0.5 samples per output sample,
-  where the old model played 2.5. Left: the studio logos at boot each run shorter than Mednafen's
-  (the next logo's CD play comes 4-12 s later there; Ymir is like Yabanjin), so their sounds are cut
-  sooner. The pause before them (Seek 0xFFFFFF) is in the CD seek work (Waku Waku 7, above).
+- **Discworld's studio logos:** each runs shorter than Mednafen's at boot (the next logo's CD play
+  comes 4-12 s later there; Ymir is like Yabanjin), so their sounds are cut sooner. The pause before
+  them (Seek 0xFFFFFF) is in the CD timing work above.
 - **The sound DSP** (7a6ef848) is on for Burning Rangers, Dragon Force II, Virtua Cop and SF Real
   Battle on Film only ('Auto'): it costs up to 4 ms a frame (Fighters Megamix 6.2 to 9.0, VF2 8.4 to
   11.8, Burning Rangers 6.1 to 8.3, Virtua Cop 4.0 to 8.3; Daytona 6.4 to 6.7, Radiant Silvergun +0.7,
