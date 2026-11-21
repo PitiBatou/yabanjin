@@ -41,6 +41,7 @@
 #include "error.h"
 #include <stdarg.h>
 #include "scu_dsp_jit.h"
+#include "scu_dsp_a64.h"
 
 #ifdef OPTIMIZED_DMA
 # include "cs2.h"
@@ -73,6 +74,7 @@ static u32 scu_line_ticked;
 static int scu_fine_ticks;
 static void ScuTestInterruptMask(void);
 static void ScuWriteIST(u32 val);
+static void ScuDspJitSetUp(void);
 struct ScuDspInterface scu_dsp_inf;
 void scu_dsp_init();
 //////////////////////////////////////////////////////////////////////////////
@@ -90,6 +92,7 @@ int ScuInit(void) {
       return -1;
 
    ScuDsp->jmpaddr = 0xFFFFFFFF;
+   ScuDspJitSetUp();
 
    for (i = 0; i < MAX_BREAKPOINTS; i++)
       ScuBP->codebreakpoint[i].addr = 0xFFFFFFFF;
@@ -116,6 +119,7 @@ void ScuDeInit(void) {
       free(ScuRegs);
    ScuRegs = NULL;
 
+   ScuDspJitDeInit();
    if (ScuDsp)
       free(ScuDsp);
    ScuDsp = NULL;
@@ -1246,6 +1250,7 @@ void scu_dma_tick_dsp(struct QueuedDma * dma)
       if (dma->dsp_bank > 3)
       {
          sc->ProgramRam[dma->program_ram_counter++] = MappedMemoryReadLongNocache(MSH2, dma->dsp_address);
+         scu_dsp_prog_gen++;
          dma->dsp_address += dma->dsp_add << 1;
          dma->count--;
       }
@@ -2231,6 +2236,7 @@ void dsp_dma03(scudspregs_struct *sc, u32 inst)
             sc->ProgramRam[i] = MappedMemoryReadLongNocache(MSH2, Adr);
             sc->RA0 += incl;
         }
+        scu_dsp_prog_gen++;
     }
     else{
 
@@ -2393,6 +2399,548 @@ static void writedmadest(u8 num, u32 val, u8 add)
       } \
    } while (0)
 
+/* The DSP's steps for one slice: at most `timing` instructions, the SCU DMA ticked
+   alongside (scu_dma_cycles); jit 0 runs the interpreter alone */
+static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_cycles, int jit)
+{
+   const int breakpoints = ScuBP->numcodebreakpoints;
+   const int real_timing = 1;
+   int i;
+   while (timing > 0) {
+      u32 instruction;
+
+#ifdef SCU_DSP_A64
+      /* The compiled program, from any instruction with no jump pending; it hands the
+         instruction it stops before to the interpreter below */
+      if (jit && !breakpoints && dsp->jmpaddr == 0xFFFFFFFF &&
+          scu_dma_queue[0].status != DMA_ACTIVE)
+      {
+         timing = ScuDspJitRun(dsp, timing);
+         if (timing == 0)
+            break;
+      }
+#endif
+
+      // Make sure it isn't one of our breakpoints
+      if (breakpoints)
+      for (i=0; i < ScuBP->numcodebreakpoints; i++) {
+         if ((dsp->PC == ScuBP->codebreakpoint[i].addr) && ScuBP->inbreakpoint == 0) {
+            ScuBP->inbreakpoint = 1;
+            if (ScuBP->BreakpointCallBack) ScuBP->BreakpointCallBack(ScuBP->codebreakpoint[i].addr);
+              ScuBP->inbreakpoint = 0;
+         }
+      }
+
+      /* An idle loop, "NOP; JMP to that NOP; NOP" (SGL parks the DSP in
+         one until the SH-2 restarts it): nothing in it changes the DSP's
+         state past the NOP's ALU = AC, so the rest of the slice is not
+         interpreted. The SH-2 restarts the DSP by writing its PC. */
+      instruction = dsp->ProgramRam[dsp->PC];
+
+      if (instruction == 0 &&
+          dsp->jmpaddr == 0xFFFFFFFF &&
+          dsp->ProgramRam[(u8)(dsp->PC + 1)] == (0xD0000000 | dsp->PC) &&
+          dsp->ProgramRam[(u8)(dsp->PC + 2)] == 0 &&
+          !(real_timing && scu_dma_queue[0].status == DMA_ACTIVE))
+      {
+         dsp->ALU.all = dsp->AC.part.L;
+         break;
+      }
+
+      if (real_timing && (scu_dma_queue[0].status == DMA_ACTIVE))
+      {
+         scu_dma_tick(&scu_dma_queue[0]);
+         *scu_dma_cycles-=2;
+      }
+      
+      incMask = 0;
+
+      // ALU commands
+      switch (instruction >> 26)
+      {
+         case 0x0: // NOP
+            //AC is moved as-is to the ALU
+            dsp->ALU.all = dsp->AC.part.L;
+            break;
+         case 0x1: // AND
+            //the upper 16 bits of AC are not modified for and, or, add, sub, rr and rl8
+            dsp->ALU.all = (s64)(dsp->AC.part.L & dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.C = 0;
+            break;
+         case 0x2: // OR
+            dsp->ALU.all = (s64)(dsp->AC.part.L | ((u32)dsp->P.part.L)) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.C = 0;
+            break;
+         case 0x3: // XOR
+            dsp->ALU.all = (s64)(dsp->AC.part.L ^ (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.C = 0;
+            break;
+         case 0x4: // ADD
+            dsp->ALU.all = (u64)((u32)dsp->AC.part.L + (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            //0x00000001 + 0xFFFFFFFF will set the carry bit, needs to be unsigned math
+            dsp->ProgControlPort.part.C = (((u64)(u32)dsp->P.part.L + (u64)(u32)dsp->AC.part.L) & 0x100000000) ? 1 : 0;
+
+            //if (dsp->ALU.part.L ??) // set overflow flag
+            //    dsp->ProgControlPort.part.V = 1;
+            //else
+            //   dsp->ProgControlPort.part.V = 0;
+            break;
+         case 0x5: // SUB
+            dsp->ALU.all = (s64)((s32)dsp->AC.part.L - (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            //0x00000001 - 0xFFFFFFFF will set the carry bit, needs to be unsigned math
+            dsp->ProgControlPort.part.C = ((((u64)(u32)dsp->AC.part.L - (u64)(u32)dsp->P.part.L)) & 0x100000000) ? 1 : 0;
+
+//               if (dsp->ALU.part.L ??) // set overflow flag
+//                  dsp->ProgControlPort.part.V = 1;
+//               else
+//                  dsp->ProgControlPort.part.V = 0;
+            break;
+         case 0x6: // AD2
+            dsp->ALU.all = (s64)dsp->AC.all + (s64)dsp->P.all;
+                
+            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+
+            //0x500000000000 + 0xd00000000000 will set the sign bit
+            dsp->ProgControlPort.part.S = (dsp->ALU.all & 0x800000000000) ? 1 : 0;
+
+            //AC.all and P.all are sign-extended so we need to mask it off and check for a carry
+            dsp->ProgControlPort.part.C = (((dsp->AC.all & 0xffffffffffff) + (dsp->P.all & 0xffffffffffff)) & (0x1000000000000)) ? 1 : 0;
+
+//               if (dsp->ALU.part.unused != 0)
+//                  dsp->ProgControlPort.part.V = 1;
+//               else
+//                  dsp->ProgControlPort.part.V = 0;
+
+            break;
+         case 0x8: // SR
+            dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
+
+            dsp->ALU.all = (s64)((dsp->AC.part.L & 0x80000000) | (dsp->AC.part.L >> 1)) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            //0x00000001 >> 1 will set the carry bit
+            //dsp->ProgControlPort.part.C = dsp->ALU.part.L >> 31; would not handle this case
+
+            break;
+         case 0x9: // RR
+            dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
+
+            dsp->ALU.all = (s64)((dsp->ProgControlPort.part.C << 31) | ((u32)dsp->AC.part.L >> 1) | (dsp->AC.part.L & 0xffff00000000));
+            
+            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+
+            //rotating 0x00000001 right will produce 0x80000000 and set 
+            //the sign bit.
+            dsp->ProgControlPort.part.S = (dsp->ALU.part.L < 0) ? 1 : 0;
+
+            break;
+         case 0xA: // SL
+            dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
+
+            dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 1)) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
+
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            break;
+         case 0xB: // RL
+
+            dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
+
+            dsp->ALU.all = (s64)(((u32)dsp->AC.part.L << 1) | dsp->ProgControlPort.part.C) | (dsp->AC.part.L & 0xffff00000000);
+            
+            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+			   
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+            
+            break;
+         case 0xF: // RL8
+
+            dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF)) | (dsp->AC.part.L & 0xffff00000000);
+
+            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+
+            //rotating 0x00ffffff left 8 will produce 0xffffff00 and
+            //set the sign bit
+            dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
+
+            //rotating 0xff000000 left 8 will produce 0x000000ff and set the
+            //carry bit
+            dsp->ProgControlPort.part.C = (dsp->AC.part.L >> 24) & 1;
+            break;
+         default: break;
+      }
+
+      switch (instruction >> 30) {
+         case 0x00: // Operation Commands
+         {
+            /* MUL is RX * RY as they were after the last instruction: worked
+               out only when this one reads it, before its X-bus move */
+            const s64 mul = (((instruction >> 23) & 0x3) == 2) ? (s64)dsp->RX * (s64)dsp->RY : 0;
+
+            // X-bus
+            if ((instruction >> 23) & 0x4)
+            {
+               // MOV [s], X
+               dsp->RX = readgensrc((instruction >> 20) & 0x7);
+            }
+            switch ((instruction >> 23) & 0x3)
+            {
+               case 2: // MOV MUL, P
+                  dsp->P.all = mul;
+                  break;
+               case 3: // MOV [s], P
+                  //s32 cast to sign extend
+                  dsp->P.all = (s64)(s32)readgensrc((instruction >> 20) & 0x7);
+                  break;
+               default: break;
+            }
+
+
+            // Y-bus
+            if ((instruction >> 17) & 0x4) 
+            {
+               // MOV [s], Y
+               dsp->RY = readgensrc((instruction >> 14) & 0x7);
+            }
+            switch ((instruction >> 17) & 0x3)
+            {
+               case 1: // CLR A
+                  dsp->AC.all = 0;
+                  break;
+               case 2: // MOV ALU,A
+                  dsp->AC.all = dsp->ALU.all;
+                  break;
+               case 3: // MOV [s],A
+                  //s32 cast to sign extend
+                  dsp->AC.all = (s64)(s32)readgensrc((instruction >> 14) & 0x7);
+                  break;
+               default: break;
+            }
+
+            DSP_STEP_COUNTERS();
+
+
+            // D1-bus
+            switch ((instruction >> 12) & 0x3)
+            {
+               case 1: // MOV SImm,[d]
+                  writed1busdest((instruction >> 8) & 0xF, (u32)(signed char)(instruction & 0xFF));
+                  break;
+               case 3: // MOV [s],[d]
+                  writed1busdest((instruction >> 8) & 0xF, readgensrc(instruction & 0xF));
+                  DSP_STEP_COUNTERS();
+                  break;
+               default: break;
+            }
+
+            break;
+         }
+         case 0x02: // Load Immediate Commands
+            if ((instruction >> 25) & 1)
+            {
+               switch ((instruction >> 19) & 0x3F) {
+                  case 0x01: // MVI Imm,[d]NZ
+                     if (!dsp->ProgControlPort.part.Z)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x02: // MVI Imm,[d]NS
+                     if (!dsp->ProgControlPort.part.S)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x03: // MVI Imm,[d]NZS
+                     if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x04: // MVI Imm,[d]NC
+                     if (!dsp->ProgControlPort.part.C)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x08: // MVI Imm,[d]NT0
+                     if (!dsp->ProgControlPort.part.T0)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x21: // MVI Imm,[d]Z
+                     if (dsp->ProgControlPort.part.Z)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x22: // MVI Imm,[d]S
+                     if (dsp->ProgControlPort.part.S)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x23: // MVI Imm,[d]ZS
+                     if (dsp->ProgControlPort.part.Z || dsp->ProgControlPort.part.S)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x24: // MVI Imm,[d]C
+                     if (dsp->ProgControlPort.part.C)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  case 0x28: // MVI Imm,[d]T0
+                     if (dsp->ProgControlPort.part.T0)
+                        writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
+                     break;
+                  default: break;
+               }
+            }
+            else
+            {
+               // MVI Imm,[d]
+               int value = (instruction & 0x1FFFFFF);
+               if (value & 0x1000000) value |= 0xfe000000;
+               writeloadimdest((instruction >> 26) & 0xF, value);
+             }
+
+            break;
+         case 0x03: // Other
+         {
+            switch((instruction >> 28) & 0xF) {
+              case 0x0C: // DMA Commands
+              {
+                if (((instruction >> 10) & 0x1F) == 0x00/*0x08*/)
+                {
+                    dsp_dma01(ScuDsp, instruction);
+                }
+                else if (((instruction >> 10) & 0x1F) == 0x04)
+                {
+                    dsp_dma02(ScuDsp, instruction);
+                }
+                else if (((instruction >> 11) & 0x0F) == 0x04)
+                {
+                    dsp_dma03(ScuDsp, instruction);
+                }
+                else if (((instruction >> 10) & 0x1F) == 0x0C)
+                {
+                    dsp_dma04(ScuDsp, instruction);
+                }
+                else if (((instruction >> 11) & 0x0F) == 0x08)
+                {
+                    dsp_dma05(ScuDsp, instruction);
+                }
+                else if (((instruction >> 10) & 0x1F) == 0x14)
+                {
+                    dsp_dma06(ScuDsp, instruction);
+                }
+                else if (((instruction >> 11) & 0x0F) == 0x0C)
+                {
+                    dsp_dma07(ScuDsp, instruction);
+                }
+                else if (((instruction >> 10) & 0x1F) == 0x1C)
+                {
+                    dsp_dma08(ScuDsp, instruction);
+                }
+                  break;
+               }
+               case 0x0D: // Jump Commands
+                  switch ((instruction >> 19) & 0x7F) {
+                     case 0x00: // JMP Imm
+                        dsp->jmpaddr = instruction & 0xFF;
+                        dsp->delayed = 0;
+                        break;
+                     case 0x41: // JMP NZ, Imm
+                        if (!dsp->ProgControlPort.part.Z)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+                        break;
+                     case 0x42: // JMP NS, Imm
+                        if (!dsp->ProgControlPort.part.S)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+
+                        LOG("scu\t: JMP NS: S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
+                        break;
+                     case 0x43: // JMP NZS, Imm
+                        if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+
+                        LOG("scu\t: JMP NZS: Z = %d, S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.Z, (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
+                        break;
+                     case 0x44: // JMP NC, Imm
+                        if (!dsp->ProgControlPort.part.C)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+                        break;
+                     case 0x48: // JMP NT0, Imm
+                        if (!dsp->ProgControlPort.part.T0)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+
+                        LOG("scu\t: JMP NT0: T0 = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.T0, (unsigned int)dsp->jmpaddr);
+                        break;
+                     case 0x61: // JMP Z,Imm
+                        if (dsp->ProgControlPort.part.Z)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+                        break;
+                     case 0x62: // JMP S, Imm
+                        if (dsp->ProgControlPort.part.S)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+
+                        LOG("scu\t: JMP S: S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
+                        break;
+                     case 0x63: // JMP ZS, Imm
+                        if (dsp->ProgControlPort.part.Z || dsp->ProgControlPort.part.S)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+
+                        LOG("scu\t: JMP ZS: Z = %d, S = %d, jmpaddr = %08X\n", dsp->ProgControlPort.part.Z, (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
+                        break;
+                     case 0x64: // JMP C, Imm
+                        if (dsp->ProgControlPort.part.C)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+                        break;
+                     case 0x68: // JMP T0,Imm
+                        if (dsp->ProgControlPort.part.T0)
+                        {
+                           dsp->jmpaddr = instruction & 0xFF;
+                           dsp->delayed = 0; 
+                        }
+                        break;
+                     default:
+                        LOG("scu\t: Unknown JMP instruction not implemented\n");
+                        break;
+                  }
+                  break;
+               case 0x0E: // Loop bottom Commands
+                  if (instruction & 0x8000000)
+                  {
+                     // LPS
+                     if (dsp->LOP != 0)
+                     {
+                        dsp->jmpaddr = dsp->PC;
+                        dsp->delayed = 0;
+                        dsp->LOP--;
+                     }
+                  }
+                  else
+                  {
+                     // BTM
+                     if (dsp->LOP != 0)
+                     {
+                        dsp->jmpaddr = dsp->TOP;
+                        dsp->delayed = 0;
+                        dsp->LOP--;
+                     }
+                  }
+
+                  break;
+               case 0x0F: // End Commands
+                  dsp->ProgControlPort.part.EX = 0;
+
+                  if (instruction & 0x8000000) {
+                     // End with Interrupt
+                     dsp->ProgControlPort.part.E = 1;
+                     ScuSendDSPEnd();
+                  }
+
+                  LOG("dsp has ended\n");
+                  //dsp_trace_log("END\n");
+                  dsp->ProgControlPort.part.P = dsp->PC+1;
+                  timing = 1;
+                  break;
+               default: break;
+            }
+            break;
+         }
+         default: 
+            LOG("scu\t: Invalid DSP opcode %08X at offset %02X\n", instruction, dsp->PC);
+            break;
+      }
+
+
+		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
+		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
+     //dsp_trace_log("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
+
+
+      dsp->PC++;
+
+      // Handle delayed jumps
+      if (dsp->jmpaddr != 0xFFFFFFFF)
+      {
+         if (dsp->delayed)
+         {
+            dsp->PC = (unsigned char)dsp->jmpaddr;
+            dsp->jmpaddr = 0xFFFFFFFF;
+         }
+         else
+            dsp->delayed = 1;
+      }
+
+      timing--;
+   }
+   return timing;
+}
+
+/* The lockstep check's reference: the interpreter alone for that many steps */
+static void ScuDspInterpret(scudspregs_struct *dsp, u32 steps)
+{
+   int cycles = 0;
+   ScuDspSteps(dsp, steps, &cycles, 0);
+}
+
+static void ScuDspJitSetUp(void)
+{
+   ScuDspJitHooks h;
+   h.dma0_status = &scu_dma_queue[0].status;
+   h.dma_active = DMA_ACTIVE;
+   h.dma[0] = dsp_dma01; h.dma[1] = dsp_dma02; h.dma[2] = dsp_dma03; h.dma[3] = dsp_dma04;
+   h.dma[4] = dsp_dma05; h.dma[5] = dsp_dma06; h.dma[6] = dsp_dma07; h.dma[7] = dsp_dma08;
+   h.send_end = ScuSendDSPEnd;
+   h.interpret = ScuDspInterpret;
+   ScuDspJitInit(&h);
+}
+
 #ifdef YAB_PROFILE
 void ScuExecBody(u32 cycles);
 void ScuExec(u32 cycles) { YAB_PROF_BEGIN(PROF_SCU); ScuExecBody(cycles); YAB_PROF_END(PROF_SCU); }
@@ -2402,10 +2950,8 @@ void ScuExec(u32 cycles) {
 #ifdef YAB_PROFILE
 #undef ScuExec
 #endif
-   int i;
    u32 timing = cycles / 2;
    int scu_dma_cycles = cycles;
-   int real_timing = 1;
 
    if (yabsys.DecilineMode)
       scu_fine_ticks = 1;
@@ -2423,508 +2969,7 @@ void ScuExec(u32 cycles) {
    // is dsp executing?
    if (ScuDsp->ProgControlPort.part.EX) {
       scudspregs_struct * const dsp = ScuDsp;
-      const int breakpoints = ScuBP->numcodebreakpoints;
-      while (timing > 0) {
-         u32 instruction;
-
-         // Make sure it isn't one of our breakpoints
-         if (breakpoints)
-         for (i=0; i < ScuBP->numcodebreakpoints; i++) {
-            if ((dsp->PC == ScuBP->codebreakpoint[i].addr) && ScuBP->inbreakpoint == 0) {
-               ScuBP->inbreakpoint = 1;
-               if (ScuBP->BreakpointCallBack) ScuBP->BreakpointCallBack(ScuBP->codebreakpoint[i].addr);
-                 ScuBP->inbreakpoint = 0;
-            }
-         }
-
-         /* An idle loop, "NOP; JMP to that NOP; NOP" (SGL parks the DSP in
-            one until the SH-2 restarts it): nothing in it changes the DSP's
-            state past the NOP's ALU = AC, so the rest of the slice is not
-            interpreted. The SH-2 restarts the DSP by writing its PC. */
-         instruction = dsp->ProgramRam[dsp->PC];
-
-         if (instruction == 0 &&
-             dsp->jmpaddr == 0xFFFFFFFF &&
-             dsp->ProgramRam[(u8)(dsp->PC + 1)] == (0xD0000000 | dsp->PC) &&
-             dsp->ProgramRam[(u8)(dsp->PC + 2)] == 0 &&
-             !(real_timing && scu_dma_queue[0].status == DMA_ACTIVE))
-         {
-            dsp->ALU.all = dsp->AC.part.L;
-            break;
-         }
-
-         if (real_timing && (scu_dma_queue[0].status == DMA_ACTIVE))
-         {
-            scu_dma_tick(&scu_dma_queue[0]);
-            scu_dma_cycles-=2;
-         }
-         
-         incMask = 0;
-
-         // ALU commands
-         switch (instruction >> 26)
-         {
-            case 0x0: // NOP
-               //AC is moved as-is to the ALU
-               dsp->ALU.all = dsp->AC.part.L;
-               break;
-            case 0x1: // AND
-               //the upper 16 bits of AC are not modified for and, or, add, sub, rr and rl8
-               dsp->ALU.all = (s64)(dsp->AC.part.L & dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.C = 0;
-               break;
-            case 0x2: // OR
-               dsp->ALU.all = (s64)(dsp->AC.part.L | ((u32)dsp->P.part.L)) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.C = 0;
-               break;
-            case 0x3: // XOR
-               dsp->ALU.all = (s64)(dsp->AC.part.L ^ (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.C = 0;
-               break;
-            case 0x4: // ADD
-               dsp->ALU.all = (u64)((u32)dsp->AC.part.L + (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               //0x00000001 + 0xFFFFFFFF will set the carry bit, needs to be unsigned math
-               dsp->ProgControlPort.part.C = (((u64)(u32)dsp->P.part.L + (u64)(u32)dsp->AC.part.L) & 0x100000000) ? 1 : 0;
-
-               //if (dsp->ALU.part.L ??) // set overflow flag
-               //    dsp->ProgControlPort.part.V = 1;
-               //else
-               //   dsp->ProgControlPort.part.V = 0;
-               break;
-            case 0x5: // SUB
-               dsp->ALU.all = (s64)((s32)dsp->AC.part.L - (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               //0x00000001 - 0xFFFFFFFF will set the carry bit, needs to be unsigned math
-               dsp->ProgControlPort.part.C = ((((u64)(u32)dsp->AC.part.L - (u64)(u32)dsp->P.part.L)) & 0x100000000) ? 1 : 0;
-
-//               if (dsp->ALU.part.L ??) // set overflow flag
-//                  dsp->ProgControlPort.part.V = 1;
-//               else
-//                  dsp->ProgControlPort.part.V = 0;
-               break;
-            case 0x6: // AD2
-               dsp->ALU.all = (s64)dsp->AC.all + (s64)dsp->P.all;
-                   
-               dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
-
-               //0x500000000000 + 0xd00000000000 will set the sign bit
-               dsp->ProgControlPort.part.S = (dsp->ALU.all & 0x800000000000) ? 1 : 0;
-
-               //AC.all and P.all are sign-extended so we need to mask it off and check for a carry
-               dsp->ProgControlPort.part.C = (((dsp->AC.all & 0xffffffffffff) + (dsp->P.all & 0xffffffffffff)) & (0x1000000000000)) ? 1 : 0;
-
-//               if (dsp->ALU.part.unused != 0)
-//                  dsp->ProgControlPort.part.V = 1;
-//               else
-//                  dsp->ProgControlPort.part.V = 0;
-
-               break;
-            case 0x8: // SR
-               dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
-
-               dsp->ALU.all = (s64)((dsp->AC.part.L & 0x80000000) | (dsp->AC.part.L >> 1)) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               //0x00000001 >> 1 will set the carry bit
-               //dsp->ProgControlPort.part.C = dsp->ALU.part.L >> 31; would not handle this case
-
-               break;
-            case 0x9: // RR
-               dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
-
-               dsp->ALU.all = (s64)((dsp->ProgControlPort.part.C << 31) | ((u32)dsp->AC.part.L >> 1) | (dsp->AC.part.L & 0xffff00000000));
-               
-               dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
-
-               //rotating 0x00000001 right will produce 0x80000000 and set 
-               //the sign bit.
-               dsp->ProgControlPort.part.S = (dsp->ALU.part.L < 0) ? 1 : 0;
-
-               break;
-            case 0xA: // SL
-               dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
-
-               dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 1)) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
-
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               break;
-            case 0xB: // RL
-
-               dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
-
-               dsp->ALU.all = (s64)(((u32)dsp->AC.part.L << 1) | dsp->ProgControlPort.part.C) | (dsp->AC.part.L & 0xffff00000000);
-               
-               dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
-			   
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-               
-               break;
-            case 0xF: // RL8
-
-               dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF)) | (dsp->AC.part.L & 0xffff00000000);
-
-               dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
-
-               //rotating 0x00ffffff left 8 will produce 0xffffff00 and
-               //set the sign bit
-               dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
-
-               //rotating 0xff000000 left 8 will produce 0x000000ff and set the
-               //carry bit
-               dsp->ProgControlPort.part.C = (dsp->AC.part.L >> 24) & 1;
-               break;
-            default: break;
-         }
-
-         switch (instruction >> 30) {
-            case 0x00: // Operation Commands
-            {
-               /* MUL is RX * RY as they were after the last instruction: worked
-                  out only when this one reads it, before its X-bus move */
-               const s64 mul = (((instruction >> 23) & 0x3) == 2) ? (s64)dsp->RX * (s64)dsp->RY : 0;
-
-               // X-bus
-               if ((instruction >> 23) & 0x4)
-               {
-                  // MOV [s], X
-                  dsp->RX = readgensrc((instruction >> 20) & 0x7);
-               }
-               switch ((instruction >> 23) & 0x3)
-               {
-                  case 2: // MOV MUL, P
-                     dsp->P.all = mul;
-                     break;
-                  case 3: // MOV [s], P
-                     //s32 cast to sign extend
-                     dsp->P.all = (s64)(s32)readgensrc((instruction >> 20) & 0x7);
-                     break;
-                  default: break;
-               }
-
-
-               // Y-bus
-               if ((instruction >> 17) & 0x4) 
-               {
-                  // MOV [s], Y
-                  dsp->RY = readgensrc((instruction >> 14) & 0x7);
-               }
-               switch ((instruction >> 17) & 0x3)
-               {
-                  case 1: // CLR A
-                     dsp->AC.all = 0;
-                     break;
-                  case 2: // MOV ALU,A
-                     dsp->AC.all = dsp->ALU.all;
-                     break;
-                  case 3: // MOV [s],A
-                     //s32 cast to sign extend
-                     dsp->AC.all = (s64)(s32)readgensrc((instruction >> 14) & 0x7);
-                     break;
-                  default: break;
-               }
-
-               DSP_STEP_COUNTERS();
-
-   
-               // D1-bus
-               switch ((instruction >> 12) & 0x3)
-               {
-                  case 1: // MOV SImm,[d]
-                     writed1busdest((instruction >> 8) & 0xF, (u32)(signed char)(instruction & 0xFF));
-                     break;
-                  case 3: // MOV [s],[d]
-                     writed1busdest((instruction >> 8) & 0xF, readgensrc(instruction & 0xF));
-                     DSP_STEP_COUNTERS();
-                     break;
-                  default: break;
-               }
-
-               break;
-            }
-            case 0x02: // Load Immediate Commands
-               if ((instruction >> 25) & 1)
-               {
-                  switch ((instruction >> 19) & 0x3F) {
-                     case 0x01: // MVI Imm,[d]NZ
-                        if (!dsp->ProgControlPort.part.Z)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x02: // MVI Imm,[d]NS
-                        if (!dsp->ProgControlPort.part.S)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x03: // MVI Imm,[d]NZS
-                        if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x04: // MVI Imm,[d]NC
-                        if (!dsp->ProgControlPort.part.C)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x08: // MVI Imm,[d]NT0
-                        if (!dsp->ProgControlPort.part.T0)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x21: // MVI Imm,[d]Z
-                        if (dsp->ProgControlPort.part.Z)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x22: // MVI Imm,[d]S
-                        if (dsp->ProgControlPort.part.S)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x23: // MVI Imm,[d]ZS
-                        if (dsp->ProgControlPort.part.Z || dsp->ProgControlPort.part.S)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x24: // MVI Imm,[d]C
-                        if (dsp->ProgControlPort.part.C)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     case 0x28: // MVI Imm,[d]T0
-                        if (dsp->ProgControlPort.part.T0)
-                           writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
-                        break;
-                     default: break;
-                  }
-               }
-               else
-               {
-                  // MVI Imm,[d]
-                  int value = (instruction & 0x1FFFFFF);
-                  if (value & 0x1000000) value |= 0xfe000000;
-                  writeloadimdest((instruction >> 26) & 0xF, value);
-                }
-   
-               break;
-            case 0x03: // Other
-            {
-               switch((instruction >> 28) & 0xF) {
-                 case 0x0C: // DMA Commands
-                 {
-                   if (((instruction >> 10) & 0x1F) == 0x00/*0x08*/)
-                   {
-                       dsp_dma01(ScuDsp, instruction);
-                   }
-                   else if (((instruction >> 10) & 0x1F) == 0x04)
-                   {
-                       dsp_dma02(ScuDsp, instruction);
-                   }
-                   else if (((instruction >> 11) & 0x0F) == 0x04)
-                   {
-                       dsp_dma03(ScuDsp, instruction);
-                   }
-                   else if (((instruction >> 10) & 0x1F) == 0x0C)
-                   {
-                       dsp_dma04(ScuDsp, instruction);
-                   }
-                   else if (((instruction >> 11) & 0x0F) == 0x08)
-                   {
-                       dsp_dma05(ScuDsp, instruction);
-                   }
-                   else if (((instruction >> 10) & 0x1F) == 0x14)
-                   {
-                       dsp_dma06(ScuDsp, instruction);
-                   }
-                   else if (((instruction >> 11) & 0x0F) == 0x0C)
-                   {
-                       dsp_dma07(ScuDsp, instruction);
-                   }
-                   else if (((instruction >> 10) & 0x1F) == 0x1C)
-                   {
-                       dsp_dma08(ScuDsp, instruction);
-                   }
-                     break;
-                  }
-                  case 0x0D: // Jump Commands
-                     switch ((instruction >> 19) & 0x7F) {
-                        case 0x00: // JMP Imm
-                           dsp->jmpaddr = instruction & 0xFF;
-                           dsp->delayed = 0;
-                           break;
-                        case 0x41: // JMP NZ, Imm
-                           if (!dsp->ProgControlPort.part.Z)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-                           break;
-                        case 0x42: // JMP NS, Imm
-                           if (!dsp->ProgControlPort.part.S)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-
-                           LOG("scu\t: JMP NS: S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
-                           break;
-                        case 0x43: // JMP NZS, Imm
-                           if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-
-                           LOG("scu\t: JMP NZS: Z = %d, S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.Z, (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
-                           break;
-                        case 0x44: // JMP NC, Imm
-                           if (!dsp->ProgControlPort.part.C)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-                           break;
-                        case 0x48: // JMP NT0, Imm
-                           if (!dsp->ProgControlPort.part.T0)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-
-                           LOG("scu\t: JMP NT0: T0 = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.T0, (unsigned int)dsp->jmpaddr);
-                           break;
-                        case 0x61: // JMP Z,Imm
-                           if (dsp->ProgControlPort.part.Z)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-                           break;
-                        case 0x62: // JMP S, Imm
-                           if (dsp->ProgControlPort.part.S)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-
-                           LOG("scu\t: JMP S: S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
-                           break;
-                        case 0x63: // JMP ZS, Imm
-                           if (dsp->ProgControlPort.part.Z || dsp->ProgControlPort.part.S)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-
-                           LOG("scu\t: JMP ZS: Z = %d, S = %d, jmpaddr = %08X\n", dsp->ProgControlPort.part.Z, (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
-                           break;
-                        case 0x64: // JMP C, Imm
-                           if (dsp->ProgControlPort.part.C)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-                           break;
-                        case 0x68: // JMP T0,Imm
-                           if (dsp->ProgControlPort.part.T0)
-                           {
-                              dsp->jmpaddr = instruction & 0xFF;
-                              dsp->delayed = 0; 
-                           }
-                           break;
-                        default:
-                           LOG("scu\t: Unknown JMP instruction not implemented\n");
-                           break;
-                     }
-                     break;
-                  case 0x0E: // Loop bottom Commands
-                     if (instruction & 0x8000000)
-                     {
-                        // LPS
-                        if (dsp->LOP != 0)
-                        {
-                           dsp->jmpaddr = dsp->PC;
-                           dsp->delayed = 0;
-                           dsp->LOP--;
-                        }
-                     }
-                     else
-                     {
-                        // BTM
-                        if (dsp->LOP != 0)
-                        {
-                           dsp->jmpaddr = dsp->TOP;
-                           dsp->delayed = 0;
-                           dsp->LOP--;
-                        }
-                     }
-
-                     break;
-                  case 0x0F: // End Commands
-                     dsp->ProgControlPort.part.EX = 0;
-
-                     if (instruction & 0x8000000) {
-                        // End with Interrupt
-                        dsp->ProgControlPort.part.E = 1;
-                        ScuSendDSPEnd();
-                     }
-
-                     LOG("dsp has ended\n");
-                     //dsp_trace_log("END\n");
-                     dsp->ProgControlPort.part.P = dsp->PC+1;
-                     timing = 1;
-                     break;
-                  default: break;
-               }
-               break;
-            }
-            default: 
-               LOG("scu\t: Invalid DSP opcode %08X at offset %02X\n", instruction, dsp->PC);
-               break;
-         }
-
-
-		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
-		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
-        //dsp_trace_log("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
-
-
-         dsp->PC++;
-
-         // Handle delayed jumps
-         if (dsp->jmpaddr != 0xFFFFFFFF)
-         {
-            if (dsp->delayed)
-            {
-               dsp->PC = (unsigned char)dsp->jmpaddr;
-               dsp->jmpaddr = 0xFFFFFFFF;
-            }
-            else
-               dsp->delayed = 1;
-         }
-
-         timing--;
-      }
+      timing = ScuDspSteps(dsp, timing, &scu_dma_cycles, ScuDspJitEnabled());
       dsp->MUL.all = (s64)dsp->RX * (s64)dsp->RY;
    }
 
@@ -3524,6 +3569,7 @@ void ScuDspGetRegisters(scudspregs_struct *regs) {
 void ScuDspSetRegisters(scudspregs_struct *regs) {
    if (regs != NULL) {
       memcpy(ScuDsp->ProgramRam, regs->ProgramRam, sizeof(u32) * 256);
+      scu_dsp_prog_gen++;
       memcpy(ScuDsp->MD, regs->MD, sizeof(u32) * 64 * 4);
 
       ScuDsp->ProgControlPort.all = regs->ProgControlPort.all;
@@ -3662,6 +3708,7 @@ u16 FASTCALL ScuReadWord(u32 addr) {
 void scu_dsp_int_set_program(u32 val)
 {
    ScuDsp->ProgramRam[ScuDsp->PC] = val;
+   scu_dsp_prog_gen++;
    ScuDsp->PC++;
    ScuDsp->ProgControlPort.part.P = ScuDsp->PC;
 }
@@ -4407,6 +4454,7 @@ int ScuLoadState(const void * stream, int version, int size)
 
    // Read DSP area
    MemStateRead((void *)ScuDsp, sizeof(scudspregs_struct), 1, stream);
+   scu_dsp_prog_gen++;
 
    if (version >= 2)
       MemStateRead((void *)scu_dma_end, sizeof(scu_dma_end), 1, stream);
