@@ -1721,7 +1721,7 @@ int ScuStallInfo(char *buf, int size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static u32 readgensrc(u8 num)
+static INLINE u32 readgensrc(u8 num)
 {
    u32 val;
 
@@ -1776,7 +1776,7 @@ static u32 readgensrc(u8 num)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void writed1busdest(u8 num, u32 val)
+static INLINE void writed1busdest(u8 num, u32 val)
 {
    switch(num) { 
       case 0x0:
@@ -1835,7 +1835,7 @@ static void writed1busdest(u8 num, u32 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void writeloadimdest(u8 num, u32 val)
+static INLINE void writeloadimdest(u8 num, u32 val)
 {
    switch(num) { 
       case 0x0: // MC0
@@ -2423,11 +2423,12 @@ void ScuExec(u32 cycles) {
    // is dsp executing?
    if (ScuDsp->ProgControlPort.part.EX) {
       scudspregs_struct * const dsp = ScuDsp;
+      const int breakpoints = ScuBP->numcodebreakpoints;
       while (timing > 0) {
          u32 instruction;
 
          // Make sure it isn't one of our breakpoints
-         if (ScuBP->numcodebreakpoints)
+         if (breakpoints)
          for (i=0; i < ScuBP->numcodebreakpoints; i++) {
             if ((dsp->PC == ScuBP->codebreakpoint[i].addr) && ScuBP->inbreakpoint == 0) {
                ScuBP->inbreakpoint = 1;
@@ -2440,8 +2441,10 @@ void ScuExec(u32 cycles) {
             one until the SH-2 restarts it): nothing in it changes the DSP's
             state past the NOP's ALU = AC, so the rest of the slice is not
             interpreted. The SH-2 restarts the DSP by writing its PC. */
-         if (dsp->jmpaddr == 0xFFFFFFFF &&
-             dsp->ProgramRam[dsp->PC] == 0 &&
+         instruction = dsp->ProgramRam[dsp->PC];
+
+         if (instruction == 0 &&
+             dsp->jmpaddr == 0xFFFFFFFF &&
              dsp->ProgramRam[(u8)(dsp->PC + 1)] == (0xD0000000 | dsp->PC) &&
              dsp->ProgramRam[(u8)(dsp->PC + 2)] == 0 &&
              !(real_timing && scu_dma_queue[0].status == DMA_ACTIVE))
@@ -2449,8 +2452,6 @@ void ScuExec(u32 cycles) {
             dsp->ALU.all = dsp->AC.part.L;
             break;
          }
-
-         instruction = dsp->ProgramRam[dsp->PC];
 
          if (real_timing && (scu_dma_queue[0].status == DMA_ACTIVE))
          {
@@ -2607,6 +2608,10 @@ void ScuExec(u32 cycles) {
 
          switch (instruction >> 30) {
             case 0x00: // Operation Commands
+            {
+               /* MUL is RX * RY as they were after the last instruction: worked
+                  out only when this one reads it, before its X-bus move */
+               const s64 mul = (((instruction >> 23) & 0x3) == 2) ? (s64)dsp->RX * (s64)dsp->RY : 0;
 
                // X-bus
                if ((instruction >> 23) & 0x4)
@@ -2617,7 +2622,7 @@ void ScuExec(u32 cycles) {
                switch ((instruction >> 23) & 0x3)
                {
                   case 2: // MOV MUL, P
-                     dsp->P.all = dsp->MUL.all;
+                     dsp->P.all = mul;
                      break;
                   case 3: // MOV [s], P
                      //s32 cast to sign extend
@@ -2665,6 +2670,7 @@ void ScuExec(u32 cycles) {
                }
 
                break;
+            }
             case 0x02: // Load Immediate Commands
                if ((instruction >> 25) & 1)
                {
@@ -2897,8 +2903,6 @@ void ScuExec(u32 cycles) {
                break;
          }
 
-         dsp->MUL.all = (s64)dsp->RX * (s64)dsp->RY;
-		 
 
 		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
 		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
@@ -2921,6 +2925,7 @@ void ScuExec(u32 cycles) {
 
          timing--;
       }
+      dsp->MUL.all = (s64)dsp->RX * (s64)dsp->RY;
    }
 
    if (scu_dma_cycles > 0)
