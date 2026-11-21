@@ -1223,6 +1223,20 @@ void Cs2SetCommandTiming(u8 cmd) {
 void Cs2Execute(void) {
   u16 instruction = Cs2Area->reg.CR1 >> 8;
 
+  {
+    /* YAB_CDLOG=1: each command and the frame it came in (VBlank-OUTs), in Mednafen's MDFN_CDLOG
+       format, for the two logs to be compared line for line */
+    static int cdlog = -1;
+    if (cdlog < 0)
+      cdlog = getenv("YAB_CDLOG") && getenv("YAB_CDLOG")[0] == '1';
+    if (cdlog)
+    {
+      extern u32 vdp2_frame_number;
+      fprintf(stderr, "cd %u %04x %04x %04x %04x\n", vdp2_frame_number, Cs2Area->reg.CR1,
+              Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);
+    }
+  }
+
   Cs2Area->reg.HIRQ &= ~CDB_HIRQ_CMOK;
 
   switch (instruction) {
