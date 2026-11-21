@@ -2949,16 +2949,32 @@ scsp_get_w (u32 a)
 
 ////////////////////////////////////////////////////////////////
 
+/* The sample is interpolated between the one at the position and the next, by the position's
+   top 6 fraction bits, as the SCSP does (Mednafen's): (s0 * (64 - f) + s1 * f) >> 6. The next is
+   the one after it in sound RAM, past a loop's end too; at RAM's end, the same one. */
+#define SCSP_FRAC6 ((s32)((slot->fcnt >> (SCSP_FREQ_LB - 6)) & 0x3F))
+
 #ifdef WORDS_BIGENDIAN
-#define SCSP_GET_OUT_8B \
-  out = (s32) slot->buf8[(slot->fcnt >> SCSP_FREQ_LB)];
+#define SCSP_BYTE_SWAP8 0
 #else
-#define SCSP_GET_OUT_8B \
-  out = (s32) slot->buf8[(slot->fcnt >> SCSP_FREQ_LB) ^ 1];
+#define SCSP_BYTE_SWAP8 1
 #endif
+#define SCSP_GET_OUT_8B \
+  { \
+    const u32 i_ = slot->fcnt >> SCSP_FREQ_LB; \
+    const u32 n_ = (slot->sa + i_ + 1 <= SCSP_RAM_MASK) ? i_ + 1 : i_; \
+    const s32 f_ = SCSP_FRAC6; \
+    out = ((s32) slot->buf8[i_ ^ SCSP_BYTE_SWAP8] * (64 - f_) + \
+           (s32) slot->buf8[n_ ^ SCSP_BYTE_SWAP8] * f_) >> 6; \
+  }
 
 #define SCSP_GET_OUT_16B \
-  out = (s32) slot->buf16[slot->fcnt >> SCSP_FREQ_LB];
+  { \
+    const u32 i_ = slot->fcnt >> SCSP_FREQ_LB; \
+    const u32 n_ = ((slot->sa & ~1) + 2 * (i_ + 1) + 1 <= SCSP_RAM_MASK) ? i_ + 1 : i_; \
+    const s32 f_ = SCSP_FRAC6; \
+    out = ((s32) slot->buf16[i_] * (64 - f_) + (s32) slot->buf16[n_] * f_) >> 6; \
+  }
 
 /* EGHOLD: during the attack phase the slot plays at full level (Mednafen's
    AttackHold), whatever the attack rate; Marvel vs. SF streams its music
