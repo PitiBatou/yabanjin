@@ -30,6 +30,24 @@ behind when the shared code moved on with the ARM64 work. Branch `x64`:
      may be over 2 GB away.
   5. Check: the bench's games under the PC build (`sat-bench.py --pc`), pictures against the ARM64
      build's bench run; `sh2int` lockstep where a game differs.
+- **Found (2026-11-22), a shorter way than the base register:** most of `assem_x64.c`'s memory
+  emitters already encode RIP-relative operands (`emit_writeword`, `emit_writebyte`,
+  `emit_writeword_imm`: "rip-relative in 64-bit mode"), and their `int` arithmetic is right as long as
+  the code and the global are within 2 GB. So: the code buffer as a static array in the core's own
+  `.bss` (`BASE_ADDR` as `assem_arm64.h`'s `&sh2_dynarec_target`, made executable with `mprotect`
+  as on ARM64, not `mmap` at 0x70000000), and every global and C function is in range. Left:
+  - `linkage_x64.s`: 52 `R_X86_64_32S` operands (`master_ip`, `master_cc`, `slave_*`, `MSH2`,
+    `SSH2`, the `*_p` timing pointers...) to `symbol(%rip)`; 17 `R_X86_64_32` indexed tables
+    (`hash_table`, `restore_candidate`, `jump_in`, `jump_dirty`, `cached_code` with `bt`) through
+    a `lea symbol(%rip)` into a free register.
+  - **The tables' layout:** the shared code holds `hash_table` as `pointer [65536][4]` (8-byte
+    entries); the linkage still reads 4-byte ones (`hash_table+4(%edi)`, `+8`): its lookup and
+    insert (`dyna_linker`, `jump_vaddr`) rewritten for 8-byte entries and 64-bit code addresses
+    (`jmp *%rdx`), as `linkage_arm64.s` does.
+  - `sh2_dynarec.c` 4242: `emit_movimm((int)hash_table[...])` truncates a pointer: a 64-bit move.
+  - The `mmap` of 4 MB at 0x80000000 (x86 only, in `sh2_dynarec_init`): find its user; on ARM64
+    nothing needs it.
+  - Then `make DYNAREC=2` links; the check as in 5.
 - **Order:** after the open game bugs; behind `DYNAREC=2` until it passes the bench.
 
 ## The DSP recompilers on other hosts
