@@ -5905,15 +5905,19 @@ ScspConvert32uto16s (s32 *srcL, s32 *srcR, s16 *dst, u32 len)
 void
 ScspReceiveCDDA (const u8 *sector)
 {	
-   // If buffer is half empty or less, boost timing for a bit until we've buffered a few sectors
-   if (cdda_out_left < (sizeof(cddabuf.data) / 2))
+   /* The drive feeds the SCSP as it plays, so the buffer holds only what the next frame's
+      rendering takes (1.25 sectors) and some slack: under 3 sectors it reads at double speed,
+      over 6 a little under 1x, else at 1x. Kept half full (75-112 sectors), as before, every
+      play, pause and track change was heard 1-1.5 s late, and the drive reported a track ended
+      while its last second was still to be heard (Waku Waku 7's voices played over its music). */
+   if (cdda_out_left < 3 * 2352)
    {
       Cs2Area->isaudio = 0;
       Cs2SetTiming(1);
-		Cs2Area->isaudio = 1;
+      Cs2Area->isaudio = 1;
    }
-	else if (cdda_out_left > (sizeof(cddabuf.data) * 3 / 4 ))
-		Cs2SetTiming(0);
+   else if (cdda_out_left > 6 * 2352)
+      Cs2SetTiming(0);
    else
    {
       Cs2Area->isaudio = 1;
