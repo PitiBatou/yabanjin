@@ -31,8 +31,8 @@ Shortcomings, with what showed them:
 
 Candidates:
 
-1. **Drop the low-level CD block from the libretro build** (7,600 lines compiled and linked for
-   nothing; also the code most tied to the old frontends). Keep the files in the tree for research.
+1. ~~Drop the low-level CD block from the libretro build~~ done (branch `cleanup`, `NO_CD_LLE`): the
+   files stay in the tree; pictures and sound identical on four games.
 2. **One drive model** in `cs2.c`, on Mednafen's (`cdb.cpp`): a state machine (seek, play, pause, stop)
    clocked in sectors at 75 or 150 a second, seek times from the distance, the drive's periodic
    reports, CD audio delivered as the drive plays it. The CD audio buffer then only absorbs the
@@ -56,12 +56,15 @@ The old model's shortcomings, against Mednafen (the reference) and the chip:
 - **Rendered once a frame.** The whole frame's samples are made at one point (the frame's last line):
   a key-on, a pitch or level change made during the frame takes effect at the frame's boundary,
   not when the 68K made it (up to 16.7 ms off; drum and voice attacks lose their timing).
-- **No interpolation between samples**: each slot plays the sample at its integer position. Branch
-  `scsp-interp` adds the chip's linear interpolation (6 fraction bits); a small part of the extra
-  treble measured against Mednafen in Waku Waku 7 (1.3-4x its share of energy above 5 kHz).
+- ~~No interpolation between samples~~: merged (165a391d). Waku Waku 7's fight voices stream at
+  22 kHz into a 960-sample ring: clicks 2.9 a second -> 0, images above 11 kHz 2.04 % -> 0.45 %
+  (Mednafen 0, 0.92 %).
 - **Envelopes linear in amplitude**: a note half-way through its decay is at -6 dB, not -48: decays
-  and releases ring loud and long. Mednafen's curve is ready as a patch
-  (`plastron/out/saturn/patches/scsp-decay-in-db.patch`), to be judged by ear.
+  and releases ring loud and long. Branch `scsp-decay-db` (f5a155fc), to be judged by ear (Waku
+  Waku 7 unchanged: its samples play at full level).
+- **Streamed buffers and the frame's rendering**: the slots render a frame at once while the 68K
+  writes line by line; branch `scsp-line-render` renders each line as its timer step is taken (no
+  measured gain on Waku Waku 7 once interpolated; kept for other streaming games).
 - **Noise and zero sources unsupported** (SSCTL: "not yet supported!": the slot only advances).
 - **LFOs approximated**; FM (slot modulation) as the old Yabause had it, not checked.
 - **Output stage**: no analogue scaling (Mednafen's 27/32); the mix is 1.2x Mednafen's level.
@@ -72,9 +75,9 @@ Candidates:
 
 1. **Split `scsp.c`** into the register interface, the old model's rendering, the pipeline, CD audio,
    and the new model (if kept). No behaviour change; first, as everything else touches it.
-2. **Decide the new model's fate**: measure it (accuracy against Mednafen's recordings, cost on the
-   device). If it renders per sample correctly and is affordable on the sound thread, finish it;
-   otherwise remove it.
+2. ~~Decide the new model's fate~~: switched on, it plays silence in our build (the recompiler's
+   frame loop never clocks it); left out of the build (`NO_NEW_SCSP`, branch `cleanup`), the code
+   kept for the rewrite to read.
 3. **The rewrite** (TODO, "Bigger steps"): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
    per-sample slots with interpolation, exponential envelopes, exact LFOs and FM, the DSP in place,
    the 68K run against the samples it makes. Cost to be measured: Mednafen runs the chip per sample;

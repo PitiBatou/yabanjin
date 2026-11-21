@@ -129,6 +129,10 @@
 #endif
 
 int use_new_scsp = 0;
+/* d356's per-sample SCSP model: never switched on in the libretro build
+   (use_new_scsp stays 0, and the recompiler's frame loop does not clock it:
+   it would play silence); NO_NEW_SCSP leaves it out */
+#ifndef NO_NEW_SCSP
 int new_scsp_outbuf_pos = 0;
 s32 new_scsp_outbuf_l[900] = { 0 };
 s32 new_scsp_outbuf_r[900] = { 0 };
@@ -1432,12 +1436,18 @@ void new_scsp_reset(struct Scsp* s)
    new_scsp_cycles = 0;
 }
 
+#endif
+
 void scsp_set_use_new(int which)
 {
+#ifdef NO_NEW_SCSP
+   (void)which;
+#else
    if (which && !use_new_scsp)
       new_scsp_reset(&new_scsp);
 
    use_new_scsp = which;
+#endif
 }
 
 ////////////////////////////////////////////////////////////////
@@ -2583,9 +2593,11 @@ scsp_set_b (u32 a, u8 d)
 
     case 0x03: // RBL(low bit)/RBP
       scsp.rbl = (scsp.rbl & 2) + ((d >> 7) & 1);
+#ifndef NO_NEW_SCSP
       if (use_new_scsp)
          scsp.rbp = (d & 0x7F);
       else
+#endif
          scsp.rbp = (d & 0x7F) * (4 * 1024 * 2);
       return;
 
@@ -2741,9 +2753,11 @@ scsp_set_w (u32 a, u16 d)
     case 0x02: // RBL/RBP
       scsp.rbl = (d >> 7) & 3;
 
+#ifndef NO_NEW_SCSP
       if (use_new_scsp)
          scsp.rbp = (d & 0x7F);
       else
+#endif
          scsp.rbp = (d & 0x7F) * (4 * 1024 * 2);
 
       return;
@@ -4075,6 +4089,7 @@ scsp_update (s32 *bufL, s32 *bufR, u32 len)
 void
 scsp_update_monitor(void)
 {
+#ifndef NO_NEW_SCSP
    if (use_new_scsp)
    {
       scsp.ca = new_scsp.slots[scsp.mslc].state.sample_offset >> 5;
@@ -4082,6 +4097,7 @@ scsp_update_monitor(void)
       scsp.eg = new_scsp.slots[scsp.mslc].state.attenuation >> 5;
    }
    else
+#endif
    {
       slot_t *slot = &scsp.slot[scsp.mslc];
       scsp.ca = ((slot->fcnt >> (SCSP_FREQ_LB + 12)) & 0xF) << 7;
@@ -4278,9 +4294,11 @@ scsp_w_b (u32 a, u8 d)
 
   if (a < 0x400)
     {
+#ifndef NO_NEW_SCSP
        if (use_new_scsp)
           scsp_slot_write_byte(&new_scsp, a, d);
        else
+#endif
           scsp_slot_set_b(a >> 5, a, d);
       FLUSH_SCSP ();
       return;
@@ -4331,9 +4349,11 @@ scsp_w_w (u32 a, u16 d)
 
   if (a < 0x400)
     {
+#ifndef NO_NEW_SCSP
        if (use_new_scsp)
           scsp_slot_write_word(&new_scsp, a, d);
        else
+#endif
           scsp_slot_set_w(a >> 5, a, d);
       FLUSH_SCSP ();
       return;
@@ -4423,12 +4443,14 @@ scsp_w_d (u32 a, u32 d)
 
   if (a < 0x400)
     {
+#ifndef NO_NEW_SCSP
        if (use_new_scsp)
        {
           scsp_slot_write_word(&new_scsp, a + 0, d >> 16);
           scsp_slot_write_word(&new_scsp, a + 2, d & 0xffff);
        }
        else
+#endif
        {
           scsp_slot_set_w(a >> 5, a + 0, d >> 16);
           scsp_slot_set_w(a >> 5, a + 2, d & 0xFFFF);
@@ -4478,9 +4500,11 @@ scsp_r_b (u32 a)
 
   if (a < 0x400)
     {
+#ifndef NO_NEW_SCSP
        if (use_new_scsp)
           return scsp_slot_read_byte(&new_scsp, a);
        else
+#endif
          return scsp_slot_get_b(a >> 5, a);
     }
   else if (a < 0x600)
@@ -4515,9 +4539,11 @@ scsp_r_w (u32 a)
 
   if (a < 0x400)
     {
+#ifndef NO_NEW_SCSP
        if (use_new_scsp)
           return scsp_slot_read_word(&new_scsp, a);
        else
+#endif
           return scsp_slot_get_w(a >> 5, a);
     }
   else if (a < 0x600)
@@ -4526,11 +4552,13 @@ scsp_r_w (u32 a)
     }
   else if (a < 0x700)
     {
+#ifndef NO_NEW_SCSP
        if (use_new_scsp)
        {
           u32 addr = a - 0x600;
           return new_scsp.sound_stack[(addr / 2) & 0x3f];
        }
+#endif
     }
   else if (a >= 0x700 && a < 0x780)
   {
@@ -4608,9 +4636,11 @@ scsp_r_d (u32 a)
 
   if (a < 0x400)
     {
+#ifndef NO_NEW_SCSP
        if (use_new_scsp)
           return (scsp_slot_read_word(&new_scsp, a + 0) << 16) | scsp_slot_read_word(&new_scsp, a + 2);
        else
+#endif
           return (scsp_slot_get_w(a >> 5, a + 0) << 16) | scsp_slot_get_w(a >> 5, a + 2);
     }
   else if (a < 0x600)
@@ -4692,9 +4722,11 @@ scsp_reset (void)
 		slot->lfoemw = scsp_lfo_sawt_e;
     }
 
+#ifndef NO_NEW_SCSP
   if (use_new_scsp)
      new_scsp_reset(&new_scsp);
   else
+#endif
      scsp_dsp_int_init();
 }
 
@@ -5786,6 +5818,7 @@ M68KPayOwed (void)
   M68K_IDLE_CHAIN(0);
 }
 
+#ifndef NO_NEW_SCSP
 void new_scsp_run_sample()
 {
    s32 temp = cdda_next_in - cdda_out_left;
@@ -5822,7 +5855,9 @@ void new_scsp_run_sample()
    scsp_update_monitor();
    new_scsp_outbuf_pos++;
 }
+#endif
 
+#ifndef NO_NEW_SCSP
 void new_scsp_exec(s32 cycles)
 {
    s32 cycles_temp = new_scsp_cycles - cycles;
@@ -5833,6 +5868,7 @@ void new_scsp_exec(s32 cycles)
    }
    new_scsp_cycles = cycles_temp;
 }
+#endif
 
 //----------------------------------------------------------------------------
 
@@ -5984,6 +6020,7 @@ void ScspReceiveMpeg (const u8 *samples, int len)
 
 //////////////////////////////////////////////////////////////////////////////
 
+#ifndef NO_NEW_SCSP
 void new_scsp_update_samples(s32 *bufL, s32 *bufR, int scspsoundlen)
 {
    int i;
@@ -5998,6 +6035,7 @@ void new_scsp_update_samples(s32 *bufL, s32 *bufR, int scspsoundlen)
 
    new_scsp_outbuf_pos = 0;
 }
+#endif
 
 /* Sends the rendered samples the frontend has room for */
 static void
@@ -6119,9 +6157,11 @@ ScspExec ()
      bufR = (s32 *)&scspchannel[1].data32[scspsoundgenpos];
      memset(bufL, 0, sizeof(u32) * scspsoundlen);
      memset(bufR, 0, sizeof(u32) * scspsoundlen);
+#ifndef NO_NEW_SCSP
      if (use_new_scsp)
         new_scsp_update_samples(bufL, bufR, scspsoundlen);
      else
+#endif
         scsp_update(bufL, bufR, scspsoundlen);
      }
      scspsoundgenpos += scspsoundlen;

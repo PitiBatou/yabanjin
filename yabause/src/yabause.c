@@ -871,7 +871,9 @@ int YabauseEmulate(void) {
 
          saved_scsp_cycles += scsp_cycles_per_deciline;
          scsp_integer_part = saved_scsp_cycles >> SCSP_FRACTIONAL_BITS;
+#ifndef NO_NEW_SCSP
          new_scsp_exec(scsp_integer_part);
+#endif
          saved_scsp_cycles -= scsp_integer_part << SCSP_FRACTIONAL_BITS;
       }
 #endif
