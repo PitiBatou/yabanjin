@@ -42,6 +42,13 @@ behind when the shared code moved on with the ARM64 work. Branch `x64`:
 
 ## Android (ARM64 phones and tablets)
 
+**Runs** (branch `android`): the NDK build with the ARM64 recompiler (`jni/Android.mk`, DYNAREC 4;
+the ARM64 linkage's macro-line comments moved for clang's assembler) plays in RetroArch 1.22.2 on
+Android 16 (crDroid, Galaxy Tab A8): 60 fps, Darius Gaiden 240-280 fps in fast forward. The RWX
+buffers were accepted there (RetroArch targets SDK 28). Installing: YABANJIN.md on that branch.
+X-Men vs. SF's hang at the Capcom logo seen there was the core's (no input in the intro, under QEMU
+too; TODO.md), not Android's.
+
 The ARM64 code runs as is; what differs is the platform:
 
 - **Executable memory.** The SH-2 recompiler `mprotect`s a static buffer RWX; the DSP recompilers
