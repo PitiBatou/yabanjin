@@ -1253,6 +1253,8 @@ void Cs2Execute(void) {
     if (Cs2CdLog())
     {
       extern u32 vdp2_frame_number;
+      if (getenv("YAB_CDLOG")[1] == 'l')   /* YAB_CDLOG=1l: with the line */
+         fprintf(stderr, "line %d ", yabsys.LineCount);
       fprintf(stderr, "cd %u %04x %04x %04x %04x\n", vdp2_frame_number, Cs2Area->reg.CR1,
               Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);
     }
@@ -1550,6 +1552,9 @@ void Cs2Execute(void) {
       CDLOG("cs2\t: Command %02x not implemented\n", instruction);
       break;
   }
+  if (Cs2CdLog() && instruction != 0x00)
+     fprintf(stderr, "ret %04x %04x %04x %04x\n", Cs2Area->reg.CR1, Cs2Area->reg.CR2,
+             Cs2Area->reg.CR3, Cs2Area->reg.CR4);
 }
 
 //////////////////////////////////////////////////////////////////////////////
