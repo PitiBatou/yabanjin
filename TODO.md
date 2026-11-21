@@ -73,6 +73,16 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   between the canopy and the trunk at the top centre of Ryu's stage during the super, to compare
   with Mednafen on that stage. Die Hard Trilogy's loading screen
   now blue LOADING with the title shown briefly (as Mednafen's, to confirm).
+- **X-Men vs. Street Fighter hangs on the Capcom logo when no button is pressed in the intro**
+  (found on Android, the same under QEMU: the bench presses Start at frame 900, which avoids it). A
+  regression from e337aaad (every data play waits its seek): fix57 boots on with no input, fix58 and
+  every core since hang; with the seek off it boots. Mednafen and ours issue the same CD commands to
+  frame 784; at the end of a 6-sector read (0xAA) Mednafen's drive has read the sixth when the game
+  takes its fifth (BUSY, then PAUSE), ours is a sector short (still PLAY), so the game pauses the drive
+  itself (11 FFFFFF) and takes another branch; 500 frames later its main loop waits at 0x06022F88 for
+  a flag the level-0 DMA end sets, after VDP1's draw end came during a masked VBlank handler (1279).
+  A busy report at a play's end changes nothing (the sector is the difference). Next: Mednafen's read
+  pacing at the start of a play (it delivers 6 sectors in 2 frames after its seek, ours 5).
 - **CD timing left:** CD audio plays seek as data plays do (5ca11316; the stall on Rai's portrait
   this once caused went with the 1-1.5 s audio buffer); the Seek command itself has no time; reads aren't paced as Mednafen's. Every CD timing
   change shifts nearly all the bench's games: check against Mednafen game by game.
