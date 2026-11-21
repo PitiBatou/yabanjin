@@ -36,6 +36,15 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   Bap's ears on the current card;
   if it's still noisy, the dropped frames in that session's log say whether it's speed or level. The
   BIOS's start-up chime runs through the DSP, so games off the DSP list play it at about 2x.
+- **Reported in play (Bap, 2026-11-21, card fa2f2ace):** Grandia's music too quiet against the
+  effects and its intro silent; Waku Waku 7's character voices crackling and too low (both off the
+  sound DSP's list: likely sound sent only to the DSP, checked under QEMU with it on and off).
+  Waku Waku 7's move list at the character select cut off on the right, steady, in full the moment
+  a character is picked (not reached by the bench). X-Men vs. SF: during Ryu's Shinku Hadoken
+  (the screen's flash) the stage's upper middle shows as blocks; the same state under QEMU draws
+  the stage cleanly with today's and the previous core (pictures equal), the super itself not yet
+  reproduced: a MENU capture and the state at that moment next. Die Hard Trilogy's loading screen
+  now blue LOADING with the title shown briefly (as Mednafen's, to confirm).
 - **CD timing left (Waku Waku 7):** CD audio plays still start at once (with the data play's seek
   there too, the game stalls on Rai's portrait after its music starts: its master loops at
   0x06022F92-0x060232E4, where Mednafen's waits in a handshake at 0x06022018 and goes on to
@@ -143,7 +152,10 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   Fighting Vipers 2.95 / 4.3-5.3, VF2 3.03 / 4.5, Radiant Silvergun 2.72 / 3.43, Panzer Dragoon Saga
   1.33 / 1.39, Daytona 2.70 / 2.56. The in-order A55 waits on each load, compare and lane test, where
   the scalar loop stops at the first opaque row; dropped.
-- **Burning Rangers' fast forward** reaches only 0.50x.
+- **Fast forward** draws every frame: the card's TortOS sets the Saturn's frameskip to disabled, so
+  diatom's frames not shown are drawn too. In play (fa2f2ace, 4x): Virtua Racing 3.45x, Burning
+  Rangers 1.45-2.87x, Virtual On 2.05-2.53x, Die Hard Trilogy 2.59x, Clockwork Knight 2 2.33x,
+  Daytona 2.10x. Next: frameskip 'auto' in TortOS's profile (diatom flags only frames it won't show).
 - **Heat:** after half an hour of play the RK3566 sits near 70 C and runs at 1.1-1.4 GHz. Raising the
   first trip point is a plastron decision (Bap); the core should leave headroom anyway.
 
