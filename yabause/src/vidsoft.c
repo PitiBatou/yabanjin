@@ -1754,6 +1754,62 @@ static void VidsoftInitMosaicTable(void)
          mosaic_table[i][j] = j / (i + 1) * (i + 1);
 }
 
+/* Vertical cell scroll per 8-pixel screen column, for NBG0 (n 0) or NBG1 (n 1):
+ * out[t] is the value (11.8 fixed point) column t adds to the line's Y. The
+ * table is read in the VRAM access slots the cycle pattern gives the layer's
+ * cell scroll (code 0xC, 0xD) in the table's bank, the address moving on at
+ * every such slot in any bank; a value fetched in the column's first cycles
+ * (0-1 for NBG0, 0-2 for NBG1, NBG0's first column 0-2) counts for that
+ * column, a later one for the next (as Mednafen). Grandia fetches once a
+ * column at cycle 0, the Capcom intros twice, at cycles 0 and 1, the second
+ * counting. */
+static void VidsoftCellScrollColumns(const Vdp2 *regs, const u8 *ram, int n, int columns, u32 *out)
+{
+   const u16 cyc[8] = { regs->CYCA0L, regs->CYCA0U, regs->CYCA1L, regs->CYCA1U,
+                        regs->CYCB0L, regs->CYCB0U, regs->CYCB1L, regs->CYCB1U };
+   const int mode = (regs->RAMCTL >> 8) & 3;
+   const int on0 = regs->SCRCTL & 1, on1 = (regs->SCRCTL >> 8) & 1;
+   const int max_cyc = (regs->TVMD & 6) ? 4 : 8;
+   const int code = n ? 0xD : 0xC, latch = n ? 4 : 3;
+   u8 vcp[4][8];
+   int inc[8], b, c, t;
+   u32 addr = (regs->VCSTA.all & 0x7FFFE) << 1, tmp = 0, last = 0;
+
+   for (b = 0; b < 4; b++)
+   {
+      const int esb = b & (2 | ((mode >> (b >> 1)) & 1));
+      for (c = 0; c < 8; c++)
+         vcp[b][c] = (cyc[esb * 2 + (c >> 2)] >> (12 - 4 * (c & 3))) & 0xF;
+   }
+   for (c = 0; c < 8; c++)
+   {
+      inc[c] = 0;
+      for (b = 0; b < 4; b++)
+         inc[c] |= (on0 && vcp[b][c] == 0xC) || (on1 && vcp[b][c] == 0xD);
+   }
+   for (t = 0; t < columns; t++)
+   {
+      for (c = 0; c < max_cyc; c++)
+      {
+         if (c == latch)
+         {
+            out[t] = tmp;
+            tmp = last;
+         }
+         if (vcp[(addr >> 17) & 3][c] == code)
+         {
+            last = ((T1ReadWord(ram, addr & 0x7FFFF) << 8) | (T1ReadWord(ram, (addr + 2) & 0x7FFFF) >> 8)) & 0x7FFFF;
+            if (c <= (n ? 2 : 1 + !t))
+               tmp = last;
+         }
+         if (inc[c])
+            addr = (addr + 4) & 0x7FFFC;
+      }
+      if (max_cyc <= latch)
+         out[t] = tmp;
+   }
+}
+
 static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
 {
    int i, j;
@@ -1771,6 +1827,11 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
    int output_y = 0;
    u32 linescrollx_table[512] = { 0 };
    u32 linescrolly_table[512] = { 0 };
+   /* a bitmap with vertical cell scroll: each line's Y with its fraction
+      (1/256), and each 8-pixel screen column's scroll value, added per pixel */
+   u32 linescrolly_fix[512] = { 0 };
+   u32 vcs_cell[704 / 8 + 2];
+   const int bm_vcs = info->isbitmap && info->isverticalscroll;
    float lineszoom_table[512] = { 0 };
    int num_vertical_cell_scroll_enabled = 0;
 
@@ -1797,8 +1858,12 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
    if (regs->SCRCTL & 0x100)
       num_vertical_cell_scroll_enabled++;
 
-   //pre-generate line scroll tables
-   for (j = start_line; j < vdp2height; j++)
+   if (bm_vcs)
+      VidsoftCellScrollColumns(regs, ram, info->titan_which_layer == TITAN_NBG1, 704 / 8 + 2, vcs_cell);
+
+   //pre-generate line scroll tables: display line j reads entry j, the odd
+   //field of a double-density screen too
+   for (j = 0; j < vdp2height; j++)
    {
       if (info->islinescroll)
       {
@@ -1818,6 +1883,7 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
          if (info->islinescroll & 0x2)
          {
             linescrolly_table[j] = ((T1ReadWord(ram, info->linescrolltbl) & 0x7FF)) + scrolly;
+            linescrolly_fix[j] = ((T1ReadLong(ram, info->linescrolltbl) >> 8) & 0x7FFFF) + (scrolly << 8);
             if (need_increment)
                info->linescrolltbl += 4;
             y = info->y;
@@ -1877,7 +1943,9 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
       ReadLineWindowClip(info->islinewindow, clip, &linewnd0addr, &linewnd1addr, ram, regs);
       y &= sinfo.ymask;
 
-      if (info->isverticalscroll && (!vdp2_x_hires))//seems to be ignored in hi res
+      if (bm_vcs)
+         linescrolly_fix[j & 511] = (info->islinescroll & 0x2) ? linescrolly_fix[j] : (u32)y << 8;
+      else if (info->isverticalscroll && (!vdp2_x_hires))//seems to be ignored in hi res
       {
          // this is *wrong*, vertical scroll use a different value per cell
          // info->verticalscrolltbl should be incremented by info->verticalscrollinc
@@ -1958,6 +2026,9 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
           * layer window only selects which spans of the line are drawn. */
          const int fast = !info->isbitmap && info->mosaicxmask == 1 && !bad_cycle &&
                           ((sinfo.xmask & (sinfo.xmask + 1)) == 0);
+         /* the cell scroll column a bitmap's pixels are in (bm_vcs) */
+         int vcs_x_cell = -1;
+         u32 vcs_cur = 0;
 
          if (fast && !skip_line)
          {
@@ -2035,7 +2106,9 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
 
             if (linescrollx) {
                x += linescrollx;
-               x &= 0x3FF;
+               /* a bitmap wraps at its own width (Grandia packs its movie's
+                  352-pixel lines into a 512-wide bitmap with line scroll) */
+               x &= info->isbitmap ? sinfo.xmask : 0x3FF;
             }
 
             // Fetch Pixel, if it isn't transparent, continue
@@ -2044,6 +2117,15 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
                // Tile
                y=Y;
                Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram, bad_cycle);
+            }
+            else if (bm_vcs)
+            {
+               if ((x >> 3) != vcs_x_cell)
+               {
+                  vcs_x_cell = x >> 3;
+                  vcs_cur = vcs_cell[(i + 7) >> 3];
+               }
+               y = ((linescrolly_fix[j & 511] + vcs_cur) >> 8) & sinfo.ymask;
             }
 
             if (!bad_cycle)
