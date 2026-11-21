@@ -303,19 +303,49 @@ static int Vdp1TimeIndex(void)
 /* Each command's modelled read time and what it reads; the list's end.
    Returns 0 if the walk can't be modelled (longer than drawing walks, a loop) or a later
    system clip goes beyond the clear. */
+/* The walk's state, kept where it stopped at an end command: the chip reads that command when it
+   gets there, and a list the CPU appends to as it is drawn (it rewrote the end before) goes on
+   from it (Vdp1TimeExtend) */
+static struct
+{
+   u32 addr, ret;
+   s32 cx, cy, lx, ly;
+   Vdp1TimeClip clip;
+   double t;               /* cycles after the draw start */
+   int n, first, cover;
+} vdp1time_walk;
+
+static int Vdp1TimeWalkOn(void);
+
 static int Vdp1TimeWalk(int cover)
 {
-   u32 addr = 0, ret = 0xFFFFFFFF;
-   s32 cx = 0, cy = 0, lx = Vdp1Regs->localX, ly = Vdp1Regs->localY;
-   Vdp1TimeClip clip;
-   double t = 0;
-   int n, first = 1;
-
-   clip.sx = Vdp1Regs->systemclipX2; clip.sy = Vdp1Regs->systemclipY2;
-   clip.ux0 = Vdp1Regs->userclipX1; clip.uy0 = Vdp1Regs->userclipY1;
-   clip.ux1 = Vdp1Regs->userclipX2; clip.uy1 = Vdp1Regs->userclipY2;
+   vdp1time_walk.addr = 0;
+   vdp1time_walk.ret = 0xFFFFFFFF;
+   vdp1time_walk.cx = vdp1time_walk.cy = 0;
+   vdp1time_walk.lx = Vdp1Regs->localX;
+   vdp1time_walk.ly = Vdp1Regs->localY;
+   vdp1time_walk.clip.sx = Vdp1Regs->systemclipX2; vdp1time_walk.clip.sy = Vdp1Regs->systemclipY2;
+   vdp1time_walk.clip.ux0 = Vdp1Regs->userclipX1; vdp1time_walk.clip.uy0 = Vdp1Regs->userclipY1;
+   vdp1time_walk.clip.ux1 = Vdp1Regs->userclipX2; vdp1time_walk.clip.uy1 = Vdp1Regs->userclipY2;
+   vdp1time_walk.t = 0;
+   vdp1time_walk.n = 0;
+   vdp1time_walk.first = 1;
+   vdp1time_walk.cover = cover;
    vdp1time_ncmds = 0;
-   for (n = 0; n < 2000; n++)   /* as many as Vdp1DrawCommands visits */
+   return Vdp1TimeWalkOn();
+}
+
+/* The walk from where it stands. Returns 0 if the list can't be modelled */
+static int Vdp1TimeWalkOn(void)
+{
+   u32 addr = vdp1time_walk.addr, ret = vdp1time_walk.ret;
+   s32 cx = vdp1time_walk.cx, cy = vdp1time_walk.cy, lx = vdp1time_walk.lx, ly = vdp1time_walk.ly;
+   Vdp1TimeClip clip = vdp1time_walk.clip;
+   double t = vdp1time_walk.t;
+   const int cover = vdp1time_walk.cover;
+   int n, first = vdp1time_walk.first;
+
+   for (n = vdp1time_walk.n; n < 2000; n++)   /* as many as Vdp1DrawCommands visits */
    {
       u16 ctrl = T1ReadWord(Vdp1Ram, addr);
       double cost = 16;
@@ -332,6 +362,9 @@ static int Vdp1TimeWalk(int cover)
       if (ctrl & 0x8000)
       {
          vdp1time_end = t;
+         vdp1time_walk.addr = addr; vdp1time_walk.ret = ret;
+         vdp1time_walk.cx = cx; vdp1time_walk.cy = cy; vdp1time_walk.lx = lx; vdp1time_walk.ly = ly;
+         vdp1time_walk.clip = clip; vdp1time_walk.t = t; vdp1time_walk.n = n; vdp1time_walk.first = first;
          return Vdp1TimeIndex();
       }
       if (!(ctrl & 0x4000))
@@ -446,14 +479,14 @@ static int Vdp1TimeWalk(int cover)
 }
 
 /* The walk's times from cycles to lines after the start */
-static void Vdp1TimeToLines(void)
+static void Vdp1TimeToLines(int from)
 {
    const double hz = yabsys.IsPal ? 50 : 59.94;
    const double clock = yabsys.CurSH2FreqType == CLKTYPE_26MHZ ? 26874100 : 28636400;
    const double cycles_per_line = clock / (hz * yabsys.MaxLineCount);
    int i;
    vdp1time_end /= cycles_per_line;
-   for (i = 0; i < vdp1time_ncmds; i++)
+   for (i = from; i < vdp1time_ncmds; i++)
       vdp1time_cmds[i].t /= cycles_per_line;
 }
 
@@ -475,7 +508,7 @@ int Vdp1TimeDrawStart(void)
    vdp1time_core = VIDCore;
    vdp1time_regs = *Vdp1Regs;
    vdp1time_start = Vdp1TimeNow();
-   Vdp1TimeToLines();
+   Vdp1TimeToLines(0);
    vdp1time_end += vdp1time_start;
    vdp1time_nwrites = 0;
    vdp1time_lists++;
@@ -513,12 +546,30 @@ static void Vdp1TimeShowStart(void)
    Vdp1Regs->COPR = 0;
 }
 
+/* The modelled chip has got to the list's end command: if the CPU has since made it another
+   command, the chip reads on (Waku Waku 7 rewrites its list each frame, the clear and an end
+   first, then its sprites while the clear is drawn: ended there, the list lost what came after
+   the end the CPU had reached). Returns 1 if the list goes on */
+static int Vdp1TimeExtend(void)
+{
+   const int from = vdp1time_ncmds;
+   if (!vdp1time_later || (T1ReadWord(Vdp1Ram, vdp1time_walk.addr) & 0x8000))
+      return 0;
+   /* the end command's entry stays (read as an end, by the time the writes made before it) and
+      the walk reads it again as what it is now */
+   if (!Vdp1TimeWalkOn())
+      return 0;
+   Vdp1TimeToLines(from);
+   vdp1time_end += vdp1time_start;
+   return 1;
+}
+
 /* Every line: has the modelled list started, or ended? */
 void Vdp1TimeLine(void)
 {
    if (!vdp1time_started)
       Vdp1TimeShowStart();
-   if (Vdp1TimeNow() >= vdp1time_end)
+   if (Vdp1TimeNow() >= vdp1time_end && !Vdp1TimeExtend())
       Vdp1TimeFinish();
 }
 
@@ -774,7 +825,7 @@ void Vdp1TimeLoadState(const void *stream, int end)
       if (!ok)
          return;
    }
-   Vdp1TimeToLines();
+   Vdp1TimeToLines(0);
    vdp1time_regs = regs;
    vdp1time_later = later;
    vdp1time_started = started;
