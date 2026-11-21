@@ -6906,6 +6906,10 @@ void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out)
    switch (type)
    {
    case 0:
+#ifndef WORDS_BIGENDIAN
+      if (vdp1pixelsize == 2)
+         addr ^= 1;
+#endif
       val = T1ReadByte(vdp1backframebuffer, addr);
       *(u8*)out = val;
       break;
@@ -6943,6 +6947,13 @@ void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val)
    switch (type)
    {
    case 0:
+#ifndef WORDS_BIGENDIAN
+      /* 16-bit pixels are stored in host order: the SH-2's even byte is
+         the pixel's high byte (Need for Speed's loading pictures are
+         unpacked into the framebuffer partly a byte at a time) */
+      if (vdp1pixelsize == 2)
+         addr ^= 1;
+#endif
       T1WriteByte(vdp1backframebuffer, addr, val);
       break;
    case 1:
