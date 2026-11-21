@@ -38,13 +38,20 @@ Marvel's fights spend 14 % of the main thread in the DSP (TODO.md, Speed). Grand
 times Marvel's instructions: its movies are likely the largest gain, and the first thing to
 measure.
 
-## Step 0: measure on the device
+## Step 0: measured on the device
 
-Before any code, at a locked 1.104 GHz (`abtime.sh`, `samples.py`): the DSP's share of a frame
-in Grandia's movie and in a fight in Marvel and X-Men, and nanoseconds per DSP instruction. That
-sets the ceiling: a compiled instruction should cost 10-20 cycles against the interpreter's,
-so the gain is most of the DSP's share. If Grandia's share is small, the plan stays but moves
-down the list.
+Main-thread samples (handover's `SAMPLE`, `samples.py`) at a locked 1.104 GHz, the plain build
+of `experimental` 1ebcb09f, 2026-11-21:
+
+| Run | Frame | `ScuExec` (the DSP) | |
+|---|---|---|---|
+| Grandia, the movie (frames 3,601-6,600) | 16.6-17.5 ms | 51.3 % | about 8.7 ms, 80 cycles an instruction |
+| Marvel vs. SF, the bench run from frame 1,200 | 17.1-18.0 ms (fights) | 12.4 % | about 2.2 ms |
+| X-Men vs. SF, the same | 16.2-16.6 ms (fights) | 14.2 % | about 2.3 ms |
+
+At 10-15 cycles a compiled instruction, Grandia's movie frame falls from about 17 ms to about
+10 ms at that clock, and Marvel's and X-Men's fights lose about 2 ms: room for the governor to
+stay lower (battery), and for the heavier scenes. The recompiler is worth building.
 
 ## Design
 
@@ -106,7 +113,7 @@ Then PGO+LTO, and the card.
 
 ## Order of work
 
-1. Step 0 (device timing).
+1. Step 0 (device timing): done, above.
 2. The emitter and the operation commands with their bus moves; everything else exits.
    Fuzzer from the first day.
 3. MVI, JMP, LPS, BTM, END, DMA calls, the idle loop.
