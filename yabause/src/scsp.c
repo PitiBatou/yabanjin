@@ -6433,6 +6433,8 @@ SoundSaveState (void ** stream)
 #ifdef IMPROVED_SAVESTATES
       MemStateWrite((void *)&scsp.slot[i].env, sizeof(s32), 1, stream);
 #endif
+      /* 5: no next phase (a slot never keyed on) */
+      nextphase = 5;
       if (scsp.slot[i].enxt == scsp_env_null_next)
         nextphase = 0;
       else if (scsp.slot[i].enxt == scsp_release_next)
@@ -6674,6 +6676,9 @@ SoundLoadState (const void * stream, int version, int size)
               break;
             case 4:
               scsp.slot[i].enxt = scsp_attack_next;
+              break;
+            case 5:
+              scsp.slot[i].enxt = NULL;
               break;
             default: break;
             }
