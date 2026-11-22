@@ -6,15 +6,15 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **A PGO profile on the final code** (the one in use predates the cleanup and the one sound model).
-2. **0.5.0:** the core reports 0.5.0; `dev` and `main` fast-forward to `experimental`, tagged `v0.5.0`.
-3. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
+1. **0.5.0's branches:** after Bap's play on the card's 2bce905e (55b30931's code), `dev` and
+   `main` fast-forward to `experimental`, tagged `v0.5.0`.
+2. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
-4. **Burning Rangers in play** from Bap's slot-1 state (57.7 fps, fast forward capped at 1.5x), with
+3. **Burning Rangers in play** from Bap's slot-1 state (57.7 fps, fast forward capped at 1.5x), with
    the per-sample model's stages inlined and the queue's drains yielding: the lock's inversion
    shows only with the frontend running.
-5. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
+4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
 
 ## Games, open
 
@@ -81,7 +81,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   `jump_vaddr` without the GOT load (together -1.4 % a frame on eleven games at 1.104 GHz); the
   renderer's maybe-uninitialised locals, the sound buffer's size; YAB_CDLOG=2 for the bench's
   comparison with Mednafen (workbench `refcheck.py`). Branch `dynarec-regs` (19 host registers,
-  memory_map in x27) parked: +0.07 %, nothing.
+  memory_map in x27) parked: +0.07 %, nothing. A PGO profile on this code (the 98 games under QEMU):
+  -8.4 % against the plain build and -7.3 % against the card's 0bf3b162 on eleven games at 1.104 GHz;
+  the core reports 0.5.0 (55b30931), on the card as 2bce905e.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);
