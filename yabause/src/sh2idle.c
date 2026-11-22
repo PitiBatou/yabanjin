@@ -490,7 +490,7 @@ void FASTCALL SH2idleCheck(SH2_struct *context, u32 cycles) {
 	  }
 	  loopEnd = context->regs.PC;
 	  disp = (s32)(s8)context->instruction;
-	  loopBegin = context->regs.PC = context->regs.PC+(disp<<1)+4;
+	  loopBegin = context->regs.PC = context->regs.PC+(disp * 2)+4;
 	  context->cycles += 3;
 	  goto branching_reached;
 	  break;
@@ -504,7 +504,7 @@ void FASTCALL SH2idleCheck(SH2_struct *context, u32 cycles) {
 	  }
 	  loopEnd = context->regs.PC;
 	  disp = (s32)(s8)context->instruction;
-	  loopBegin = context->regs.PC = context->regs.PC+(disp<<1)+4;
+	  loopBegin = context->regs.PC = context->regs.PC+(disp * 2)+4;
 	  context->cycles += 3;
 	  goto branching_reached;
 	  break;

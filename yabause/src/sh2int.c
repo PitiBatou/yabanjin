@@ -378,7 +378,7 @@ static void FASTCALL SH2bf(SH2_struct * sh)
    {
       s32 disp = (s32)(s8)sh->instruction;
 
-      sh->regs.PC = sh->regs.PC+(disp<<1)+4;
+      sh->regs.PC = sh->regs.PC+(disp * 2)+4;
       sh->cycles += 3;
    }
    else
@@ -397,7 +397,7 @@ static void FASTCALL SH2bfs(SH2_struct * sh)
       s32 disp = (s32)(s8)sh->instruction;
       u32 temp = sh->regs.PC;
 
-      sh->regs.PC = sh->regs.PC + (disp << 1) + 4;
+      sh->regs.PC = sh->regs.PC + (disp * 2) + 4;
 
       sh->cycles += 2;
       SH2delay(sh, temp + 2);
@@ -419,7 +419,7 @@ static void FASTCALL SH2bra(SH2_struct * sh)
    if ((disp&0x800) != 0)
       disp |= 0xFFFFF000;
 
-   sh->regs.PC = sh->regs.PC + (disp<<1) + 4;
+   sh->regs.PC = sh->regs.PC + (disp * 2) + 4;
 
    sh->cycles += 2;
    SH2delay(sh, temp + 2);
@@ -449,7 +449,7 @@ static void FASTCALL SH2bsr(SH2_struct * sh)
    temp = sh->regs.PC;
    if ((disp&0x800) != 0) disp |= 0xFFFFF000;
    sh->regs.PR = sh->regs.PC + 4;
-   sh->regs.PC = sh->regs.PC+(disp<<1) + 4;
+   sh->regs.PC = sh->regs.PC+(disp * 2) + 4;
 
    sh->cycles += 2;
    SH2delay(sh, temp + 2);
@@ -474,7 +474,7 @@ static void FASTCALL SH2bt(SH2_struct * sh)
    {
       s32 disp = (s32)(s8)sh->instruction;
 
-      sh->regs.PC = sh->regs.PC+(disp<<1)+4;
+      sh->regs.PC = sh->regs.PC+(disp * 2)+4;
       sh->cycles += 3;
    }
    else
@@ -493,7 +493,7 @@ static void FASTCALL SH2bts(SH2_struct * sh)
       s32 disp = (s32)(s8)sh->instruction;
       u32 temp = sh->regs.PC;
 
-      sh->regs.PC += (disp << 1) + 4;
+      sh->regs.PC += (disp * 2) + 4;
       sh->cycles += 2;
       SH2delay(sh, temp + 2);
    }
@@ -778,9 +778,9 @@ static void FASTCALL SH2dmuls(SH2_struct * sh)
    tempn = (s32)sh->regs.R[n];
    tempm = (s32)sh->regs.R[m];
    if (tempn < 0)
-      tempn = 0 - tempn;
+      tempn = (s32)(0u - (u32)tempn);   /* defined for the most negative value too */
    if (tempm < 0)
-      tempm = 0 - tempm;
+      tempm = (s32)(0u - (u32)tempm);   /* defined for the most negative value too */
    if ((s32) (sh->regs.R[n] ^ sh->regs.R[m]) < 0)
       fnLmL = -1;
    else
@@ -1441,7 +1441,7 @@ static void FASTCALL SH2movwi(SH2_struct * sh)
    s32 disp = INSTRUCTION_CD(sh->instruction);
    s32 n = INSTRUCTION_B(sh->instruction);
 
-   sh->regs.R[n] = (s32)(s16)sh->MappedMemoryReadWord(sh, sh->regs.PC + (disp<<1) + 4);
+   sh->regs.R[n] = (s32)(s16)sh->MappedMemoryReadWord(sh, sh->regs.PC + (disp * 2) + 4);
    sh->regs.PC+=2;
    sh->cycles++;
 }
@@ -1484,7 +1484,7 @@ static void FASTCALL SH2movwl4(SH2_struct * sh)
    s32 m = INSTRUCTION_C(sh->instruction);
    s32 disp = INSTRUCTION_D(sh->instruction);
 
-   sh->regs.R[0] = (s32)(s16)sh->MappedMemoryReadWord(sh, sh->regs.R[m]+(disp<<1));
+   sh->regs.R[0] = (s32)(s16)sh->MappedMemoryReadWord(sh, sh->regs.R[m]+(disp * 2));
    sh->regs.PC+=2;
    sh->cycles++;
 }
@@ -1495,7 +1495,7 @@ static void FASTCALL SH2movwlg(SH2_struct * sh)
 {
    s32 disp = INSTRUCTION_CD(sh->instruction);
 
-   sh->regs.R[0] = (s32)(s16)sh->MappedMemoryReadWord(sh, sh->regs.GBR+(disp<<1));
+   sh->regs.R[0] = (s32)(s16)sh->MappedMemoryReadWord(sh, sh->regs.GBR+(disp * 2));
    sh->regs.PC += 2;
    sh->cycles++;
 }
@@ -1556,7 +1556,7 @@ static void FASTCALL SH2movws4(SH2_struct * sh)
    s32 disp = INSTRUCTION_D(sh->instruction);
    s32 n = INSTRUCTION_C(sh->instruction);
 
-   sh->MappedMemoryWriteWord(sh, sh->regs.R[n]+(disp<<1),sh->regs.R[0]);
+   sh->MappedMemoryWriteWord(sh, sh->regs.R[n]+(disp * 2),sh->regs.R[0]);
    sh->regs.PC+=2;
    sh->cycles++;
 }
@@ -1567,7 +1567,7 @@ static void FASTCALL SH2movwsg(SH2_struct * sh)
 {
    s32 disp = INSTRUCTION_CD(sh->instruction);
 
-   sh->MappedMemoryWriteWord(sh, sh->regs.GBR+(disp<<1),sh->regs.R[0]);
+   sh->MappedMemoryWriteWord(sh, sh->regs.GBR+(disp * 2),sh->regs.R[0]);
    sh->regs.PC+=2;
    sh->cycles++;
 }

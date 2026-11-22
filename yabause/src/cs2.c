@@ -1681,16 +1681,18 @@ u8 Cs2GetIP(int autoregion) {
          memcpy(&cdip->firstprogaddr, buf+0xF0, sizeof(u32));
          memcpy(&cdip->firstprogsize, buf+0xF4, sizeof(u32));
 #else
-         cdip->ipsize = (buf[0xE0] << 24) | (buf[0xE1] << 16) |
-                        (buf[0xE2] << 8) | buf[0xE3];
-         cdip->msh2stack = (buf[0xE8] << 24) | (buf[0xE9] << 16) |
-                           (buf[0xEA] << 8) | buf[0xEB];
-         cdip->ssh2stack = (buf[0xEC] << 24) | (buf[0xED] << 16) |
-                           (buf[0xEE] << 8) | buf[0xEF];
-         cdip->firstprogaddr = (buf[0xF0] << 24) | (buf[0xF1] << 16) |
-                               (buf[0xF2] << 8) | buf[0xF3];
-         cdip->firstprogsize = (buf[0xF4] << 24) | (buf[0xF5] << 16) |
-                               (buf[0xF6] << 8) | buf[0xF7];
+         /* bytes read unsigned: a header byte of 0x80 or more sign-extended
+            over the upper bits */
+         cdip->ipsize = ((u32)(u8)buf[0xE0] << 24) | ((u8)buf[0xE1] << 16) |
+                        ((u8)buf[0xE2] << 8) | (u8)buf[0xE3];
+         cdip->msh2stack = ((u32)(u8)buf[0xE8] << 24) | ((u8)buf[0xE9] << 16) |
+                           ((u8)buf[0xEA] << 8) | (u8)buf[0xEB];
+         cdip->ssh2stack = ((u32)(u8)buf[0xEC] << 24) | ((u8)buf[0xED] << 16) |
+                           ((u8)buf[0xEE] << 8) | (u8)buf[0xEF];
+         cdip->firstprogaddr = ((u32)(u8)buf[0xF0] << 24) | ((u8)buf[0xF1] << 16) |
+                               ((u8)buf[0xF2] << 8) | (u8)buf[0xF3];
+         cdip->firstprogsize = ((u32)(u8)buf[0xF4] << 24) | ((u8)buf[0xF5] << 16) |
+                               ((u8)buf[0xF6] << 8) | (u8)buf[0xF7];
 
          if (cdip->msh2stack == 0 )
          {
