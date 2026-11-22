@@ -524,21 +524,39 @@ scsp_sound_interrupt (u32 id)
 
 ////////////////////////////////////////////////////////////////
 // Direct Memory Access
+u16 FASTCALL scsp_r_w (u32 a);
+void FASTCALL scsp_w_w (u32 a, u16 d);
+
 
 static void
 scsp_dma (void)
 {
-  if (scsp.dmfl & 0x20)
+  /* DTLG words between sound RAM (DMEA) and the registers (DRGA), as
+     Mednafen's: DI (0x20) from the registers to RAM, else RAM to the
+     registers, through their write handlers; GA (0x40) moves zeros. It only
+     raised its interrupt: the Sega driver clears the DSP's program this way
+     before a new driver is loaded, and the program kept running and wrote
+     its ring buffer over the new driver (Fighters Megamix's sound never
+     started with the DSP on) */
+  u32 len = scsp.dmlen >> 1;
+  u32 mem = scsp.dmea & 0xFFFFE;
+  u32 reg = scsp.drga & 0xFFE;
+  const int to_ram = scsp.dmfl & 0x20, gate = scsp.dmfl & 0x40;
+
+  SCSPLOG ("scsp dma: ram %05lx %s reg %03lx, %lu words%s\n", mem, to_ram ? "<-" : "->",
+           reg, len, gate ? " (zeros)" : "");
+  while (len--)
     {
-      // dsp -> scsp_ram
-      SCSPLOG ("scsp dma: scsp_ram(%08lx) <- reg(%08lx) * %08lx\n",
-               scsp.dmea, scsp.drga, scsp.dmlen);
-    }
-  else
-    {
-      // scsp_ram -> dsp
-      SCSPLOG ("scsp dma: scsp_ram(%08lx) -> reg(%08lx) * %08lx\n",
-               scsp.dmea, scsp.drga, scsp.dmlen);
+      if (to_ram)
+        {
+          u16 v = gate ? 0 : scsp_r_w (reg);
+          if (mem < 0x80000)
+            T2WriteWord (scsp.scsp_ram, mem, v);
+        }
+      else
+        scsp_w_w (reg, gate ? 0 : (mem < 0x80000 ? T2ReadWord (scsp.scsp_ram, mem) : 0));
+      reg = (reg + 2) & 0xFFE;
+      mem = (mem + 2) & 0xFFFFE;
     }
 
   scsp_ccr[0x16 ^ 3] &= 0xE0;
