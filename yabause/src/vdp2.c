@@ -1062,6 +1062,12 @@ void Vdp2VBlankOUT(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2VBlankOUT
 #endif
+   if (VIDCore->id == 2 /* VIDCORE_SOFT */)
+   {
+      /* the picture composited since VBlank-IN, to the frontend before the next frame's layers */
+      extern void VIDSoftCompositeFinish(void);
+      VIDSoftCompositeFinish();
+   }
    Vdp1TimeVBlankOut();
    static int framestoskip = 0;
    static int framesskipped = 0;

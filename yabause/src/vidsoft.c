@@ -94,6 +94,7 @@ void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
 int VIDSoftVdp2Reset(void);
 void VIDSoftVdp2DrawStart(void);
 void VIDSoftVdp2DrawEnd(void);
+void VIDSoftCompositeFinish(void);
 void VIDSoftVdp2DrawScreens(void);
 void VIDSoftVdp2SetResolution(u16 TVMD);
 void VIDSoftGetGlSize(int *width, int *height);
@@ -4151,6 +4152,7 @@ void VIDSoftDeInit(void)
 {
    // The render threads may still be drawing the last frame into the
    // buffers freed below (e.g. when content is closed right after a frame)
+   VIDSoftCompositeFinish();
    VidsoftWaitForVdp1Thread();
    VidsoftWaitForLayerThreads();
 
@@ -7415,18 +7417,22 @@ static void VidsoftWaitForLayerThreads(void)
    YAB_PROF_END(PROF_WAIT_LAYERS);
 }
 
-void VIDSoftVdp2DrawEnd(void)
+/* The picture is composited on the priority threads from VBlank-IN on, while the main thread
+   emulates the VBlank's lines, and handed to the frontend at VBlank-OUT
+   (VIDSoftCompositeFinish), before the next frame's layers are drawn into the buffers it reads.
+   Compositing reads the layers' buffers, the registers the picture is drawn with
+   (vidsoft_render_regs) and its line tables, none of which change before VBlank-OUT; a resolution
+   change finishes it first. YAB_ASYNC_COMPOSITE=0 finishes it at VBlank-IN */
+static int vidsoft_composite_pending;
+static int vidsoft_composite_repeat_field;   /* the interlace repeat below, decided at VBlank-IN */
+static int vidsoft_composite_async = -1;
+
+void VIDSoftCompositeFinish(void)
 {
-   if (vdp2_skip_draw)
-   {
-      // frameskip: VDP1 still ran this frame, only publish its framebuffer
-      VIDSoftVdp1SwapFrameBuffer();
+   if (!vidsoft_composite_pending)
       return;
-   }
-
-   VidsoftWaitForLayerThreads();
-
-   TitanRender(dispbuffer);
+   vidsoft_composite_pending = 0;
+   TitanRenderWait();
 
    /* An interlaced frame only draws its own field's lines; the other field
     * keeps the previous frame's. When frameskip skipped that frame, those
@@ -7434,7 +7440,7 @@ void VIDSoftVdp2DrawEnd(void)
     * again: half the picture was frozen or black). Repeat this field's
     * lines over them instead. */
    {
-      if (vdp2_interlace && vdp2_frame_number - vdp2_picture_frame != 1)
+      if (vidsoft_composite_repeat_field)
       {
          int start_line, line_increment, y;
          Vdp2GetInterlaceInfo(&start_line, &line_increment);
@@ -7448,13 +7454,39 @@ void VIDSoftVdp2DrawEnd(void)
       }
    }
 
-   VIDSoftVdp1SwapFrameBuffer();
-
    if (OSDUseBuffer())
       OSDDisplayMessages(dispbuffer, vdp2width, vdp2height);
 
 
    YuiSwapBuffers();
+}
+
+void VIDSoftVdp2DrawEnd(void)
+{
+   if (vdp2_skip_draw)
+   {
+      // frameskip: VDP1 still ran this frame, only publish its framebuffer
+      VIDSoftVdp1SwapFrameBuffer();
+      return;
+   }
+
+   if (vidsoft_composite_async < 0)
+      vidsoft_composite_async = !(getenv("YAB_ASYNC_COMPOSITE") && getenv("YAB_ASYNC_COMPOSITE")[0] == '0');
+
+   VidsoftWaitForLayerThreads();
+
+   vidsoft_composite_repeat_field = vdp2_interlace && vdp2_frame_number - vdp2_picture_frame != 1;
+   if (vidsoft_composite_async)
+      TitanRenderStart(dispbuffer);
+   else
+      TitanRender(dispbuffer);
+   vidsoft_composite_pending = 1;
+
+   /* compositing reads the sprite layer, drawn at VBlank-OUT, not VDP1's framebuffers */
+   VIDSoftVdp1SwapFrameBuffer();
+
+   if (!vidsoft_composite_async)
+      VIDSoftCompositeFinish();
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -7658,6 +7690,8 @@ void VIDSoftVdp2DrawScreen(int screen)
 
 void VIDSoftVdp2SetResolution(u16 TVMD)
 {
+   /* the picture being composited is the old size's */
+   VIDSoftCompositeFinish();
    // This needs some work
 
    // Horizontal Resolution
