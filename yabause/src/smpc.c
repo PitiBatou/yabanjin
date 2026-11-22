@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "smpc.h"
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
 time_t devsession_rtc(time_t v);
 #endif
 #include "yabprof.h"
@@ -246,7 +246,7 @@ static void SmpcINTBACKStatus(void) {
    if (SmpcInternalVars->clocksync) {
       tmp = SmpcInternalVars->basetime + ((u64)framecounter * 1001 / 60000);
    } else {
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
       tmp = devsession_rtc(time(NULL));   /* session log (libretro/devsession.c) */
 #else
       tmp = time(NULL);

@@ -195,7 +195,7 @@ void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb) { audio_batch_c
 void retro_set_input_poll(retro_input_poll_t cb) { input_poll_cb = cb; }
 void retro_set_input_state(retro_input_state_t cb)
 {
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    input_state_cb = devsession_wrap_input(cb);
 #else
    input_state_cb = cb;
@@ -753,7 +753,7 @@ void YuiSwapBuffers(void)
    game_height = current_height;
    Vdp2ExactSkipVerifyPicture((const u16 *)dispbuffer, current_width, current_height);
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    {
       /* on-screen statistics (dev option), drawn into the picture: RetroArch's own
          notifications may be switched off */
@@ -797,14 +797,11 @@ void retro_get_system_info(struct retro_system_info *info)
 #ifndef GIT_VERSION
 #define GIT_VERSION ""
 #endif
-#ifdef YABADABADOO_DEV
-   info->library_name     = "Yabadabadoo Dev";
+#ifdef YABANJIN_DEV
+   info->library_name     = "Yabanjin Dev";
    info->library_version  = "0.4-dev (Yabause 0.9.15)" GIT_VERSION;
-#elif defined(YABADABADOO_BETA)
-   info->library_name     = "Yabadabadoo Beta";
-   info->library_version  = BETA_VERSION " (Yabause 0.9.15)" GIT_VERSION;
 #else
-   info->library_name     = "Yabadabadoo";
+   info->library_name     = "Yabanjin";
    info->library_version  = "0.4 (Yabause 0.9.15)" GIT_VERSION;
 #endif
    info->need_fullpath    = true;
@@ -858,7 +855,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info)
 
 void retro_set_controller_port_device(unsigned port, unsigned device)
 {
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_port_device(port, device);
 #endif
    if(pad_type[port] != device)
@@ -933,7 +930,7 @@ bool retro_unserialize(const void *data, size_t size)
    ScspMuteAudio(SCSP_MUTE_SYSTEM);
    int error = YabLoadStateBuffer(data, size);
    ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    if (!error)
       devsession_unserialize(data, size);
 #endif
@@ -1064,17 +1061,17 @@ static void apply_video_format(void)
       YabauseSetVideoFormat(pal);
 }
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
 static int dev_game_loaded;
 /* development options: session log and on-screen statistics (devsession.c) */
 static void dev_apply_options(int at_boot)
 {
-   struct retro_variable var = { "yabadabadoo_dev_session", NULL };
+   struct retro_variable var = { "yabanjin_dev_session", NULL };
    int mode = DS_OFF, stats = 0;
    char extra[512];
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       mode = !strcmp(var.value, "full") ? DS_FULL : !strcmp(var.value, "timing") ? DS_TIMING : DS_OFF;
-   var.key = "yabadabadoo_dev_stats";
+   var.key = "yabanjin_dev_stats";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       stats = !strcmp(var.value, "enabled");
@@ -1087,7 +1084,7 @@ static void dev_apply_options(int at_boot)
 static void check_variables(void)
 {
    struct retro_variable var;
-   var.key = "yabadabadoo_frameskip";
+   var.key = "yabanjin_frameskip";
    var.value = NULL;
 
    unsigned prev_frameskip_type = frameskip_type;
@@ -1103,19 +1100,19 @@ static void check_variables(void)
          frameskip_type = FRAMESKIP_FIXED_INTERVAL;
    }
 
-   var.key = "yabadabadoo_frameskip_threshold";
+   var.key = "yabanjin_frameskip_threshold";
    var.value = NULL;
    frameskip_threshold = 33;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       frameskip_threshold = strtol(var.value, NULL, 10);
 
-   var.key = "yabadabadoo_frameskip_interval";
+   var.key = "yabanjin_frameskip_interval";
    var.value = NULL;
    frameskip_interval = 3;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       frameskip_interval = strtol(var.value, NULL, 10);
 
-   var.key = "yabadabadoo_frameskip_sprites";
+   var.key = "yabanjin_frameskip_sprites";
    var.value = NULL;
    frameskip_sprites = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                        !strcmp(var.value, "enabled");
@@ -1126,7 +1123,7 @@ static void check_variables(void)
    /* The "Force HLE BIOS" option is gone: a real BIOS is required (see
     * bios_required()), so hle_bios_force stays false */
 
-   var.key = "yabadabadoo_addon_cartridge";
+   var.key = "yabanjin_addon_cartridge";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1138,7 +1135,7 @@ static void check_variables(void)
          addon_cart_type = CART_DRAM32MBIT;
    }
 
-   var.key = "yabadabadoo_bios";
+   var.key = "yabanjin_bios";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1150,7 +1147,7 @@ static void check_variables(void)
          bios_choice = 2;
    }
 
-   var.key = "yabadabadoo_multitap_port1";
+   var.key = "yabanjin_multitap_port1";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1160,7 +1157,7 @@ static void check_variables(void)
          multitap[0] = 1;
    }
 
-   var.key = "yabadabadoo_multitap_port2";
+   var.key = "yabanjin_multitap_port2";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1179,37 +1176,37 @@ static void check_variables(void)
    }
 #endif
 
-   var.key = "yabadabadoo_vdp1_draw_timing";
+   var.key = "yabanjin_vdp1_draw_timing";
    var.value = NULL;
    vdp1_every_frame_option = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                              strcmp(var.value, "every_frame") == 0;
    Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
 
 #ifdef HAVE_MUSASHI
-   var.key = "yabadabadoo_m68k_idle_skip";
+   var.key = "yabanjin_m68k_idle_skip";
    var.value = NULL;
    m68k_idle_skip = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                       strcmp(var.value, "disabled") == 0);
 #endif
 
-   var.key = "yabadabadoo_sound_thread";
+   var.key = "yabanjin_sound_thread";
    var.value = NULL;
    M68KSetThreaded(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      strcmp(var.value, "disabled") == 0));
 
-   var.key = "yabadabadoo_sound_dsp";
+   var.key = "yabanjin_sound_dsp";
    var.value = NULL;
    sound_dsp_option = 0;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       sound_dsp_option = !strcmp(var.value, "enabled") ? 1 : !strcmp(var.value, "disabled") ? -1 : 0;
    sound_dsp_apply();
 
-   var.key = "yabadabadoo_deinterlace";
+   var.key = "yabanjin_deinterlace";
    var.value = NULL;
    deinterlace_bob = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      !strcmp(var.value, "bob");
 
-   var.key = "yabadabadoo_video_standard";
+   var.key = "yabanjin_video_standard";
    var.value = NULL;
    video_standard = -1;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
@@ -1220,18 +1217,18 @@ static void check_variables(void)
          video_standard = VIDEOFORMATTYPE_PAL;
    }
 
-   var.key = "yabadabadoo_rotation_line_color";
+   var.key = "yabanjin_rotation_line_color";
    var.value = NULL;
    vidsoft_rotation_dot_linecolor = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                                       strcmp(var.value, "disabled") == 0);
 
-   var.key = "yabadabadoo_sh2_timeslice";
+   var.key = "yabanjin_sh2_timeslice";
    var.value = NULL;
    deciline_mode = 1;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       deciline_mode = strcmp(var.value, "line") != 0;
 
-   var.key = "yabadabadoo_numthreads";
+   var.key = "yabanjin_numthreads";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1250,13 +1247,13 @@ static void check_variables(void)
    }
 
 #ifdef HAVE_THREADS
-   var.key = "yabadabadoo_worker_priority";
+   var.key = "yabanjin_worker_priority";
    var.value = NULL;
    YabThreadSetWorkerNice((environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                            strcmp(var.value, "normal") == 0) ? 0 : 10);
 #endif
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    if (dev_game_loaded)
       dev_apply_options(0);
 #endif
@@ -1549,7 +1546,7 @@ void retro_init(void)
 
 /* Crash log. RetroArch on the Miyoo leaves no trace when a core crashes, so
  * on a fatal signal append the fault, the registers and the stack words that
- * point into the core's code to <save dir>/yabadabadoo_crash.log, as offsets from
+ * point into the core's code to <save dir>/yabanjin_crash.log, as offsets from
  * the core's load address (for objdump), then let the signal take its
  * course. Only async-signal-safe calls in the handler. */
 #define CRASH_NSIG 5
@@ -1786,7 +1783,7 @@ static void crash_log_install(void)
    crash_text_size = 0;
    if (!dl_iterate_phdr(crash_find_core, (void *)(uintptr_t)crash_log_install))
       return;
-   snprintf(crash_log_path, sizeof(crash_log_path), "%s%cyabadabadoo_crash.log",
+   snprintf(crash_log_path, sizeof(crash_log_path), "%s%cyabanjin_crash.log",
             g_save_dir[0] ? g_save_dir : g_system_dir, slash);
    snprintf(crash_header, sizeof(crash_header), "=== %s, core %s\n", game_basename, GIT_VERSION);
 
@@ -2018,7 +2015,7 @@ bool retro_load_game(const struct retro_game_info *info)
    environ_cb(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &mmaps);
    environ_cb(RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, &cheevos_supported);
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    if (ret == 0)
    {
       devsession_init(environ_cb);
@@ -2044,7 +2041,7 @@ void retro_unload_game(void)
       no_bios_screen = false;
       return;
    }
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_deinit();
    dev_game_loaded = 0;
 #endif
@@ -2212,7 +2209,7 @@ void retro_reset(void)
 {
    if (no_bios_screen)
       return;
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_reset();
 #endif
    YabauseResetButton();
@@ -2226,7 +2223,7 @@ void retro_run(void)
 {
    unsigned i;
    bool updated     = false;
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    u32 exact_dupes_before;
 #endif
    if (no_bios_screen)
@@ -2235,7 +2232,7 @@ void retro_run(void)
       return;
    }
    one_frame_rendered = false;
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_load_state_once();
    devsession_poll_start(!frameskip_skip_current && frameskip_counter == 0);
    devsession_run_begin();
@@ -2296,7 +2293,7 @@ void retro_run(void)
    if (frameskip_type != FRAMESKIP_NONE)
    {
       bool skip_next = frameskip_should_skip();
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
       devsession_skip_decision(retro_audio_buff_active, retro_audio_buff_occupancy,
                                retro_audio_buff_underrun, skip_next);
 #endif
@@ -2316,7 +2313,7 @@ void retro_run(void)
     * at this call's VBlank-OUT. A session log hashes the first picture drawn
     * at or after every 60th call: that one is drawn, as it would be without
     * the exact skip, so recordings and replays hash the same calls. */
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    Vdp2SetExactSkipAllowed(!devsession_picture_wanted_next());
    exact_dupes_before = vdp2_exact_dupes;
 #endif
@@ -2338,7 +2335,7 @@ void retro_run(void)
       else
          video_cb(can_dupe ? NULL : dispbuffer, game_width, game_height, game_width * 2);
    }
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    /* 2: the picture didn't change, it wasn't drawn again (exact skip) */
    devsession_run_end(one_frame_rendered ? 1 : vdp2_exact_dupes != exact_dupes_before ? 2 : 0,
                       (const uint16_t *)dispbuffer, game_width, game_height);

@@ -77,7 +77,7 @@ docker run --rm -u "$(id -u):$(id -g)" -v plastron-work:/work:ro -v "$PWD":/src 
          make -j"$(nproc)" platform=arcs CC=$P-gcc CXX=$P-g++ CC_AS=$P-gcc AR=$P-ar'
 ```
 
-The core is `yabause/src/libretro/yabadabadoo_libretro.so`. A plain `make` in the same folder builds
+The core is `yabause/src/libretro/yabanjin_libretro.so` (core info: `yabanjin_libretro.info` beside it; before the rename, `yabadabadoo_libretro.so`). A plain `make` in the same folder builds
 it for the host (interpreter only).
 
 The cores played on the device are built with profile guidance and link-time optimisation, 4-11 %

@@ -1,0 +1,46 @@
+# Software Information
+display_name = "Sega - Saturn (Yabanjin)"
+authors = "Guillaume Duhamel|Theo Berkau|Ari64|elderica|ProRapSuperstarOriginalMaster|Yabanjin contributors"
+supported_extensions = "cue|iso|mds|ccd|zip|chd|m3u"
+corename = "Yabanjin"
+categories = "Emulator"
+license = "GPLv2"
+permissions = ""
+display_version = "0.4"
+
+# Hardware Information
+manufacturer = "Sega"
+systemname = "Saturn"
+systemid = "sega_saturn"
+
+# Libretro Features
+database = "Sega - Saturn"
+supports_no_game = "false"
+savestate = "true"
+savestate_features = "serialized"
+cheats = "false"
+input_descriptors = "true"
+memory_descriptors = "true"
+libretro_saves = "false"
+core_options = "true"
+core_options_version = "2.0"
+load_subsystem = "false"
+hw_render = "false"
+needs_fullpath = "true"
+disk_control = "true"
+is_experimental = "true"
+
+# BIOS / Firmware
+firmware_count = 3
+firmware0_desc = "sega_101.bin (Saturn BIOS, Japan v1.01)"
+firmware0_path = "sega_101.bin"
+firmware0_opt = "true"
+firmware1_desc = "mpr-17933.bin (Saturn BIOS, USA/Europe v1.00)"
+firmware1_path = "mpr-17933.bin"
+firmware1_opt = "true"
+firmware2_desc = "saturn_bios.bin (either of the above, renamed)"
+firmware2_path = "saturn_bios.bin"
+firmware2_opt = "true"
+notes = "(!) One real Saturn BIOS is required: the SH-2 recompiler doesn't run the HLE BIOS.|(!) sega_101.bin (md5): 85ec9ca47d8f6807718151cbcca8b964|(!) mpr-17933.bin (md5): 3240872c70984b6cbfda1586cab68dbe"
+
+description = "A Sega Saturn core for ARM64 handhelds, software rendered, with an ARM64 SH-2 recompiler. A hard fork of Yabadabadoo (elderica's aarch64-dynarec branch), itself a libretro fork of Yabause."

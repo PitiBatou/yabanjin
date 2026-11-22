@@ -1,7 +1,7 @@
 /* Development builds only (DEV=1): session log and on-screen statistics.
  *
  * Session log (core option "Session Log", or YAB_SESSION=timing|full; file
- * name YAB_SESSION_FILE, default <save dir>/yabadabadoo-sessions/<game>-<time>.ysl):
+ * name YAB_SESSION_FILE, default <save dir>/yabanjin-sessions/<game>-<time>.ysl):
  *   timing: per retro_run() call, how long it took, the time since the
  *           previous call (frame pacing), main-thread and process CPU time,
  *           whether a frame was drawn, the frameskip decision and the audio
@@ -35,7 +35,7 @@
  *       detail exactly, so work RAM can drift while the pictures stay the same)
  *   'X' text: the session was stopped (reason)
  */
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -292,9 +292,9 @@ static void ds_start(int mode, const char *game, int at_boot, const char *extra)
       strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tm);
       if (!ds_env(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &dir) || !dir)
          dir = ".";
-      snprintf(ds_path, sizeof(ds_path), "%s/yabadabadoo-sessions", dir);
+      snprintf(ds_path, sizeof(ds_path), "%s/yabanjin-sessions", dir);
       mkdir(ds_path, 0755);
-      snprintf(ds_path, sizeof(ds_path), "%s/yabadabadoo-sessions/%s-%s.ysl", dir, name, stamp);
+      snprintf(ds_path, sizeof(ds_path), "%s/yabanjin-sessions/%s-%s.ysl", dir, name, stamp);
    }
    if (!(ds_file = fopen(ds_path, "wb")))
       return;
