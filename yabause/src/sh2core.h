@@ -356,7 +356,27 @@ typedef struct
 
 typedef struct SH2Interface_struct SH2Interface_struct;
 
-#include "sh2_jit.h"
+/* Registers of the Play! JIT, which is gone; SH2_struct keeps the space, so its layout (and
+   the save states written from it) stay as they were */
+struct Sh2JitContext
+{
+   u32 r[16];
+   u32 sr;
+   u32 gbr;
+   u32 vbr;
+   u32 mach;
+   u32 macl;
+   u32 pr;
+   u32 pc;
+   s32 cycles;
+
+   u32 tmp0, tmp1;
+
+   s32 HH, HL, LH, LL;
+
+   s32 dest, src, ans;
+};
+
 
 struct SH2_struct
 {

@@ -116,8 +116,6 @@ typedef struct
    s32 cob;
    int linescreen;
 
-   /* The above fields MUST NOT BE CHANGED (including inserting new fields)
-    * unless YglSprite is also updated in ygl.h */
 
    int cellw_bits, cellh_bits;
    int mapwh;

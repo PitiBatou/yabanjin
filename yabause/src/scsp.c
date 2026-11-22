@@ -94,7 +94,6 @@
 #include <sched.h>
 #endif
 
-#include "c68k/c68k.h"
 #include "yabprof.h"
 #include "cs2.h"
 #include "debug.h"
@@ -109,7 +108,6 @@
 #include "m68kmusashi.h"
 #endif
 #include "scspdsp.h"
-#include "scsp_dsp_jit.h"
 #if 0
 #include "windows/aviout.h"
 #endif
@@ -3155,9 +3153,6 @@ scsp_w_w (u32 a, u16 d)
   {
      u32 address = (a - 0x800) / 8;
      u64 current_val = dsp_inf.get_mpro(address);
-#ifdef HAVE_PLAY_JIT
-     scsp_dsp_jit_need_recompile();
-#endif
 
      switch (a & 0xf)
      {
@@ -4030,10 +4025,10 @@ ScspInit (int coreid)
   if (M68K->Init () != 0)
     return -1;
 
-  M68K->SetReadB ((C68K_READ *)c68k_byte_read);
-  M68K->SetReadW ((C68K_READ *)c68k_word_read);
-  M68K->SetWriteB ((C68K_WRITE *)c68k_byte_write);
-  M68K->SetWriteW ((C68K_WRITE *)c68k_word_write);
+  M68K->SetReadB ((M68K_READ *)c68k_byte_read);
+  M68K->SetReadW ((M68K_READ *)c68k_word_read);
+  M68K->SetWriteB ((M68K_WRITE *)c68k_byte_write);
+  M68K->SetWriteW ((M68K_WRITE *)c68k_word_write);
 
   M68K->SetFetch (0x000000, 0x040000, (pointer)SoundRam);
   M68K->SetFetch (0x040000, 0x080000, (pointer)SoundRam);

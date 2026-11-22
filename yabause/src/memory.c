@@ -54,16 +54,9 @@
 #include "sh7034.h"
 #include "ygr.h"
 
-#ifdef HAVE_LIBGL
-#define USE_OPENGL
-#endif
 
-#ifdef USE_OPENGL
-#include "ygl.h"
-#endif
 
 #include "vidsoft.h"
-#include "vidogl.h"
 
 #ifdef SH2_TRACE
 #include "sh2trace.h"
@@ -1588,19 +1581,11 @@ int YabSaveStateStream(void ** stream)
       return -2;
    }
 
-   #ifdef USE_OPENGL
-   YuiSwapBuffers();
-   glPixelZoom(1,1);
-   glReadBuffer(GL_BACK);
-   glReadPixels(0, 0, outputwidth, outputheight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-   YuiSwapBuffers();
-   #else
    // Presenting a frame here would call the frontend's video callback from
    // outside the frame loop. dispbuffer holds pixel_t entries, so only copy
    // that much (the rest of the thumbnail is left blank).
    memset(buf, 0, totalsize);
    memcpy(buf, dispbuffer, outputwidth * outputheight * sizeof(pixel_t));
-   #endif
 
    MemStateWrite((void *)&outputwidth, sizeof(outputwidth), 1, stream);
    MemStateWrite((void *)&outputheight, sizeof(outputheight), 1, stream);
@@ -1874,18 +1859,8 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    YuiSwapBuffers();
 
-   #ifdef USE_OPENGL
-   if(VIDCore->id == VIDCORE_SOFT)
-     glRasterPos2i(0, outputheight);
-   if(VIDCore->id == VIDCORE_OGL)
-	 glRasterPos2i(0, outputheight/2);
-   #endif
 
    VIDCore->GetGlSize(&curroutputwidth, &curroutputheight);
-   #ifdef USE_OPENGL
-   glPixelZoom((float)curroutputwidth / (float)outputwidth, ((float)curroutputheight / (float)outputheight));
-   glDrawPixels(outputwidth, outputheight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-   #endif
    YuiSwapBuffers();
    free(buf);
 

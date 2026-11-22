@@ -57,7 +57,7 @@ stay lower (battery), and for the heavier scenes. The recompiler is worth buildi
 
 - **Own emitter, in C**, `scu_dsp_a64.c` (AArch64 only; other builds keep the interpreter):
   about 40 instruction encodings. Not d356's 2016 recompiler already in the tree
-  (`scu_dsp_jit.cpp`, behind `HAVE_PLAY_JIT`, off): it calls one compiled function per
+  (`scu_dsp_jit.cpp`, behind `HAVE_PLAY_JIT`, off; since removed with Play!): it calls one compiled function per
   instruction through a pointer, saving no dispatch; it keeps its own copy of the DSP state;
   it predates the interpreter's fixes (the pending jump, SL and RL, DMA timing, the idle loop)
   and needs Play!'s C++ Jitter. Not Ari64's assembler either: its encoders are static functions

@@ -97,9 +97,6 @@
 
 #include "sh7034.h"
 #include "cd_drive.h"
-#ifdef ENABLE_TSUNAMI
-#include "tsunami/yab_tsunami.h"
-#endif
 #include "mpeg_card.h"
 
 //////////////////////////////////////////////////////////////////////////////
@@ -161,9 +158,6 @@ void YabauseChangeTiming(int freqtype) {
 
 int YabauseInit(yabauseinit_struct *init)
 {
-#ifdef ENABLE_TSUNAMI
-   tsunami_init();
-#endif
 
    // Need to set this first, so init routines see it
    yabsys.UseThreads = init->usethreads;
@@ -616,9 +610,7 @@ int YabauseExec(void) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-#ifndef USE_SCSP2
 int saved_centicycles;
-#endif
 
 static INLINE u32 get_cycles_per_line_division(u32 clock, int frames, int lines, int divisions_per_line)
 {
@@ -640,7 +632,6 @@ int YabauseEmulate(void) {
       yabsys.DecilineMode ? yabsys.DecilineStop : yabsys.DecilineStop * 10;
    const u32 usecinc =
       yabsys.DecilineMode ? yabsys.DecilineUsec : yabsys.DecilineUsec * 10;
-#ifndef USE_SCSP2
    unsigned int m68kcycles;       // Integral M68k cycles per call
    unsigned int m68kcenticycles;  // 1/100 M68k cycles per call
 	u32 m68k_cycles_per_deciline, scsp_cycles_per_deciline, sh1_cycles_per_deciline, cdd_cycles_per_deciline;
@@ -689,7 +680,6 @@ int YabauseEmulate(void) {
          m68kcenticycles = yabsys.DecilineMode ? 62 : 20;
       }
    }
-#endif
    
    DoMovie();
 
@@ -731,11 +721,6 @@ int YabauseEmulate(void) {
             PROFILE_STOP("SSH2");
          }
 
-#ifdef USE_SCSP2
-         PROFILE_START("SCSP");
-         ScspExec(1);
-         PROFILE_STOP("SCSP");
-#endif
 
          yabsys.DecilineCount++;
          if(yabsys.DecilineCount == 9)
@@ -783,11 +768,6 @@ int YabauseEmulate(void) {
             PROFILE_STOP("SSH2");
          }
 
-#ifdef USE_SCSP2
-         PROFILE_START("SCSP");
-         ScspExec(10);
-         PROFILE_STOP("SCSP");
-#endif
 
          PROFILE_START("SCU");
          ScuExec(sh2cycles);
@@ -795,11 +775,9 @@ int YabauseEmulate(void) {
 
       }  // if (yabsys.DecilineMode)
 
-#ifndef USE_SCSP2
       PROFILE_START("68K");
       M68KSync();  // Wait for the previous iteration to finish
       PROFILE_STOP("68K");
-#endif
 
       if (!yabsys.DecilineMode || yabsys.DecilineCount == 10)
       {
@@ -807,11 +785,9 @@ int YabauseEmulate(void) {
          PROFILE_START("hblankout");
          Vdp2HBlankOUT();
          PROFILE_STOP("hblankout");
-#ifndef USE_SCSP2
          PROFILE_START("SCSP");
          ScspExec();
          PROFILE_STOP("SCSP");
-#endif
          yabsys.DecilineCount = 0;
          yabsys.LineCount++;
          if (yabsys.LineCount == yabsys.VBlankLineCount)
@@ -846,7 +822,6 @@ int YabauseEmulate(void) {
       PROFILE_STOP("CDB");
       yabsys.UsecFrac &= YABSYS_TIMING_MASK;
       
-#ifndef USE_SCSP2
       if(!use_new_scsp)
       {
          int cycles;
@@ -872,7 +847,6 @@ int YabauseEmulate(void) {
          /* the per-sample SCSP's samples are made a line at a time (ScspExec) */
          (void)scsp_integer_part;
       }
-#endif
       if(yabsys.use_cd_block_lle)
       {
          u32 sh1_integer_part = 0;
@@ -894,10 +868,8 @@ int YabauseEmulate(void) {
       PROFILE_STOP("Total Emulation");
    }
 
-#ifndef USE_SCSP2
    M68KSync();
    ScspFrameEnd();
-#endif
 
 #ifdef YAB_WANT_SSF
 
@@ -909,10 +881,6 @@ int YabauseEmulate(void) {
 
 #endif
 
-#ifdef ENABLE_TSUNAMI
-   //flush tsunami output once per frame
-   tsunami_flush();
-#endif
 
    return 0;
 }

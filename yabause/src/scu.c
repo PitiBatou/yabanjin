@@ -40,7 +40,6 @@
 #include "assert.h"
 #include "error.h"
 #include <stdarg.h>
-#include "scu_dsp_jit.h"
 #include "scu_dsp_a64.h"
 
 #ifdef OPTIMIZED_DMA
@@ -100,14 +99,7 @@ int ScuInit(void) {
    ScuBP->BreakpointCallBack=NULL;
    ScuBP->inbreakpoint=0;
 
-#ifdef HAVE_PLAY_JIT
-   if (yabsys.use_scu_dsp_jit)
-      scu_dsp_jit_init();
-   else
-      scu_dsp_init();
-#else
    scu_dsp_init();
-#endif
    
    return 0;
 }
@@ -2957,14 +2949,6 @@ void ScuExec(u32 cycles) {
       scu_fine_ticks = 1;
    ScuDmaEndTick(cycles > scu_line_ticked ? cycles - scu_line_ticked : 0);
    scu_line_ticked = 0;
-
-#ifdef HAVE_PLAY_JIT
-   if (yabsys.use_scu_dsp_jit)
-   {
-      scu_dsp_jit_exec(cycles);
-      return;
-   }
-#endif
 
    // is dsp executing?
    if (ScuDsp->ProgControlPort.part.EX) {

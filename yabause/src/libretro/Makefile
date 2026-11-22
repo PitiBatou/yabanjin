@@ -5,9 +5,7 @@ DEBUG_TSAN = 0
 HAVE_SSE = 1
 FASTMATH = 1
 DYNAREC = 0
-HAVE_GRIFFIN = 0
 HAVE_THREADS = 1
-HAVE_MUSASHI = 1
 USE_RGB_565 = 1
 HAVE_UWP = 0
 HAVE_SYS_PARAM_H = 1
@@ -18,11 +16,6 @@ ARCH_IS_WINDOWS = 0
 # compression libraries
 ENABLE_ZLIB = 1
 ENABLE_CHD = 1
-# The following is broken upstream ?
-USE_PLAY_JIT = 0
-USE_SCSP2 = 0
-# debug tools, unneeded ?
-ENABLE_TSUNAMI = 0
 
 SPACE :=
 SPACE := $(SPACE) $(SPACE)
@@ -364,7 +357,7 @@ else ifneq (,$(findstring ps3,$(platform)))
 else ifneq (,$(findstring sncps3,$(platform)))
 	TARGET := $(TARGET_NAME)_libretro_ps3.a
 	CC = $(CELL_SDK)/host-win32/sn/bin/ps3ppusnc.exe
-	CXX = $(CELL_SDK)/host-win32/sn/bin/ps3ppusnc.exe $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE) $(SOURCE_DIR)/c68k/$(GEN68K_EXE)
+	CXX = $(CELL_SDK)/host-win32/sn/bin/ps3ppusnc.exe
 	AR = $(CELL_SDK)/host-win32/sn/bin/ps3snarl.exe
 	ENDIANNESS_DEFINES = -DWORDS_BIGENDIAN -DMSB_FIRST -D__ppc__
 	STATIC_LINKING = 1
@@ -604,7 +597,6 @@ FLAGS += $(INCFLAGS) $(ENDIANNESS_DEFINES) -DSIZEOF_DOUBLE=8 $(WARNINGS)
 
 CXXFLAGS += $(FLAGS)
 CFLAGS += $(FLAGS)
-C68KFLAGS += $(FLAGS)
 
 ifeq (,$(findstring msvc,$(platform)))
 	ifeq ($(platform),qnx)
@@ -614,11 +606,7 @@ ifeq (,$(findstring msvc,$(platform)))
 	endif
 endif
 
-ifeq ($(USE_PLAY_JIT),1)
-	CXXFLAGS += -std=c++11 -fexceptions -frtti
-else
-	CXXFLAGS += -std=gnu++99
-endif
+CXXFLAGS += -std=gnu++99
 
 OBJOUT   = -o
 LINKOUT  = -o 
@@ -665,38 +653,30 @@ ifeq ($(DEBUG), 1)
 		ifeq ($(STATIC_LINKING),1)
 			CFLAGS += -MTd
 			CXXFLAGS += -MTd
-			C68KFLAGS += -MTd
 		else
 			CFLAGS += -MDd
 			CXXFLAGS += -MDd
-			C68KFLAGS += -MDd
 		endif
 		CFLAGS += -Od -Zi -DDEBUG -D_DEBUG
 		CXXFLAGS += -Od -Zi -DDEBUG -D_DEBUG
-		C68KFLAGS += -Od -Zi -DDEBUG -D_DEBUG
 	else
 		CFLAGS += -O0 -g -DDEBUG
 		CXXFLAGS += -O0 -g -DDEBUG
-		C68KFLAGS += -O0 -g -DDEBUG
 	endif
 else
 	ifneq (,$(findstring msvc,$(platform)))
 		ifeq ($(STATIC_LINKING),1)
 			CFLAGS += -MT
 			CXXFLAGS += -MT
-			C68KFLAGS += -MT
 		else
 			CFLAGS += -MD
 			CXXFLAGS += -MD
-			C68KFLAGS += -MD
 		endif
 		CFLAGS += -O2 -DNDEBUG
 		CXXFLAGS += -O2 -DNDEBUG
-		C68KFLAGS += -O0 -DNDEBUG
 	else
 		CFLAGS += -O3 -DNDEBUG
 		CXXFLAGS += -O3 -DNDEBUG
-		C68KFLAGS += -O0 -DNDEBUG
 	endif
 endif
 
@@ -728,16 +708,11 @@ endif
 all: $(TARGET)
 
 generate-files:
-ifeq ($(HAVE_MUSASHI), 1)
 	$(CC) -o $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE) $(SOURCE_DIR)/musashi/m68kmake.c;\
 	$(SOURCE_DIR)/musashi/$(M68KMAKE_EXE) $(SOURCE_DIR)/musashi/ $(SOURCE_DIR)/musashi/m68k_in.c
-else
-	$(CC) -DC68K_GEN -o $(SOURCE_DIR)/c68k/$(GEN68K_EXE) $(SOURCE_DIR)/c68k/c68kexec.c $(SOURCE_DIR)/c68k/c68k.c $(SOURCE_DIR)/c68k/gen68k.c;\
-	cd $(SOURCE_DIR)/c68k/; ./$(GEN68K_EXE)
-endif
 
 generate-files-clean:
-	rm -f $(M68KMAKE_INC_SOURCES) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE) $(GEN68K_INC_SOURCES) $(SOURCE_DIR)/c68k/$(GEN68K_EXE)
+	rm -f $(M68KMAKE_INC_SOURCES) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE)
 
 $(TARGET): $(OBJECTS)
 ifeq ($(STATIC_LINKING), 1)
@@ -758,10 +733,7 @@ endif
 %.c.o: %.c
 	$(CC) -c $(OBJOUT)$@ $< $(CFLAGS)
 
-$(C68KEXEC_OBJECT): $(C68KEXEC_SOURCE)
-	$(CC) -c $(OBJOUT)$@ $< $(C68KFLAGS)
-
 clean:
-	rm -f $(TARGET) $(OBJECTS) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE) $(SOURCE_DIR)/c68k/$(GEN68K_EXE)
+	rm -f $(TARGET) $(OBJECTS) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE)
 
 .PHONY: clean

@@ -44,13 +44,9 @@
 #ifdef HAVE_MUSASHI
 #include "m68kmusashi.h"
 #endif
-#include "vidogl.h"
 #include "vidsoft.h"
 #include "libretro_core_options.h"
 #include "devsession.h"
-#ifdef HAVE_PLAY_JIT
-#include "sh2_jit.h"
-#endif
 #ifdef SH2_DYNAREC
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
@@ -672,20 +668,13 @@ SoundInterface_struct SNDLIBRETRO = {
 
 M68K_struct *M68KCoreList[] = {
     &M68KDummy,
-#ifdef HAVE_MUSASHI
     &M68KMusashi,
-#else
-    &M68KC68K,
-#endif
     NULL
 };
 
 SH2Interface_struct *SH2CoreList[] = {
     &SH2Interpreter,
     &SH2DebugInterpreter,
-#ifdef HAVE_PLAY_JIT
-    &SH2Jit,
-#endif
 #ifdef SH2_DYNAREC
     &SH2Dynarec,
 #endif
@@ -1964,13 +1953,7 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.biospath             = (have_bios && !hle_bios_force) ? bios_path : NULL;
    yinit.biospath_for_region  = bios_for_region;
    yinit.percoretype          = PERCORE_LIBRETRO;
-#ifdef HAVE_PLAY_JIT
-   yinit.sh2coretype          = SH2CORE_JIT;
-   yinit.use_scu_dsp_jit      = 1;
-   yinit.use_scsp_dsp_dynarec = 1;
-#else
    yinit.sh2coretype          = SH2CORE_INTERPRETER;
-#endif
 #ifdef SH2_DYNAREC
    /* The recompiler's HLE BIOS hooks are unmaintained; only use it with a
     * real BIOS */
@@ -1984,11 +1967,7 @@ bool retro_load_game(const struct retro_game_info *info)
 #endif
    yinit.vidcoretype          = VIDCORE_SOFT;
    yinit.sndcoretype          = SNDCORE_LIBRETRO;
-#ifdef HAVE_MUSASHI
    yinit.m68kcoretype         = M68KCORE_MUSASHI;
-#else
-   yinit.m68kcoretype         = M68KCORE_C68K;
-#endif
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
    yinit.buppath              = bup_path;
