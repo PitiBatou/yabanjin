@@ -386,7 +386,7 @@ static void new_scsp_run_lfo(struct Slot * slot)
 }
 
 //pg, plfo
-void op1(struct Slot * slot)
+static void op1(struct Slot * slot)
 {
    u32 oct = slot->regs.oct ^ 8;
    s32 base;
@@ -443,7 +443,7 @@ static u32 new_scsp_shortwave_mask(struct Slot * slot)
 
 //address pointer calculation
 //modulation data read
-void op2(struct Slot * slot, struct Scsp * s)
+static void op2(struct Slot * slot, struct Scsp * s)
 {
    s32 md_out = 0;
    s32 sample_delta = slot->state.waveform_phase_value >> 18;
@@ -570,7 +570,7 @@ void op2(struct Slot * slot, struct Scsp * s)
 
 
 //waveform dram read
-void op3(struct Slot * slot)
+static void op3(struct Slot * slot)
 {
    // SBCTL XOR masks: 0=none, 1=invert lower 15 bits, 2=invert sign, 3=invert all (scsp3 SB_XOR_Table).
    static const u16 sb_xor_table[4] = { 0x0000, 0x7FFF, 0x8000, 0xFFFF };
@@ -715,7 +715,7 @@ void do_decay(struct Slot * slot, int rate_in)
 
 //interpolation
 //eg (scsp3 RunEG: exponential attack via ~EnvLevel, SampleCounter/XC bit-trick clocking)
-void op4(struct Slot * slot)
+static void op4(struct Slot * slot)
 {
    if (slot->state.attenuation >= 0x3bf)
       return;
@@ -810,7 +810,7 @@ s16 apply_volume(u16 tl, u16 slot_att, const s16 s)
 }
 
 //level 1
-void op5(struct Slot * slot)
+static void op5(struct Slot * slot)
 {
    if (slot->state.attenuation >= 0x3bf)
    {
@@ -835,13 +835,13 @@ void op5(struct Slot * slot)
 }
 
 //level 2
-void op6(struct Slot * slot)
+static void op6(struct Slot * slot)
 {
    
 }
 
 //sound stack write
-void op7(struct Slot * slot, struct Scsp*s)
+static void op7(struct Slot * slot, struct Scsp*s)
 {
    {
       // scsp3 GlobalCounter mechanics: commit the 4-deep delayed output to ring entry (GC-4),
