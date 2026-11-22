@@ -1515,7 +1515,13 @@ void retro_init(void)
    init_disk_control_interface();
 }
 
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+/* The crash and stall logs take over the frontend's fault handlers and
+ * signal its threads: development builds only */
+#if defined(YABANJIN_DEV) && defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#define YAB_CRASH_LOG
+#endif
+
+#ifdef YAB_CRASH_LOG
 #include <signal.h>
 #include <ucontext.h>
 #include <fcntl.h>
@@ -2205,7 +2211,7 @@ void retro_run(void)
    devsession_poll_start(!frameskip_skip_current && frameskip_counter == 0);
    devsession_run_begin();
 #endif
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#ifdef YAB_CRASH_LOG
    crash_in_run = 1;
 #endif
    if (++crash_frame == crash_test_frame)
@@ -2213,7 +2219,7 @@ void retro_run(void)
 #ifdef YAB_VDP1LOG
    vdp1log_frame = crash_frame - 1;   /* the harness's frame number */
 #endif
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#ifdef YAB_CRASH_LOG
    if (crash_frame == crash_stall_test_frame)
       sleep(STALL_SECONDS + 3);
 #endif
@@ -2320,7 +2326,7 @@ void retro_run(void)
       else if (bup_flush_in && --bup_flush_in == 0)
          YabFlushBackups();
    }
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#ifdef YAB_CRASH_LOG
    crash_in_run = 0;
 #endif
 }
