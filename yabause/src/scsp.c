@@ -129,6 +129,8 @@
 #endif
 
 int use_new_scsp = 0;
+/* DAC18B (register 0x400 bit 8): the per-sample model's output, as Mednafen's */
+int scsp_dac18b = 0;
 /* d356's per-sample SCSP model: never switched on in the libretro build
    (use_new_scsp stays 0, and the recompiler's frame loop does not clock it:
    it would play silence); NO_NEW_SCSP leaves it out */
@@ -355,7 +357,6 @@ static u8 scsp_reg[0x1000];
 
 static u8 *scsp_isr;
 static u8 *scsp_ccr;
-static u8 *scsp_dcr;
 
 static s32 *scsp_bufL;
 static s32 *scsp_bufR;
@@ -524,21 +525,39 @@ scsp_sound_interrupt (u32 id)
 
 ////////////////////////////////////////////////////////////////
 // Direct Memory Access
+u16 FASTCALL scsp_r_w (u32 a);
+void FASTCALL scsp_w_w (u32 a, u16 d);
+
 
 static void
 scsp_dma (void)
 {
-  if (scsp.dmfl & 0x20)
+  /* DTLG words between sound RAM (DMEA) and the registers (DRGA), as
+     Mednafen's: DI (0x20) from the registers to RAM, else RAM to the
+     registers, through their write handlers; GA (0x40) moves zeros. It only
+     raised its interrupt: the Sega driver clears the DSP's program this way
+     before a new driver is loaded, and the program kept running and wrote
+     its ring buffer over the new driver (Fighters Megamix's sound never
+     started with the DSP on) */
+  u32 len = scsp.dmlen >> 1;
+  u32 mem = scsp.dmea & 0xFFFFE;
+  u32 reg = scsp.drga & 0xFFE;
+  const int to_ram = scsp.dmfl & 0x20, gate = scsp.dmfl & 0x40;
+
+  SCSPLOG ("scsp dma: ram %05lx %s reg %03lx, %lu words%s\n", mem, to_ram ? "<-" : "->",
+           reg, len, gate ? " (zeros)" : "");
+  while (len--)
     {
-      // dsp -> scsp_ram
-      SCSPLOG ("scsp dma: scsp_ram(%08lx) <- reg(%08lx) * %08lx\n",
-               scsp.dmea, scsp.drga, scsp.dmlen);
-    }
-  else
-    {
-      // scsp_ram -> dsp
-      SCSPLOG ("scsp dma: scsp_ram(%08lx) -> reg(%08lx) * %08lx\n",
-               scsp.dmea, scsp.drga, scsp.dmlen);
+      if (to_ram)
+        {
+          u16 v = gate ? 0 : scsp_r_w (reg);
+          if (mem < 0x80000)
+            T2WriteWord (scsp.scsp_ram, mem, v);
+        }
+      else
+        scsp_w_w (reg, gate ? 0 : (mem < 0x80000 ? T2ReadWord (scsp.scsp_ram, mem) : 0));
+      reg = (reg + 2) & 0xFFE;
+      mem = (mem + 2) & 0xFFFFE;
     }
 
   scsp_ccr[0x16 ^ 3] &= 0xE0;
@@ -1268,6 +1287,7 @@ scsp_set_b (u32 a, u8 d)
     {
     case 0x00: // MEM4MB/DAC18B
       scsp.mem4b = (d >> 1) & 0x1;
+      scsp_dac18b = d & 0x1;
       if (scsp.mem4b)
         {
           M68K->SetFetch(0x000000, 0x080000, (pointer)SoundRam);
@@ -1434,6 +1454,7 @@ scsp_set_w (u32 a, u16 d)
     {
     case 0x00: // MEM4MB/DAC18B/VER/MVOL
       scsp.mem4b = (d >> 9) & 0x1;
+      scsp_dac18b = (d >> 8) & 0x1;
       scsp.mvol = d & 0xF;
       if (scsp.mem4b)
         {
@@ -2985,6 +3006,62 @@ scsp_midi_out_read (void)
 void FASTCALL scsp_w_w (u32 a, u16 d);
 u16 FASTCALL scsp_r_w (u32 a);
 
+/* The DSP's data registers as the CPUs see them (Mednafen's map): TEMP
+   (0xC00-0xDFF), MEMS (0xE00-0xE7F) and MIXS (0xE80-0xEBF) in two words a
+   register, the low one holding the bottom byte (MIXS: nibble); EFREG
+   (0xEC0-0xEDF); EXTS (0xEE0-0xEE3) read only */
+static u32 *scsp_dsp_data_reg (u32 a, u32 *mask, u32 *shift)
+{
+  u32 *reg;
+  int mixs = 0;
+
+  if (a < 0xE00)
+    reg = (u32 *)&scsp_dsp.temp[(a & 0x1FF) >> 2];
+  else if (a < 0xE80)
+    reg = (u32 *)&scsp_dsp.mems[(a & 0x7F) >> 2];
+  else
+    {
+      reg = (u32 *)&scsp_dsp.mixs[(a & 0x3F) >> 2];
+      mixs = 1;
+    }
+  if (a & 2)
+    {
+      *shift = mixs ? 4 : 8;
+      *mask = 0xFFFF << *shift;
+    }
+  else
+    {
+      *shift = 0;
+      *mask = mixs ? 0x0F : 0xFF;
+    }
+  return reg;
+}
+
+static void scsp_dsp_data_w (u32 a, u16 d)
+{
+  if (a < 0xEC0)
+    {
+      u32 mask, shift;
+      u32 *reg = scsp_dsp_data_reg (a, &mask, &shift);
+      *reg = (*reg & ~mask) | ((d << shift) & mask & 0xFFFFFF);
+    }
+  else if (a < 0xEE0)
+    scsp_dsp.efreg[(a & 0x1F) >> 1] = d;
+}
+
+static u16 scsp_dsp_data_r (u32 a)
+{
+  if (a < 0xEC0)
+    {
+      u32 mask, shift;
+      u32 *reg = scsp_dsp_data_reg (a, &mask, &shift);
+      return (*reg & mask) >> shift;
+    }
+  if (a < 0xEE0)
+    return scsp_dsp.efreg[(a & 0x1F) >> 1];
+  return dsp_inf.get_exts ((a - 0xEE0) / 2);
+}
+
 void FASTCALL
 scsp_w_b (u32 a, u8 d)
 {
@@ -3014,19 +3091,13 @@ scsp_w_b (u32 a, u8 d)
     {
 
     }
-  else if (a < 0xC00)
+  else if (a < 0xee4)
     {
-      // DSP coefficients, addresses and program: merged into the word
-      // (they live in dsp_inf, which only the word path updates)
+      // the DSP's registers: merged into the word (they live in the DSP's
+      // state, which only the word path updates)
       u16 w = scsp_r_w (a & ~1);
       w = (a & 1) ? ((w & 0xFF00) | d) : ((w & 0x00FF) | (d << 8));
       scsp_w_w (a & ~1, w);
-      return;
-    }
-  else if (a < 0xee4)
-    {
-      a &= 0x3ff;
-      scsp_dcr[a ^ 3] = d;
       return;
     }
 
@@ -3074,15 +3145,11 @@ scsp_w_w (u32 a, u16 d)
      u32 address = (a - 0x700) / 2;
      dsp_inf.set_coef(d >> 3, address);//lower 3 bits seem to be discarded
   }
-  else if (a >= 0x780 && a < 0x7A0)
+  else if (a >= 0x780 && a < 0x7C0)
   {
+     /* 32 ring buffer addresses, one for each value of MASA */
      u32 address = (a - 0x780) / 2;
      dsp_inf.set_madrs(d, address);
-  }
-  else if (a >= 0x7A0 && a < 0x7C0)
-  {
-     //madrs mirror
-     //seems to read only (todo test)
   }
   else if (a >= 0x800 && a < 0xC00)
   {
@@ -3117,10 +3184,9 @@ scsp_w_w (u32 a, u16 d)
      dsp_inf.set_mpro(current_val, address);
      scsp_dsp_program_dirty = 1;
   }
-  else if (a < 0xee4)
+  else if (a >= 0xC00 && a < 0xee4)
     {
-      a &= 0x3ff;
-      *(u16 *)&scsp_dcr[a ^ 2] = d;
+      scsp_dsp_data_w (a, d);
       return;
     }
 
@@ -3170,19 +3236,11 @@ scsp_w_d (u32 a, u32 d)
     {
 
     }
-  else if (a < 0xC00)
-    {
-      // DSP coefficients, addresses and program: two word writes (a long
-      // write used to land only in scsp_dcr, so programs written with long
-      // writes, e.g. Virtua Cop's, were mostly lost)
-      scsp_w_w (a + 0, d >> 16);
-      scsp_w_w (a + 2, d & 0xFFFF);
-      return;
-    }
   else if (a < 0xee4)
     {
-      a &= 0x3ff;
-      *(u32 *)&scsp_dcr[a] = d;
+      // the DSP's registers: two word writes
+      scsp_w_w (a + 0, d >> 16);
+      scsp_w_w (a + 2, d & 0xFFFF);
       return;
     }
 
@@ -3215,7 +3273,9 @@ scsp_r_b (u32 a)
     }
   else if (a < 0xee4)
     {
-
+      // the DSP's registers: from the word
+      u16 w = scsp_r_w (a & ~1);
+      return (a & 1) ? (w & 0xFF) : (w >> 8);
     }
 
   SCSPLOG("WARNING: scsp r_b to %08lx\n", a);
@@ -3263,15 +3323,9 @@ scsp_r_w (u32 a)
      u32 address = (a - 0x700) / 2;
      return dsp_inf.get_coef(address) << 3;
   }
-  else if (a >= 0x780 && a < 0x7A0)
+  else if (a >= 0x780 && a < 0x7C0)
   {
      u32 address = (a - 0x780) / 2;
-     return dsp_inf.get_madrs(address);
-  }
-  else if (a >= 0x7A0 && a < 0x7C0)
-  {
-     //madrs mirror
-     u32 address = (a - 0x7A0) / 2;
      return dsp_inf.get_madrs(address);
   }
   else if (a >= 0x800 && a < 0xC00)
@@ -3300,16 +3354,8 @@ scsp_r_w (u32 a)
         break;
      }
   }
-  else if (a >= 0xE00 && a <= 0xE7F)
-  {
-     u32 address = (a - 0xE00) / 2;
-     return dsp_inf.get_mems(address);
-  }
-  else if (a >= 0xEE0 && a <= 0xEE3)
-  {
-     u32 address = (a - 0xEE0) / 2;
-     return dsp_inf.get_exts(address);
-  }
+  else if (a >= 0xC00 && a < 0xEE4)
+     return scsp_dsp_data_r (a);
   else if (a < 0xee4)
     {
 
@@ -3351,7 +3397,8 @@ scsp_r_d (u32 a)
     }
   else if (a < 0xee4)
     {
-
+      // the DSP's registers: two words
+      return ((u32)scsp_r_w (a) << 16) | scsp_r_w (a + 2);
     }
 
   SCSPLOG("WARNING: scsp r_d to %08lx\n", a);
@@ -3376,6 +3423,7 @@ scsp_reset (void)
   memset(scsp_reg, 0, 0x1000);
 
   scsp.mem4b     = 0;
+  scsp_dac18b    = 0;
   scsp.mvol      = 0;
   scsp.rbl       = 0;
   scsp.rbp       = 0;
@@ -3420,12 +3468,17 @@ scsp_reset (void)
 		slot->lfoemw = scsp_lfo_sawt_e;
     }
 
+  /* the DSP is reset with the chip (its program, coefficients and state), for
+     either model: a clock change (SMPC CKCHG352/320) resets the SCSP, and a
+     program kept from before went on writing its ring buffer (with RBP back
+     at 0) over the driver a game loads next (Fighters Megamix, with the DSP
+     running in the per-sample model) */
+  scsp_dsp_int_init();
+  scsp_dsp_program_dirty = 1;
 #ifndef NO_NEW_SCSP
   if (use_new_scsp)
      new_scsp_reset(&new_scsp);
-  else
 #endif
-     scsp_dsp_int_init();
 }
 
 void
@@ -3438,7 +3491,6 @@ scsp_init (u8 *scsp_ram, void (*sint_hand)(u32), void (*mint_hand)(void))
 
   scsp_isr = &scsp_reg[0x0000];
   scsp_ccr = &scsp_reg[0x0400];
-  scsp_dcr = &scsp_reg[0x0700];
 
   scsp.scsp_ram = scsp_ram;
   scsp.sintf = sint_hand;
@@ -4190,7 +4242,13 @@ M68KExecInline (s32 cycles)
 // delivered at the next drain, and the pipeline then turns itself off for
 // the session. YAB_M68K_THREAD=0/1 overrides the option (tests).
 
-enum { M68KQ_TIMER, M68KQ_TIMER_ONLY, M68KQ_GEN, M68KQ_EXEC, M68KQ_EXECS };
+enum { M68KQ_TIMER, M68KQ_TIMER_ONLY, M68KQ_GEN, M68KQ_EXEC, M68KQ_EXECS,
+       M68KQ_NEWGEN,   /* a line of the per-sample model: count | CD count << 4 | CD start / 4 << 8 */
+       M68KQ_NEWOUT }; /* the frame's samples of the per-sample model (arg = slot of m68kq_gen) */
+#ifndef NO_NEW_SCSP
+static void new_scsp_run_samples(u32 n, u32 cdn, u32 start);
+void new_scsp_update_samples(s32 *bufL, s32 *bufR, int scspsoundlen);
+#endif
 /* the frame's sample rendering, queued (M68KQ_GEN, arg = slot) */
 #define M68KQ_GENS 8
 static struct { u32 pos, len, cdstart, cdlen; } m68kq_gen[M68KQ_GENS];
@@ -4244,6 +4302,21 @@ M68KQueueRunOne (void)
   case M68KQ_TIMER_ONLY:
     scsp_update_timer(arg);
     break;
+#ifndef NO_NEW_SCSP
+  case M68KQ_NEWGEN:
+    new_scsp_run_samples(arg & 15, (arg >> 4) & 15, ((u32)arg >> 8) * 4);
+    break;
+  case M68KQ_NEWOUT:
+  {
+    u32 g = arg % M68KQ_GENS;
+    s32 *bufL = (s32 *)&scspchannel[0].data32[m68kq_gen[g].pos];
+    s32 *bufR = (s32 *)&scspchannel[1].data32[m68kq_gen[g].pos];
+    memset(bufL, 0, sizeof(u32) * m68kq_gen[g].len);
+    memset(bufR, 0, sizeof(u32) * m68kq_gen[g].len);
+    new_scsp_update_samples(bufL, bufR, m68kq_gen[g].len);
+    break;
+  }
+#endif
   case M68KQ_GEN:
   {
     u32 g = arg % M68KQ_GENS;
@@ -4517,54 +4590,30 @@ M68KPayOwed (void)
 }
 
 #ifndef NO_NEW_SCSP
-void new_scsp_run_sample()
+/* n samples of the per-sample model (scspnew.c), the timers stepped a sample at a
+   time, the first cdn with their CD input from cddabuf at start (scsp_take_cdda) */
+static void new_scsp_run_samples(u32 n, u32 cdn, u32 start)
 {
-   s32 temp = cdda_next_in - cdda_out_left;
-   s32 outpos = (temp < 0) ? temp + sizeof(cddabuf.data) : temp;
-   u8 *buf = &cddabuf.data[outpos];
-
-   s16 out_l = 0;
-   s16 out_r = 0;
-
-   s16 cd_in_l = 0;
-   s16 cd_in_r = 0;
-
-   if ((s32)cdda_out_left > 0)
+   u32 i;
+   for (i = 0; i < n; i++)
    {
-      cd_in_l = (s16)((buf[1] << 8) | buf[0]);
-      cd_in_r = (s16)((buf[3] << 8) | buf[2]);
-
-      cdda_out_left -= 4;
+      s16 out_l = 0, out_r = 0, cd_l = 0, cd_r = 0;
+      if (i < cdn)
+      {
+         const u8 *buf = &cddabuf.data[(start + i * 4) % sizeof(cddabuf.data)];
+         cd_l = (s16)((buf[1] << 8) | buf[0]);
+         cd_r = (s16)((buf[3] << 8) | buf[2]);
+      }
+      scsp_update_timer(1);
+      generate_sample(&new_scsp, scsp.rbp, scsp.rbl, &out_l, &out_r, scsp.mvol, cd_l, cd_r);
+      if (new_scsp_outbuf_pos < 900)
+      {
+         new_scsp_outbuf_l[new_scsp_outbuf_pos] = out_l;
+         new_scsp_outbuf_r[new_scsp_outbuf_pos] = out_r;
+      }
+      new_scsp_outbuf_pos++;
    }
-
-   scsp_update_timer(1);
-   generate_sample(&new_scsp, scsp.rbp, scsp.rbl, &out_l, &out_r, scsp.mvol, cd_in_l, cd_in_r);
-
-   if (new_scsp_outbuf_pos < 900)
-   {
-      new_scsp_outbuf_l[new_scsp_outbuf_pos] = out_l;
-      new_scsp_outbuf_r[new_scsp_outbuf_pos] = out_r;
-   }
-   else
-   {
-      //buffer overrun
-   }
-
    scsp_update_monitor();
-   new_scsp_outbuf_pos++;
-}
-#endif
-
-#ifndef NO_NEW_SCSP
-void new_scsp_exec(s32 cycles)
-{
-   s32 cycles_temp = new_scsp_cycles - cycles;
-   if (cycles_temp < 0)
-   {
-      new_scsp_run_sample();
-      cycles_temp += 512;
-   }
-   new_scsp_cycles = cycles_temp;
 }
 #endif
 
@@ -4801,7 +4850,25 @@ ScspExec ()
   /* With the sound CPU pipeline the timers and the rendering of the
      frame's samples run queued; the samples go out at the end of the frame
      (ScspFrameEnd) */
-  pipe = !use_new_scsp && m68k_thread_on > 0 && !__atomic_load_n(&m68k_pending_mint, __ATOMIC_ACQUIRE);
+  pipe = m68k_thread_on > 0 && !__atomic_load_n(&m68k_pending_mint, __ATOMIC_ACQUIRE);
+#ifndef NO_NEW_SCSP
+  if (use_new_scsp)
+  {
+     /* the line's samples, sample by sample with the timers; the CD audio
+        is taken here, as for the frame's rendering below */
+     u32 cdstart, cdn = scsp_take_cdda(timer_step, &cdstart);
+     if (pipe)
+     {
+        M68KQueuePush(M68KQ_NEWGEN, (s32)(timer_step | (cdn << 4) | ((cdstart >> 2) << 8)));
+        queued = 1;
+     }
+     else
+     {
+        M68KJobWait();
+        new_scsp_run_samples(timer_step, cdn, cdstart);
+     }
+  }
+#endif
   if (!use_new_scsp)
   {
      if (pipe)
@@ -4845,9 +4912,14 @@ ScspExec ()
            M68KQueueDrainTo(m68kq_gen_entry);
         m68kq_gen[g].pos = scspsoundgenpos;
         m68kq_gen[g].len = scspsoundlen;
-        m68kq_gen[g].cdlen = scsp_take_cdda(scspsoundlen, &m68kq_gen[g].cdstart);
         m68kq_gen_entry = m68kq_head;
-        M68KQueuePush(M68KQ_GEN, m68kq_gens++);
+        if (use_new_scsp)
+           M68KQueuePush(M68KQ_NEWOUT, m68kq_gens++);
+        else
+        {
+           m68kq_gen[g].cdlen = scsp_take_cdda(scspsoundlen, &m68kq_gen[g].cdstart);
+           M68KQueuePush(M68KQ_GEN, m68kq_gens++);
+        }
      }
      else
      {

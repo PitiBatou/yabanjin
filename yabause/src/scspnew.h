@@ -69,6 +69,7 @@ struct SlotRegs
    u8 oct;
    u8 unknown4;
    u16 fns;
+   u8 shortwave; // register $08 bit15: short-wave wrap for small loops (scsp3 ShortWave)
    u8 re;
    u8 lfof;
    u8 plfows;
@@ -98,7 +99,28 @@ struct SlotState
    s32 sample_offset;
    u32 address_pointer;
    u32 lfo_counter;
-   u32 lfo_pos;
+   u32 lfo_pos;          // doubles as the 8-bit LFOCounter for the scsp3-style LFO
+
+   // 6-bit sub-sample fraction (sia) captured in op2 for linear interpolation in op3
+   u32 sample_frac;
+
+   // Down-counter that paces LFOCounter advance (scsp3 LFOTimeCounter)
+   u32 lfo_time_counter;
+
+   // Playback has reached the loop start (scsp3 InLoop); used for LPSLNK attack->decay link
+   int in_loop;
+
+   // Set on key-on so op4 skips the envelope step for the key-on sample: scsp3 runs RunEG before
+   // executing the key-on, so the key-on sample itself never advances the attack (else the
+   // envelope runs one step ahead of scsp3 from the very first sample of every note).
+   int eg_keyon_skip;
+
+   // Phase fraction captured BEFORE op1 adds this sample's increment. scsp3 reads the waveform with
+   // the pre-increment phase, so op2 uses this (not the post-increment fraction) for interpolation.
+   u32 read_phase_frac;
+
+   // Raw sample index (sample_offset + FM offset) before ShortWaveMask, used by op3
+   s32 wave_index;
 
    int num;
    int is_muted;
@@ -111,18 +133,31 @@ struct Slot
 
    //internal state
    struct SlotState state;
+
+   /* the direct and effect outputs' volumes (left, right; 0x4000 = 1), kept
+      from DISDL/DIPAN and EFSDL/EFPAN as they are written */
+   s32 dvol[2], evol[2];
 };
 
 struct Scsp
 {
+   // scsp3 modulation ring (SoundStack[64]): op7 commits each slot's output here through the
+   // 4-sample delay line below; op2 reads the FM modulator taps from it.
    u16 sound_stack[64];
    struct Slot slots[32];
 
    int debug_mode;
-};
 
-//samples per step through a 256 entry lfo table
-extern const int lfo_step_table[0x20];
+   // scsp3 SoundStackDelayer[4]: 4-sample delay line for the modulation ring.
+   s16 sound_stack_delayer[4];
+   // Free-running counter incremented once per op7, tracking scsp3's GlobalCounter
+   // (GC == 32*sample + slot). op7 writes/inhibits via GC; op2 reads via (GC + 5) to absorb the
+   // 5-stage op2->op7 pipeline gap.
+   // NOTE: a residual parity-phase skew in this ring leaves FM cross-modulation with a Nyquist
+   // buzz; resolving it (correcting the delayer's parity placement) is tracked as a follow-up.
+   u32 global_counter;
+   u32 frame;
+};
 
 struct PlfoTables
 {
@@ -138,12 +173,6 @@ struct AlfoTables
    u8 square_table[256];
    u8 tri_table[256];
    u8 noise_table[256];
-};
-
-struct DebugInstrument
-{
-   u32 sa;
-   int is_muted;
 };
 
 extern int new_scsp_outbuf_pos;
