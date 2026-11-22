@@ -7,10 +7,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 ## Next, in order (toward 0.5.0, then the card)
 
 1. **Deep Fear:** the opening FMV plays its sound but no picture (and, in the ladder room, the player's
-   model torn and the AIR/HP labels missing). Found so far (NOTES.md): the movie player never decodes
-   a frame (the slave's job is never queued); the CD traffic matches Mednafen's command for command up
-   to the movie's stream, which the game abandons two transfers early; our CD block never sets
-   STATUS_DTREQ (0x40), which Mednafen sets with sector data waiting. Next: DTREQ as Mednafen's.
+   model torn and the AIR/HP labels missing). Found so far (NOTES.md): the CD traffic is Mednafen's up
+   to the movie's start; there the game's movie task requests its stream about 120 frames late, after
+   its other reads, and abandons it. DTREQ and four timing settings tried: no change. Next: the PC
+   issuing each CD command, in both emulators.
 2. **The per-sample model's cost** (+0.3 to +2.4 ms a frame at 1.104 GHz): skip silent slots, shorten
    the main thread's wait at each SH-2 access to the SCSP. Burning Rangers in play (57.7 fps, fast
    forward capped at 1.5x) measured from Bap's slot-1 state before and after.
