@@ -81,6 +81,18 @@ Candidates:
    `scspnew.h` (branch `scsp-split`; `scsp.c` 7,241 -> 5,984 lines, pictures and sound identical on
    seven games). YabaSanshiro 1.20.55 runs this model by default in its libretro core, brought to
    bit agreement with a port of Mednafen's SCSP ("scsp3" in its comments): the candidate for 3.
+   Ported (branch `scsp-new`): `scspnew.c` is YabaSanshiro's model without its high-quality
+   output, running our effect DSP; `ScspExec` makes each line's samples (on the sound thread
+   with the pipeline), so the recompiler runs it too. `YAB_NEW_SCSP=1` switches it on. Measured:
+   - Alone (32 slots keyed on, ARC-S): 3.2 ms a frame at 1.104 GHz, 2.2 ms at 1.8 GHz.
+   - In games, frame time at 1.104 GHz (old -> per-sample): Grandia 9.84 -> 10.59 ms, Burning
+     Rangers 7.45 -> 8.21, Waku Waku 7 4.54 -> 5.49, Fighters Megamix 6.53 -> 8.14 (the main
+     thread waits for the sound thread at each SH-2 access to the SCSP).
+   - Waku Waku 7's BIOS chime: RMS per second 2490-4802 against Mednafen's 2165-4151 (the old
+     model 4758-7947).
+   - Left: a constant offset in silence (-5 in Waku Waku 7, about -16 in Grandia; Mednafen 0);
+     Grandia's DSP music quieter than the old model's (575-1050 against 1063-1631 RMS), not yet
+     checked against Mednafen; all 32 slots computed even when silent (a saving to take).
 3. **The rewrite** (TODO, "Bigger steps"): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
    per-sample slots with interpolation, exponential envelopes, exact LFOs and FM, the DSP in place,
    the 68K run against the samples it makes. Cost to be measured: Mednafen runs the chip per sample;
