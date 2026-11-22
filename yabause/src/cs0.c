@@ -828,21 +828,21 @@ static u32 FASTCALL BUP4MBITCs1ReadLong(SH2_struct *sh, u32 addr)
 
 static void FASTCALL BUP4MBITCs1WriteByte(SH2_struct *sh, u32 addr, u8 val)
 {
-   T1WriteByte(CartridgeArea->bupram, addr & 0xFFFFF, val);
+   T1WriteByte(CartridgeArea->bupram, addr & 0xFFFFF, val); BupRamWritten = 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 static void FASTCALL BUP4MBITCs1WriteWord(SH2_struct *sh, u32 addr, u16 val)
 {
-   T1WriteWord(CartridgeArea->bupram, addr & 0xFFFFF, val);
+   T1WriteWord(CartridgeArea->bupram, addr & 0xFFFFF, val); BupRamWritten = 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 static void FASTCALL BUP4MBITCs1WriteLong(SH2_struct *sh, u32 addr, u32 val)
 {
-   T1WriteLong(CartridgeArea->bupram, addr & 0xFFFFF, val);
+   T1WriteLong(CartridgeArea->bupram, addr & 0xFFFFF, val); BupRamWritten = 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -872,21 +872,21 @@ static u32 FASTCALL BUP8MBITCs1ReadLong(SH2_struct *sh, u32 addr)
 
 static void FASTCALL BUP8MBITCs1WriteByte(SH2_struct *sh, u32 addr, u8 val)
 {
-   T1WriteByte(CartridgeArea->bupram, addr & 0x1FFFFF, val);
+   T1WriteByte(CartridgeArea->bupram, addr & 0x1FFFFF, val); BupRamWritten = 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 static void FASTCALL BUP8MBITCs1WriteWord(SH2_struct *sh, u32 addr, u16 val)
 {
-   T1WriteWord(CartridgeArea->bupram, addr & 0x1FFFFF, val);
+   T1WriteWord(CartridgeArea->bupram, addr & 0x1FFFFF, val); BupRamWritten = 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 static void FASTCALL BUP8MBITCs1WriteLong(SH2_struct *sh, u32 addr, u32 val)
 {
-   T1WriteLong(CartridgeArea->bupram, addr & 0x1FFFFF, val);
+   T1WriteLong(CartridgeArea->bupram, addr & 0x1FFFFF, val); BupRamWritten = 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////

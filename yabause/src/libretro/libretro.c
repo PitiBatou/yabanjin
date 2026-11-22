@@ -2178,8 +2178,10 @@ void retro_reset(void)
 #ifdef YABANJIN_DEV
    devsession_reset();
 #endif
-   YabauseResetButton();
-   YabauseInit(&yinit);
+   /* a hard reset in place: the saves go to disk first, and memory the
+      frontend holds pointers to (the work RAMs, for achievements) stays */
+   YabFlushBackups();
+   YabauseReset();
    rom_cart_for_disc();
    game_settings_for_disc();
    YabauseSetDecilineMode(deciline_mode);
@@ -2306,6 +2308,18 @@ void retro_run(void)
    devsession_run_end(one_frame_rendered ? 1 : vdp2_exact_dupes != exact_dupes_before ? 2 : 0,
                       (const uint16_t *)dispbuffer, game_width, game_height);
 #endif
+   /* the saves go to disk a second after the game last wrote backup RAM:
+      a freeze or a flat battery no longer loses the session's saves */
+   {
+      static unsigned bup_flush_in;
+      if (BupRamWritten)
+      {
+         BupRamWritten = 0;
+         bup_flush_in = 60;
+      }
+      else if (bup_flush_in && --bup_flush_in == 0)
+         YabFlushBackups();
+   }
 #if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
    crash_in_run = 0;
 #endif

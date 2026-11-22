@@ -265,6 +265,13 @@ static INLINE int T123Load(void * mem, u32 size, int type, const char *filename)
    return 0;
 }
 
+#include <stdio.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
 static INLINE int T123Save(void * mem, u32 size, int type, const char *filename)
 {
    FILE *fp;
@@ -308,17 +315,41 @@ static INLINE int T123Save(void * mem, u32 size, int type, const char *filename)
       }
    }
 
-   if ((fp = fopen(filename, "wb")) == NULL)
+   /* written whole to a temporary file, flushed to the medium, then
+      renamed over the old one: a power cut leaves one or the other, never
+      a truncated file */
    {
+      char tmpname[1024];
+      int ok;
+      snprintf(tmpname, sizeof(tmpname), "%s.tmp", filename);
+      if ((fp = fopen(tmpname, "wb")) == NULL)
+      {
+         free(buffer);
+         return -1;
+      }
+      sizecheck = (u32)fwrite((void *)buffer, 1, size, fp);
+      ok = sizecheck == size && fflush(fp) == 0;
+#ifdef _WIN32
+      ok = ok && _commit(_fileno(fp)) == 0;
+#else
+      ok = ok && fsync(fileno(fp)) == 0;
+#endif
+      ok = (fclose(fp) == 0) && ok;
       free(buffer);
-      return -1;
+      if (!ok)
+      {
+         remove(tmpname);
+         return -1;
+      }
+#ifdef _WIN32
+      remove(filename);   /* rename doesn't replace a file on Windows */
+#endif
+      if (rename(tmpname, filename) != 0)
+      {
+         remove(tmpname);
+         return -1;
+      }
    }
-
-   sizecheck = (u32)fwrite((void *)buffer, 1, size, fp);
-   fclose(fp);
-   free(buffer);
-
-   if (sizecheck != size) return -1;
 
    return 0;
 }
