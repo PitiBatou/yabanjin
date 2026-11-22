@@ -11,7 +11,6 @@ HAVE_UWP = 0
 HAVE_SYS_PARAM_H = 1
 HAVE_FSEEKO = 0
 ARCH_IS_LINUX = 0
-ARCH_IS_MACOSX = 0
 ARCH_IS_WINDOWS = 0
 # compression libraries
 ENABLE_ZLIB = 1
@@ -28,8 +27,6 @@ ifeq ($(platform),)
 	platform = unix
 	ifeq ($(shell uname -a),)
 		platform = win
-	else ifneq ($(findstring Darwin,$(shell uname -a)),)
-		platform = osx
 	else ifneq ($(findstring MINGW,$(shell uname -a)),)
 		platform = win
 	endif
@@ -40,15 +37,6 @@ system_platform = unix
 ifeq ($(shell uname -a),)
 	EXE_EXT = .exe
 	system_platform = win
-else ifneq ($(findstring Darwin,$(shell uname -a)),)
-	system_platform = osx
-	arch = intel
-	ifeq ($(shell uname -p),powerpc)
-		arch = ppc
-	endif
-	ifeq ($(shell uname -p),arm)
-		arch = arm64
-	endif
 else ifneq ($(findstring MINGW,$(shell uname -a)),)
 	system_platform = win
 endif
@@ -121,10 +109,11 @@ ifneq (,$(findstring unix,$(platform)))
 		FLAGS += -DARM
 	endif
 
-	# aarch64
-	ifneq ($(findstring aarch64,$(shell uname -a)),)
+	# aarch64 (the compiler's target, so a cross build counts too): the ARM64 SH-2 recompiler
+	ifneq ($(findstring aarch64,$(shell $(CC) -dumpmachine)),)
 		HAVE_SSE = 0
 		FLAGS += -DARM
+		DYNAREC = 4
 	endif
 
 	# riscv64
@@ -137,70 +126,19 @@ ifneq (,$(findstring unix,$(platform)))
 		HAVE_SSE = 0
 	endif
 
-else ifneq (,$(findstring linux-portable,$(platform)))
-	TARGET := $(TARGET_NAME)_libretro.so
-	fpic := -fPIC -nostdlib
-	SHARED := -shared -Wl,--version-script=link.T
-	#DYNAREC = 2
-	FLAGS += -pthread
-	LDFLAGS += -pthread
-	ARCH_IS_LINUX = 1
-
-# OS X
-else ifneq (,$(findstring osx,$(platform)))
-	TARGET := $(TARGET_NAME)_libretro.dylib
-	fpic := -fPIC
-	MACSOSVER = $(shell sw_vers -productVersion | cut -d. -f 1)
-	OSXVER = $(shell sw_vers -productVersion | cut -d. -f 2)
-	OSX_LT_MOJAVE = $(shell (( $(MACSOSVER) < 11)) && (( $(OSXVER) < 14)) && echo "YES")
-ifeq ($(OSX_LT_MOJAVE),YES)
-	#this breaks compiling on Mac OS Mojave
-	fpic += -mmacosx-version-min=10.1
-endif
-	SHARED := -dynamiclib
-ifeq ($(arch),ppc)
-	ENDIANNESS_DEFINES := -DWORDS_BIGENDIAN -DMSB_FIRST -D__ppc__
-	HAVE_SSE = 0
-endif
-ifeq ($(shell uname -p),arm)
-	HAVE_SSE = 0
-endif
-	#DYNAREC = 2
-	FLAGS += -pthread
-	LDFLAGS += -pthread
-	ARCH_IS_MACOSX = 1
-
-   ifeq ($(CROSS_COMPILE),1)
-ifneq (,$(findstring arm64,$(LIBRETRO_APPLE_PLATFORM)))
-	HAVE_SSE = 0
-endif
-		TARGET_RULE   = -target $(LIBRETRO_APPLE_PLATFORM) -isysroot $(LIBRETRO_APPLE_ISYSROOT)
-		CFLAGS   += $(TARGET_RULE)
-		CPPFLAGS += $(TARGET_RULE)
-		CXXFLAGS += $(TARGET_RULE)
-		LDFLAGS  += $(TARGET_RULE)
-   endif
-
-	CFLAGS  += $(ARCHFLAGS)
-	CXXFLAGS  += $(ARCHFLAGS)
-	LDFLAGS += $(ARCHFLAGS)
-
-# NextUI: tg5040 (TrimUI Smart Pro, Brick, Brick Hammer: A133P),
-# tg5050 (TrimUI Smart Pro S: A523), h700 (Anbernic RG35XX/RG40XX family)
-else ifneq (,$(filter $(platform), tg5040 tg5050 h700))
+# The Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), built with RikuGame's Buildroot
+# toolchain (CC=... on the command line). -mcpu=cortex-a53, from the H700 entry this replaces:
+# cortex-a55 measured within 1.6 % of it either way on seven heavy games (TODO.md, Build flags).
+else ifeq ($(platform), arcs)
 	TARGET := $(TARGET_NAME)_libretro.so
 	fpic := -fPIC
 	SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
-	CC = aarch64-nextui-linux-gnu-gcc
-	CXX = aarch64-nextui-linux-gnu-g++
-	CC_AS = aarch64-nextui-linux-gnu-gcc
-	AR = aarch64-nextui-linux-gnu-ar
+	CC = aarch64-buildroot-linux-gnu-gcc
+	CXX = aarch64-buildroot-linux-gnu-g++
+	CC_AS = aarch64-buildroot-linux-gnu-gcc
+	AR = aarch64-buildroot-linux-gnu-ar
 	FLAGS += -pthread -fomit-frame-pointer -ffast-math
-ifeq ($(platform), tg5050)
-	FLAGS += -mcpu=cortex-a55
-else
 	FLAGS += -mcpu=cortex-a53
-endif
 	LDFLAGS += -pthread
 	HAVE_SSE = 0
 	DYNAREC = 4

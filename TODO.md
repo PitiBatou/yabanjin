@@ -190,7 +190,7 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
   is the bench's groups 1, 5 and 7 (boot, menus, the first minute of play): a longer, deeper
   profile once the scene-driven pad exists (TEST-GAMES.md). Procedure in YABANJIN.md.
 - **Build flags, measured (2026-11-20):** the core is already `-O3`; `-mcpu=cortex-a55` against the
-  h700 target's `-mcpu=cortex-a53`, on the device in A53/A55/A55/A53 order, seven heavy games: within
+  `arcs` target's (then `h700`) `-mcpu=cortex-a53`, on the device in A53/A55/A55/A53 order, seven heavy games: within
   1.6 % either way on every game (Batsugun, Radiant Silvergun, Daytona, Panzer Dragoon II, Fighters
   Megamix, VF2, Fighting Vipers), less than the clock's own swing. At 70-73 C the RK3566 ran at
   1.1-1.6 GHz throughout. Next candidates: LTO, PGO, hand-written NEON for Titan's compositing.
