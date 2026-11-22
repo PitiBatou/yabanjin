@@ -93,6 +93,15 @@ Candidates:
    - Left: a constant offset in silence (-5 in Waku Waku 7, about -16 in Grandia; Mednafen 0);
      Grandia's DSP music quieter than the old model's (575-1050 against 1063-1631 RMS), not yet
      checked against Mednafen; all 32 slots computed even when silent (a saving to take).
+   - With the DSP running in every game (the old model runs it in four), Fighters Megamix's
+     sound never started: its clock change resets the SCSP, our reset left the DSP's program,
+     and the program (RBP back at 0) wrote its ring buffer over the driver loaded next. The
+     reset now clears the DSP for either model (48bbb75b); the SCSP's DMA, which only raised
+     its interrupt, moves the words as Mednafen's (283a40b7).
+   - The effect DSP is the same in both models: the per-sample one calls it through dsp_inf,
+     the recompiler (scsp_dsp_a64.c) included; Grandia's sound identical with it on and off.
+   - Volumes cached per slot from DISDL/DIPAN/EFSDL/EFPAN: all slots playing 3.86 -> 3.61 ms a
+     frame at 1.104 GHz, all silent 2.05 -> 1.78.
 3. **The rewrite** (TODO, "Bigger steps"): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
    per-sample slots with interpolation, exponential envelopes, exact LFOs and FM, the DSP in place,
    the 68K run against the samples it makes. Cost to be measured: Mednafen runs the chip per sample;
