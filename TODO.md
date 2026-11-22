@@ -6,25 +6,31 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **Deep Fear and Exhumed:** Exhumed (Bap, 2026-11-22) goes black after the Lobotomy logo with its sound
-   looping, on this morning's core too (no input under QEMU; the bench's Start presses skip it): likely
-   the same movie problem. Deep Fear's opening FMV plays its sound but no picture (and, in the ladder room, the player's
-   model torn and the AIR/HP labels missing). Found so far (NOTES.md): the CD traffic is Mednafen's up
-   to the movie's start; there the game's movie task requests its stream about 120 frames late, after
-   its other reads, and abandons it. DTREQ and four timing settings tried: no change. Next: the PC
-   issuing each CD command, in both emulators.
-2. **The per-sample model's cost** (+0.3 to +2.4 ms a frame at 1.104 GHz): skip silent slots, shorten
+1. **The review's items for the device** ([REVIEW-2026-11-22.md](REVIEW-2026-11-22.md)): the sound
+   queue's lock (a futex after a bounded spin, or no `SCHED_BATCH`) and `-fno-fast-math`, each timed
+   before and after (Burning Rangers in play for the lock; 3D games for the maths).
+2. **Metal Slug without its entry:** its title tears unless VDP1 is drawn every frame. Draw every
+   timed list at its modelled end, with VDP1 RAM as each command read it (today only the lists that
+   open with a clear), then drop the entry.
+3. **The per-sample model's cost** (+0.3 to +2.4 ms a frame at 1.104 GHz): skip silent slots, shorten
    the main thread's wait at each SH-2 access to the SCSP. Burning Rangers in play (57.7 fps, fast
    forward capped at 1.5x) measured from Bap's slot-1 state before and after.
-3. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
-4. **A PGO profile on the final code.**
-5. **0.5.0:** the core reports 0.5.0; `dev` and `main` fast-forward to `experimental`, tagged `v0.5.0`.
-6. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
+4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
+5. **The recompiler's registers:** 13 of the ARM64's 31 (the 32-bit ARM layout); notaz's ARM64 port
+   of the same recompiler uses 29 (the review's largest speed item).
+6. **A PGO profile on the final code** (the one in use predates the cleanup and the one sound model).
+7. **0.5.0:** the core reports 0.5.0; `dev` and `main` fast-forward to `experimental`, tagged `v0.5.0`.
+8. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
 
 ## Games, open
 
+- **Theme Park:** its intro movie cut short (Mednafen plays it; Mednafen emulates the SH-2 cache for
+  it).
+- **Assault Suit Leynos 2:** later missions unchecked; Ymir's notes have a VDP2 fix for sprite data
+  with the 0x8000 value.
+- **Exhumed's other releases** (Powerslave, the Japanese one): unchecked.
 - **Drive model's bench flags:** a few more silent or black seconds in nine games; check against
   Mednafen. Then recheck what CD timing touched: Discworld's studio logos (shorter than Mednafen's),
   Die Hard Trilogy's loading screen, Waku Waku 7's select music over the voice, loads in play.
@@ -71,6 +77,16 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Done
 
+- **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
+  atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
+  crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);
+  the signed shifts and negations UBSan found, the IP header read unsigned (a1268663). TSan: no race
+  in Virtua Fighter 2 or Burning Rangers on the PC.
+- **2026-11-22:** Deep Fear's movie and in-game screen (SCU DMA off the buses copies nothing,
+  a7138384); Assault Suit Leynos 2 in game (the CD block's software reset sets its end flags,
+  e0e62f02); every VDP1 list timed, its status changed at the first HBlank and its draw end at its
+  modelled end: Oshaberi Parodius and Exhumed past their logos, the SGL games that hung on the timing
+  (Madden NFL 97, Radiant Silvergun) as before (985c91ba).
 - **2026-11-22:** hard fork, libretro only (468f16fd); the prune, about 1,370 files to 731
   (699aa16a, 29b498e8, eef1aaf8, 0ae25a00, c038ad74); platforms unix, arcs, MinGW, Android (dd39bc34);
   renamed Yabanjin, with its core info file, README and third-party notices (0bb8b017).
