@@ -1341,6 +1341,7 @@ static const char *yab_prof_names[PROF_COUNT] = {
       "frame (YabauseEmulate)", "SH2Exec (interpreter)", "SCU", "68K", "SCSP", "SMPC", "CD block",
       "HBlank IN/OUT", "VBlank-OUT", "  VDP2 DrawScreens", "  Vdp1Draw", "VBlank-IN",
       "  wait for layer threads", "  Titan compositing", "wait for VDP1 thread", "video output", "VDP2 state/VRAM snapshot", "VDP1 RAM snapshot", "VDP1 erase", "VDP1 list pre-scan",
+      "VDP1 timing: walk", "VDP1 timing: list end", "VDP1 timing: writes journaled",
       "SH2 block compile", "SH2 invalidations", "SH2 get_addr lookups",
       "[thread CPU] VDP1", "[thread CPU] VDP2 layers", "[thread CPU] sprite layer", "[thread CPU] compositing", "[layer CPU] NBG0", "[layer CPU] NBG1", "[layer CPU] NBG2", "[layer CPU] NBG3", "[layer CPU] RBG0",
       "[main CPU] sound queue drains", "[any CPU] queued sound work",

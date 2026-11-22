@@ -56,6 +56,7 @@
     (not only those that open with a clear) and logs each list where a write
     races a read; counts at exit with the variable set. */
 
+#include "yabprof.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -334,7 +335,17 @@ static struct
 
 static int Vdp1TimeWalkOn(void);
 
+static int Vdp1TimeWalkBody(int cover);
 static int Vdp1TimeWalk(int cover)
+{
+   int r;
+   YAB_PROF_BEGIN(PROF_VDP1T_WALK);
+   r = Vdp1TimeWalkBody(cover);
+   YAB_PROF_END(PROF_VDP1T_WALK);
+   return r;
+}
+
+static int Vdp1TimeWalkBody(int cover)
 {
    vdp1time_walk.addr = 0;
    vdp1time_walk.ret = 0xFFFFFFFF;
@@ -543,7 +554,15 @@ int Vdp1TimeDrawStart(void)
 }
 
 /* A VDP1 RAM write while a list is modelled as drawing, before it is made */
+static void Vdp1TimeWriteBody(u32 addr, int size);
 void Vdp1TimeWrite(u32 addr, int size)
+{
+   YAB_PROF_BEGIN(PROF_VDP1T_WRITE);
+   Vdp1TimeWriteBody(addr, size);
+   YAB_PROF_END(PROF_VDP1T_WRITE);
+}
+
+static void Vdp1TimeWriteBody(u32 addr, int size)
 {
    Vdp1TimeWr *w;
    int i;
@@ -582,8 +601,14 @@ static int Vdp1TimeExtend(void)
       return 0;
    /* the end command's entry stays (read as an end, by the time the writes made before it) and
       the walk reads it again as what it is now */
-   if (!Vdp1TimeWalkOn())
-      return 0;
+   {
+      int ok;
+      YAB_PROF_BEGIN(PROF_VDP1T_WALK);
+      ok = Vdp1TimeWalkOn();
+      YAB_PROF_END(PROF_VDP1T_WALK);
+      if (!ok)
+         return 0;
+   }
    Vdp1TimeToLines(from);
    vdp1time_end += vdp1time_start;
    return 1;
@@ -627,7 +652,15 @@ static void Vdp1TimeReaders(const Vdp1TimeWr *w, u32 a, int *before, int *after)
 /* The list has ended (or something needs the framebuffer, or the next list
    starts). A list that opens with a clear is drawn now, with VDP1 RAM as its
    commands read it; others were drawn at VBlank-OUT, as before. */
+static void Vdp1TimeFinishBody(void);
 void Vdp1TimeFinish(void)
+{
+   YAB_PROF_BEGIN(PROF_VDP1T_FINISH);
+   Vdp1TimeFinishBody();
+   YAB_PROF_END(PROF_VDP1T_FINISH);
+}
+
+static void Vdp1TimeFinishBody(void)
 {
    static u32 patch_addr[VDP1TIME_MAXWRITES * 4];
    static u8 patch_live[VDP1TIME_MAXWRITES * 4];
