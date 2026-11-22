@@ -50,6 +50,10 @@ DL_MEMORY_MAP = 1840
 DL_SIZE = DL_MEMORY_MAP + 8388608
 
 /* Address of a symbol, through the GOT (position-independent) */
+/* hash_table is addressed directly (jump_vaddr runs on every indirect jump): hidden, so the
+   linker places it in the core itself in every build, with or without link.T */
+	.hidden	hash_table
+
 .macro ldaddr reg, sym
 	adrp	\reg, :got:\sym
 	ldr	\reg, [\reg, #:got_lo12:\sym]
@@ -435,7 +439,8 @@ jump_vaddr_slave:
 	.global	jump_vaddr
 	.type	jump_vaddr, %function
 jump_vaddr:
-	ldaddr	x1, hash_table
+	adrp	x1, hash_table
+	add	x1, x1, #:lo12:hash_table
 	eor	w2, w0, w0, lsr #16
 	and	w2, w2, #0xffff
 	add	x1, x1, x2, lsl #5
