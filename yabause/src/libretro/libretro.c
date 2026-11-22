@@ -788,10 +788,10 @@ void retro_get_system_info(struct retro_system_info *info)
 #endif
 #ifdef YABANJIN_DEV
    info->library_name     = "Yabanjin Dev";
-   info->library_version  = "0.4-dev (Yabause 0.9.15)" GIT_VERSION;
+   info->library_version  = "0.5.0-dev (Yabause 0.9.15)" GIT_VERSION;
 #else
    info->library_name     = "Yabanjin";
-   info->library_version  = "0.4 (Yabause 0.9.15)" GIT_VERSION;
+   info->library_version  = "0.5.0 (Yabause 0.9.15)" GIT_VERSION;
 #endif
    info->need_fullpath    = true;
    info->block_extract    = true;

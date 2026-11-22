@@ -6,7 +6,7 @@ corename = "Yabanjin"
 categories = "Emulator"
 license = "GPLv2"
 permissions = ""
-display_version = "0.4"
+display_version = "0.5.0"
 
 # Hardware Information
 manufacturer = "Sega"
