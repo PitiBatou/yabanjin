@@ -3438,12 +3438,17 @@ scsp_reset (void)
 		slot->lfoemw = scsp_lfo_sawt_e;
     }
 
+  /* the DSP is reset with the chip (its program, coefficients and state), for
+     either model: a clock change (SMPC CKCHG352/320) resets the SCSP, and a
+     program kept from before went on writing its ring buffer (with RBP back
+     at 0) over the driver a game loads next (Fighters Megamix, with the DSP
+     running in the per-sample model) */
+  scsp_dsp_int_init();
+  scsp_dsp_program_dirty = 1;
 #ifndef NO_NEW_SCSP
   if (use_new_scsp)
      new_scsp_reset(&new_scsp);
-  else
 #endif
-     scsp_dsp_int_init();
 }
 
 void
