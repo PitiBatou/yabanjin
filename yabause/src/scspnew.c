@@ -1617,9 +1617,21 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
    }
 
    {
+      extern int scsp_dac18b;
       const s32 mv = master_volume(mvol);
       s32 l = (out[0] * mv) >> 8, r = (out[1] * mv) >> 8;
-      *out_l = l > 32767 ? 32767 : l < -32768 ? -32768 : l;
-      *out_r = r > 32767 ? 32767 : r < -32768 ? -32768 : r;
+      l = l > 32767 ? 32767 : l < -32768 ? -32768 : l;
+      r = r > 32767 ? 32767 : r < -32768 ? -32768 : r;
+      /* DAC18B: the 16-bit sum two bits up into the 18-bit DAC; taken back
+         as 16 bits it wraps, as in Mednafen (games that set it were 4 times
+         too quiet: Virtua Fighter 2's fights, Fighters Megamix) */
+      if (scsp_dac18b)
+      {
+         l = (s16)(u16)((u32)l << 2);
+         r = (s16)(u16)((u32)r << 2);
+      }
+      /* the analog output's level, as Mednafen's (x 27/32) */
+      *out_l = (s16)((l * 27 + 16) >> 5);
+      *out_r = (s16)((r * 27 + 16) >> 5);
    }
 }

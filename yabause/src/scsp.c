@@ -129,6 +129,8 @@
 #endif
 
 int use_new_scsp = 0;
+/* DAC18B (register 0x400 bit 8): the per-sample model's output, as Mednafen's */
+int scsp_dac18b = 0;
 /* d356's per-sample SCSP model: never switched on in the libretro build
    (use_new_scsp stays 0, and the recompiler's frame loop does not clock it:
    it would play silence); NO_NEW_SCSP leaves it out */
@@ -1286,6 +1288,7 @@ scsp_set_b (u32 a, u8 d)
     {
     case 0x00: // MEM4MB/DAC18B
       scsp.mem4b = (d >> 1) & 0x1;
+      scsp_dac18b = d & 0x1;
       if (scsp.mem4b)
         {
           M68K->SetFetch(0x000000, 0x080000, (pointer)SoundRam);
@@ -1452,6 +1455,7 @@ scsp_set_w (u32 a, u16 d)
     {
     case 0x00: // MEM4MB/DAC18B/VER/MVOL
       scsp.mem4b = (d >> 9) & 0x1;
+      scsp_dac18b = (d >> 8) & 0x1;
       scsp.mvol = d & 0xF;
       if (scsp.mem4b)
         {
@@ -3394,6 +3398,7 @@ scsp_reset (void)
   memset(scsp_reg, 0, 0x1000);
 
   scsp.mem4b     = 0;
+  scsp_dac18b    = 0;
   scsp.mvol      = 0;
   scsp.rbl       = 0;
   scsp.rbp       = 0;
