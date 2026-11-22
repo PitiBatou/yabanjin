@@ -182,6 +182,13 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   VDP1 timing for every list costs within 0.1 ms a frame (VF2 plays a different fight with it, not
   comparable); `-fno-fast-math` within 0.14 ms, inside two runs' spread; the sound thread at
   SCHED_BATCH or not, within 0.05 ms headless.
+- **`-fno-fast-math` changes pictures, not play (2026-11-23):** under QEMU, which repeats a run
+  exactly, b3ce73b6 changes pictures in ten of the 98 games (0.010-0.043 of the pixels: Lunar's
+  tree, an Area 51 enemy, Bug!, Virtua Cop, VF2, Fighting Vipers, Cyberbots and others); the commit
+  before it draws lat3's. Fast math turned off in the renderer's files alone (vidsoft.c,
+  vidsoftquad.c, vidshared.c, vidsoftkeep.c) draws the new pictures too, and in vdp1time.c alone the
+  old: the renderer's float steps round otherwise (Lunar's tree keeps its outline and picks other
+  texels), and the game plays the same. IEEE rounding is the one a build repeats, so it stays.
 - **Candidates from the profiles** (below, under Done: Profiled): the rotation layer split across
   threads by lines (Panzer Dragoon Saga's wait for it, 3.1 ms on one thread); Radiant Silvergun's
   HBlank capture (1.2 ms); a deeper SCU DSP interpreter rewrite, each instruction decoded once into
