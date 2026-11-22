@@ -9,8 +9,11 @@ test games are in the RikuGame workspace (`workbench/saturn`, `saturn/games/`).
 - **Deep Fear, the ladder room** (Bap, on the device, 2026-11-22, core 583e2d8f): the player's model is
   torn (stretched arms, smeared body polygons) and the AIR and HP labels are missing (their bars show);
   right in another emulator on the PC. The bench only reaches the first room and its menus, which draw
-  right. Next: diatom's auto state from that room replayed headless with this core and the one before
-  the sound and CD work, then against Mednafen; VDP1 (the model) and VDP2 (the labels' layer).
+  right. Also: after New Game the opening FMV's sound plays but its picture never shows (the stream
+  arrives; what it's drawn to doesn't show, as with the labels). Next: diatom's auto state from that
+  room replayed headless with this core and the one before the sound and CD work, and New Game with
+  no presses (the bench's Start/A presses skip movies), then against Mednafen; VDP1 (the model) and
+  VDP2 (the labels' layer, the movie's bitmap).
 - **Recompiler, LDC to SR:** the recompiler takes an interrupt one instruction early after LDC to
   SR (the SH-2 blocks interrupts for the instruction after LDC/LDS/STC/STS). No game known to need it.
 - **Saturn ports 2-4 empty until claimed** (diatom 727b738, on the card since 2026-11-19): Virtual
