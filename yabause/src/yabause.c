@@ -75,14 +75,10 @@
 yabsys_struct yabsys;
 const char *bupfilename = NULL;
 u64 tickfreq;
-char ssf_track_name[256] = { 0 };
-char ssf_artist[256] = { 0 };
 
 #define SCSP_FRACTIONAL_BITS 20
 u32 saved_scsp_cycles = 0;//fixed point
 u32 saved_m68k_cycles = 0;//fixed point
-u32 saved_sh1_cycles = 0;
-u32 saved_cdd_cycles = 0;
 //////////////////////////////////////////////////////////////////////////////
 
 #ifndef NO_CLI
@@ -133,21 +129,9 @@ int YabauseInit(yabauseinit_struct *init)
    // Need to set this first, so init routines see it
    yabsys.UseThreads = init->usethreads;
    yabsys.NumThreads = init->numthreads;
-   yabsys.use_cd_block_lle = init->use_cd_block_lle;
-   /* built without the low-level CD block (the SH-1 and its firmware) */
-   yabsys.use_cd_block_lle = 0;
-   if (yabsys.use_cd_block_lle)
-   {
-      yabsys.use_sh2_dma_timing = 1;
-      yabsys.use_scu_dma_timing = 1;
-      yabsys.sh2_cache_enabled = 1;
-   }
-   else
-   {
-      yabsys.use_sh2_dma_timing = init->use_sh2_dma_timing;
-      yabsys.use_scu_dma_timing = init->use_scu_dma_timing;
-      yabsys.sh2_cache_enabled = init->sh2_cache_enabled;
-   }
+   yabsys.use_sh2_dma_timing = init->use_sh2_dma_timing;
+   yabsys.use_scu_dma_timing = init->use_scu_dma_timing;
+   yabsys.sh2_cache_enabled = init->sh2_cache_enabled;
 
    // Initialize both cpu's
    if (SH2Init(init->sh2coretype) != 0)
@@ -194,65 +178,12 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   if ((SH1Rom = T2MemoryInit(0x10000)) == NULL)
-      return -1;
-
-   if ((SH1Dram = T2MemoryInit(0x80000)) == NULL)
-      return -1;
-
-   if ((SH1MpegRom = T2MemoryInit(0x80000)) == NULL)
-      return -1;
-
-   // Initialize CD Block 
-   if (init->use_cd_block_lle)
-   {
-#if defined(SH2_DYNAREC)
-      if (init->sh1coretype == SH2CORE_DYNAREC)
-      {
-         YabSetError(YAB_ERR_CANNOTINIT, _("SH1. Dynarec core not supported for SH1 emulation."));
-         return -1;
-      }
-#endif
-
-      if (SH1Init(init->sh1coretype) != 0)
-      {
-         YabSetError(YAB_ERR_CANNOTINIT, _("SH1"));
-         return -1;
-      }
-      else
-      {
-         if (init->sh1rompath != NULL && strlen(init->sh1rompath))
-         {
-            if (LoadSH1Rom(init->sh1rompath) != 0)
-            {
-               YabSetError(YAB_ERR_FILENOTFOUND, (void *)init->sh1rompath);
-               return -2;
-            }
-         }
-         else
-         {
-            YabSetError(YAB_ERR_CANNOTINIT, _("CD Block. It needs a SH1 ROM Defined."));
-            return -1;
-         }
-
-         if (init->mpegpath != NULL && strlen(init->mpegpath))
-         {
-            if (LoadMpegRom(init->mpegpath) != 0)
-            {
-               YabSetError(YAB_ERR_FILENOTFOUND, (void *)init->mpegpath);
-               return -2;
-            }
-         }
-      }
-   }
-
    if (Cs2Init(init->carttype, init->cdcoretype, init->cdpath, init->mpegpath, init->modemip, init->modemport) != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("CS2"));
       return -1;
    }
 
-   yabsys.use_scu_dsp_jit = init->use_scu_dsp_jit;
 
    if (ScuInit() != 0)
    {
@@ -296,7 +227,7 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   MappedMemoryInit(MSH2, SSH2, SH1);
+   MappedMemoryInit(MSH2, SSH2);
    YabauseSetVideoFormat(init->videoformattype);
    YabauseChangeTiming(CLKTYPE_26MHZ);
    yabsys.DecilineMode = 1;
@@ -330,12 +261,6 @@ int YabauseInit(yabauseinit_struct *init)
    }
    else
       yabsys.emulatebios = 1;
-
-   if (yabsys.emulatebios && yabsys.use_cd_block_lle)
-   {
-      YabSetError(YAB_ERR_CANNOTINIT, _("CD Block. A real bios must be defined and enabled for CD Block LLE. Emulated bios not supported."));
-      return -1;
-   }
 
    yabsys.usequickload = 0;
 
@@ -382,7 +307,6 @@ int YabauseInit(yabauseinit_struct *init)
       VIDSoftSetNumPriorityThreads(0);
    }
 
-   yabsys.use_scsp_dsp_jit = init->use_scsp_dsp_dynarec;
 
    scsp_set_use_new(init->use_new_scsp);
 
@@ -429,17 +353,6 @@ void YabauseDeInit(void) {
    }
    BupRam = NULL;
 
-   /* The CD block's SH-1 memory, allocated by every YabauseInit */
-   if (SH1Rom)
-      T2MemoryDeInit(SH1Rom);
-   SH1Rom = NULL;
-   if (SH1Dram)
-      T2MemoryDeInit(SH1Dram);
-   SH1Dram = NULL;
-   if (SH1MpegRom)
-      T2MemoryDeInit(SH1MpegRom);
-   SH1MpegRom = NULL;
-
    CartDeInit();
    Cs2DeInit();
    ScuDeInit();
@@ -471,8 +384,6 @@ void YabauseResetNoLoad(void) {
 
    // Reset CS0 area here
    // Reset CS1 area here
-   if (yabsys.use_cd_block_lle)
-      SH2Reset(SH1);
    Cs2Reset();
    ScuReset();
    ScspReset();
@@ -481,18 +392,11 @@ void YabauseResetNoLoad(void) {
    SmpcReset();
 
    SH2PowerOn(MSH2);
-   if (yabsys.use_cd_block_lle)
-   {
-      SH2PowerOn(SH1);
-   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 void YabauseReset(void) {
-
-   if (yabsys.playing_ssf)
-      yabsys.playing_ssf = 0;
 
    YabauseResetNoLoad();
 
@@ -573,12 +477,11 @@ int YabauseEmulate(void) {
       yabsys.DecilineMode ? yabsys.DecilineUsec : yabsys.DecilineUsec * 10;
    unsigned int m68kcycles;       // Integral M68k cycles per call
    unsigned int m68kcenticycles;  // 1/100 M68k cycles per call
-	u32 m68k_cycles_per_deciline, scsp_cycles_per_deciline, sh1_cycles_per_deciline, cdd_cycles_per_deciline;
+	u32 m68k_cycles_per_deciline, scsp_cycles_per_deciline;
 	int lines, frames = 0;
 
    m68k_cycles_per_deciline = 0;
    scsp_cycles_per_deciline = 0;
-   sh1_cycles_per_deciline = 0;
 
    lines = 0;
    frames = 0;
@@ -594,11 +497,6 @@ int YabauseEmulate(void) {
       frames = 60;
    }
 
-   if (yabsys.use_cd_block_lle)
-   {
-      sh1_cycles_per_deciline = get_cycles_per_line_division(20 * 1000000, frames, lines, 10);//20mhz
-      cdd_cycles_per_deciline = get_cycles_per_line_division(1000000, frames, lines, 10);//timing is now in usec
-   }
    if(use_new_scsp)
    {
       scsp_cycles_per_deciline = get_cycles_per_line_division(44100 * 512, frames, lines, 10);
@@ -648,17 +546,14 @@ int YabauseEmulate(void) {
          sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
          yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
 
-         if (!yabsys.playing_ssf)
-         {
-            PROFILE_START("MSH2");
-            SH2Exec(MSH2, sh2cycles);
-            PROFILE_STOP("MSH2");
+         PROFILE_START("MSH2");
+         SH2Exec(MSH2, sh2cycles);
+         PROFILE_STOP("MSH2");
 
-            PROFILE_START("SSH2");
-            if (yabsys.IsSSH2Running)
-               SH2Exec(SSH2, sh2cycles);
-            PROFILE_STOP("SSH2");
-         }
+         PROFILE_START("SSH2");
+         if (yabsys.IsSSH2Running)
+            SH2Exec(SSH2, sh2cycles);
+         PROFILE_STOP("SSH2");
 
 
          yabsys.DecilineCount++;
@@ -681,31 +576,25 @@ int YabauseEmulate(void) {
          yabsys.SH2CycleFrac += cyclesinc;
          sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
          yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
-         if (!yabsys.playing_ssf)
-         {
-            PROFILE_START("MSH2");
-            SH2Exec(MSH2, sh2cycles - decilinecycles);
-            PROFILE_STOP("MSH2");
-            PROFILE_START("SSH2");
-            if (yabsys.IsSSH2Running)
-               SH2Exec(SSH2, sh2cycles - decilinecycles);
-            PROFILE_STOP("SSH2");
-         }
+         PROFILE_START("MSH2");
+         SH2Exec(MSH2, sh2cycles - decilinecycles);
+         PROFILE_STOP("MSH2");
+         PROFILE_START("SSH2");
+         if (yabsys.IsSSH2Running)
+            SH2Exec(SSH2, sh2cycles - decilinecycles);
+         PROFILE_STOP("SSH2");
 
          PROFILE_START("hblankin");
          Vdp2HBlankIN();
          PROFILE_STOP("hblankin");
 
-         if (!yabsys.playing_ssf)
-         {
-            PROFILE_START("MSH2");
-            SH2Exec(MSH2, decilinecycles);
-            PROFILE_STOP("MSH2");
-            PROFILE_START("SSH2");
-            if (yabsys.IsSSH2Running)
-               SH2Exec(SSH2, decilinecycles);
-            PROFILE_STOP("SSH2");
-         }
+         PROFILE_START("MSH2");
+         SH2Exec(MSH2, decilinecycles);
+         PROFILE_STOP("MSH2");
+         PROFILE_START("SSH2");
+         if (yabsys.IsSSH2Running)
+            SH2Exec(SSH2, decilinecycles);
+         PROFILE_STOP("SSH2");
 
 
          PROFILE_START("SCU");
@@ -782,20 +671,6 @@ int YabauseEmulate(void) {
 
          /* the per-sample SCSP's samples are made a line at a time (ScspExec) */
          (void)scsp_integer_part;
-      }
-      if(yabsys.use_cd_block_lle)
-      {
-         u32 sh1_integer_part = 0;
-         u32 cdd_integer_part = 0;
-         saved_sh1_cycles += sh1_cycles_per_deciline;
-         sh1_integer_part = saved_sh1_cycles >> SCSP_FRACTIONAL_BITS;
-         //sh1_exec(&sh1_cxt, sh1_integer_part);
-         SH2Exec(SH1, sh1_integer_part);
-         saved_sh1_cycles -= sh1_integer_part << SCSP_FRACTIONAL_BITS;
-         
-         saved_cdd_cycles += cdd_cycles_per_deciline;
-         cdd_integer_part = saved_cdd_cycles >> SCSP_FRACTIONAL_BITS;
-         saved_cdd_cycles -= cdd_integer_part << SCSP_FRACTIONAL_BITS;
       }
 
       PROFILE_STOP("Total Emulation");

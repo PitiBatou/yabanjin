@@ -120,27 +120,6 @@ int sh2_check_wait(SH2_struct * sh, u32 addr, int size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static u32 FASTCALL FetchSH1Rom(SH2_struct *sh, u32 addr)
-{
-	return T2ReadWord(SH1Rom, addr & 0xFFFF);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static u32 FASTCALL FetchSH1Dram(SH2_struct *sh, u32 addr)
-{
-	return T2ReadWord(SH1Dram, addr & 0x7FFFF);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static u32 FASTCALL FetchSH1MpegRom(SH2_struct *sh, u32 addr)
-{
-	return T2ReadWord(SH1MpegRom, addr & 0x7FFF);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 static u32 FASTCALL FetchBios(SH2_struct *sh, u32 addr)
 {
    if (yabsys.sh2_cache_enabled)
@@ -2376,21 +2355,16 @@ static opcodefunc decode(enum SHMODELTYPE model, u16 instruction)
                }
      
             case 3:
-               if (model == SHMT_SH1)
-                  return &SH2undecoded;
-               else
+               switch (INSTRUCTION_C(instruction))
                {
-                  switch (INSTRUCTION_C(instruction))
-                  {
-                     case 0: return &SH2bsrf;
-                     case 2: return &SH2braf;
-                     default: return &SH2undecoded;
-                  }
+                  case 0: return &SH2bsrf;
+                  case 2: return &SH2braf;
+                  default: return &SH2undecoded;
                }
             case 4: return &SH2movbs0;
             case 5: return &SH2movws0;
             case 6: return &SH2movls0;
-            case 7: return model == SHMT_SH1 ? &SH2undecoded : &SH2mull;
+            case 7: return &SH2mull;
             case 8:
                switch (INSTRUCTION_C(instruction))
                {
@@ -2426,7 +2400,7 @@ static opcodefunc decode(enum SHMODELTYPE model, u16 instruction)
             case 12: return &SH2movbl0;
             case 13: return &SH2movwl0;
             case 14: return &SH2movll0;
-            case 15: return model == SHMT_SH1 ? &SH2undecoded : &SH2macl;
+            case 15: return &SH2macl;
             default: return &SH2undecoded;
          }
    
@@ -2459,14 +2433,14 @@ static opcodefunc decode(enum SHMODELTYPE model, u16 instruction)
             case 2:  return &SH2cmphs;
             case 3:  return &SH2cmpge;
             case 4:  return &SH2div1;
-            case 5:  return model == SHMT_SH1 ? &SH2undecoded : &SH2dmulu;
+            case 5:  return &SH2dmulu;
             case 6:  return &SH2cmphi;
             case 7:  return &SH2cmpgt;
             case 8:  return &SH2sub;
             case 10: return &SH2subc;
             case 11: return &SH2subv;
             case 12: return &SH2add;
-            case 13: return model == SHMT_SH1 ? &SH2undecoded : &SH2dmuls;
+            case 13: return &SH2dmuls;
             case 14: return &SH2addc;
             case 15: return &SH2addv;
             default: return &SH2undecoded;
@@ -2479,7 +2453,7 @@ static opcodefunc decode(enum SHMODELTYPE model, u16 instruction)
                switch(INSTRUCTION_C(instruction))
                {
                   case 0: return &SH2shll;
-                  case 1: return model == SHMT_SH1 ? &SH2undecoded : &SH2dt;
+                  case 1: return &SH2dt;
                   case 2: return &SH2shal;
                   default: return &SH2undecoded;
                }
@@ -2614,8 +2588,8 @@ static opcodefunc decode(enum SHMODELTYPE model, u16 instruction)
             case 8:  return &SH2cmpim;
             case 9:  return &SH2bt;
             case 11: return &SH2bf;
-            case 13: return model == SHMT_SH1 ? &SH2undecoded : &SH2bts;
-            case 15: return model == SHMT_SH1 ? &SH2undecoded : &SH2bfs;
+            case 13: return &SH2bts;
+            case 15: return &SH2bfs;
             default: return &SH2undecoded;
          }   
       case 9: return &SH2movwi;
@@ -2664,34 +2638,7 @@ int SH2InterpreterInit(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh)
 			ssh->opcodes[i] = msh->opcodes[i];
 	}
 
-   if (model == SHMT_SH1)
-   {
-      for (i = 0; i < 0x100; i++)
-      {
-         switch (i)
-         {
-            case 0x000: // Rom              
-               msh->fetchlist[i] = FetchSH1Rom;
-               break;
-            case 0x090: // Dram
-               msh->fetchlist[i] = FetchSH1Dram;
-               break;
-            case 0x0F0: // MPEG Rom
-               msh->fetchlist[i] = FetchSH1MpegRom;
-               break;
-            default:
-               msh->fetchlist[i] = FetchInvalid;
-               break;
-         }
-      }
-
-      SH2ClearCodeBreakpoints(SH1);
-      SH2ClearMemoryBreakpoints(SH1);
-      SH1->breakpointEnabled = 0;
-      SH1->backtraceEnabled = 0;
-      SH1->stepOverOut.enabled = 0;
-   }
-   else if (model == SHMT_SH2)
+   if (model == SHMT_SH2)
    {
       for (i = 0; i < 0x100; i++)
       {
@@ -2754,12 +2701,7 @@ int SH2InterpreterInit(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh)
 int SH2DebugInterpreterInit(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh) {
 
   SH2InterpreterInit(model,msh,ssh);
-  if (model == SHMT_SH1)
-  {
-    SH1->breakpointEnabled = 1;
-    SH1->backtraceEnabled = 1;
-  }
-  else if (model == SHMT_SH2)
+  if (model == SHMT_SH2)
   {
     MSH2->breakpointEnabled = 1;
     SSH2->breakpointEnabled = 1;  
@@ -2933,7 +2875,7 @@ FASTCALL void SH2InterpreterExec(SH2_struct *context, u32 cycles)
 {
    SH2HandleInterrupts(context);
 
-   if ((!yabsys.sh2_cache_enabled) && (context->model != SHMT_SH1))
+   if (!yabsys.sh2_cache_enabled)
    {
       if (context->isIdle)
          SH2idleParse(context, cycles);

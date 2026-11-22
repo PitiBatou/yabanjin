@@ -356,28 +356,6 @@ typedef struct
 
 typedef struct SH2Interface_struct SH2Interface_struct;
 
-/* Registers of the Play! JIT, which is gone; SH2_struct keeps the space, so its layout (and
-   the save states written from it) stay as they were */
-struct Sh2JitContext
-{
-   u32 r[16];
-   u32 sr;
-   u32 gbr;
-   u32 vbr;
-   u32 mach;
-   u32 macl;
-   u32 pr;
-   u32 pc;
-   s32 cycles;
-
-   u32 tmp0, tmp1;
-
-   s32 HH, HL, LH, LL;
-
-   s32 dest, src, ans;
-};
-
-
 struct SH2_struct
 {
    struct SH2Interface_struct *core;
@@ -404,8 +382,6 @@ struct SH2_struct
 
    sh2regs_struct regs;
    Onchip_struct onchip;
-
-   struct Sh2JitContext jit;
 
    struct
    {
@@ -495,15 +471,12 @@ struct SH2Interface_struct
    void (*WriteNotify)(u32 start, u32 length);
 };
 
-extern SH2_struct *SH1;
 extern SH2_struct *MSH2;
 extern SH2_struct *SSH2;
 extern int sh2_dmac_active;
 extern SH2Interface_struct *SH2Core;
 
-int SH1Init(int coreid);
 int SH2Init(int coreid);
-void SH1DeInit(void);
 void SH2DeInit(void);
 void SH2Reset(SH2_struct *context);
 void SH2PowerOn(SH2_struct *context);

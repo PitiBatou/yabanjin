@@ -63,9 +63,6 @@
 
 //////////////////////////////////////////////////////////////////////////////
 
-u8 *SH1Rom;
-u8 *SH1Dram;
-u8 *SH1MpegRom;
 
 u8 *HighWram;
 u8 *LowWram;
@@ -625,7 +622,7 @@ void MappedMemoryCartChanged(void)
                                            CartridgeArea->Cs0WriteLong);
 }
 
-void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
+void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2)
 {
    SH2_struct *sh2[2] = { msh2, ssh2 };
    int i;
@@ -758,17 +755,6 @@ void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
                                            &Sh2HighWramMemoryWriteByte,
                                            &Sh2HighWramMemoryWriteWord,
                                            &Sh2HighWramMemoryWriteLong);
-   }
-
-   if (yabsys.use_cd_block_lle)
-   {
-      // SH1
-      FillMemoryArea(sh1, 0x000, 0xFFF, &Sh2UnhandledMemoryReadByte,
-                                        &Sh2UnhandledMemoryReadWord,
-                                        &Sh2UnhandledMemoryReadLong,
-                                        &Sh2UnhandledMemoryWriteByte,
-                                        &Sh2UnhandledMemoryWriteWord,
-                                        &Sh2UnhandledMemoryWriteLong);
    }
 }
 
@@ -1248,19 +1234,6 @@ void MappedMemoryLoadExec(const char *filename, u32 pc)
    SH2SetRegisters(MSH2, &MSH2->regs);
 }
 
-//////////////////////////////////////////////////////////////////////////////
-
-int LoadSH1Rom(const char *filename)
-{
-   return T123Load(SH1Rom, 0x10000, 2, filename);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-int LoadMpegRom(const char *filename)
-{
-   return T123Load(SH1MpegRom, 0x80000, 2, filename);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

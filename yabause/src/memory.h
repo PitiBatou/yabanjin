@@ -341,7 +341,7 @@ static INLINE void DummyWriteLong(Dummy UNUSED * d, u32 UNUSED a, u32 UNUSED v) 
 #ifdef __cplusplus
 extern "C" {
 #endif
-void MappedMemoryInit(SH2_struct *msh1, SH2_struct *ssh2, SH2_struct *sh1);
+void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2);
 void MappedMemoryCartChanged(void);
 
 u8 FASTCALL MappedMemoryReadByteCacheEnabled(SH2_struct *sh, u32 addr);
@@ -361,9 +361,6 @@ void FASTCALL MappedMemoryWriteLongNocache(SH2_struct *sh, u32 addr, u32 val);
 }
 #endif
 
-extern u8 *SH1Rom;
-extern u8 *SH1Dram;
-extern u8 *SH1MpegRom;
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -412,8 +409,6 @@ int MappedMemoryLoad(SH2_struct *sh, const char *filename, u32 addr);
 int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size);
 void MappedMemoryLoadExec(const char *filename, u32 pc);
 
-int LoadSH1Rom(const char *filename);
-int LoadMpegRom(const char *filename);
 int LoadBios(const char *filename);
 int LoadBackupRam(const char *filename);
 void FormatBackupRam(void *mem, u32 size);

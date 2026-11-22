@@ -59,7 +59,7 @@ Each commit says what it changes, why, and what was checked.
   (`scsp_dsp_a64.c`; Burning Rangers 1.3 ms a frame faster at 1.104 GHz), and its SHIFT 3 passes
   the accumulator through; FNS is 11 bits, bit
   10 flipping the implied leading 1.
-- **Memory:** the SH-1 buffers and replaced OSD messages are freed; buffers kept for the next game
+- **Memory:** the CD block's SH-1 and its 1 MB of buffers are gone; replaced OSD messages are freed; buffers kept for the next game
   (Titan's, the recompiler's code buffer and memory map) give their pages back between games.
 - **libretro:** the disc list is emptied on unload; the cartridge each listed game needs, by
   product code (ROM cartridges from the system folder; RAM sizes from Mednafen's and Ymir's

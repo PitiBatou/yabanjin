@@ -39,18 +39,12 @@
 #include "smpc.h"
 #include "scu.h"
 
-// SH1/SH2 differences
-// SH1's mac.w operates at a smaller precision. 16x16+42 instead of 16x16+64
-// SH1 is missing the following instructions: bf/s, braf, bsrf, bt/s, dmuls.l, dmulu.l, dt, mac.l, mul.l
-
 #if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
 
-SH2_struct *SH1=NULL;
 SH2_struct *MSH2=NULL;
 SH2_struct *SSH2=NULL;
-SH2Interface_struct *SH1Core=NULL;
 SH2Interface_struct *SH2Core=NULL;
 extern SH2Interface_struct *SH2CoreList[];
 
@@ -59,15 +53,6 @@ void FRTExec(SH2_struct *sh, u32 cycles);
 void WDTExec(SH2_struct *sh, u32 cycles);
 u8 SCIReceiveByte(void);
 void SCITransmitByte(u8);
-
-//////////////////////////////////////////////////////////////////////////////
-
-int SH1Init(int coreid)
-{
-   /* built without the low-level CD block */
-   (void)coreid;
-   return -1;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -151,22 +136,6 @@ int SH2Init(int coreid)
 
    MSH2->core = SSH2->core = SH2Core;
    return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void SH1DeInit()
-{
-   if (SH1Core)
-      SH1Core->DeInit();
-   SH1Core = NULL;
-
-   if (SH1)
-   {
-      SH2TrackInfLoopDeInit(SH1);
-      free(SH1);
-   }
-   SH1 = NULL;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2823,20 +2792,13 @@ int SH2SaveState(SH2_struct *context, void ** stream)
    int offset;
    sh2regs_struct regs;
 
-	if (context->model == SHMT_SH1)
+	// Write header
+	if (context->isslave == 0)
+		offset = MemStateWriteHeader(stream, "MSH2", 1);
+	else
 	{
-		offset = MemStateWriteHeader(stream, "SH1 ", 1);
-	}
-	else if (context->model == SHMT_SH2)
-	{
-		// Write header
-		if (context->isslave == 0)
-			offset = MemStateWriteHeader(stream, "MSH2", 1);
-		else
-		{
-			offset = MemStateWriteHeader(stream, "SSH2", 1);
-			MemStateWrite((void *)&yabsys.IsSSH2Running, 1, 1, stream);
-		}
+		offset = MemStateWriteHeader(stream, "SSH2", 1);
+		MemStateWrite((void *)&yabsys.IsSSH2Running, 1, 1, stream);
 	}
 
    // Write registers
