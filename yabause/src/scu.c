@@ -1575,6 +1575,31 @@ void ScuDecilineTick(u32 cycles)
    ScuDmaEndTick(cycles);
 }
 
+/* The SCU's three buses: A (cartridge, CD block), B (VDP1, VDP2, SCSP) and C
+   (high work RAM). A transfer reads one bus and writes another; any other
+   address (the BIOS ROM, low work RAM) or a same-bus transfer is refused, as
+   in Mednafen's StartDMATransfer. Deep Fear flushes its sprite queue once
+   before setting it up, a copy from address 0 to VDP1's first command: copied,
+   the BIOS's reset vectors became a call into an empty list, and its movie
+   never showed. */
+static int ScuDmaBus(u32 addr)
+{
+   addr &= 0x07FFFFFF;
+   if (addr >= 0x02000000 && addr <= 0x058FFFFF)
+      return 0;
+   if (addr >= 0x05A00000 && addr <= 0x05FBFFFF)
+      return 1;
+   if (addr >= 0x06000000)
+      return 2;
+   return -1;
+}
+
+static int ScuDmaLegal(u32 read, u32 write)
+{
+   int rb = ScuDmaBus(read), wb = ScuDmaBus(write);
+   return rb >= 0 && wb >= 0 && rb != wb;
+}
+
 static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
    u8 ReadAdd, WriteAdd;
 
@@ -1629,6 +1654,15 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
    if (dmainfo->ModeAddressUpdate & 0x1000000) {
       // Indirect DMA
       u32 bytes = 0, table = dmainfo->WriteAddress;
+      int started = 0;
+
+      /* A table off the buses runs nothing; an illegal first entry stops the
+         list before it starts (no end interrupt); a later one is skipped. */
+      if (ScuDmaBus(table) < 0)
+      {
+         ScuDmaNow.active = 0;
+         return;
+      }
 
       for (;;) {
          u32 ThisTransferSize = MappedMemoryReadLongNocache(MSH2,dmainfo->WriteAddress);
@@ -1658,8 +1692,18 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
          ScuDmaNow.entries++;
 
          //LOG("SCU Indirect DMA: src %08x, dst %08x, size = %08x\n", ThisReadAddress, ThisWriteAddress, ThisTransferSize);
-         DoDMA(ThisReadAddress & 0x7FFFFFFF, ReadAdd, ThisWriteAddress,
-               WriteAdd, ThisTransferSize);
+         if (ScuDmaLegal(ThisReadAddress, ThisWriteAddress))
+         {
+            DoDMA(ThisReadAddress & 0x7FFFFFFF, ReadAdd, ThisWriteAddress,
+                  WriteAdd, ThisTransferSize);
+            started = 1;
+         }
+         else
+         {
+            bytes -= ThisTransferSize;
+            if (!started)
+               break;
+         }
 
          if (ThisReadAddress & 0x80000000)
             break;
@@ -1670,7 +1714,8 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
       ScuDmaTestMax(ScuDmaNow.entries, bytes);
 #endif
 
-      ScuDmaEndLater(dmainfo->mode, bytes);
+      if (started)
+         ScuDmaEndLater(dmainfo->mode, bytes);
    }
    else {
       // Direct DMA
@@ -1691,6 +1736,13 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
       ScuDmaNow.read = dmainfo->ReadAddress;
       ScuDmaNow.write = dmainfo->WriteAddress;
       ScuDmaNow.count = dmainfo->TransferNumber;
+      if (!ScuDmaLegal(dmainfo->ReadAddress, dmainfo->WriteAddress))
+      {
+         /* Refused: nothing copied, no end interrupt, the illegal-DMA one */
+         ScuDmaNow.active = 0;
+         ScuSendDMAIllegal();
+         return;
+      }
       DoDMA(dmainfo->ReadAddress, ReadAdd, dmainfo->WriteAddress, WriteAdd,
             dmainfo->TransferNumber);
 
