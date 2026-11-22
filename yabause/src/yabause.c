@@ -869,12 +869,8 @@ int YabauseEmulate(void) {
          M68KExec(m68k_integer_part);
          saved_m68k_cycles -= m68k_integer_part << SCSP_FRACTIONAL_BITS;
 
-         saved_scsp_cycles += scsp_cycles_per_deciline;
-         scsp_integer_part = saved_scsp_cycles >> SCSP_FRACTIONAL_BITS;
-#ifndef NO_NEW_SCSP
-         new_scsp_exec(scsp_integer_part);
-#endif
-         saved_scsp_cycles -= scsp_integer_part << SCSP_FRACTIONAL_BITS;
+         /* the per-sample SCSP's samples are made a line at a time (ScspExec) */
+         (void)scsp_integer_part;
       }
 #endif
       if(yabsys.use_cd_block_lle)

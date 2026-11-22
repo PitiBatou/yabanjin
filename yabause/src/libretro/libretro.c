@@ -1987,7 +1987,8 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
    yinit.buppath              = bup_path;
-   yinit.use_new_scsp         = 0;
+   /* the per-sample SCSP (scspnew.c): YAB_NEW_SCSP=1, for trials */
+   yinit.use_new_scsp         = getenv("YAB_NEW_SCSP") && getenv("YAB_NEW_SCSP")[0] == '1';
    yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
    yinit.frameskip            = 0; /* see init_frameskip() */

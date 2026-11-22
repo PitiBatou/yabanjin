@@ -11,9 +11,6 @@ ZLIB_DIR := $(LIBCHDR_DIR)/deps/zlib-1.2.11
 # ygr.c, cd_drive.c, mpeg_card.c) is left out: the high-level one (cs2.c)
 # serves every game
 FLAGS += -DNO_CD_LLE
-# The SCSP's per-sample model (d356's "new SCSP") is left out: never
-# switched on here, and not clocked by the recompiler's frame loop
-FLAGS += -DNO_NEW_SCSP
 FLAGS += -D__LIBRETRO__ -DNO_CLI -DHAVE_SYS_TIME_H -DHAVE_GETTIMEOFDAY -DHAVE_STDINT_H=1 -DVERSION=\"0.9.15\"
 
 INCLUDE_DIRS := $(CORE_DIR) \
@@ -114,7 +111,7 @@ ifeq ($(USE_SCSP2), 1)
 	FLAGS += -DUSE_SCSP2=1
 	SOURCES_C += $(SOURCE_DIR)/scsp2.c
 else
-	SOURCES_C += $(SOURCE_DIR)/scsp.c
+	SOURCES_C += $(SOURCE_DIR)/scsp.c $(SOURCE_DIR)/scspnew.c
 endif
 
 ifeq ($(ARCH_IS_WINDOWS), 1)

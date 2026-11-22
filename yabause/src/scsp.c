@@ -4190,7 +4190,13 @@ M68KExecInline (s32 cycles)
 // delivered at the next drain, and the pipeline then turns itself off for
 // the session. YAB_M68K_THREAD=0/1 overrides the option (tests).
 
-enum { M68KQ_TIMER, M68KQ_TIMER_ONLY, M68KQ_GEN, M68KQ_EXEC, M68KQ_EXECS };
+enum { M68KQ_TIMER, M68KQ_TIMER_ONLY, M68KQ_GEN, M68KQ_EXEC, M68KQ_EXECS,
+       M68KQ_NEWGEN,   /* a line of the per-sample model: count | CD count << 4 | CD start / 4 << 8 */
+       M68KQ_NEWOUT }; /* the frame's samples of the per-sample model (arg = slot of m68kq_gen) */
+#ifndef NO_NEW_SCSP
+static void new_scsp_run_samples(u32 n, u32 cdn, u32 start);
+void new_scsp_update_samples(s32 *bufL, s32 *bufR, int scspsoundlen);
+#endif
 /* the frame's sample rendering, queued (M68KQ_GEN, arg = slot) */
 #define M68KQ_GENS 8
 static struct { u32 pos, len, cdstart, cdlen; } m68kq_gen[M68KQ_GENS];
@@ -4244,6 +4250,21 @@ M68KQueueRunOne (void)
   case M68KQ_TIMER_ONLY:
     scsp_update_timer(arg);
     break;
+#ifndef NO_NEW_SCSP
+  case M68KQ_NEWGEN:
+    new_scsp_run_samples(arg & 15, (arg >> 4) & 15, ((u32)arg >> 8) * 4);
+    break;
+  case M68KQ_NEWOUT:
+  {
+    u32 g = arg % M68KQ_GENS;
+    s32 *bufL = (s32 *)&scspchannel[0].data32[m68kq_gen[g].pos];
+    s32 *bufR = (s32 *)&scspchannel[1].data32[m68kq_gen[g].pos];
+    memset(bufL, 0, sizeof(u32) * m68kq_gen[g].len);
+    memset(bufR, 0, sizeof(u32) * m68kq_gen[g].len);
+    new_scsp_update_samples(bufL, bufR, m68kq_gen[g].len);
+    break;
+  }
+#endif
   case M68KQ_GEN:
   {
     u32 g = arg % M68KQ_GENS;
@@ -4517,54 +4538,30 @@ M68KPayOwed (void)
 }
 
 #ifndef NO_NEW_SCSP
-void new_scsp_run_sample()
+/* n samples of the per-sample model (scspnew.c), the timers stepped a sample at a
+   time, the first cdn with their CD input from cddabuf at start (scsp_take_cdda) */
+static void new_scsp_run_samples(u32 n, u32 cdn, u32 start)
 {
-   s32 temp = cdda_next_in - cdda_out_left;
-   s32 outpos = (temp < 0) ? temp + sizeof(cddabuf.data) : temp;
-   u8 *buf = &cddabuf.data[outpos];
-
-   s16 out_l = 0;
-   s16 out_r = 0;
-
-   s16 cd_in_l = 0;
-   s16 cd_in_r = 0;
-
-   if ((s32)cdda_out_left > 0)
+   u32 i;
+   for (i = 0; i < n; i++)
    {
-      cd_in_l = (s16)((buf[1] << 8) | buf[0]);
-      cd_in_r = (s16)((buf[3] << 8) | buf[2]);
-
-      cdda_out_left -= 4;
+      s16 out_l = 0, out_r = 0, cd_l = 0, cd_r = 0;
+      if (i < cdn)
+      {
+         const u8 *buf = &cddabuf.data[(start + i * 4) % sizeof(cddabuf.data)];
+         cd_l = (s16)((buf[1] << 8) | buf[0]);
+         cd_r = (s16)((buf[3] << 8) | buf[2]);
+      }
+      scsp_update_timer(1);
+      generate_sample(&new_scsp, scsp.rbp, scsp.rbl, &out_l, &out_r, scsp.mvol, cd_l, cd_r);
+      if (new_scsp_outbuf_pos < 900)
+      {
+         new_scsp_outbuf_l[new_scsp_outbuf_pos] = out_l;
+         new_scsp_outbuf_r[new_scsp_outbuf_pos] = out_r;
+      }
+      new_scsp_outbuf_pos++;
    }
-
-   scsp_update_timer(1);
-   generate_sample(&new_scsp, scsp.rbp, scsp.rbl, &out_l, &out_r, scsp.mvol, cd_in_l, cd_in_r);
-
-   if (new_scsp_outbuf_pos < 900)
-   {
-      new_scsp_outbuf_l[new_scsp_outbuf_pos] = out_l;
-      new_scsp_outbuf_r[new_scsp_outbuf_pos] = out_r;
-   }
-   else
-   {
-      //buffer overrun
-   }
-
    scsp_update_monitor();
-   new_scsp_outbuf_pos++;
-}
-#endif
-
-#ifndef NO_NEW_SCSP
-void new_scsp_exec(s32 cycles)
-{
-   s32 cycles_temp = new_scsp_cycles - cycles;
-   if (cycles_temp < 0)
-   {
-      new_scsp_run_sample();
-      cycles_temp += 512;
-   }
-   new_scsp_cycles = cycles_temp;
 }
 #endif
 
@@ -4801,7 +4798,25 @@ ScspExec ()
   /* With the sound CPU pipeline the timers and the rendering of the
      frame's samples run queued; the samples go out at the end of the frame
      (ScspFrameEnd) */
-  pipe = !use_new_scsp && m68k_thread_on > 0 && !__atomic_load_n(&m68k_pending_mint, __ATOMIC_ACQUIRE);
+  pipe = m68k_thread_on > 0 && !__atomic_load_n(&m68k_pending_mint, __ATOMIC_ACQUIRE);
+#ifndef NO_NEW_SCSP
+  if (use_new_scsp)
+  {
+     /* the line's samples, sample by sample with the timers; the CD audio
+        is taken here, as for the frame's rendering below */
+     u32 cdstart, cdn = scsp_take_cdda(timer_step, &cdstart);
+     if (pipe)
+     {
+        M68KQueuePush(M68KQ_NEWGEN, (s32)(timer_step | (cdn << 4) | ((cdstart >> 2) << 8)));
+        queued = 1;
+     }
+     else
+     {
+        M68KJobWait();
+        new_scsp_run_samples(timer_step, cdn, cdstart);
+     }
+  }
+#endif
   if (!use_new_scsp)
   {
      if (pipe)
@@ -4845,9 +4860,14 @@ ScspExec ()
            M68KQueueDrainTo(m68kq_gen_entry);
         m68kq_gen[g].pos = scspsoundgenpos;
         m68kq_gen[g].len = scspsoundlen;
-        m68kq_gen[g].cdlen = scsp_take_cdda(scspsoundlen, &m68kq_gen[g].cdstart);
         m68kq_gen_entry = m68kq_head;
-        M68KQueuePush(M68KQ_GEN, m68kq_gens++);
+        if (use_new_scsp)
+           M68KQueuePush(M68KQ_NEWOUT, m68kq_gens++);
+        else
+        {
+           m68kq_gen[g].cdlen = scsp_take_cdda(scspsoundlen, &m68kq_gen[g].cdstart);
+           M68KQueuePush(M68KQ_GEN, m68kq_gens++);
+        }
      }
      else
      {
