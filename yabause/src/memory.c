@@ -51,8 +51,6 @@
 #include "yabause.h"
 #include "yui.h"
 #include "movie.h"
-#include "sh7034.h"
-#include "ygr.h"
 
 
 
@@ -714,19 +712,6 @@ void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
                                            &Cs1WriteByte,
                                            &Cs1WriteWord,
                                            &Cs1WriteLong);
-#ifndef NO_CD_LLE
-      if (yabsys.use_cd_block_lle)
-      {
-         FillMemoryArea(sh2[i], 0x580, 0x58F,
-            &Cs2ReadByte,
-            &sh2_ygr_a_bus_read_word,
-            &sh2_ygr_a_bus_read_long,
-            &Cs2WriteByte,
-            &sh2_ygr_a_bus_write_word,
-            &sh2_ygr_a_bus_write_long);
-      }
-      else
-#endif
       {
          FillMemoryArea(sh2[i], 0x580, 0x58F, 
             &Cs2ReadByte,

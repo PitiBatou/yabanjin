@@ -39,7 +39,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "assert.h"
 #include "scsp.h"
 #include "scu.h"
-#include "ygr.h"
 #include "cs1.h"
 #include "cs0.h"
 #include "smpc.h"
@@ -537,13 +536,6 @@ u32 sh2_cache_refill_read(SH2_struct *sh, u32 addr)
    else if (addr >= 0x5800000 && addr <= 0x58fffff)
    {
       //cs2
-#ifndef NO_CD_LLE
-      if (yabsys.use_cd_block_lle)
-      {
-         return ygr_a_bus_read_long(addr);
-      }
-      else
-#endif
       {
          return Cs2ReadLong(MSH2, addr);
       }

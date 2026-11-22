@@ -36,7 +36,6 @@
 #include "scsp.h"
 #include "vdp1.h"
 #include "vdp2.h"
-#include "ygr.h"
 #include "assert.h"
 #include "error.h"
 #include <stdarg.h>

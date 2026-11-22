@@ -32,9 +32,7 @@
 #include "memory.h"
 #include "bios.h"
 #include "yabause.h"
-#include "ygr.h"
 #include "scu.h"
-#include "sh7034.h"
 
 #ifdef SH2_TRACE
 #include "sh2trace.h"
@@ -116,14 +114,6 @@ SH2Interface_struct SH2DebugInterpreter = {
 
 int sh2_check_wait(SH2_struct * sh, u32 addr, int size)
 {
-#ifndef NO_CD_LLE
-   /* the low-level CD block's A-bus FIFO; never waits with the high-level one */
-   if (((addr & 0xff00000) == 0x05800000))
-   {
-      if (sh2_a_bus_check_wait(addr, size))
-         return 1;
-   }
-#endif
 
    return 0;
 }
@@ -2925,10 +2915,6 @@ FASTCALL void SH2DebugInterpreterExec(SH2_struct *context, u32 cycles)
 
       cycles_diff = context->cycles - cycles_before;
 
-#ifndef NO_CD_LLE
-      if (context->model == SHMT_SH1)
-         sh1_dma_exec(cycles_diff);
-#endif
 
 #ifdef SH2_UBC
 	  if (ubcinterrupt)
@@ -2978,10 +2964,6 @@ FASTCALL void SH2InterpreterExec(SH2_struct *context, u32 cycles)
 
       cycles_diff = context->cycles - cycles_before;
 
-#ifndef NO_CD_LLE
-      if (context->model == SHMT_SH1)
-         sh1_dma_exec(cycles_diff);
-#endif
    }
 }
 

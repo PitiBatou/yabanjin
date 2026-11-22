@@ -16,7 +16,7 @@ themselves stay in [TODO.md](TODO.md).
 | `cs2_local.h` | 115 | What those files share: register bits, statuses, the report helpers | yes |
 | `cd-libretro.c` | 2,206 | Disc images (cue/bin, CHD, ISO) | yes |
 | `cdbase.c` | 1,423 | The other frontends' CD interfaces | partly (shared types) |
-| `sh7034.c`, `cd_drive.c`, `ygr.c` | 5,821 + 910 + 908 | The CD block at low level (its SH-1 CPU, the drive, the YGR gate array) | **no**: built, never enabled (`use_cd_block_lle` is never set by `libretro.c`) |
+| `sh7034.c`, `cd_drive.c`, `ygr.c` | 5,821 + 910 + 908 | The CD block at low level (its SH-1 CPU, the drive, the YGR gate array) | **no**: built, never enabled (`use_cd_block_lle` is never set by `libretro.c`); left out of the build (`NO_CD_LLE`), then removed (prune) |
 
 Shortcomings, with what showed them:
 

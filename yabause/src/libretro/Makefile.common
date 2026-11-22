@@ -7,10 +7,6 @@ LZMA_DIR := $(LIBCHDR_DIR)/deps/lzma-19.00
 FLAC_DIR := $(LIBCHDR_DIR)/deps/flac-1.3.3
 ZLIB_DIR := $(LIBCHDR_DIR)/deps/zlib-1.2.11
 
-# The low-level CD block (the SH-1 running the drive's firmware: sh7034.c,
-# ygr.c, cd_drive.c, mpeg_card.c) is left out: the high-level one (cs2.c)
-# serves every game
-FLAGS += -DNO_CD_LLE
 FLAGS += -D__LIBRETRO__ -DNO_CLI -DHAVE_SYS_TIME_H -DHAVE_GETTIMEOFDAY -DHAVE_STDINT_H=1 -DVERSION=\"0.9.15\"
 
 INCLUDE_DIRS := $(CORE_DIR) \
