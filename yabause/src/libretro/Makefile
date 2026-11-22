@@ -3,7 +3,7 @@ DEBUG_ASAN = 0
 DEBUG_UBSAN = 0
 DEBUG_TSAN = 0
 HAVE_SSE = 1
-FASTMATH = 1
+FASTMATH = 0
 DYNAREC = 0
 HAVE_THREADS = 1
 USE_RGB_565 = 1
@@ -127,7 +127,7 @@ else ifeq ($(platform), arcs)
 	CXX = aarch64-buildroot-linux-gnu-g++
 	CC_AS = aarch64-buildroot-linux-gnu-gcc
 	AR = aarch64-buildroot-linux-gnu-ar
-	FLAGS += -pthread -fomit-frame-pointer -ffast-math
+	FLAGS += -pthread -fomit-frame-pointer
 	FLAGS += -mcpu=cortex-a53
 	LDFLAGS += -pthread
 	HAVE_SSE = 0
