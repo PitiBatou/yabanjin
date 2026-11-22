@@ -66,7 +66,7 @@
 #include "vdp2.h"
 
 #define VDP1TIME_MAXCMDS 2048
-#define VDP1TIME_MAXWRITES 16384
+#define VDP1TIME_MAXWRITES 65536
 
 typedef struct
 {
@@ -219,6 +219,14 @@ static u32 Vdp1TimeNext(u32 addr, u16 ctrl, u32 *ret)
    }
 }
 
+/* The modes a list can be drawn at its end in: 16 bpp without rotation
+   (TVMR), frame changes by the program (FBCR's FCM), no double interlace
+   (DIE), no manual erase */
+static int Vdp1TimeModeOk(void)
+{
+   return !((Vdp1Regs->TVMR & 7) || !(Vdp1Regs->FBCR & 2) || (Vdp1Regs->FBCR & 8) || Vdp1External.manualerase);
+}
+
 /* Does the list's first drawing command clear the framebuffer: an opaque
    replace polygon (no Gouraud, mesh, MSB or user clip) covering the system
    clip, drawn without an erase before it in a plain 16 bpp framebuffer? */
@@ -229,7 +237,7 @@ static int Vdp1TimeOpensWithClear(void)
    s32 cx = Vdp1Regs->systemclipX2, cy = Vdp1Regs->systemclipY2;
    int n;
 
-   if ((Vdp1Regs->TVMR & 7) || !(Vdp1Regs->FBCR & 2) || (Vdp1Regs->FBCR & 8) || Vdp1External.manualerase)
+   if (!Vdp1TimeModeOk())
       return 0;
    for (n = 0; n < 64; n++)
    {
@@ -515,7 +523,10 @@ int Vdp1TimeDrawStart(void)
       return 0;
    if (!Vdp1TimeWalk(cover))
       return 0;
-   vdp1time_later = cover;
+   /* drawn at its end, as the chip read it: a list that opens with a clear,
+      and with draw end timed any list in a mode that allows it (Metal Slug
+      and Dark Savior upload their sprites' cells while the chip draws) */
+   vdp1time_later = cover || (vdp1time_timed_end && Vdp1TimeModeOk());
    vdp1time_core = VIDCore;
    vdp1time_regs = *Vdp1Regs;
    vdp1time_start = Vdp1TimeNow();

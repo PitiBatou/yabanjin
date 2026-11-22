@@ -59,7 +59,6 @@ static char bup_path[PATH_MAX_LENGTH];
 static void rom_cart_for_disc(void);
 static void game_settings_for_disc(void);
 static int vdp1_every_frame_option;   /* the VDP1 Draw Timing core option */
-static int vdp1_every_frame_game;     /* the game is listed to draw every frame */
 
 static char game_basename[PATH_MAX_LENGTH];
 
@@ -1168,7 +1167,7 @@ static void check_variables(void)
    var.value = NULL;
    vdp1_every_frame_option = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                              strcmp(var.value, "every_frame") == 0;
-   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
+   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option);
 
 #ifdef HAVE_MUSASHI
    var.key = "yabanjin_m68k_idle_skip";
@@ -2161,20 +2160,13 @@ static int game_in_list(const char *const *list, unsigned n)
 
 static void game_settings_for_disc(void)
 {
-   static const char *const every_frame[] = {
-      "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan) */
-   };
    /* Reads of the SH-2 cache's data array return nonzero stand-in contents
       (sh2core.c, DataArrayStandIn) */
    static const char *const data_array_standin[] = {
       "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan): its map scan */
    };
-   vdp1_every_frame_game = game_in_list(every_frame, sizeof(every_frame) / sizeof(every_frame[0]));
    sh2_data_array_standin = game_in_list(data_array_standin,
                                          sizeof(data_array_standin) / sizeof(data_array_standin[0]));
-   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
-   if (vdp1_every_frame_game)
-      log_cb(RETRO_LOG_INFO, "VDP1 drawn every frame for %s\n", cdip->itemnum);
 }
 
 void retro_reset(void)
