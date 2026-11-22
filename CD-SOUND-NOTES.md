@@ -54,6 +54,11 @@ Candidates:
    -20 -> -5; Discworld -30 -> -8; Die Hard Trilogy -91 -> -47; Fighters Megamix -49 -> -20;
    Waku Waku 7 -43 -> -24. Where the two still part, the game chooses another file (Waku Waku 7,
    Die Hard) or X-Men pauses where Mednafen's doesn't (as before the model).
+   The 98-game bench (QEMU) runs every game to its end; against the cleanup build, more black
+   or silent seconds where loads now take Mednafen's time, and screens reached at other points
+   of the scripted presses (Burning Rangers stops on Data Select; with no input its 30 drive
+   commands are Mednafen's, in order, where the split build parts at the 14th). Virtua Fighter 2
+   hung under this timing until the 68K's bus was made Mednafen's (d40eff0f).
 3. ~~Split `cs2.c` by concern~~ done (branch `cd-split`): the files above; pictures and sound identical
    on seven games (four of them CD-heavy) and X-Men's boot with no input.
 
