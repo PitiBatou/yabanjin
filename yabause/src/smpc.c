@@ -40,12 +40,6 @@ time_t devsession_rtc(time_t v);
 #include "yabause.h"
 #include "movie.h"
 
-#ifdef _arch_dreamcast
-# include "dreamcast/localtime.h"
-#endif
-#ifdef PSP
-# include "psp/localtime.h"
-#endif
 
 Smpc * SmpcRegs;
 u8 * SmpcRegsT;
@@ -260,8 +254,6 @@ static void SmpcINTBACKStatus(void) {
    }
 #ifdef WIN32
    memcpy(&times, localtime(&tmp), sizeof(times));
-#elif defined(_arch_dreamcast) || defined(PSP)
-   internal_localtime_r(&tmp, &times);
 #else
    localtime_r(&tmp, &times);
 #endif

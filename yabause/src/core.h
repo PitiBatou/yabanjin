@@ -68,13 +68,6 @@
 #endif 
 #endif
 
-#ifdef GEKKO
-/* Wii have both stdint.h and "yabause" definitions of fixed
-size types */
-#include <gccore.h>
-typedef unsigned long pointer;
-
-#else /* ! GEKKO */
 
 #ifdef HAVE_STDINT_H
 
@@ -132,7 +125,6 @@ typedef signed long long s64;
 
 #endif  // !HAVE_STDINT_H
 
-#endif // !GEKKO
 
 void MemStateWrite(void * ptr, size_t size, size_t nmemb, void ** stream);
 void MemStateWriteOffset(void * ptr, size_t size, size_t nmemb, void ** stream, int offset);
@@ -197,12 +189,8 @@ static INLINE int StateCheckRetrieveHeader(FILE *fp, const char *name, int *vers
 
 //////////////////////////////////////////////////////////////////////////////
 
-#ifdef HAVE_LIBMINI18N
-#include "mini18n.h"
-#else
 #ifndef _
 #define _(a) (a)
-#endif
 #endif
 
 //////////////////////////////////////////////////////////////////////////////
@@ -228,12 +216,6 @@ static INLINE int StateCheckRetrieveHeader(FILE *fp, const char *name, int *vers
  * optimization for them; the defaults below will then be used instead.
  */
 
-#ifdef PSP
-# define BSWAP16(x)  ((typeof(x)) __builtin_allegrex_wsbh((x)))
-# define BSWAP16L(x)  BSWAP16(x)
-# define BSWAP32(x)  ((typeof(x)) __builtin_allegrex_wsbw((x)))
-# define WSWAP32(x)  ((typeof(x)) __builtin_allegrex_rotr((x), 16))
-#endif
 
 #ifdef __GNUC__
 #ifdef HAVE_BUILTIN_BSWAP16

@@ -50,30 +50,10 @@
 #include "bios.h"
 #include "movie.h"
 #include "osdcore.h"
-#ifdef HAVE_LIBSDL
-#if defined(__APPLE__) || defined(GEKKO)
- #ifdef HAVE_LIBSDL2
-  #include <SDL2/SDL.h>
- #else
-  #include <SDL/SDL.h>
- #endif
-#else
- #include "SDL.h"
-#endif
-#endif
 #if defined(_MSC_VER) || !defined(HAVE_SYS_TIME_H)
 #include <time.h>
 #else
 #include <sys/time.h>
-#endif
-#ifdef _arch_dreamcast
-#include <arch/timer.h>
-#endif
-#ifdef GEKKO
-#include <ogc/lwp_watchdog.h>
-#endif
-#ifdef PSP
-#include "psp/common.h"
 #endif
 
 #ifdef SYS_PROFILE_H
@@ -87,13 +67,7 @@
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
 
-#if HAVE_GDBSTUB
-    #include "gdb/stub.h"
-#endif
 
-#ifdef YAB_WANT_SSF
-#include "aosdk/ssf.h"
-#endif
 
 
 //////////////////////////////////////////////////////////////////////////////
@@ -373,30 +347,6 @@ int YabauseInit(yabauseinit_struct *init)
 
    YabauseResetNoLoad();
 
-#ifdef YAB_WANT_SSF
-
-   if (init->play_ssf && init->ssfpath != NULL && strlen(init->ssfpath))
-   {
-      if (!load_ssf((char*)init->ssfpath, init->m68kcoretype, init->sndcoretype))
-      {
-         YabSetError(YAB_ERR_FILENOTFOUND, (void *)init->ssfpath);
-
-         yabsys.playing_ssf = 0;
-
-         return -2;
-      }
-
-      yabsys.playing_ssf = 1;
-
-      get_ssf_info(1, ssf_track_name);
-      get_ssf_info(3, ssf_artist);
-
-      return 0;
-   }
-   else
-      yabsys.playing_ssf = 0;
-
-#endif
 
    if (init->skip_load)
    {
@@ -417,9 +367,6 @@ int YabauseInit(yabauseinit_struct *init)
       }
    }
 
-#ifdef HAVE_GDBSTUB
-   GdbStubInit(MSH2, 43434);
-#endif
 
    if (yabsys.UseThreads)
    {
@@ -857,15 +804,6 @@ int YabauseEmulate(void) {
    M68KSync();
    ScspFrameEnd();
 
-#ifdef YAB_WANT_SSF
-
-   if (yabsys.playing_ssf)
-   {
-      OSDPushMessage(OSDMSG_FPS, 1, "NAME %s", ssf_track_name);
-      OSDPushMessage(OSDMSG_STATUS, 1, "ARTIST %s", ssf_artist);
-   }
-
-#endif
 
 
    return 0;
@@ -922,18 +860,10 @@ u64 YabauseGetTicks(void) {
    u64 ticks;
    QueryPerformanceCounter((LARGE_INTEGER *)&ticks);
    return ticks;
-#elif defined(_arch_dreamcast)
-   return (u64) timer_ms_gettime64();
-#elif defined(GEKKO)  
-   return gettime();
-#elif defined(PSP)
-   return sceKernelGetSystemTimeWide();
 #elif defined(HAVE_GETTIMEOFDAY)
    struct timeval tv;
    gettimeofday(&tv, NULL);
    return (u64)tv.tv_sec * 1000000 + tv.tv_usec;
-#elif defined(HAVE_LIBSDL)
-   return (u64)SDL_GetTicks();
 #endif
 }
 
@@ -944,16 +874,8 @@ void YabauseSetVideoFormat(int type) {
    yabsys.MaxLineCount = type ? 313 : 263;
 #ifdef WIN32
    QueryPerformanceFrequency((LARGE_INTEGER *)&yabsys.tickfreq);
-#elif defined(_arch_dreamcast)
-   yabsys.tickfreq = 1000;
-#elif defined(GEKKO)
-   yabsys.tickfreq = secs_to_ticks(1);
-#elif defined(PSP)
-   yabsys.tickfreq = 1000000;
 #elif defined(HAVE_GETTIMEOFDAY)
    yabsys.tickfreq = 1000000;
-#elif defined(HAVE_LIBSDL)
-   yabsys.tickfreq = 1000;
 #endif
    yabsys.OneFrameTime =
       type ? (yabsys.tickfreq / 50) : (yabsys.tickfreq * 1001 / 60000);

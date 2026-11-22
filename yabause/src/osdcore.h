@@ -26,11 +26,7 @@
 #define OSDCORE_GLUT     1
 #define OSDCORE_SOFT     2
 
-#ifdef HAVE_LIBGLUT
-  #define OSDCORE_DEFAULT  OSDCORE_GLUT
-#else
   #define OSDCORE_DEFAULT  OSDCORE_SOFT
-#endif
 
 #define OSDMSG_FPS       0
 #define OSDMSG_STATUS    1
@@ -68,9 +64,6 @@ void OSDSetVisible(int what, int visible);
 int  OSDUseBuffer(void);
 
 extern OSD_struct OSDDummy;
-#ifdef HAVE_LIBGLUT
-extern OSD_struct OSDGlut;
-#endif
 extern OSD_struct OSDSoft;
 
 /* defined for backward compatibility (used to be in vdp2.h) */

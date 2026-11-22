@@ -112,19 +112,8 @@
 #include "windows/aviout.h"
 #endif
 
-#ifdef PSP
-# include "psp/common.h"
-
-/* Macro to write a variable's value through the cache to main memory */
-# define WRITE_THROUGH(var)  (*(u32 *)((u32)&(var) | 0x40000000) = (var))
-
-/* Macro to flush SCSP state so it can be read from the ME */
-# define FLUSH_SCSP()  sceKernelDcacheWritebackRange(&scsp, sizeof(scsp))
-
-#else  // !PSP
 # define WRITE_THROUGH(var)  /*nothing*/
 # define FLUSH_SCSP()  /*nothing*/
-#endif
 
 int use_new_scsp = 0;
 /* DAC18B (register 0x400 bit 8): the per-sample model's output, as Mednafen's */
@@ -2821,11 +2810,6 @@ scsp_update_monitor(void)
       scsp.sgc = slot->ecurp;
       scsp.eg = 0x1f - (slot->env >> (SCSP_ENV_HB - 5));
    }
-#ifdef PSP
-   WRITE_THROUGH(scsp.ca);
-   WRITE_THROUGH(scsp.sgc);
-   WRITE_THROUGH(scsp.eg);
-#endif
 }
 
 void
@@ -4654,7 +4638,7 @@ M68KStep (void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-// Wait for background execution to finish (used on PSP)
+// Waits for background execution to finish
 void
 M68KSync (void)
 {
