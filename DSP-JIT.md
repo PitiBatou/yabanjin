@@ -34,7 +34,7 @@ What the DSP runs (PC build with counters, the bench's own scripts, 2026-11-21):
   most ending in SGL's idle loop. Entering and leaving the compiled code has to be cheap (a few
   dozen cycles), and the idle loop is recognised at compile time.
 
-Marvel's fights spend 14 % of the main thread in the DSP (TODO.md, Speed). Grandia runs 5.5
+Marvel's fights spend 14 % of the main thread in the DSP (NOTES.md, Done, Speed). Grandia runs 5.5
 times Marvel's instructions: its movies are likely the largest gain, and the first thing to
 measure.
 

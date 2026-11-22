@@ -23,14 +23,14 @@ Shortcomings, with what showed them:
 - **Timing is a set of local patches, not a model.** A data play waits Mednafen's seek time (e337aaad),
   Pause keeps the pickup, but a CD audio play starts at once, the Seek command takes no time, and
   reads aren't paced as the drive paces them (Waku Waku 7, Discworld's logos, Die Hard Trilogy's
-  loading screen in TODO). Every change shifts nearly all the bench's games.
+  loading screen in NOTES.md). Every change shifts nearly all the bench's games.
 - **The drive's clock lives in two places.** `Cs2Exec` steps the drive by `_periodictiming`
   (40000 = 1x, 20000 = 2x, 50000 = 60 sectors a second, in units of a third of a microsecond), and
   `scsp.c` (`ScspReceiveCDDA`) changes that period from the CD audio buffer's fill: the sound side
   sets the CD drive's speed.
 - **CD audio was buffered 1-1.5 s ahead** (75-112 sectors kept): plays, pauses and track changes were
   heard a second late and the drive reported a track ended while its last second was still to come.
-  Fixed (3-6 sectors); see TODO for Waku Waku 7.
+  Fixed (3-6 sectors); see NOTES.md for Waku Waku 7.
 - **Commands logged**: `YAB_CDLOG=1` prints each command with its frame, in the format of the
   workspace's Mednafen build (`MDFN_CDLOG=1`), so the two can be compared line for line.
 
@@ -122,7 +122,7 @@ Candidates:
      Virtua Cop 1,600-1,800 (1,600-1,800), Deep Fear 463 at its first effect (463), Megamix,
      VF Kids and Baku Baku in Mednafen's range. The old model is 1.6-1.7 times louder than
      Mednafen in these, so the bench's "quieter" against it is the per-sample model being right.
-3. **The rewrite** (TODO, "Bigger steps"): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
+3. **The rewrite** (TODO.md, Next: adopt the two rewrites): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
    per-sample slots with interpolation, exponential envelopes, exact LFOs and FM, the DSP in place,
    the 68K run against the samples it makes. Cost to be measured: Mednafen runs the chip per sample;
    on the A55 that has to fit beside the SH-2s, on the sound thread. The interim steps above

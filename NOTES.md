@@ -1,0 +1,347 @@
+# Yabanjin: notes behind the TODO
+
+The findings, measurements and history behind [TODO.md](TODO.md)'s one-line items, as they were
+written (2026-11-22: moved here from TODO.md, which keeps only the list). Section names follow the
+TODO's.
+
+## Games that don't work or play wrong
+
+- **Deep Fear, the ladder room** (Bap, on the device, 2026-11-22, core 583e2d8f): the player's model is
+  torn (stretched arms, smeared body polygons) and the AIR and HP labels are missing (their bars show);
+  right in another emulator on the PC. The bench only reaches the first room and its menus, which draw
+  right. Also: after New Game the opening FMV's sound plays but its picture never shows (the stream
+  arrives; what it's drawn to doesn't show, as with the labels). Next: diatom's auto state from that
+  room replayed headless with this core and the one before the sound and CD work, and New Game with
+  no presses (the bench's Start/A presses skip movies), then against Mednafen; VDP1 (the model) and
+  VDP2 (the labels' layer, the movie's bitmap).
+- **Burning Rangers in play** (Bap, 2026-11-22, core 583e2d8f, the CD drive and per-sample sound):
+  57.67 fps, 85 resyncs, 1,967 audio frames dropped over 205 s, against 58.42 fps, 61 and 137 on
+  fa2f2ace (old sound model, other scenes); fast forward capped at 1.50x (the core over 8.3 ms a frame
+  in game, at the play clock). Next: Bap's slot-1 state replayed headless on the device, the core
+  before the sound work against this one, frame-time distribution and the sound thread's waits.
+- **Burning Rangers noisy in busy scenes** (Bap, fix51): its play sessions' logs show the output at
+  full scale (peak 32768) and 150-1,453 audio frames dropped in two minutes. The level isn't ours:
+  Yabanjin's mix is 1.2x Mednafen's recording, but Mednafen scales the chip's output by 27/32 after
+  it (sound.cpp, the analogue stage), and both clip at the chip's own limit before that. The dropped
+  frames point at speed (the core falling behind in loud, busy scenes). Since then: the decoded DSP,
+  the performance governor while a Saturn game runs (TortOS), PGO+LTO, the DSP's recompiler. Next:
+  Bap's ears on the current card;
+  if it's still noisy, the dropped frames in that session's log say whether it's speed or level. The
+  BIOS's start-up chime runs through the DSP, so games off the DSP list play it at about 2x.
+- **Waku Waku 7, open parts of the 2026-11-21 play report** (Bap, card fa2f2ace; the fixed parts are
+  under Done):
+  - ROUND 1 / FIGHT and the fighters' shadows flicker at the start of a fight, not in Beetle Saturn.
+    The game's own: it draws the shadows on alternate frames (two lists, 131 and 103 commands, a
+    frame change each frame), a 30 Hz see-through on a CRT; Mednafen's frames alternate the same
+    (126 of 450 frames of a fight). Seen as flicker when the display repeats a refresh (the device's
+    session log: 200 of 4,632 refreshes repeated, 22 long gaps), which breaks the alternation.
+    Next: the device's pacing in a fight; else a frame-blend option for such games.
+  - Its sound "too compressed, like Mega Drive digitised voices" against Beetle Saturn. Measured
+    (Mednafen -soundrecord, the bench's script, `plastron/out/saturn/mdfn-ww7/`; ours WAVOUT under
+    QEMU): no clipping, ours a little quieter, but 1.3-4x Mednafen's share of energy above 5 kHz.
+    Sample interpolation (Mednafen's linear, 6 fraction bits; merged 165a391d) is only a small part
+    of it; the per-sample model (branch `scsp-new`) is the candidate.
+  - At the character select Mednafen stops the music on the pick, 0.7 s of silence, then "RAI!"
+    alone; ours (Bap's state, A pressed) keeps the music over the voice: if that music is CD audio,
+    its stop comes late (the CD timing item below). Next: what plays the select music (CDDA or SCSP),
+    and the voice clip compared alone.
+- **X-Men vs. SF's super on Ryu's stage:** a narrow dark strip between the canopy and the trunk at the
+  top centre during the super, to compare with Mednafen on that stage.
+- **Die Hard Trilogy's loading screen:** reproduced (fix48 on, PC build frames 3030-3090): the red
+  DIE HARD TRILOGY (NBG1, map 0x60000, priority 7) shows the big blue LOADING's glyphs over "HARD TRI",
+  flickering, then "TRI" blank: the game rewrites NBG1's tiles while the screen is up. Colour offset is
+  0 there and TVMD has the display on. Mednafen (60-frame samples) shows DIE HARD TRILOGY clean, with
+  the small LOADING (NBG3) under it, and black between the screens: the tile writes land while its
+  display is dark. So the CD data arrives at another point against the display (CD pacing, as with
+  Discworld's logos). The game plays on to LEVEL 1 GARAGE either way. Since the 2026-11-21 report it
+  shows a blue LOADING with the title briefly (as Mednafen's, to confirm). Next: Mednafen's frames one
+  by one across that stretch, and when its tile writes come.
+- **Recompiler, LDC to SR:** the recompiler takes an interrupt one instruction early after LDC to
+  SR (the SH-2 blocks interrupts for the instruction after LDC/LDS/STC/STS). No game known to need it.
+- **Saturn ports 2-4 empty until claimed** (diatom 727b738, on the card since 2026-11-19): Virtual
+  On passes its device select with one pad; a second pad joining mid-game still to check in play.
+  Then for every system (Bap).
+- **The data-play seek, now for every game:** check in play that loads feel right. On the bench
+  (3,600 frames) most games get less far than without it; Rockman X3 and Marvel Super Heroes only
+  looked broken: run to 6,600 frames, both reach play (Rockman X3's first stage near frame 4,200,
+  Mednafen's near 5,400). MiSTer's seek table (Main_MiSTer `support/saturn/saturncdd.cpp`,
+  `CalcSeekDelay`: n drive reports of 13.3 ms, 2 within 4 sectors, else distance / 2,000 clamped to
+  4-13, +20 past 10,000 sectors, +27 to another track, +2 going back) is faster for short seeks
+  (27-53 ms against 80 ms and more): a candidate if loads feel slow, where Mednafen's timeline is the
+  one ours matches command for command.
+- **CD timing left:** CD audio plays seek as data plays do (5ca11316; the stall on Rai's portrait
+  this once caused went with the 1-1.5 s audio buffer); the Seek command itself has no time; reads
+  aren't paced as Mednafen's. Every CD timing change shifts nearly all the bench's games: check
+  against Mednafen game by game. The drive on Mednafen's model is branch `cd-drive` (in
+  `test-cd-scsp`, on the card since 2026-11-22); its bench's "end still" games all play on when run
+  to 6,600 frames; its other flags (a few more silent or black seconds in nine games) still to check.
+- **Discworld's studio logos:** each runs shorter than Mednafen's at boot (the next logo's CD play
+  comes 4-12 s later there; Ymir is like Yabanjin), so their sounds are cut sooner. The pause before
+  them (Seek 0xFFFFFF) is in the CD timing work above.
+- **The sound DSP** (7a6ef848) is on for Burning Rangers, Dragon Force II, Virtua Cop and SF Real
+  Battle on Film only ('Auto') in the old sound model: it costs up to 4 ms a frame (Fighters Megamix
+  6.2 to 9.0, VF2 8.4 to 11.8, Burning Rangers 6.1 to 8.3, Virtua Cop 4.0 to 8.3; Daytona 6.4 to 6.7,
+  Radiant Silvergun +0.7, Clockwork Knight 2 +1.1, Gokujou Parodius +1.6, Panzer Dragoon Saga +1.7,
+  Lunar +3.0: all under 9 ms with it, candidates for the list once heard; Burning Rangers on fix51:
+  5.2-5.4 off, 7.7-8.0 on). The program is now decoded once (50035242) and recompiled on ARM64
+  (`scsp_dsp_a64.c`): Burning Rangers at 1.104 GHz 7.26 ms a frame with the DSP off, 9.38 on with
+  the interpreter, 8.08 with the recompiler (the sound work 2.03, 5.28, 3.66 ms). With the
+  recompiler, games off the list, 'Auto' against on: Fighters Megamix 6.76 / 7.99 ms, VF2 8.90 /
+  10.28, Daytona 7.90 / 8.52, Panzer Dragoon Saga 7.47 / 8.43 (the interpreter cost Megamix 2.8 ms,
+  VF2 3.4): cheap enough for every game. The per-sample model always runs it. Next, for the old model:
+  on everywhere; then the games it changes (20 of the bench's, and sounds back in Virtua Cop, Street
+  Fighter Real Battle on Film) checked against Mednafen with `mdfn-bench.sh`'s `-soundrecord`, and
+  added to the list. The BIOS chime goes through it too (its level depends on the setting). The
+  dialogue of Dragon Force II still averages about 1.5x Mednafen's level: check by ear.
+- **SCSP decay curve:** the old model's decay and release are linear in amplitude (a note half-way
+  through its decay is at -6 dB, not -48): decays and releases ring too loud and long. Mednafen's
+  curve (6 dB every 64 steps) is in `plastron/out/saturn/patches/scsp-decay-in-db.patch`, with the
+  EG monitor read from the counter; it lowers Dragon Force II's dialogue 10-20 % and leaves the title
+  stream alone. Not on the card: it changes every game's sound, to be judged by ear first. Moot if
+  the per-sample model replaces the old one.
+- **Titan's fast compositor and per-line priorities (fixed for the frame's priorities; the
+  per-pixel path where lines differ):** layers take their priority per line (1ebcb09f,
+  Need for Speed's cockpit), but `TitanRenderLinesSimplified` sorts whole layers by the frame's
+  registers. Need for Speed takes the per-pixel path (colour calculation on); a game that changes a
+  priority mid-frame with nothing else forcing that path would sort wrong: take the per-pixel path
+  when any line's PRINA, PRINB or PRIR differs from the frame's (one bench run).
+- **SH-2 DMA, write notice:** `dma_tick` passes `*DAR + dst_increment` as the length to
+  `SH2WriteNotify`, so a stepped SH-2 DMA invalidates far more compiled code than it wrote. Only a
+  cost; nothing breaks.
+- **Colour RAM mode 0 mirror:** Ymir and Mednafen write both halves of colour RAM in mode 0
+  (1024 colours); Yabanjin writes one (a commented-out mirror in Vdp2ColorRamWriteWord). Mirroring
+  as they do broke Sega Rally's title and menu colours (pale, black text) and fixed nothing seen, so
+  the order of RAMCTL writes and colour RAM writes there is to look at before trying again.
+- **PC build, Resident Evil:** the interpreter stops after the SEGA logo (black, garbage on the top
+  line); the recompiler reaches the title.
+- **Marvel vs. SF:** colours wrong when the intro is skipped (seen once, not rechecked).
+- **Waku Waku 7's cache:** Ymir forces the SH-2 cache for "flickering sprites"; none seen in a
+  24-frame fight sample, and the cache model shows only two stale reads at a load. Watch in play.
+- **Grandia:** the end of disc 1 hangs in Mednafen without its full cache and its VDP1 VRAM 0x5000
+  fix: check when a save gets there. Baku Baku's Movie Viewer (Ymir: cache) still to check.
+- **Dragon Force II:** check a 100 vs 100 battle in play (Ymir: jump to 0 without the cache; the
+  slave's code page is now kept, f88e11e8).
+
+## Sound: the per-sample model
+
+Branch `scsp-new` (YabaSanshiro 1.20.55's model, brought to Mednafen's; in `test-cd-scsp`, on the
+card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
+
+- **Its cost** on the device, at a locked 1.104 GHz, against the old model: +0.3-0.6 ms a frame in
+  Waku Waku 7, Burning Rangers, Grandia and Rockman X3, +1-1.5 ms in VF2, Radiant Silvergun,
+  Megamix, Deep Fear and Panzer Dragoon II, +2-2.4 ms in X-Men vs. SF and Sega Rally (Need for Speed
+  +3.1 without the drive model, +1.1 with it: other scenes). Next: skip silent slots (all 32 are
+  computed every sample), shorten the main thread's wait for the sound thread at each SH-2 access
+  to the SCSP (why Megamix costs most), then a PGO profile recorded with it on.
+- **A constant DC offset in silence** (-5/-16): likely the DSP's outputs at -1.
+- **Louder than the old model** in Final Fight Revenge (1.14x) and Panzer Dragoon Saga (1.26x), the
+  only two of 98: check against Mednafen.
+- **Then:** the per-sample model as the default in `experimental`, and the old model removed once Bap
+  has heard the new one in play (most of `scsp.c`, its 70 generated slot functions).
+
+## Speed
+
+- **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done"): flags worked out only
+  where read, counters in host registers; about 2 ms of Grandia's movie frames, under 0.6 ms of
+  a fight's.
+- **Dirty blocks reached by indirect jumps:** a block whose page lost its protection stays entered
+  through its check (the hash table holds the dirty stub) until `clean_blocks` restores it, which
+  needs the page protected again. Re-protecting from the check itself thrashed pages that really
+  take writes (440 ms a frame); a rule that re-protects only pages quiet for a while would help
+  games that wrote near their code once. That rule is branch `reprotect` (b4d4ca41; the 98-game bench under QEMU as the `speed` build, not timed on the device):
+  under QEMU Fighters Megamix's checks 1,138 -> 8 a frame, Madden's bytes compared 947 -> 280 KB a
+  frame; Marvel vs. SF (3,900 checks, 1.1 MB a frame) and Grandia (6,300) unchanged, as their hot
+  pages hold data written over 1,024 times a frame at times (lost again 8-44 times a run). Those
+  need protection finer than a page.
+- **Candidates from the profiles** (below, under Done: Profiled): the rotation layer split across
+  threads by lines (Panzer Dragoon Saga's wait for it, 3.1 ms on one thread); Radiant Silvergun's
+  HBlank capture (1.2 ms); a deeper SCU DSP interpreter rewrite, each instruction decoded once into
+  handlers (to decide from the `prof27`/`prof28` cores on the device).
+- **Fast forward** draws every frame: the card's TortOS sets the Saturn's frameskip to disabled, so
+  diatom's frames not shown are drawn too. In play (fa2f2ace, 4x): Virtua Racing 3.45x, Burning
+  Rangers 1.45-2.87x, Virtual On 2.05-2.53x, Die Hard Trilogy 2.59x, Clockwork Knight 2 2.33x,
+  Daytona 2.10x. Next: frameskip 'auto' in TortOS's profile (diatom flags only frames it won't show).
+- **Heat:** after half an hour of play the RK3566 sits near 70 C and runs at 1.1-1.4 GHz. Raising the
+  first trip point is a plastron decision (Bap); the core should leave headroom anyway.
+
+## Play, beyond the bench
+
+- **A core kept loaded between games** (diatom never unloads one). Fixed: the leaks and the pages of
+  buffers kept for the next game (under Done). Left:
+  - Measure on the device in one diatom session: Saturn, then PlayStation, then FBNeo, with
+    `MemAvailable` and diatom's resident memory after each game ends.
+  - Run the bench's `pairs` on the device (the cache effects and the VDP1 every-frame list only
+    run on the recompiler, so the PC run doesn't cover them).
+  - For diatom, not Yabanjin: a `malloc_trim(0)` after each unload would return what glibc keeps
+    of freed memory, for every core (7 MB after Marvel vs. SF on the PC).
+- **Resume across core builds:** diatom refuses a state written by another build, so every core
+  update loses every Saturn resume point. Decide whether Yabanjin states may cross builds (same
+  format, version check relaxed) or are migrated.
+- **Disc swapping:** Panzer Dragoon Saga's four discs (and Deep Fear's two) through an `.m3u`, in
+  diatom.
+- **Saves:** internal backup RAM and the cartridge's backup memory across a reboot and a core update.
+- **Other controllers:** the 3D Control Pad's analog mode (NiGHTS), light guns (Virtua Cop, House
+  of the Dead), the mouse. None is offered.
+- **PAL:** only Rayman and Exhumed run at 50 Hz in the test set; add a few PAL-only discs.
+
+## The fork
+
+- **The rename on the card:** Yabanjin, TortOS (5eb45c6) and diatom (945bb83) say `yabanjin`; the
+  card's `systems.cfg` row and its three stored settings (`coreopt.SAT.yabadabadoo_frameskip`
+  disabled, `coreopt.SAT.yabadabadoo_deinterlace` bob, `map.SAT.yabadabadoo`) still use the old name:
+  rename them with the next core on the card, or frameskip turns on ('auto', the core's default) and
+  Deinterlacing goes back to Weave.
+- **A version of its own:** the core still reports Yabadabadoo's "0.4 (Yabause 0.9.15)" (Bap's call).
+- **Windows:** a MinGW-w64 `.dll` for Bap to test in RetroArch (`mingw-w64-gcc` to install first);
+  the SH-2 interpreter only, as the x86-64 recompiler is parked.
+- **Prune, what is left:** dead code inside the files built (debug and profiling switches such as
+  `SH2_TRACE`, `#if 0` blocks such as the removed core options), and the unused parts of the bundled
+  libraries (kept whole for now, to be replaced as one piece).
+- **Offer upstream** what applies to elderica's branch (the disc list emptied on unload first, the
+  SH-2 fixes), said to be produced with AI assistance and verified on hardware.
+
+## Candidates, not committed
+
+- **From YabaSanshiro's notes**, only if a game shows the symptom: CD "Play" with every field "no
+  change" should not restart reading (Tenchi o Kurau II); VDP1 draw-end timing for Astal, Die Hard
+  Trilogy, Sonic Jam; Lunar's text box if it jumps in play. The SH-2's stores to sound RAM must stay
+  ordered with the threaded sound CPU's (Techno Motor's mailbox). Area 51 and Cyberia's notes are
+  about its replacement BIOS: not ours.
+
+## Bigger steps
+
+- **Rewrites,** once the fixes settle, one part at a time behind the bench, Mednafen's
+  (GPL-2.0-or-later) as the reference: the CD block's timing (branch `cd-drive`, on trial), SMPC
+  command timing, the old sound model (the per-sample model, on trial).
+- **The shelf for real:** a plastron package that builds the core from this repo, the Saturn row in
+  TortOS's `systems.cfg` (today it is on the card only; `CFG_MAX_SYSTEMS` is full at 20), credits in
+  the three repos' third-party files.
+- **x86-64 recompiler** (parked, Bap): Ari64's x64 backend (`assem_x64.c`, `linkage_x64.s`) no
+  longer builds (`DYNAREC=2`: 15 errors) because the shared code moved on with the ARM64 work
+  (`emit_addv` and `emit_subv`, `get_bounds`'s `u32` bounds, the map branches' pointer types). Brought
+  up to date, it shows how fast a desktop runs the core with fast forward, and the bench runs natively
+  instead of under QEMU. Branch `x64` has the first fixes. The PC build today is the interpreter.
+- **From the references, for games not in the test set** (discs needed). Mednafen's "fixes game
+  hang" entries are games it runs with full SH-2 cache emulation, so the stale-read check
+  (`YAB_SH2CACHE=1 YAB_STALE=1` on the PC build) is the first test for each:
+  - Mednafen, full cache: Virtua Cop 2 (Europe), Rampage World Tour, Revolution X, WipEout (hang
+    leaving a race), Albert Odyssey (battle text cut short), World Series Baseball, Real Sound,
+    Yuukyuu Gensoukyoku, Gal Jan. (Area 51, Clockwork Knight 2, Magic Carpet and Virtua Cop are now
+    bench group 8: all play on the PC to frame 4800 without the cache model; Area 51 and Magic Carpet
+    show stale reads with no symptom yet; Clockwork Knight 2's hang comes after some FMVs, deeper
+    than the bench goes: check in play.)
+  - Ymir, forced cache: Baku Baku Animal (Europe; FMVs from Options freeze), Dragon Ball Z Idainaru
+    Dragon Ball Densetsu (black after a new game), Hissatsu! and Olympos (crash), Steamgear Mash
+    (flickering sprites).
+  - Ymir, slow VDP1: Jikkyou Oshaberi Parodius (no boot), 3D Baseball, Fishing Koushien II, Funky
+    Fantasy; Sekai no Shasou kara (invalid VDP1 commands).
+  - Christmas NiGHTS (CD filters), Snatcher (VDP2 windows).
+  - Light-gun games (Virtua Cop, House of the Dead, Death Crimson) wait on controller support.
+
+## Done
+
+### 2026-11-22
+
+- **The fork:** Yabanjin is a hard fork, libretro only (468f16fd). The prune: files no build reads
+  (699aa16a), the Play! JIT, c68k/q68, OpenGL, scsp2, Tsunami and the griffin build (29b498e8), the
+  low-level CD block (eef1aaf8), console platforms (0ae25a00), the SH-1, the SSF player's checks and
+  dead fields (c038ad74); the build's platforms: unix (with the recompiler on ARM64 hosts), arcs,
+  MinGW, Android (dd39bc34). About 1,370 files down to 731. The rename to Yabanjin, its core info
+  file, its README, the third-party notices back (0bb8b017).
+- **The SCSP DSP as Mednafen's,** bit for bit on random programs in the interpreter and the ARM64
+  recompiler (`workbench/saturn/scspdspmdfn.sh`): the CD inputs (EXTS) 8 bits up, a 26-bit
+  accumulator, signed ADRS, MIXS wrapping at 20 bits, the registers as Mednafen maps them
+  (adf2a625, c273aba6, 961cbd08). In the old model only Burning Rangers changed (louder,
+  1,061 -> 1,332 on the bench).
+- **The per-sample model's levels:** DAC18B and the output stage as Mednafen's (9abfb138); its seven
+  games flagged quieter than the old model are at Mednafen's level (the old model is 1.6-1.7x too
+  loud); Deep Fear's sound back (it was near silent).
+
+### Games
+
+- **Radiant Silvergun's WARNING screen before Aka-O:** not a bug (Bap: Beetle Saturn shows the same).
+- **X-Men vs. Street Fighter's hang on the Capcom logo with no input:** fixed (a seek's last period
+  reads the play's first sector, as Mednafen's drive). Found on Android; the bench's Start at frame
+  900 had hidden it since e337aaad.
+- **From the 2026-11-21 play report** (Bap, card fa2f2ace):
+  - Grandia's intro silent and its music too quiet: it goes through the sound DSP (the bench's 80 s
+    under QEMU: silent from 25 s on without it), now on its list. Its opening movie (after New Game)
+    can't be skipped: the game's (Mednafen plays it through the same Start presses); the movie
+    before the title skips with Start, under QEMU and on the device in real time.
+  - Waku Waku 7's select voices ("RAI!", CD track 43) cut short: the game pauses the drive a set
+    time after a play reaches its track, and CD audio played at once (no seek); fixed (5ca11316):
+    the voice plays to its end bit for bit (Mednafen likewise). Its crackling, low character voices
+    are not the DSP (the same sound with it on and off); the fight voices are SCSP samples (the
+    fight music is CD track 13).
+  - Waku Waku 7's move list at the character select cut off on the right, steady, in full the
+    moment a character is picked: fixed (aa25c12e, the VDP1 list read on past an end the CPU
+    rewrote; reproduced from Bap's slot-1 state under QEMU; Mednafen draws it whole at its frame
+    2,700).
+  - X-Men vs. SF's super moves: fixed (Titan, layers sorted by the drawn lines' priorities; the
+    flash frames white as Mednafen's).
+- **Grandia** plays into its opening on the recompiler (d047df58, 6e44c88d); Whizz, Bug! and Baku Baku
+  Animal play too (06e1e04e, 023417da).
+- **SCU interrupts latching in IST** (YabaSanshiro's note): done, 023417da (Bug! and Baku Baku).
+- **Bench sound columns since the CD audio buffer change** (ce97cb76), explained: lower levels and
+  more silent seconds in many games than before it (Fighters Megamix 2 -> 12 s, Saturn Bomberman 6 ->
+  16): the old 1-1.5 s buffer played on after a game stopped the drive itself (Megamix stops it 133
+  frames after each play). Compare sound against runs after ce97cb76 only. Virtua Racing's bench ends
+  paused by its script's Start presses since the X-Men seek fix; a later Start resumes the race.
+
+### Speed
+
+- **Marvel vs. SF and X-Men vs. SF at full speed (2026-11-21, `experimental` d4430524, f726690b):**
+  their fights at 1.8 GHz now take 12-13.6 ms and 9.3-11.4 ms of main thread a frame (fix60:
+  15.9-21.7 and 11.6-12.7); RikuGame's TEST-GAMES.md has the profile and the runs. What is left in
+  Marvel's fights (sampled, `samples.py`): recompiled SH-2 code 26 %, the SCU DSP 14 % (4 % since
+  the DSP recompiler), Titan and VDP2 layers 13 %, the 68000 5 %.
+- **SCSP interpolation's cost on the ARC-S** (merged 165a391d): main-thread frame time at 1.104 GHz,
+  frames 601-1800, with and without: Waku Waku 7 4.00/4.00 ms, Grandia 6.49/6.49, Burning Rangers
+  6.33/6.30, Daytona 7.75/7.67 (+1 %). Nothing to do.
+- **PGO and LTO (2026-11-20):** at a locked 1.104 GHz, two rounds in rotated order, against the plain
+  build: PGO+LTO Burning Rangers -7 %, Fighting Vipers -5 %, Panzer Dragoon Saga -11 %, VF2 -4 %;
+  PGO alone -2 to -9 %; LTO alone 0 to +5 %. The bench's pictures and sound unchanged. The profile
+  is the bench's groups 1, 5 and 7 (boot, menus, the first minute of play): a longer, deeper
+  profile once the scene-driven pad exists (TEST-GAMES.md). Procedure in YABANJIN.md.
+- **Build flags, measured (2026-11-20):** the core is already `-O3`; `-mcpu=cortex-a55` against the
+  `arcs` target's (then `h700`) `-mcpu=cortex-a53`, on the device in A53/A55/A55/A53 order, seven
+  heavy games: within 1.6 % either way on every game (Batsugun, Radiant Silvergun, Daytona, Panzer
+  Dragoon II, Fighters Megamix, VF2, Fighting Vipers), less than the clock's own swing. At 70-73 C
+  the RK3566 ran at 1.1-1.6 GHz throughout.
+- **Worker priority (2026-11-20):** `yabanjin_worker_priority` (then `yabadabadoo_`) low against
+  normal, five heavy games at a locked 1.104 GHz, ABBA: within 0.6 % on every game (noise). Panzer
+  Dragoon Saga's wait for its rotation layer (3.1 ms on one thread) isn't scheduling: it needs the
+  layer split across threads by lines. fix55 PGO+LTO timed the same as fix54's (the two functions
+  without a profile cost nothing).
+- **NEON for Titan's compositing, tried (2026-11-21), dropped:** four pixels at a time in both loops
+  (the simplified one, and the per-pixel one with its opaque top pixels; a group with a blend,
+  shadow or line colour fell back to the scalar code), exact against the scalar code on random
+  scenes. On the device, compositing threads' time a frame, scalar against NEON: Burning Rangers
+  2.52 / 2.69 ms, Fighting Vipers 2.95 / 4.3-5.3, VF2 3.03 / 4.5, Radiant Silvergun 2.72 / 3.43,
+  Panzer Dragoon Saga 1.33 / 1.39, Daytona 2.70 / 2.56. The in-order A55 waits on each load, compare
+  and lane test, where the scalar loop stops at the first opaque row.
+- **Profiled** (core built with `-DYAB_PROFILE`, run with `YAB_PROF_FRAMELOG`, last 1,800 frames):
+  - Marvel vs. SF: 14.8 ms, 10 % of frames over 16.7. The SCU DSP costs 2.4 ms doing real work
+    (pixel data through MC0-MC3, about 43,000 instructions a frame); part of that figure is the
+    profiler's own clock reads (2,630 calls a frame). The interpreter lost some writes and branches
+    (f3e19dbb, 7 % on the PC). VDP1 thread 3.2 ms; the rest is the SH-2s.
+  - Fighting Vipers 8.9 ms (6 % over), Virtua Fighter 2 10.2 ms (4 % over): VDP2 layer drawing on
+    the worker threads (about 6 ms) and priority compositing (3 ms). Spikes, not the mean.
+  - Dragon Force II 11.0 ms, never over: one large NBG1 layer (4.4 ms).
+- **Profiled again (2026-11-20, fix54 with -DYAB_PROFILE, 1.104 GHz locked, bench runs):** the main
+  thread 6.1-9.6 ms a frame. Its parts: the SH-2s' recompiled code and the rest 2.0-4.6 ms (Virtua
+  Racing 4.6, VF2 4.0, Fighting Vipers 3.5); Titan's compositing on the main thread 0.6-2.2 ms (and
+  0.8-3.0 ms on its threads); waiting for the layer threads 0.1-2.7 ms (Panzer Dragoon Saga 2.7: its
+  layers take 4.0 ms of thread time, the rotation layer); draining the sound queue 0.1-0.6 ms, but
+  1.9 ms in Burning Rangers (its sound work 5.4 ms of thread time with the DSP); HBlank's per-line
+  capture 0.2-1.2 ms (Radiant Silvergun 1.2). Burning Rangers' drains are 1.0 ms since the sound
+  DSP's recompiler (the DSP's work halved; they wait for the frame's sample rendering, which an SH-2
+  access to sound RAM needs done). Per-game logs: `plastron/out/saturn/bench/prof54/`.
+
+### Play and builds
+
+- **A core kept loaded between games:** the leaks (the SH-1 buffers, since removed with the SH-1;
+  OSD messages) and the pages of buffers kept for the next game (Titan, the recompiler's code buffer
+  and memory map).
+- **Android build:** the NDK build with the ARM64 recompiler (branch `android`, 1e70c972) runs in
+  RetroArch on Bap's crDroid tablet (RECORDS.md).
