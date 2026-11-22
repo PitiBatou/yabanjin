@@ -1534,14 +1534,41 @@ void new_scsp_reset(struct Scsp* s)
 }
 
 
+/* A level (0-7, 7 full) and a pan (bit 4 the side, the low 4 bits about 3 dB a
+   step, 0xF off) as the two channels' volumes, 0x4000 = 1 (Mednafen's
+   SDL_PAN_ToVolume). The pan halves the panned side each two steps; shifted by
+   the whole pan value, it fell 6 dB a step. */
+static void sdl_pan_volume(s32 *vol, unsigned level, unsigned pan)
+{
+   const int side = (pan & 0x10) ? 1 : 0;
+   s32 base = level ? (0x80 << level) : 0;
+   s32 panned = base >> ((pan & 0x0F) >> 1);
+   if (pan & 1)
+      panned -= panned >> 2;
+   if ((pan & 0x0F) == 0x0F)
+      panned = 0;
+   vol[side] = panned;
+   vol[!side] = base;
+}
+
+/* The master volume (MVOL) as a factor, 0x100 = 1: about 3 dB a step (Mednafen) */
+static s32 master_volume(int mvol)
+{
+   s32 mv = 0x2 << (mvol >> 1);
+   if (!(mvol & 1))
+      mv -= mv >> 2;
+   return mvol ? mv : 0;
+}
+
 /* One sample: the effect DSP runs first, on the previous sample's mixes (as the chip and
    Mednafen order it), then the 32 slot steps (seven stages in a pipeline, each slot one stage
    behind the one before), each step adding its slot to the direct output and the DSP's mixes;
-   then the DSP's effect outputs and the CD's inputs are panned in. */
+   then the DSP's effect outputs and the CD's inputs. Levels, pans and the master volume as
+   Mednafen's. */
 void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r, int mvol, s16 cd_in_l, s16 cd_in_r)
 {
-   int step_num, i, mvol_shift;
-   s32 outl32 = 0, outr32 = 0;
+   int step_num, i;
+   s32 out[2] = { 0, 0 }, vol[2];
 
    /* the per-sample counter the envelope generator steps by */
    s->frame++;
@@ -1552,8 +1579,7 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
 
    for (step_num = 0; step_num < 32; step_num++)
    {
-      int last_step = (step_num - 6) & 0x1f;
-      int debug_muted = 0;
+      struct Slot *last = &s->slots[(step_num - 6) & 0x1f];
 
       op1(&s->slots[step_num]);                  /* phase, pitch LFO */
       op2(&s->slots[(step_num - 1) & 0x1f], s);  /* address, modulation read */
@@ -1561,39 +1587,30 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       op4(&s->slots[(step_num - 3) & 0x1f]);     /* interpolation, envelope, amplitude LFO */
       op5(&s->slots[(step_num - 4) & 0x1f]);     /* level 1 */
       op6(&s->slots[(step_num - 5) & 0x1f]);     /* level 2 */
-      op7(&s->slots[(step_num - 6) & 0x1f], s);  /* sound stack write */
+      op7(last, s);                              /* sound stack write */
 
-      if (s->debug_mode && scsp_debug_instrument_check_is_muted(s->slots[last_step].regs.sa))
-         debug_muted = 1;
+      if (s->debug_mode && scsp_debug_instrument_check_is_muted(last->regs.sa))
+         continue;
 
-      if (!debug_muted)
-      {
-         int disdl = get_sdl_shift(s->slots[last_step].regs.disdl);
-         s16 disdl_applied = (s->slots[last_step].state.output >> disdl);
-         s16 mixs_input = s->slots[last_step].state.output >> get_sdl_shift(s->slots[last_step].regs.imxl);
-         int pan_val_l = 0, pan_val_r = 0;
-
-         get_panning(s->slots[last_step].regs.dipan, &pan_val_l, &pan_val_r);
-         outl32 += disdl_applied >> pan_val_l;
-         outr32 += disdl_applied >> pan_val_r;
-         dsp_inf.set_mixs(s->slots[last_step].regs.isel, (u32)(s32)mixs_input);
-      }
+      sdl_pan_volume(vol, last->regs.disdl, last->regs.dipan);
+      out[0] += ((s32)last->state.output * vol[0]) >> 14;
+      out[1] += ((s32)last->state.output * vol[1]) >> 14;
+      if (last->regs.imxl)
+         dsp_inf.set_mixs(last->regs.isel, (u32)(s32)(last->state.output >> (7 - last->regs.imxl)));
    }
 
    for (i = 0; i < 18; i++)   /* 16 and 17: the CD's inputs */
    {
-      int efsdl = get_sdl_shift(s->slots[i].regs.efsdl);
-      s16 efsdl_applied = (s16)dsp_inf.get_effect_out(i) >> efsdl;
-      int pan_val_l = 0, pan_val_r = 0;
-
-      get_panning(s->slots[i].regs.efpan, &pan_val_l, &pan_val_r);
-      outl32 += (s16)(efsdl_applied >> pan_val_l);
-      outr32 += (s16)(efsdl_applied >> pan_val_r);
+      s32 e = (s16)dsp_inf.get_effect_out(i);
+      sdl_pan_volume(vol, s->slots[i].regs.efsdl, s->slots[i].regs.efpan);
+      out[0] += (e * vol[0]) >> 14;
+      out[1] += (e * vol[1]) >> 14;
    }
 
-   mvol_shift = 0xf - mvol;
-   outl32 >>= mvol_shift;
-   outr32 >>= mvol_shift;
-   *out_l = outl32 > 32767 ? 32767 : outl32 < -32768 ? -32768 : outl32;
-   *out_r = outr32 > 32767 ? 32767 : outr32 < -32768 ? -32768 : outr32;
+   {
+      const s32 mv = master_volume(mvol);
+      s32 l = (out[0] * mv) >> 8, r = (out[1] * mv) >> 8;
+      *out_l = l > 32767 ? 32767 : l < -32768 ? -32768 : l;
+      *out_r = r > 32767 ? 32767 : r < -32768 ? -32768 : r;
+   }
 }
