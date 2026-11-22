@@ -83,8 +83,33 @@ enum CDB_DATATRANSTYPE
 
 #define ToBCD(val) ((val % 10 ) + ((val / 10 ) << 4))
 
-/* periodic reports left in a data play's seek (cs2drive.c, Cs2StartSeek) */
-extern u32 cs2_seek_ticks;
+/* The drive's state (cs2drive.c); saved in states as is */
+typedef struct
+{
+   s32 phase;
+   s32 counter;      /* the drive's clocks to its next event */
+   s32 report;       /* the drive's clocks to the next periodic report */
+   u32 clkfrac;      /* the clock conversion's remainder */
+   u32 sector;       /* the pickup */
+   u32 start, end;   /* the play's first and last+1 FADs */
+   u32 maxrep;       /* its repeats */
+   u32 endirq;       /* the HIRQ bits raised at its end */
+   s32 pausecount;   /* reports until a pause shows as PAUSE; -1 paused */
+   u8 loaded;        /* a sector read, to hand on at the next event */
+   u8 sectordone;    /* a sector handed on since the last report */
+   u8 repeated;      /* the play repeated, no sector of it since */
+   u8 pad;
+} cs2drive_struct;
+
+extern cs2drive_struct cs2drv;
+
+void Cs2DriveReset(u32 fad);
+void Cs2DriveSeek(u32 start, u32 end, u32 maxrep, u32 endirq, int keep_pickup);
+void Cs2DriveEndPlay(void);
+void Cs2DrivePause(void);
+void Cs2DriveStop(void);
+void Cs2DriveIdle(void);
+int Cs2DriveExec(u32 usec);
 
 /*!
  * Generate CD Status Report and store in CR registers

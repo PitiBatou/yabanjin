@@ -159,12 +159,11 @@ void Cs2ReadFile(void) {
 
   Cs2Area->options = 0x8;
 
-  Cs2SetTiming(1);
-
   Cs2Area->outconcddev = Cs2Area->filter + rffilternum;
 
-  Cs2Area->status = CDB_STAT_PLAY;
+  /* seeks to the file, reads it and raises EFLS at its end, as Mednafen's */
   Cs2Area->playtype = CDB_PLAYTYPE_FILE;
+  Cs2DriveSeek(Cs2Area->playFAD, Cs2Area->playendFAD, 0, CDB_HIRQ_EFLS, 0);
   Cs2Area->cdi->ReadAheadFAD(Cs2Area->FAD);
 
   doCDReport(Cs2Area->status);
@@ -179,7 +178,10 @@ void Cs2ReadFile(void) {
 void Cs2AbortFile(void) {
   if ((Cs2Area->status & 0xF) != CDB_STAT_OPEN &&
       (Cs2Area->status & 0xF) != CDB_STAT_NODISC)
+  {
      Cs2Area->status = CDB_STAT_PAUSE;
+     Cs2DrivePause();
+  }
   Cs2Area->isonesectorstored = 0;
   Cs2Area->datatranstype = CDB_DATATRANSTYPE_INVALID;
   Cs2Area->cdwnum = 0;
