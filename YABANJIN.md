@@ -104,6 +104,23 @@ A small change outside the hot code (a per-game list in `libretro.c`) can keep t
 functions whose lines moved, and warns which ones; anything in the emulation itself needs a new
 profile.
 
+## Building for Android
+
+With the Android NDK (r27c) from `yabause/src/libretro`:
+
+```sh
+$NDK/ndk-build -C jni APP_ABI=arm64-v8a APP_PLATFORM=android-24 -j"$(nproc)"
+```
+
+The core is `libs/arm64-v8a/libretro.so`, with the ARM64 SH-2 recompiler (`DYNAREC 4` in
+`jni/Android.mk`); the DSP recompilers turn on by themselves on AArch64. RetroArch lists cores
+named `*_libretro_android.so` and loads them only from its own `cores` folder: Android's Files
+app copies one there through RetroArch's document provider (RetroArch's own browser does not
+see files another app put in shared storage; a core in `/data/local/tmp` or on the SD card
+cannot be executed). An `am start` intent with `-e LIBRETRO` naming that file and `-e ROM` a
+disc then starts it. Checked on Android 16 (crDroid, Galaxy Tab A8): 60 fps, Darius Gaiden
+240-280 fps in fast forward.
+
 ## Licence and credits
 
 GPL-2.0-or-later, as Yabause (`yabause/COPYING`).
