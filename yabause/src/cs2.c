@@ -75,13 +75,23 @@ void FASTCALL Cs2WriteByte(SH2_struct *sh, u32 addr, u8 val)
 // waits for it forever.
 static int cs2_periodic_pending = 0;
 
-/* YAB_CDLOG=1: the CD log (commands, and the drive's status and position in the periodic reports) */
+/* YAB_CDLOG=1: the CD log (commands, and the drive's status and position in the periodic reports);
+   YAB_CDLOG=2: only the commands that start a read (Play, Seek, Change Directory, Read File), for
+   the bench's comparison with Mednafen (refcheck.py) */
 static int Cs2CdLog(void)
 {
    static int cdlog = -1;
    if (cdlog < 0)
       cdlog = getenv("YAB_CDLOG") && getenv("YAB_CDLOG")[0] == '1';
    return cdlog;
+}
+
+static int Cs2CdLogReads(void)
+{
+   static int reads = -1;
+   if (reads < 0)
+      reads = getenv("YAB_CDLOG") && getenv("YAB_CDLOG")[0] == '2';
+   return reads;
 }
 
 static void Cs2PeriodicReport(void) {
@@ -1064,6 +1074,12 @@ void Cs2Execute(void) {
   {
     /* YAB_CDLOG=1: each command and the frame it came in (VBlank-OUTs), in Mednafen's MDFN_CDLOG
        format, for the two logs to be compared line for line */
+    if (Cs2CdLogReads() && (instruction == 0x10 || instruction == 0x11 || instruction == 0x70 || instruction == 0x74))
+    {
+      extern u32 vdp2_frame_number;
+      fprintf(stderr, "cd %u %04x %04x %04x %04x\n", vdp2_frame_number, Cs2Area->reg.CR1,
+              Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);
+    }
     if (Cs2CdLog())
     {
       extern u32 vdp2_frame_number;
