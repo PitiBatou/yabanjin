@@ -23,39 +23,303 @@
 */
 
 #include "cs2_local.h"
+#include "yabause.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
 /*!
  * CD Block command <a href="http://wiki.yabause.org/index.php5?title=CDCommands#Play_Disc.280x10.29">Play Disc</a>
  */
-/* A play of a data track first seeks: reads start after Mednafen's seek
-   time, about 80 ms, plus 2.3 us a sector of distance, plus a sector's time
-   going back or 150 sectors or more ahead, counted in periodic reports.
-   Waku Waku 7 waits through it: it empties a buffer after a play and polls
-   for it to stay empty before the next; with reads at once, sectors kept
-   arriving and the stage's data was never loaded. Dragon Force II's movie
-   player stopped on error 0x301 without it. Loads take as long as
-   Mednafen's: Rockman X3 reads its files a sector at a time, each after a
-   seek, and comes to its first stage near frame 4,200 (Mednafen 5,400). */
+/* The drive, on Mednafen's (ss/cdb.cpp, Drive_Run): a state machine clocked
+   at 44,100 x 256 Hz. A play or seek starts with a short delay, then seeks for
+   a time from the distance, then reads a sector each period (1x for CD audio,
+   2x for data unless the drive is set to 1x). A sector read in one period is
+   handed on in the next: CD audio to the SCSP, data through the filters into
+   the buffer. The periodic report follows each sector (every 16.6 ms when the
+   drive is idle); it ends a play, repeats it, or pauses the drive when the
+   buffer is full, and the drive resumes with a seek once the buffer has room.
+   Waku Waku 7 times its voices from a play's start and empties its buffer
+   between plays; X-Men vs. Street Fighter waits for its intro's sectors with
+   no input; Rockman X3 reads its files a sector at a time, each after a seek.
 
-static void Cs2StartSeek(u32 from_fad, u32 to_fad)
+   The clock follows the SCSP's second (44,100 samples per 60 frames, or 50),
+   so CD audio arrives as fast as it is played. */
+#define DRV_CLOCK        (44100 * 256)
+#define DRV_SECT_1X      (DRV_CLOCK / 75)
+#define DRV_SECT_2X      (DRV_CLOCK / 150)
+#define DRV_SEEK_DELAY   256000  /* a seek's start: 500 clocks, then 255,500 more (SEEK_START1-3) */
+#define DRV_REPORT_IDLE  187065
+#define DRV_REPORT_SECT  17712
+#define DRV_STOP_TIME    380000
+
+enum { DRV_IDLE, DRV_STOPPING, DRV_SEEK_START, DRV_SEEK, DRV_PLAY, DRV_PAUSE };
+
+cs2drive_struct cs2drv;
+
+static int Cs2DriveIsData(u32 fad)
 {
-  s32 delta = (s32)to_fad - (s32)from_fad;
-  u32 ad = delta < 0 ? (u32)-delta : (u32)delta;
-  /* microseconds: 12 sectors at 2x, 2.3 us a sector of distance */
-  u32 us = 80000 + (ad * 23) / 10 + ((delta < 0 || delta >= 150) ? 6667 : 0);
-  /* a report every _periodictiming / 3 us (6.67 ms at 2x, 13.3 ms at 1x) */
-  const u32 tick_us = Cs2Area->_periodictiming / 3;
-  cs2_seek_ticks = (us + tick_us - 1) / tick_us;
-  Cs2Area->status = CDB_STAT_SEEK;
+  const u8 track = Cs2FADToTrack(fad);
+  return track >= 1 && track <= 99 && ((Cs2Area->TOC[track - 1] >> 24) & 0x40);
+}
+
+static s32 Cs2DrivePeriod(u32 fad)
+{
+  return (Cs2DriveIsData(fad) && !Cs2Area->speed1x) ? DRV_SECT_2X : DRV_SECT_1X;
+}
+
+/* The play's end: past its last sector, or before its first */
+static int Cs2DriveEndMet(void)
+{
+  return Cs2Area->FAD >= cs2drv.end || Cs2Area->FAD < cs2drv.start;
+}
+
+void Cs2DriveReset(u32 fad)
+{
+  memset(&cs2drv, 0, sizeof(cs2drv));
+  cs2drv.phase = DRV_PAUSE;
+  cs2drv.pausecount = -1;
+  cs2drv.sector = fad;
+  cs2drv.counter = DRV_SECT_1X;
+  cs2drv.report = DRV_REPORT_IDLE;
+}
+
+/* A play or seek to Cs2Area->FAD, played from start to end (exclusive),
+   repeated maxrep times; endirq is raised when it ends. keep_pickup: the
+   drive goes on from where it is (a play already under way continues). */
+void Cs2DriveSeek(u32 start, u32 end, u32 maxrep, u32 endirq, int keep_pickup)
+{
+  cs2drv.start = start;
+  cs2drv.end = end;
+  cs2drv.maxrep = maxrep;
+  cs2drv.endirq = endirq;
+  cs2drv.repeated = 0;
+  Cs2Area->repcnt = 0;
+  if (keep_pickup && cs2drv.phase == DRV_PLAY)
+     return;
+  cs2drv.loaded = 0;
+  Cs2Area->options = 0;
+  Cs2Area->status = CDB_STAT_BUSY;
+  cs2drv.phase = DRV_SEEK_START;
+  cs2drv.counter = DRV_SEEK_DELAY;
+  cs2drv.report = DRV_REPORT_IDLE;
+}
+
+/* The play ends at the next report; the pickup stays (Initialize CD System) */
+void Cs2DriveEndPlay(void)
+{
+  cs2drv.loaded = 0;
+  cs2drv.endirq = 0;
+  cs2drv.end = 0;
+  cs2drv.maxrep = 0;
+}
+
+/* Pause: as above, and a stopped drive starts on the first track */
+void Cs2DrivePause(void)
+{
+  if (cs2drv.phase == DRV_IDLE || cs2drv.phase == DRV_STOPPING)
+  {
+     Cs2Area->FAD = 150;
+     Cs2DriveSeek(150, 0, 0, 0, 0);
+  }
+  Cs2DriveEndPlay();
+}
+
+/* Stop: standby after the spin-down */
+void Cs2DriveStop(void)
+{
+  cs2drv.loaded = 0;
+  cs2drv.phase = DRV_STOPPING;
+  cs2drv.counter = DRV_STOP_TIME;
+  Cs2Area->status = CDB_STAT_BUSY;
+}
+
+/* The drive goes quiet (tray open, no disc) */
+void Cs2DriveIdle(void)
+{
+  cs2drv.loaded = 0;
+  cs2drv.phase = DRV_IDLE;
+}
+
+/* Hands the loaded sector on: 1 when it went, 0 when the buffer is full */
+static int Cs2DriveProcess(void)
+{
+  partition_struct *p = NULL;
+  const int data = Cs2DriveIsData(cs2drv.sector);
+  if (Cs2Area->isbufferfull && data)
+     return 0;
+  /* the reports' CD-ROM flag follows the sector's kind (games tell a data
+     play from CD audio by it; Fighters Megamix paused a load without it) */
+  if (data)
+     Cs2Area->options |= 0x8;
+  else
+     Cs2Area->options &= ~0x8;
+  if (Cs2ReadFilteredSector(cs2drv.sector, &p) == 0 && p != NULL)
+  {
+     Cs2Area->reg.HIRQ |= CDB_HIRQ_CSCT;
+     Cs2Area->isonesectorstored = 1;
+  }
+  Cs2Area->cdi->ReadAheadFAD(cs2drv.sector + 1);
+  return 1;
+}
+
+/* The drive's events over `clocks` of its clock; returns 1 when a periodic
+   report is due */
+static int Cs2DriveRun(s32 clocks)
+{
+  cs2drv.counter -= clocks;
+  cs2drv.report -= clocks;
+  while (cs2drv.counter <= 0)
+  {
+     switch (cs2drv.phase)
+     {
+        case DRV_IDLE:
+           /* stopped: back to standby after a command's BUSY */
+           if ((Cs2Area->status & 0xF) == CDB_STAT_BUSY)
+              Cs2Area->status = CDB_STAT_STANDBY;
+           cs2drv.counter += DRV_REPORT_IDLE;
+           break;
+        case DRV_STOPPING:
+           Cs2Area->status = CDB_STAT_STANDBY;
+           Cs2Area->FAD = 0xFFFFFFFF;
+           Cs2Area->track = 0xFF;
+           Cs2Area->index = 0xFF;
+           Cs2Area->ctrladdr = 0xFF;
+           cs2drv.phase = DRV_IDLE;
+           cs2drv.counter += DRV_REPORT_IDLE;
+           break;
+        case DRV_SEEK_START:
+        {
+           const s32 d = (s32)Cs2Area->FAD - (s32)cs2drv.sector;
+           s32 t = 12 * DRV_SECT_2X + (d < 0 ? -d * 28 : d * 26);
+           if (d < 0 || d >= 150)
+              t += DRV_SECT_2X;
+           Cs2Area->status = CDB_STAT_SEEK;
+           cs2drv.phase = DRV_SEEK;
+           cs2drv.counter += t;
+           cs2drv.sector = Cs2Area->FAD;
+           break;
+        }
+        case DRV_SEEK:
+           cs2drv.phase = DRV_PLAY;
+           cs2drv.sectordone = 0;
+           cs2drv.counter += Cs2DrivePeriod(cs2drv.sector);
+           break;
+        case DRV_PLAY:
+           if (cs2drv.loaded && Cs2DriveProcess())
+           {
+              cs2drv.loaded = 0;
+              cs2drv.sectordone = 1;
+              cs2drv.sector++;
+           }
+           /* fall through: the next sector is read */
+        case DRV_PAUSE:
+           cs2drv.report = DRV_REPORT_SECT;
+           if (!cs2drv.loaded)
+           {
+              cs2drv.loaded = 1;
+              Cs2Area->FAD = cs2drv.sector;
+              Cs2Area->track = Cs2FADToTrack(cs2drv.sector);
+           }
+           cs2drv.counter += Cs2DrivePeriod(cs2drv.sector);
+           break;
+     }
+  }
+
+  if (cs2drv.report > 0)
+     return 0;
+  cs2drv.report = DRV_REPORT_IDLE;
+
+  if (cs2drv.loaded && (cs2drv.phase == DRV_PLAY || cs2drv.phase == DRV_PAUSE))
+  {
+     const int end = Cs2DriveEndMet();
+     if (cs2drv.phase == DRV_PAUSE)
+     {
+        cs2drv.loaded = 0;
+        if (cs2drv.pausecount == 1)
+        {
+           Cs2Area->status = CDB_STAT_PAUSE;
+           if (end && cs2drv.endirq)
+           {
+              /* not again after a repeat with no sector of the play since */
+              if (!cs2drv.repeated)
+                 Cs2Area->reg.HIRQ |= cs2drv.endirq;
+              cs2drv.endirq = 0;
+           }
+           cs2drv.pausecount = -1;
+        }
+        else if (cs2drv.pausecount == -1)
+        {
+           Cs2Area->status = CDB_STAT_PAUSE;
+           if (!end && !Cs2Area->isbufferfull)
+           {
+              /* the buffer has room again */
+              Cs2Area->status = CDB_STAT_BUSY;
+              cs2drv.phase = DRV_SEEK_START;
+              cs2drv.counter = DRV_SEEK_DELAY;
+           }
+        }
+        else
+           cs2drv.pausecount++;
+     }
+     else if (end)
+     {
+        cs2drv.loaded = 0;
+        if (Cs2Area->repcnt >= cs2drv.maxrep)
+        {
+           cs2drv.sector = Cs2Area->FAD;
+           Cs2Area->status = CDB_STAT_BUSY;
+           cs2drv.phase = DRV_PAUSE;
+           cs2drv.pausecount = cs2drv.endirq ? 0 : 1;
+        }
+        else
+        {
+           if (Cs2Area->repcnt < 0xE)
+              Cs2Area->repcnt++;
+           cs2drv.repeated = 1;
+           Cs2Area->options = 0;
+           Cs2Area->FAD = cs2drv.start;
+           Cs2Area->track = Cs2FADToTrack(cs2drv.start);
+           Cs2Area->status = CDB_STAT_BUSY;
+           cs2drv.phase = DRV_SEEK_START;
+           cs2drv.counter = DRV_SEEK_DELAY;
+        }
+     }
+     else if (Cs2Area->isbufferfull && Cs2DriveIsData(cs2drv.sector))
+     {
+        /* the buffer is full: the drive pauses on the sector */
+        cs2drv.loaded = 0;
+        Cs2Area->status = CDB_STAT_BUSY;
+        cs2drv.phase = DRV_PAUSE;
+        cs2drv.pausecount = 0;
+     }
+     else
+     {
+        cs2drv.repeated = 0;
+        if (cs2drv.sectordone)
+        {
+           Cs2Area->status = CDB_STAT_PLAY;
+           cs2drv.sectordone = 0;
+        }
+     }
+  }
+  return 1;
+}
+
+/* The drive's clock over `usec` of emulated time: on the SCSP's second,
+   44,100 x 256 a second of 60 frames (NTSC frames are 1/59.94 s) */
+int Cs2DriveExec(u32 usec)
+{
+  const u64 num = yabsys.IsPal ? 112896 : 11289600;
+  const u64 den = yabsys.IsPal ? 10000 : 1001000;
+  u64 acc = cs2drv.clkfrac + (u64)usec * num;
+  cs2drv.clkfrac = (u32)(acc % den);
+  return Cs2DriveRun((s32)(acc / den));
 }
 
 void Cs2PlayDisc(void) {
   u32 pdspos;
   u32 pdepos;
   u32 pdpmode;
-  const u32 from_fad = Cs2Area->FAD;
 
   // Get all the arguments
   pdspos = ((Cs2Area->reg.CR1 & 0xFF) << 16) | Cs2Area->reg.CR2;
@@ -139,15 +403,9 @@ void Cs2PlayDisc(void) {
      CDLOG("cs2\t: playDisc: Unsupported play mode = %02X\n", pdpmode);
 #endif
 
-  Cs2SetTiming(1);
-
-  Cs2Area->status = CDB_STAT_PLAY;
-  /* CD audio seeks too: Waku Waku 7 times its voices (CD tracks) from the
-     play's start, and pauses the drive that long after it; without the seek
-     the pause cut each voice short */
-  if (!((Cs2Area->reg.CR3 >> 8) & 0x80))
-     Cs2StartSeek(from_fad, Cs2Area->FAD);
   Cs2Area->playtype = CDB_PLAYTYPE_SECTOR;
+  Cs2DriveSeek(Cs2Area->playFAD, Cs2Area->playendFAD, Cs2Area->maxrepeat, CDB_HIRQ_PEND,
+               (Cs2Area->reg.CR3 >> 8) & 0x80);
   Cs2Area->cdi->ReadAheadFAD(Cs2Area->FAD);
 
   doCDReport(Cs2Area->status);
@@ -162,56 +420,50 @@ void Cs2PlayDisc(void) {
 void Cs2SeekDisc(void) {
   const u32 sdpos = ((Cs2Area->reg.CR1 & 0xFF) << 16) | Cs2Area->reg.CR2;
 
+  /* The drive is busy until the seek ends; it then pauses on its target, as
+     Mednafen's: a seek is a play that ends at once */
+  Cs2Area->status = CDB_STAT_BUSY;
+
   if (sdpos == 0xFFFFFF)
   {
-     /* Pause: the pickup stays where it is, as in Mednafen. Taken as a seek
-        by FAD it went to 0x0FFFFF (the TOC's unused entries are 0xFFFFFF),
-        past the end of the disc, where a play from the current position
-        started and the next seek's distance was measured from. */
-     Cs2Area->status = CDB_STAT_PAUSE;
+     /* Pause: the pickup stays where it is */
+     Cs2DrivePause();
+  }
+  else if (sdpos == 0)
+  {
+     /* Stop: standby after the spin-down */
+     Cs2Area->options = 0xFF;
+     Cs2Area->repcnt = 0xFF;
+     Cs2Area->ctrladdr = 0xFF;
+     Cs2Area->track = 0xFF;
+     Cs2Area->index = 0xFF;
+     Cs2Area->FAD = 0xFFFFFFFF;
+     Cs2DriveStop();
   }
   else if (Cs2Area->reg.CR1 & 0x80)
   {
      // Seek by FAD
      u32 sdFAD;
-    int i;
+     int i;
 
      sdFAD = ((Cs2Area->reg.CR1 & 0x0F) << 16) | Cs2Area->reg.CR2;
-    Cs2Area->status = CDB_STAT_PAUSE;
-    for (i = 0; i < 16; i++){
-       u32 tfad = Cs2Area->TOC[i] & 0x00FFFFFF;
-       if (tfad >= sdFAD){
-          Cs2SetupDefaultPlayStats(i, 1);
-          Cs2Area->FAD = sdFAD;
-          break;
-       }
-    }
-       
+     for (i = 0; i < 16; i++){
+        u32 tfad = Cs2Area->TOC[i] & 0x00FFFFFF;
+        if (tfad >= sdFAD){
+           Cs2SetupDefaultPlayStats(i, 1);
+           Cs2Area->FAD = sdFAD;
+           break;
+        }
+     }
+     Cs2DriveSeek(Cs2Area->FAD, 0, 0, 0, 0);
   }
   else
   {
-     // Were we given a valid track number?
-     if (Cs2Area->reg.CR2 >> 8)
-     {
-        // Seek by index
-        Cs2Area->status = CDB_STAT_PAUSE;
-        Cs2SetupDefaultPlayStats((Cs2Area->reg.CR2 >> 8), 1);
-        Cs2Area->index = Cs2Area->reg.CR2 & 0xFF;
-     }
-     else
-     {
-        // Error
-        Cs2Area->status = CDB_STAT_STANDBY;
-        Cs2Area->options = 0xFF;
-        Cs2Area->repcnt = 0xFF;
-        Cs2Area->ctrladdr = 0xFF;
-        Cs2Area->track = 0xFF;
-        Cs2Area->index = 0xFF;
-        Cs2Area->FAD = 0xFFFFFFFF;
-     }
+     // Seek by track and index
+     Cs2SetupDefaultPlayStats((Cs2Area->reg.CR2 >> 8), 1);
+     Cs2Area->index = Cs2Area->reg.CR2 & 0xFF;
+     Cs2DriveSeek(Cs2Area->FAD, 0, 0, 0, 0);
   }
-
-  Cs2SetTiming(0);
 
   doCDReport(Cs2Area->status);
   Cs2Area->reg.HIRQ |= CDB_HIRQ_CMOK;

@@ -94,8 +94,8 @@ static void Cs2PeriodicReport(void) {
       if ((Cs2Area->status & 0xF) != last || ++n % 15 == 0)
       {
          extern u32 ScspCddaBuffered(void);
-         fprintf(stderr, "rep %u st %x fad %06x audio %d period %u cdda %u\n", vdp2_frame_number,
-                 Cs2Area->status & 0xF, Cs2Area->FAD, Cs2Area->isaudio, Cs2Area->_periodictiming,
+         fprintf(stderr, "rep %u st %x fad %06x audio %d phase %d cdda %u\n", vdp2_frame_number,
+                 Cs2Area->status & 0xF, Cs2Area->FAD, Cs2Area->isaudio, cs2drv.phase,
                  ScspCddaBuffered());
       }
       last = Cs2Area->status & 0xF;
@@ -124,10 +124,9 @@ u16 FASTCALL Cs2ReadWord(SH2_struct *sh, u32 addr) {
                   else
                     val &= ~CDB_HIRQ_DCHG;
 
-                  if (Cs2Area->isonesectorstored)
-                    val |= CDB_HIRQ_CSCT;
-                  else
-                    val &= ~CDB_HIRQ_CSCT;
+                  /* CSCT is raised as each sector is stored and stays until the game clears
+                     it, as Mednafen's; it was derived from the buffer holding a sector, so it
+                     fell when the game emptied the buffer (Fighters Megamix then paused its loads) */
 
                   Cs2Area->reg.HIRQ = val;
 
@@ -318,11 +317,6 @@ u32 FASTCALL Cs2ReadLong(SH2_struct *sh, u32 addr) {
                     val |= CDB_HIRQ_DCHG;
                   else
                     val &= ~CDB_HIRQ_DCHG;
-
-                  if (Cs2Area->isonesectorstored)
-                    val |= CDB_HIRQ_CSCT;
-                  else
-                    val &= ~CDB_HIRQ_CSCT;
 
                   Cs2Area->reg.HIRQ = (u16)val;
 
@@ -878,6 +872,9 @@ void Cs2Reset(void) {
   Cs2Area->_periodiccycles = 0;
   Cs2Area->_commandtiming = 0;
   Cs2SetTiming(0);
+  Cs2DriveReset(150);
+  if ((Cs2Area->status & 0xF) == CDB_STAT_NODISC || (Cs2Area->status & 0xF) == CDB_STAT_OPEN)
+     Cs2DriveIdle();
 
   // MPEG specific stuff
   Cs2Area->mpegcon[0].audcon = Cs2Area->mpegcon[0].vidcon = 0x00;
@@ -931,8 +928,6 @@ int Cs2ForceCloseTray( int coreid, const char * cdpath ) {
  * CS2 devices execution cycle. 
  * @param[in]  timing Cycles to execute in usec
  */
-/* periodic reports left in a data play's seek (Cs2StartSeek) */
-u32 cs2_seek_ticks;
 
 #ifdef YAB_PROFILE
 void Cs2ExecBody(u32 timing);
@@ -969,147 +964,39 @@ void Cs2Exec(u32 timing) {
             {
                Cs2Area->status = CDB_STAT_PAUSE;
                Cs2Area->isdiskchanged = 1;
+               Cs2DriveReset(150);
             }
             break;
          case 2:
             // may need to change this
             if ((Cs2Area->status & 0xF) != CDB_STAT_NODISC)
+            {
                Cs2Area->status = CDB_STAT_NODISC;
+               Cs2DriveIdle();
+            }
             break;
          case 3:
             // may need to change this
             if ((Cs2Area->status & 0xF) != CDB_STAT_OPEN)
+            {
                Cs2Area->status = CDB_STAT_OPEN;
+               Cs2DriveIdle();
+            }
             break;
          default: break;
       }
    }
 
-   if (Cs2Area->_periodiccycles >= Cs2Area->_periodictiming)
+   /* the drive (cs2drive.c); a periodic report waits for a command in progress */
+   if (Cs2DriveExec(timing))
    {
-      Cs2Area->_periodiccycles -= Cs2Area->_periodictiming; 
-
-      /* a seek's last report: the drive is on the track and reads its first
-         sector in the same period, as Mednafen's reports PLAY with it */
-      if ((Cs2Area->status & 0xF) == CDB_STAT_SEEK && cs2_seek_ticks <= 1)
-      {
-         cs2_seek_ticks = 0;
-         Cs2Area->status = CDB_STAT_PLAY;
-      }
-
-      // Get Drive's current status and compare with old status
-      switch (Cs2Area->status & 0xF) {
-         case CDB_STAT_PAUSE:
-         {
-//            if (FAD >= playFAD && FAD < playendFAD)
-//               status = CDB_STAT_PLAY;
-//            else
-               break;
-         }
-         case CDB_STAT_PLAY:
-         {
-            partition_struct * playpartition;
-            int ret = Cs2ReadFilteredSector(Cs2Area->FAD, &playpartition);
-
-            switch (ret)
-            {
-               case 0:
-                  // Sector Read OK
-                  Cs2Area->FAD++;
-                  Cs2Area->cdi->ReadAheadFAD(Cs2Area->FAD);
-
-                  if (playpartition != NULL)
-                  {
-                     // We can use this sector
-                     CDLOG("partition number = %d blocks = %d blockfreespace = %d fad = %x playpartition->size = %x isbufferfull = %x\n", (playpartition - Cs2Area->partition), playpartition->numblocks, Cs2Area->blockfreespace, Cs2Area->FAD, playpartition->size, Cs2Area->isbufferfull);
-
-                     Cs2Area->reg.HIRQ |= CDB_HIRQ_CSCT;
-                     Cs2Area->isonesectorstored = 1;
-
-                     if (Cs2Area->FAD >= Cs2Area->playendFAD) {
-                        // Make sure we don't have to do a repeat
-                        if (Cs2Area->repcnt >= Cs2Area->maxrepeat) {
-                           // we're done
-                           Cs2Area->status = CDB_STAT_PAUSE;
-                           Cs2SetTiming(0);
-                           Cs2Area->reg.HIRQ |= CDB_HIRQ_PEND;
-
-                           if (Cs2Area->playtype == CDB_PLAYTYPE_FILE)
-                              Cs2Area->reg.HIRQ |= CDB_HIRQ_EFLS;
-
-                           CDLOG("PLAY HAS ENDED\n");
-                        }
-                        else {
-
-                           Cs2Area->FAD = Cs2Area->playFAD;
-                           if (Cs2Area->repcnt < 0xE)
-                              Cs2Area->repcnt++;
-                           Cs2Area->track = Cs2FADToTrack(Cs2Area->FAD);
-
-                           CDLOG("PLAY HAS REPEATED\n");
-                        }
-                     }
-                     if (Cs2Area->isbufferfull) {
-                        CDLOG("BUFFER IS FULL\n");
-//                        status = CDB_STAT_PAUSE;
-                     }
-                  }
-                  else
-                  {
-                     CDLOG("Sector filtered out\n");
-                     if (Cs2Area->FAD >= Cs2Area->playendFAD) {
-                        // Make sure we don't have to do a repeat
-                        if (Cs2Area->repcnt >= Cs2Area->maxrepeat) {
-                           // we're done
-                           Cs2Area->status = CDB_STAT_PAUSE;
-                           Cs2SetTiming(0);
-                           Cs2Area->reg.HIRQ |= CDB_HIRQ_PEND;
-
-                           if (Cs2Area->playtype == CDB_PLAYTYPE_FILE)
-                              Cs2Area->reg.HIRQ |= CDB_HIRQ_EFLS;
- 
-                           CDLOG("PLAY HAS ENDED\n");
-                        }
-                        else {
-                           Cs2Area->FAD = Cs2Area->playFAD;
-                           if (Cs2Area->repcnt < 0xE)
-                              Cs2Area->repcnt++;
-                           Cs2Area->track = Cs2FADToTrack(Cs2Area->FAD);
-
-                           CDLOG("PLAY HAS REPEATED\n");
-                        }
-                     }
-                  }
-                  break;
-               case -1:
-                  // Things weren't setup correctly
-                  break;
-               case -2:
-                  // Do a read retry
-                  break;
-            }
-
-            break;
-         }
-         case CDB_STAT_SEEK:
-            /* Cs2StartSeek: then the play's reads start */
-            if (cs2_seek_ticks == 0 || --cs2_seek_ticks == 0)
-               Cs2Area->status = CDB_STAT_PLAY;
-            break;
-         case CDB_STAT_SCAN:
-            break;
-         case CDB_STAT_RETRY:
-            break;
-         default: break;
-      }
-
       if (Cs2Area->_command)
-      {
          cs2_periodic_pending = 1;
-         return;
+      else
+      {
+         cs2_periodic_pending = 0;
+         Cs2PeriodicReport();
       }
-      cs2_periodic_pending = 0;
-      Cs2PeriodicReport();
    }
 
    if(Cs2Area->carttype == CART_NETLINK)
@@ -1480,8 +1367,8 @@ void Cs2Execute(void) {
       break;
   }
   if (Cs2CdLog() && instruction != 0x00)
-     fprintf(stderr, "ret %04x %04x %04x %04x\n", Cs2Area->reg.CR1, Cs2Area->reg.CR2,
-             Cs2Area->reg.CR3, Cs2Area->reg.CR4);
+     fprintf(stderr, "ret %04x %04x %04x %04x hirq %04x\n", Cs2Area->reg.CR1, Cs2Area->reg.CR2,
+             Cs2Area->reg.CR3, Cs2Area->reg.CR4, Cs2Area->reg.HIRQ);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1621,10 +1508,12 @@ void Cs2InitializeCDSystem(void) {
   u16 val = 0;
   u8 initflag = Cs2Area->reg.CR1 & 0xFF;
 
+  /* the play ends, the pickup stays where it is (as Mednafen's); it was put
+     back on FAD 150, and the next seek took no time (Rockman X3's loads) */
   if ((Cs2Area->status & 0xF) != CDB_STAT_OPEN && (Cs2Area->status & 0xF) != CDB_STAT_NODISC)
   {
-     Cs2Area->status = CDB_STAT_PAUSE;
-     Cs2Area->FAD = 150;
+     Cs2Area->status = CDB_STAT_BUSY;
+     Cs2DriveEndPlay();
   }
 
   if (initflag & 0x1)
@@ -1672,6 +1561,7 @@ void Cs2OpenTray(void)
    u16 val = 0;
 
    Cs2Area->status = CDB_STAT_OPEN;
+   Cs2DriveIdle();
    doCDReport(Cs2Area->status);
    Cs2Area->reg.HIRQ = val | CDB_HIRQ_CMOK | CDB_HIRQ_DCHG;
 }
@@ -1897,7 +1787,7 @@ int Cs2SaveState(void ** stream) {
    // This is mostly kludge, but it will have to do until I have time to rewrite it all
 
    // version 3: partition blocknum[] is kept in step with block[]
-   offset = MemStateWriteHeader(stream, "CS2 ", 3);
+   offset = MemStateWriteHeader(stream, "CS2 ", 4);
 
    // Write cart type
    MemStateWrite((void *) &Cs2Area->carttype, 4, 1, stream);
@@ -1983,6 +1873,9 @@ int Cs2SaveState(void ** stream) {
    MemStateWrite((void *)&Cs2Area->mpegintmask, 4, 1, stream);
    MemStateWrite((void *)Cs2Area->mpegcon, sizeof(mpegcon_struct), 2, stream);
    MemStateWrite((void *)Cs2Area->mpegstm, sizeof(mpegstm_struct), 2, stream);
+
+   // The drive (version 4)
+   MemStateWrite((void *)&cs2drv, sizeof(cs2drv), 1, stream);
 
    return MemStateFinishHeader(stream, offset);
 }
@@ -2213,6 +2106,24 @@ int Cs2LoadState(const void * stream, int version, int size) {
    MemStateRead((void *)&Cs2Area->mpegintmask, 4, 1, stream);
    MemStateRead((void *)Cs2Area->mpegcon, sizeof(mpegcon_struct), 2, stream);
    MemStateRead((void *)Cs2Area->mpegstm, sizeof(mpegstm_struct), 2, stream);
+
+   // The drive; an older state's is rebuilt from its status: a play goes on
+   // from its position, anything else pauses there
+   if (version >= 4)
+      MemStateRead((void *)&cs2drv, sizeof(cs2drv), 1, stream);
+   else
+   {
+      const u8 st = Cs2Area->status & 0xF;
+      Cs2DriveReset(Cs2Area->FAD);
+      if (st == CDB_STAT_OPEN || st == CDB_STAT_NODISC)
+         Cs2DriveIdle();
+      else if (st == CDB_STAT_PLAY || st == CDB_STAT_SEEK)
+      {
+         Cs2DriveSeek(Cs2Area->playFAD, Cs2Area->playendFAD, Cs2Area->maxrepeat,
+                      Cs2Area->playtype == CDB_PLAYTYPE_FILE ? CDB_HIRQ_EFLS : CDB_HIRQ_PEND, 0);
+         Cs2Area->status = st;
+      }
+   }
 
    // The transfer's partition was saved as a number only
    if (Cs2Area->datatranspartitionnum < MAX_SELECTORS)

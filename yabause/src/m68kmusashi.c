@@ -848,8 +848,21 @@ static void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
 
 /* Data accesses; with M68K_SEPARATE_READS instruction fetches go through
    m68k_read_immediate_*. During a probe they are logged. */
+/* No device answers above 0x1FFFFF: the 68K waits for the bus forever (halts)
+   until it is reset, as Mednafen's (DTACK never comes) */
+static INLINE int m68k_unmapped(unsigned int address)
+{
+   if (LIKELY(!(address & 0xE00000)))
+      return 0;
+   m68k_pulse_halt();
+   m68k_end_timeslice();
+   return 1;
+}
+
 unsigned int  m68k_read_memory_8(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    u32 v = rw_funcs.r_8(address);
    if (UNLIKELY(probe_active)) probe_log(address, 1, v & 0xFF, 0, 0);
    return v;
@@ -857,6 +870,8 @@ unsigned int  m68k_read_memory_8(unsigned int address)
 
 unsigned int  m68k_read_memory_16(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    u32 v = rw_funcs.r_16(address);
    if (UNLIKELY(probe_active)) probe_log(address, 2, v & 0xFFFF, 0, 0);
    return v;
@@ -864,6 +879,8 @@ unsigned int  m68k_read_memory_16(unsigned int address)
 
 unsigned int  m68k_read_memory_32(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    u16 val1 = rw_funcs.r_16(address);
    u32 v = (val1 << 16 | rw_funcs.r_16(address + 2));
    if (UNLIKELY(probe_active)) probe_log(address, 4, v, 0, 0);
@@ -872,18 +889,24 @@ unsigned int  m68k_read_memory_32(unsigned int address)
 
 void m68k_write_memory_8(unsigned int address, unsigned int value)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return;
    if (UNLIKELY(probe_active)) probe_log(address, 1, value & 0xFF, probe_old(address, 1, value & 0xFF), 1);
    rw_funcs.w_8(address, value);
 }
 
 void m68k_write_memory_16(unsigned int address, unsigned int value)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return;
    if (UNLIKELY(probe_active)) probe_log(address, 2, value & 0xFFFF, probe_old(address, 2, value & 0xFFFF), 1);
    rw_funcs.w_16(address, value);
 }
 
 void m68k_write_memory_32(unsigned int address, unsigned int value)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return;
    if (UNLIKELY(probe_active)) probe_log(address, 4, value, probe_old(address, 4, value), 1);
    rw_funcs.w_16(address, value >> 16 );
    rw_funcs.w_16(address + 2, value & 0xffff);
@@ -891,11 +914,15 @@ void m68k_write_memory_32(unsigned int address, unsigned int value)
 
 unsigned int m68k_read_immediate_16(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    return rw_funcs.r_16(address);
 }
 
 unsigned int m68k_read_immediate_32(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    return (rw_funcs.r_16(address) << 16) | rw_funcs.r_16(address + 2);
 }
 

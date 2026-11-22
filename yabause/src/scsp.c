@@ -3640,11 +3640,21 @@ static s32 savedcycles;  // Cycles left over from the last M68KExec() call
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* The 68K's bus, as Mednafen's: sound RAM at 0-0x7FFFF, nothing at 0x80000-
+   0xFFFFF (reads 0, writes dropped), the SCSP's registers from 0x100000.
+   The range was a mirror of sound RAM: Virtua Fighter 2 reloads its driver
+   with the 68K still running, which then runs off the end of the cleared RAM;
+   through the mirror it came back into the new driver with garbage registers
+   and wrote over it, and the game waited forever for the driver's answer.
+   Through zeros it reaches the registers and halts (m68kmusashi.c) until the
+   game restarts it. */
 u32 FASTCALL
 c68k_byte_read (const u32 adr)
 {
-  if (adr < 0x100000)
-    return T2ReadByte(SoundRam, adr & 0x7FFFF);
+  if (adr < 0x80000)
+    return T2ReadByte(SoundRam, adr);
+  else if (adr < 0x100000)
+    return 0;
   else
     return scsp_r_b(adr);
 }
@@ -3654,9 +3664,9 @@ c68k_byte_read (const u32 adr)
 static void FASTCALL
 c68k_byte_write (const u32 adr, u32 data)
 {
-  if (adr < 0x100000)
-    T2WriteByte(SoundRam, adr & 0x7FFFF, data);
-  else
+  if (adr < 0x80000)
+    T2WriteByte(SoundRam, adr, data);
+  else if (adr >= 0x100000)
     scsp_w_b(adr, data);
 }
 
@@ -3666,8 +3676,10 @@ c68k_byte_write (const u32 adr, u32 data)
 u32 FASTCALL
 c68k_word_read (const u32 adr)
 {
-  if (adr < 0x100000)
-    return T2ReadWord(SoundRam, adr & 0x7FFFF);
+  if (adr < 0x80000)
+    return T2ReadWord(SoundRam, adr);
+  else if (adr < 0x100000)
+    return 0;
   else
     return scsp_r_w(adr);
 }
@@ -3677,9 +3689,9 @@ c68k_word_read (const u32 adr)
 static void FASTCALL
 c68k_word_write (const u32 adr, u32 data)
 {
-  if (adr < 0x100000)
-    T2WriteWord (SoundRam, adr & 0x7FFFF, data);
-  else
+  if (adr < 0x80000)
+    T2WriteWord (SoundRam, adr, data);
+  else if (adr >= 0x100000)
     scsp_w_w (adr, data);
 }
 
@@ -4690,24 +4702,14 @@ ScspCddaBuffered (void)
 void
 ScspReceiveCDDA (const u8 *sector)
 {	
-   /* The drive feeds the SCSP as it plays, so the buffer holds only what the next frame's
-      rendering takes (1.25 sectors) and some slack: under 3 sectors it reads at double speed,
-      over 6 a little under 1x, else at 1x. Kept half full (75-112 sectors), as before, every
-      play, pause and track change was heard 1-1.5 s late, and the drive reported a track ended
-      while its last second was still to be heard (Waku Waku 7's voices played over its music). */
-   if (cdda_out_left < 3 * 2352)
-   {
-      Cs2Area->isaudio = 0;
-      Cs2SetTiming(1);
-      Cs2Area->isaudio = 1;
-   }
-   else if (cdda_out_left > 6 * 2352)
-      Cs2SetTiming(0);
-   else
-   {
-      Cs2Area->isaudio = 1;
-      Cs2SetTiming(1);
-   }
+   /* The drive (cs2drive.c) delivers a sector as it plays it, on the SCSP's own
+      second, so the buffer holds only the frame's rendering and some slack. Past 8
+      sectors (a state from an older version, or a frame rendered late) the oldest
+      are dropped: a play, a pause or a track change is heard when the drive does it.
+      Kept half full (75-112 sectors), as before, every one was heard 1-1.5 s late
+      (Waku Waku 7's voices played over its music). */
+   if (cdda_out_left > 7 * 2352)
+      cdda_out_left = 7 * 2352;
 
   memcpy(cddabuf.data+cdda_next_in, sector, 2352);
   if (sizeof(cddabuf.data)-cdda_next_in <= 2352)

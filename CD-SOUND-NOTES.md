@@ -39,11 +39,26 @@ Candidates:
 1. ~~Drop the low-level CD block from the libretro build~~ done (branch `cleanup`, `NO_CD_LLE`): the
    files stay in the tree; pictures and sound identical on four games, and with `NO_NEW_SCSP`
    pictures identical on the 98-game bench (two games vary between runs of either core).
-2. **One drive model** in `cs2.c`, on Mednafen's (`cdb.cpp`): a state machine (seek, play, pause, stop)
-   clocked in sectors at 75 or 150 a second, seek times from the distance, the drive's periodic
-   reports, CD audio delivered as the drive plays it. The CD audio buffer then only absorbs the
-   frame's rendering (as now), and the SCSP no longer sets the drive's period. Checked against
-   Mednafen's command log game by game (the method that fixed Waku Waku 7's speed and Discworld).
+2. **One drive model**, on Mednafen's (`cdb.cpp`, `Drive_Run`): built (branch `cd-drive`,
+   `cs2drive.c`). A state machine (seek start, seek, play, pause, stopping, idle) on the drive's own
+   clock (44,100 x 256 Hz, on the SCSP's 60-frame second so CD audio neither drifts nor queues); a
+   seek's start (256,000 clocks) and its time from the distance; a sector read in one period and
+   handed on in the next; the periodic report after each sector, which ends, repeats or pauses the
+   play (and pauses it while the buffer is full, resuming with a seek). The SCSP no longer sets the
+   drive's period. Seek is a play that ends at once, Pause ends the play, Stop spins down to
+   standby, Read File seeks first and raises EFLS at its end, Initialize CD System ends the play
+   and leaves the pickup. The reports' CD-ROM flag follows the sector's kind; CSCT is raised as
+   each sector is stored and stays until the game clears it. Checked against Mednafen's command
+   log with no input (`cdlag.py`: the play and seek commands matched in order, and their frame
+   lag): Rockman X3 215 of 215 in order, mean lag -254 frames (split) -> +0.2; Panzer Dragoon Saga
+   -20 -> -5; Discworld -30 -> -8; Die Hard Trilogy -91 -> -47; Fighters Megamix -49 -> -20;
+   Waku Waku 7 -43 -> -24. Where the two still part, the game chooses another file (Waku Waku 7,
+   Die Hard) or X-Men pauses where Mednafen's doesn't (as before the model).
+   The 98-game bench (QEMU) runs every game to its end; against the cleanup build, more black
+   or silent seconds where loads now take Mednafen's time, and screens reached at other points
+   of the scripted presses (Burning Rangers stops on Data Select; with no input its 30 drive
+   commands are Mednafen's, in order, where the split build parts at the 14th). Virtua Fighter 2
+   hung under this timing until the 68K's bus was made Mednafen's (d40eff0f).
 3. ~~Split `cs2.c` by concern~~ done (branch `cd-split`): the files above; pictures and sound identical
    on seven games (four of them CD-heavy) and X-Men's boot with no input.
 
