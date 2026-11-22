@@ -30,6 +30,11 @@
 #include "cheat.h"
 
 #include "cs0.h"
+
+/* The SCSP model a core starts with: 0 the old one, 1 the per-sample one (-DNEW_SCSP_DEFAULT=1) */
+#ifndef NEW_SCSP_DEFAULT
+#define NEW_SCSP_DEFAULT 0
+#endif
 #include "cs2.h"
 #include "scu.h"
 #include "scsp.h"
@@ -1987,8 +1992,9 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
    yinit.buppath              = bup_path;
-   /* the per-sample SCSP (scspnew.c): YAB_NEW_SCSP=1, for trials */
-   yinit.use_new_scsp         = getenv("YAB_NEW_SCSP") && getenv("YAB_NEW_SCSP")[0] == '1';
+   /* the per-sample SCSP (scspnew.c): YAB_NEW_SCSP=1 or 0 at run time, else NEW_SCSP_DEFAULT */
+   yinit.use_new_scsp         = getenv("YAB_NEW_SCSP") ? getenv("YAB_NEW_SCSP")[0] == '1'
+                                                       : NEW_SCSP_DEFAULT;
    yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
    yinit.frameskip            = 0; /* see init_frameskip() */
