@@ -579,7 +579,7 @@ void Vdp2HBlankOUT(void) {
          draws a field with cell scroll on whose table wasn't compared */
       if (shown && (Vdp2Regs->SCRCTL & 0x101))
       {
-         for (i = 0; i < 88; i++)
+         for (i = 0; i < 2; i++)
          {
             u32 cell = T1ReadLong(Vdp2Ram, cell_scroll_table_start_addr + i * 4);
             diff |= cell ^ cells[i];
@@ -590,7 +590,7 @@ void Vdp2HBlankOUT(void) {
       }
       else
       {
-         for (i = 0; i < 88; i++)
+         for (i = 0; i < 2; i++)
             cells[i] = T1ReadLong(Vdp2Ram, cell_scroll_table_start_addr + i * 4);
          if (display)
             exactskip_cells_untracked = 1;

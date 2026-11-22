@@ -396,7 +396,9 @@ extern Vdp2 Vdp2Lines[270];
 
 struct CellScrollData
 {
-   u32 data[88];//(352/8) * 2 screens
+   /* the first entry of each line's vertical cell scroll table, for NBG0 and NBG1: the renderer
+      scrolls a whole line by it (Vdp2DrawScroll), so the other 86 the table holds aren't read */
+   u32 data[2];
 };
 
 extern struct CellScrollData cell_scroll_data[270];
