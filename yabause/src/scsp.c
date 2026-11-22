@@ -2135,6 +2135,20 @@ M68KQueueUnlock (void)
   __atomic_store_n(&m68kq_lock, 0, __ATOMIC_RELEASE);
 }
 
+/* The emulation thread, waiting for the sound thread's entry to end: a spin, then the core given
+   up between polls. The sound thread runs at SCHED_BATCH; preempted in the middle of an entry
+   (a frame's samples), it gets a core back without the emulation thread spinning out its own
+   quantum. Past the spin the wait only polls more slowly: with nothing else waiting for the
+   core the yield returns at once. */
+static INLINE void
+M68KQueueWaitLock (u32 *spins)
+{
+  if (++*spins < 4096)
+    M68K_CPU_RELAX();
+  else
+    YabThreadYield();
+}
+
 /* Works through the queue; spins briefly when it runs dry, then sleeps until
    the emulation thread has queued m68k_wake entries */
 static void
@@ -2214,6 +2228,7 @@ M68KThreadDecide (void)
 static void
 M68KQueueDrain (void)
 {
+  u32 spins = 0;
   YAB_PROF_TBEGIN(PROF_W_M68K);
   m68k_stat_drains++;
   while (m68kq_head != __atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE))
@@ -2230,7 +2245,7 @@ M68KQueueDrain (void)
     else
     {
       m68k_stat_waits++;
-      M68K_CPU_RELAX();
+      M68KQueueWaitLock(&spins);
     }
   }
   YAB_PROF_TEND(PROF_W_M68K);
@@ -2252,6 +2267,7 @@ M68KQueueDrain (void)
 static void
 M68KQueueDrainTo (u32 idx)
 {
+  u32 spins = 0;
   YAB_PROF_TBEGIN(PROF_W_M68K);
   while ((s32)(__atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE) - idx) <= 0)
   {
@@ -2265,7 +2281,7 @@ M68KQueueDrainTo (u32 idx)
       M68KQueueUnlock();
     }
     else
-      M68K_CPU_RELAX();
+      M68KQueueWaitLock(&spins);
   }
   YAB_PROF_TEND(PROF_W_M68K);
 }
