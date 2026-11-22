@@ -143,6 +143,10 @@ TODO's.
 Branch `scsp-new` (YabaSanshiro 1.20.55's model, brought to Mednafen's; in `test-cd-scsp`, on the
 card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
 
+- **Inlined (2026-11-23):** op1-op7 were external functions, 224 calls a sample; static, GCC inlines
+  them. With the cell-scroll copy and `jump_vaddr`'s direct address, -1.4 % a frame at 1.104 GHz
+  (two runs each, eleven games: Grandia -0.24 ms, Quake -0.19, Metal Slug -0.17, Burning Rangers
+  -0.15; Sega Rally the same).
 - **Its cost** on the device, at a locked 1.104 GHz, against the old model: +0.3-0.6 ms a frame in
   Waku Waku 7, Burning Rangers, Grandia and Rockman X3, +1-1.5 ms in VF2, Radiant Silvergun,
   Megamix, Deep Fear and Panzer Dragoon II, +2-2.4 ms in X-Men vs. SF and Sega Rally (Need for Speed
@@ -169,6 +173,15 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   frame; Marvel vs. SF (3,900 checks, 1.1 MB a frame) and Grandia (6,300) unchanged, as their hot
   pages hold data written over 1,024 times a frame at times (lost again 8-44 times a run). Those
   need protection finer than a page.
+- **The recompiler's registers (2026-11-23):** branch `dynarec-regs` (0977fa6c, 03e0e102): memory_map
+  pinned in x27 (no MMREG), then 19 host registers from 13 (x29, x4-x8 saved around the stubs'
+  calls). Under QEMU the pictures and sound match. On the device at 1.104 GHz, two runs each, eleven
+  games: +0.07 % (every game within 0.06 ms). SH-2 blocks are short and written back at their end,
+  so few need more than 11 registers; the review's largest speed item gains nothing here. Parked.
+- **The device's timings of the review's items (2026-11-23):** at 1.104 GHz, twelve games, the
+  VDP1 timing for every list costs within 0.1 ms a frame (VF2 plays a different fight with it, not
+  comparable); `-fno-fast-math` within 0.14 ms, inside two runs' spread; the sound thread at
+  SCHED_BATCH or not, within 0.05 ms headless.
 - **Candidates from the profiles** (below, under Done: Profiled): the rotation layer split across
   threads by lines (Panzer Dragoon Saga's wait for it, 3.1 ms on one thread); Radiant Silvergun's
   HBlank capture (1.2 ms); a deeper SCU DSP interpreter rewrite, each instruction decoded once into

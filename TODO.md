@@ -6,28 +6,24 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **The review's items for the device** ([REVIEW-2026-11-22.md](REVIEW-2026-11-22.md)): the sound
-   queue's lock (a futex after a bounded spin, or no `SCHED_BATCH`) and `-fno-fast-math`, each timed
-   before and after (Burning Rangers in play for the lock; 3D games for the maths).
-2. **Metal Slug without its entry:** its title tears unless VDP1 is drawn every frame. Draw every
-   timed list at its modelled end, with VDP1 RAM as each command read it (today only the lists that
-   open with a clear), then drop the entry.
-3. **The per-sample model's cost** (+0.3 to +2.4 ms a frame at 1.104 GHz): skip silent slots, shorten
-   the main thread's wait at each SH-2 access to the SCSP. Burning Rangers in play (57.7 fps, fast
-   forward capped at 1.5x) measured from Bap's slot-1 state before and after.
-4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
-5. **The recompiler's registers:** 13 of the ARM64's 31 (the 32-bit ARM layout); notaz's ARM64 port
-   of the same recompiler uses 29 (the review's largest speed item).
-6. **A PGO profile on the final code** (the one in use predates the cleanup and the one sound model).
-7. **0.5.0:** the core reports 0.5.0; `dev` and `main` fast-forward to `experimental`, tagged `v0.5.0`.
-8. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
+1. **A PGO profile on the final code** (the one in use predates the cleanup and the one sound model).
+2. **0.5.0:** the core reports 0.5.0; `dev` and `main` fast-forward to `experimental`, tagged `v0.5.0`.
+3. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
+4. **Burning Rangers in play** from Bap's slot-1 state (57.7 fps, fast forward capped at 1.5x), with
+   the per-sample model's stages inlined and the queue's drains yielding: the lock's inversion
+   shows only with the frontend running.
+5. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
 
 ## Games, open
 
 - **Theme Park:** its intro movie cut short (Mednafen plays it; Mednafen emulates the SH-2 cache for
   it).
+- **refcheck's flags to look at:** Gex (Mednafen reads two files near frame 4100, the run none) and
+  Soukyuu Gurentai (near 2500); by eye against `mdfn-bench.sh`'s pictures.
+- **Dark Savior's data-array stand-in** (`libretro.c`, `data_array_standin`): the last per-game
+  entry; its map scan reads the SH-2 cache's data array (Mednafen emulates the cache).
 - **Assault Suit Leynos 2:** later missions unchecked; Ymir's notes have a VDP2 fix for sprite data
   with the 0x8000 value.
 - **Exhumed's other releases** (Powerslave, the Japanese one): unchecked.
@@ -50,6 +46,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
+- Master and slave sharing compiled code (a context register; the review's speed item 3, about a
+  week); the decoder kept to reachable addresses (its robustness item).
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
 - Fast forward: frameskip 'auto' in TortOS's Saturn profile.
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
@@ -77,6 +75,13 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Done
 
+- **2026-11-23 (night):** every timed VDP1 list drawn at its end, the every-frame entries and list
+  gone (abf0f23b); `-ffast-math` off (b3ce73b6); the sound queue's drains yield after a spin
+  (e3a31203); the per-sample model's stages inlined, the cell-scroll copy cut to the two longs read,
+  `jump_vaddr` without the GOT load (together -1.4 % a frame on eleven games at 1.104 GHz); the
+  renderer's maybe-uninitialised locals, the sound buffer's size; YAB_CDLOG=2 for the bench's
+  comparison with Mednafen (workbench `refcheck.py`). Branch `dynarec-regs` (19 host registers,
+  memory_map in x27) parked: +0.07 %, nothing.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);
