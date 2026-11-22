@@ -563,13 +563,15 @@ PerInterface_struct PERLIBRETROJoy = {
 
 static u32 audio_size;
 static u32 soundlen;
+/* soundlen: the samples of a frame x 100, the frame's budget (audio_size); the buffer holds that
+   many stereo samples */
 static u32 soundbufsize;
 static s16 *sound_buf;
 
 static int SNDLIBRETROInit(void) {
     int vertfreq = (yabsys.IsPal == 1 ? 50 : 60);
     soundlen = (SAMPLERATE * 100 + (vertfreq >> 1)) / vertfreq;
-    soundbufsize = (soundlen<<2 * sizeof(s16));
+    soundbufsize = soundlen * 2 * sizeof(s16);
     if ((sound_buf = (s16 *)malloc(soundbufsize)) == NULL)
         return -1;
     memset(sound_buf, 0, soundbufsize);
@@ -586,7 +588,7 @@ static int SNDLIBRETROReset(void) { return 0; }
 static int SNDLIBRETROChangeVideoFormat(int vertfreq)
 {
     soundlen = (SAMPLERATE * 100 + (vertfreq >> 1)) / vertfreq;
-    soundbufsize = (soundlen<<2 * sizeof(s16));
+    soundbufsize = soundlen * 2 * sizeof(s16);
     if (sound_buf)
         free(sound_buf);
     if ((sound_buf = (s16 *)malloc(soundbufsize)) == NULL)
