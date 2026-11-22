@@ -102,6 +102,7 @@ extern int Vdp1ListIncomplete;
 
 /* VDP1 RAM read at the chip's time for lists the CPU races (vdp1time.c) */
 extern int vdp1time_inflight;
+extern int vdp1time_timed_end;
 extern u64 vdp1time_lines;
 int Vdp1TimeDrawStart(void);
 void Vdp1TimeWrite(u32 addr, int size);

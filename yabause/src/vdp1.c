@@ -719,9 +719,10 @@ void Vdp1Draw(void)
    Vdp1ListIncomplete = 0;
    later = Vdp1TimeDrawStart();
 
-   /* a list drawn at its modelled end (vdp1time.c) starts, as on the chip,
-      at the first HBlank after this: the status changes there */
-   if (!later)
+   /* a list drawn at its modelled end, or with its draw end timed
+      (vdp1time.c), starts as on the chip at the first HBlank after this:
+      the status changes there */
+   if (!later && !(vdp1time_inflight && vdp1time_timed_end))
    {
       // beginning of a frame
       // BEF <- CEF
@@ -738,13 +739,13 @@ void Vdp1Draw(void)
    else
       VIDCore->Vdp1DrawStart();
 
-   /* draw end (CEF, COPR, the SCU interrupt): for a list drawn at its
-      modelled end, when it ends there, as the chip reports it (games that
-      wait for it rewrite their list only then) */
+   /* draw end (CEF, COPR, the SCU interrupt): for a timed list, at its
+      modelled end (vdp1time.c), as the chip reports it (games that wait for
+      it rewrite their list only then) */
    /* a list started by a plot trigger that never ends (Die Hard Trilogy's
       boot screens) is still drawing: no draw end, or the game, which starts
       the next list from that interrupt, starts hundreds a frame */
-   if (!later && !(vdp1_plot_draw && Vdp1ListIncomplete && Vdp1ListLoops()))
+   if (!later && !(vdp1time_inflight && vdp1time_timed_end) && !(vdp1_plot_draw && Vdp1ListIncomplete && Vdp1ListLoops()))
    {
       // we set two bits to 1
       Vdp1Regs->EDSR |= 2;

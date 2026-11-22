@@ -41,8 +41,16 @@
     undone). At VBlank-OUT only its register effects are made
     (Vdp1FakeDrawCommands), as the threaded renderer does. The chip draws on
     through the VBlank: the list is completed early only where the frame
-    changes, a new list starts, or the CPU touches the framebuffer. Other
-    lists are drawn and end at VBlank-OUT, as before.
+    changes, a new list starts, or the CPU touches the framebuffer.
+
+    Other lists are drawn at VBlank-OUT and timed the same way: their status
+    changes at the first HBlank after it and their draw end comes at their
+    modelled end. Oshaberi Parodius and Exhumed wait for VBlank-OUT's
+    handler to clear a flag that their draw end interrupt sets again; ended
+    at VBlank-OUT, the interrupt set it before the main loop could see it
+    clear, and both stopped after their first logos. A list the walk can't
+    model ends at VBlank-OUT, as before. YAB_VDP1TIMED=0 times only the lists
+    that open with a clear, as before.
 
     YAB_VDP1TIME=0 turns it off, 1 is the default, 2 also models every list
     (not only those that open with a clear) and logs each list where a write
@@ -76,6 +84,7 @@ typedef struct
 } Vdp1TimeWr;
 
 int vdp1time_inflight;      /* a list is modelled as still drawing: journal writes */
+int vdp1time_timed_end = -1; /* every list ends at its modelled end (YAB_VDP1TIMED=0: as before) */
 
 static int vdp1time_mode = -1;
 static u32 vdp1time_frame;  /* VBlank-OUT count */
@@ -500,7 +509,9 @@ int Vdp1TimeDrawStart(void)
    if (!Vdp1TimeMode() || VIDCore->id != 2 /* VIDCORE_SOFT */)
       return 0;
    cover = Vdp1TimeOpensWithClear();
-   if (!cover && vdp1time_mode != 2)
+   if (vdp1time_timed_end < 0)
+      vdp1time_timed_end = !(getenv("YAB_VDP1TIMED") && getenv("YAB_VDP1TIMED")[0] == '0');
+   if (!cover && !vdp1time_timed_end && vdp1time_mode != 2)
       return 0;
    if (!Vdp1TimeWalk(cover))
       return 0;
@@ -513,7 +524,10 @@ int Vdp1TimeDrawStart(void)
    vdp1time_nwrites = 0;
    vdp1time_lists++;
    vdp1time_inflight = 1;
-   vdp1time_started = !vdp1time_later;
+   /* a list with its draw end timed shows its start at the first HBlank too:
+      a VBlank-OUT handler still reads the last list's CEF (SGL's frame change
+      in Madden NFL 97 and Radiant Silvergun waits on it) */
+   vdp1time_started = !vdp1time_later && !vdp1time_timed_end;
    return vdp1time_later;
 }
 
@@ -639,7 +653,16 @@ void Vdp1TimeFinish(void)
          vdp1time_chipread++;
    }
    if (!vdp1time_later)
+   {
+      /* drawn at its start: in a listed game its draw end is due now */
+      if (vdp1time_timed_end)
+      {
+         Vdp1Regs->EDSR |= 2;
+         Vdp1Regs->COPR = Vdp1Regs->addr >> 3;
+         ScuSendDrawEnd();
+      }
       return;
+   }
 
    /* VDP1 RAM as the commands read it: undo, newest first, the writes made
       after the commands that read those bytes (all of them when the list
