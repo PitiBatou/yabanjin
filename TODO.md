@@ -46,8 +46,7 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
-- Master and slave sharing compiled code (a context register; the review's speed item 3, about a
-  week); the decoder kept to reachable addresses (its robustness item).
+- The decoder kept to reachable addresses (the review's robustness item).
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
 - Fast forward: frameskip 'auto' in TortOS's Saturn profile.
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
