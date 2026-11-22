@@ -237,7 +237,11 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
       emit(e, LDRW(R_IN, R_DSP, OFF(mixs) + st->ira_idx * 4));
       emit(e, LSLI(0, R_IN, R_IN, 4));
       break;
-   case 2: emit(e, LDRSH(R_IN, R_DSP, OFF(exts) + st->ira_idx * 2)); break;
+   case 2:
+      /* the CD's 16-bit samples into the 24-bit inputs: EXTS << 8, as Mednafen */
+      emit(e, LDRSH(R_IN, R_DSP, OFF(exts) + st->ira_idx * 2));
+      emit(e, LSLI(0, R_IN, R_IN, 8));
+      break;
    default: break;
    }
    if (f & DSP_IWT)

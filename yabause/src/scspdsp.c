@@ -59,7 +59,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
    else if (instruction.part.ira >= 0x20 && instruction.part.ira <= 0x2f)
       dsp->inputs = dsp->mixs[instruction.part.ira - 0x20] << 4;
    else if (instruction.part.ira == 0x30 || instruction.part.ira == 0x31)
-      dsp->inputs = dsp->exts[(instruction.part.ira - 0x30) & 1];
+      dsp->inputs = dsp->exts[(instruction.part.ira - 0x30) & 1] * 256;   /* 16 bits into the 24-bit inputs (Mednafen: EXTS << 8) */
 
    if (instruction.part.iwt)
       dsp->mems[instruction.part.iwa] = dsp->mrd_value;
@@ -384,7 +384,7 @@ static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
       {
          case 0: inputs = dsp->mems[st->ira_idx]; break;
          case 1: inputs = dsp->mixs[st->ira_idx] << 4; break;
-         case 2: inputs = dsp->exts[st->ira_idx]; break;
+         case 2: inputs = dsp->exts[st->ira_idx] * 256; break;   /* EXTS << 8, as Mednafen */
          default: break;
       }
 
