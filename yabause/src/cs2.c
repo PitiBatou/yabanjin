@@ -1547,6 +1547,12 @@ void Cs2InitializeCDSystem(void) {
   else
      val &= ~CDB_HIRQ_DCHG;
 
+  /* a software reset ends with MPED, EFLS, ECPY and EHST too (Mednafen's
+     SWReset): Assault Suit Leynos 2 resets before each change of directory
+     and takes EHST clear for a transfer still open, then starts over */
+  if (initflag & 0x1)
+     val |= CDB_HIRQ_MPED | CDB_HIRQ_EFLS | CDB_HIRQ_ECPY | CDB_HIRQ_EHST;
+
   doCDReport(Cs2Area->status);
   Cs2Area->reg.HIRQ = val | CDB_HIRQ_CMOK | CDB_HIRQ_ESEL;
 }
