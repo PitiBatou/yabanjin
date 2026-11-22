@@ -133,6 +133,10 @@ struct Slot
 
    //internal state
    struct SlotState state;
+
+   /* the direct and effect outputs' volumes (left, right; 0x4000 = 1), kept
+      from DISDL/DIPAN and EFSDL/EFPAN as they are written */
+   s32 dvol[2], evol[2];
 };
 
 struct Scsp
