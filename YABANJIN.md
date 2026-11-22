@@ -5,6 +5,10 @@ part of RikuGame. It continues Yabadabadoo (ProRapSuperstarOriginalMaster's libr
 for small handhelds) from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler
 to ARM64. Our work starts after elderica's `a4b7c6e7`.
 
+Yabanjin is a hard fork: a libretro core only, it no longer follows its upstream. The line it comes
+from: Yabause, with YabaSanshiro's work merged into it, then its libretro port, Yabadabadoo, then
+elderica's `aarch64-dynarec` branch of Yabadabadoo, then Yabanjin.
+
 The aim is the 2D library and as much of the 3D one as the A55s allow, at full speed, without a GPU
 renderer: games that stop, hang or play wrong on this base are fixed one at a time, each against
 Mednafen's behaviour as the reference, and checked on the device.
@@ -14,7 +18,11 @@ Mednafen's behaviour as the reference, and checked on the device.
 - `dev`: the work, one fix a commit.
 - `main`: moves only by fast-forward from `dev`, to a commit that passed the headless bench (every
   test game, picture by picture against the previous run) and was played on the device.
-- elderica's `aarch64-dynarec` is the upstream; it comes in by merge.
+- `upstream` (elderica's Yabadabadoo, with its `aarch64-dynarec` branch and ProRapSuperstarOriginalMaster's
+  `main`) is fetched for reference, never merged. A fix taken from it is ported by hand, its commit
+  naming the upstream commit and author. A fix of ours that applies to their code may be offered to
+  them, saying it was made with AI assistance and checked on the device.
+- Code the libretro core doesn't build (other front ends, renderers, CPU cores) is removed.
 - `experimental`: larger or riskier work from `dev` (speed work), merged into `dev` once it has passed
   the bench and play on the device.
 
