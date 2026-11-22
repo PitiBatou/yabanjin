@@ -117,6 +117,15 @@ static int Vdp1TimeMode(void)
    return vdp1time_mode;
 }
 
+/* The statistics Vdp1TimeStats prints are asked for */
+static int Vdp1TimeCounting(void)
+{
+   static int counting = -1;
+   if (counting < 0)
+      counting = getenv("YAB_VDP1TIME") != NULL;
+   return counting;
+}
+
 /* Lines since some fixed point. Counted at HBlank-IN, once a line on both
    SH-2 cores: yabsys.LineCount isn't the same at VBlank-OUT on both (the
    recompiler's frame loop calls it before the count wraps) */
@@ -672,8 +681,11 @@ static void Vdp1TimeFinishBody(void)
 
    /* per written byte: the chip read it after the write (we read the old
       value at VBlank-OUT), before it, or both (one RAM image can't hold
-      that: drawn as at VBlank-OUT, as before) */
-   for (i = 0; i < vdp1time_nwrites; i++)
+      that: drawn as at VBlank-OUT, as before). A list drawn at its start
+      needs no answer: only the statistics (YAB_VDP1TIME) count it. Once a
+      byte was read both before and after, every write is undone: no need
+      to look further */
+   for (i = 0; i < vdp1time_nwrites && !mixed && (vdp1time_later || Vdp1TimeCounting()); i++)
    {
       const Vdp1TimeWr *w = &vdp1time_writes[i];
       for (b = 0; b < w->size; b++)
