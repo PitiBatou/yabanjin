@@ -31,10 +31,6 @@
 
 #include "cs0.h"
 
-/* The SCSP model a core starts with: 0 the old one, 1 the per-sample one (-DNEW_SCSP_DEFAULT=1) */
-#ifndef NEW_SCSP_DEFAULT
-#define NEW_SCSP_DEFAULT 0
-#endif
 #include "cs2.h"
 #include "scu.h"
 #include "scsp.h"
@@ -90,14 +86,6 @@ static unsigned frameskip_interval         = 3;
  * without frameskip; VDP1 drawing is deferred and only what is shown is
  * drawn (vidsoft.c, VIDSoftVdp1LazyFrame). */
 static bool frameskip_sprites              = false;
-/* Sound DSP: 1 enabled, -1 disabled, 0 auto (the games in game_settings_for_disc) */
-static int sound_dsp_option                = 0;
-static int sound_dsp_game                  = 0;
-static void sound_dsp_apply(void)
-{
-   extern int scsp_dsp_enabled;
-   scsp_dsp_enabled = sound_dsp_option > 0 || (sound_dsp_option == 0 && sound_dsp_game);
-}
 /* Deinterlacing: Bob shows the field just drawn (YuiSwapBuffers). The last
    frame handed over, which a dupe repeats; NULL until a game's first. */
 static bool deinterlace_bob                = false;
@@ -1194,13 +1182,6 @@ static void check_variables(void)
    M68KSetThreaded(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      strcmp(var.value, "disabled") == 0));
 
-   var.key = "yabanjin_sound_dsp";
-   var.value = NULL;
-   sound_dsp_option = 0;
-   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
-      sound_dsp_option = !strcmp(var.value, "enabled") ? 1 : !strcmp(var.value, "disabled") ? -1 : 0;
-   sound_dsp_apply();
-
    var.key = "yabanjin_deinterlace";
    var.value = NULL;
    deinterlace_bob = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
@@ -1968,9 +1949,6 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
    yinit.buppath              = bup_path;
-   /* the per-sample SCSP (scspnew.c): YAB_NEW_SCSP=1 or 0 at run time, else NEW_SCSP_DEFAULT */
-   yinit.use_new_scsp         = getenv("YAB_NEW_SCSP") ? getenv("YAB_NEW_SCSP")[0] == '1'
-                                                       : NEW_SCSP_DEFAULT;
    yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
    yinit.frameskip            = 0; /* see init_frameskip() */
@@ -2180,16 +2158,6 @@ static void game_settings_for_disc(void)
    static const char *const every_frame[] = {
       "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan) */
    };
-   /* The sound DSP on 'Auto': games whose music, voices or effects go
-      through it (silent or too loud without it), within the frame budget
-      with it */
-   static const char *const sound_dsp[] = {
-      "GS-9174",                /* Burning Rangers (Japan) */
-      "GS-9184",                /* Dragon Force II (Japan) */
-      "GS-9060",                /* Virtua Cop (Japan): effects missing without it */
-      "T-1201G",                /* Street Fighter - Real Battle on Film (Japan): the same */
-      "T-4507G",                /* Grandia (Japan): the opening and music silent without it */
-   };
    /* Reads of the SH-2 cache's data array return nonzero stand-in contents
       (sh2core.c, DataArrayStandIn) */
    static const char *const data_array_standin[] = {
@@ -2198,8 +2166,6 @@ static void game_settings_for_disc(void)
    vdp1_every_frame_game = game_in_list(every_frame, sizeof(every_frame) / sizeof(every_frame[0]));
    sh2_data_array_standin = game_in_list(data_array_standin,
                                          sizeof(data_array_standin) / sizeof(data_array_standin[0]));
-   sound_dsp_game = game_in_list(sound_dsp, sizeof(sound_dsp) / sizeof(sound_dsp[0]));
-   sound_dsp_apply();
    Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
    if (vdp1_every_frame_game)
       log_cb(RETRO_LOG_INFO, "VDP1 drawn every frame for %s\n", cdip->itemnum);

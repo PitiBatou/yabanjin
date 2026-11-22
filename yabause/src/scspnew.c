@@ -218,8 +218,20 @@ struct AlfoTables alfo;
 void scsp_main_interrupt (u32 id);
 void scsp_sound_interrupt (u32 id);
 
+/* The LFOs' noise waveform: a fixed pseudo-random sequence (xorshift32 from a
+   fixed seed), the same at every reset and in every session, so a save state
+   plays on with the noise it was saved with */
+static u8 lfo_noise(u32 *s)
+{
+   *s ^= *s << 13;
+   *s ^= *s >> 17;
+   *s ^= *s << 5;
+   return (u8)(*s >> 24);
+}
+
 void fill_plfo_tables()
 {
+   u32 seed = 0x2545F491;
    int i;
 
    //saw
@@ -254,13 +266,14 @@ void fill_plfo_tables()
    //noise
    for (i = 0; i < 256; i++)
    {
-      plfo.noise_table[i] = rand() & 0xff;
+      plfo.noise_table[i] = lfo_noise(&seed);
    }
 }
 
 void fill_alfo_tables()
 {
    int i;
+   u32 seed = 0x9E3779B9;
 
    //saw
    for (i = 0; i < 256; i++)
@@ -289,7 +302,7 @@ void fill_alfo_tables()
    //noise
    for (i = 0; i < 256; i++)
    {
-      alfo.noise_table[i] = rand() & 0xff;
+      alfo.noise_table[i] = lfo_noise(&seed);
    }
 }
 

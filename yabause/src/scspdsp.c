@@ -512,6 +512,13 @@ void int_set_mpro(u64 input, u32 addr)
    dsp_dirty = 1;
 }
 
+/* The program in scsp_dsp changed as a whole (a state loaded): decoded and
+   recompiled again before the next sample */
+void scsp_dsp_program_changed(void)
+{
+   dsp_dirty = 1;
+}
+
 void int_set_coef(u32 input, u32 addr)
 {
    scsp_dsp.coef[addr] = input;

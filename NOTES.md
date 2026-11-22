@@ -14,6 +14,18 @@ TODO's.
   room replayed headless with this core and the one before the sound and CD work, and New Game with
   no presses (the bench's Start/A presses skip movies), then against Mednafen; VDP1 (the model) and
   VDP2 (the labels' layer, the movie's bitmap).
+  Investigated 2026-11-22 (New Game, the opening movie; boot to New Game with the same presses on
+  47a00f41 and 583e2d8f: both black, so older than the CD and sound work; Mednafen plays it,
+  letterboxed). In the movie nothing is drawn: no VDP1 list, no write to VDP1's framebuffer, VDP2's
+  VRAM unchanged. The master waits (0x0604BFE4) for a VBlank-paced counter (0x060FFC13) to go
+  negative; the VBlank handler (0x060554xx) sets it back to 1 every frame because the byte at
+  0x060FFCA8 ("a frame decoded") stays 0. It is set by a slave job (0x06058A58, in the slave's job
+  table at 0x06054F08); the slave waits on its FRT input capture (0xFFFFFE11) and is never given that
+  job. The CD traffic (MDFN_CDLOG against YAB_CDLOG, sector by sector with transfer counts) is
+  Mednafen's up to the movie's stream at 0x4C45; there the game takes sectors to 0x4C79, then pauses
+  the drive and moves on (Mednafen goes on to 0x4C91, then 0x4C9E and on). Our answers never carry
+  STATUS_DTREQ (0x40, data waiting at the transfer port), which Mednafen sets after Get Then Delete
+  Sector Data; the HIRQ bits differ at the same point (0x0F55 against 0x0FD7).
 - **Burning Rangers in play** (Bap, 2026-11-22, core 583e2d8f, the CD drive and per-sample sound):
   57.67 fps, 85 resyncs, 1,967 audio frames dropped over 205 s, against 58.42 fps, 61 and 137 on
   fa2f2ace (old sound model, other scenes); fast forward capped at 1.50x (the core over 8.3 ms a frame

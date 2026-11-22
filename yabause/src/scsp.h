@@ -82,7 +82,6 @@ typedef struct
 extern SoundInterface_struct SNDDummy;
 extern SoundInterface_struct SNDWave;
 extern u8 *SoundRam;
-extern int use_new_scsp;
 
 u8 FASTCALL SoundRamReadByte(u32 addr);
 u16 FASTCALL SoundRamReadWord(u32 addr);
@@ -115,12 +114,6 @@ void ScspReceiveCDDA(const u8 *sector);
 void ScspReceiveMpeg (const u8 *samples, int len);
 int SoundSaveState(void ** stream);
 int SoundLoadState(const void * stream, int version, int size);
-void ScspSlotDebugStats(u8 slotnum, char *outstring);
-void ScspCommonControlRegisterDebugStats(char *outstring);
-int ScspSlotDebugSaveRegisters(u8 slotnum, const char *filename);
-u32 ScspSlotDebugAudio (u32 *workbuf, s16 *buf, u32 len);
-void ScspSlotResetDebug(u8 slotnum);
-int ScspSlotDebugAudioSaveWav(u8 slotnum, const char *filename);
 void ScspMuteAudio(int flags);
 void ScspUnMuteAudio(int flags);
 void ScspSetVolume(int volume);
@@ -174,8 +167,5 @@ void scsp_debug_instrument_set_mute(u32 sa, int mute);
 void scsp_debug_instrument_clear();
 void scsp_debug_get_envelope(int chan, int * env, int * state);
 void scsp_debug_set_mode(int mode);
-void scsp_set_use_new(int which);
 int ScspStallInfo(char *buf, int size);
-
-extern int use_new_scsp;
 #endif

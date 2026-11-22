@@ -175,6 +175,7 @@ struct ScspDsp
    u16 write_data;
 };
 extern struct ScspDsp scsp_dsp;
+void scsp_dsp_program_changed(void);
 
 /* One step of the program as dsp_decode unpacks it (scspdsp.c) */
 enum

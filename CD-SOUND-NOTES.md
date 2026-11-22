@@ -66,7 +66,7 @@ Candidates:
 
 | File | Lines | Role | Live |
 |---|---|---|---|
-| `scsp.c` | 7,214 | Four things: the old SCSP model (slot rendering, 70 generated slot functions), d356's "new" SCSP model, the sound CPU pipeline (the 68K and the rendering on a second thread), CD audio mixing; plus the register interface | old model, pipeline, mixing: yes; new model: no (`use_new_scsp = 0` in `libretro.c`) |
+| `scsp.c` (2026-11-22: the old model removed, the per-sample model the only one; 3,082 lines) | 7,214 | Four things: the old SCSP model (slot rendering, 70 generated slot functions), d356's "new" SCSP model, the sound CPU pipeline (the 68K and the rendering on a second thread), CD audio mixing; plus the register interface | old model, pipeline, mixing: yes; new model: no (`use_new_scsp = 0` in `libretro.c`) |
 | `scspdsp.c` | 991 | The effect DSP: decoded interpreter | yes, on the games listed (or all, by option) |
 | `scsp_dsp_a64.c` | 536 | The effect DSP recompiled (AArch64) | yes |
 | `scsp_dsp_jit.cpp` | 762 | An x86 DSP recompiler for the new model, on the Play! library (`USE_PLAY_JIT`) | removed with Play! (prune) |

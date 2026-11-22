@@ -4,20 +4,22 @@ One line per item; the findings and numbers behind each are in [NOTES.md](NOTES.
 section. RikuGame's `RECORDS.md` and `saturn/TEST-GAMES.md` keep the longer story; the bench and the
 test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
-## Next, in order
+## Next, in order (toward 0.5.0, then the card)
 
-1. **Adopt the two rewrites.** The CD drive on Mednafen's model (branch `cd-drive`) and the
-   per-sample SCSP (branch `scsp-new`) are written and on the card (`test-cd-scsp`, 583e2d8f).
-   Once Bap has played them: merge both into `experimental`, the per-sample model the default; then
-   delete the old SCSP model (most of `scsp.c`), which retires its DSP list and decay curve items.
+1. **Deep Fear:** the opening FMV plays its sound but no picture (and, in the ladder room, the player's
+   model torn and the AIR/HP labels missing). Found so far (NOTES.md): the movie player never decodes
+   a frame (the slave's job is never queued); the CD traffic matches Mednafen's command for command up
+   to the movie's stream, which the game abandons two transfers early; our CD block never sets
+   STATUS_DTREQ (0x40), which Mednafen sets with sector data waiting. Next: DTREQ as Mednafen's.
 2. **The per-sample model's cost** (+0.3 to +2.4 ms a frame at 1.104 GHz): skip silent slots, shorten
-   the main thread's wait at each SH-2 access to the SCSP, then a PGO profile on the final code.
-3. **The rename on the card:** the core file, `systems.cfg`'s row and the three stored Saturn settings
-   (frameskip, Deinterlacing, the button map), with TortOS 5eb45c6 and diatom 945bb83.
-4. **Deep Fear:** the player's model torn and the AIR/HP labels missing in the ladder room; the
-   opening FMV plays its sound but no picture.
-5. **Burning Rangers in play:** under full speed in game (57.7 fps, fast forward capped at 1.5x);
-   measure from Bap's slot-1 state, old sound model against new.
+   the main thread's wait at each SH-2 access to the SCSP. Burning Rangers in play (57.7 fps, fast
+   forward capped at 1.5x) measured from Bap's slot-1 state before and after.
+3. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
+4. **A PGO profile on the final code.**
+5. **0.5.0:** the core reports 0.5.0; `dev` and `main` fast-forward to `experimental`, tagged `v0.5.0`.
+6. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
+   (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
+   945bb83.
 
 ## Games, open
 
@@ -48,7 +50,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 - A core kept loaded between games: memory across Saturn, PlayStation and FBNeo; the bench's `pairs`
   on the device.
-- Resume points across core builds (diatom refuses another build's state).
 - Disc swapping through an `.m3u` (Panzer Dragoon Saga, Deep Fear).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
@@ -71,6 +72,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - **2026-11-22:** hard fork, libretro only (468f16fd); the prune, about 1,370 files to 731
   (699aa16a, 29b498e8, eef1aaf8, 0ae25a00, c038ad74); platforms unix, arcs, MinGW, Android (dd39bc34);
   renamed Yabanjin, with its core info file, README and third-party notices (0bb8b017).
+- **2026-11-22:** the two rewrites adopted: the CD drive on Mednafen's model (a8daf262) and the
+  per-sample SCSP as the only sound model (the old one removed, `scsp.c` 6,037 -> 3,082 lines); save
+  states keep the sound chip's whole state (version 5; states from earlier builds refused: a state
+  belongs to the build that wrote it, Bap).
 - **2026-11-22:** the SCSP DSP bit for bit as Mednafen's (adf2a625, c273aba6, 961cbd08); the
   per-sample model's levels as Mednafen's (9abfb138); Deep Fear's sound.
 - **2026-11-21:** Grandia's intro and music (the sound DSP); Waku Waku 7's select voices (5ca11316)

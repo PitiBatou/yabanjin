@@ -79,6 +79,8 @@ u64 tickfreq;
 #define SCSP_FRACTIONAL_BITS 20
 u32 saved_scsp_cycles = 0;//fixed point
 u32 saved_m68k_cycles = 0;//fixed point
+/* The x86 and x86-64 recompilers' frame loops keep their 68K remainder here (linkage_x*.s) */
+int saved_centicycles;
 //////////////////////////////////////////////////////////////////////////////
 
 #ifndef NO_CLI
@@ -308,8 +310,6 @@ int YabauseInit(yabauseinit_struct *init)
    }
 
 
-   scsp_set_use_new(init->use_new_scsp);
-
    return 0;
 }
 
@@ -453,7 +453,6 @@ int YabauseExec(void) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-int saved_centicycles;
 
 static INLINE u32 get_cycles_per_line_division(u32 clock, int frames, int lines, int divisions_per_line)
 {
@@ -475,13 +474,10 @@ int YabauseEmulate(void) {
       yabsys.DecilineMode ? yabsys.DecilineStop : yabsys.DecilineStop * 10;
    const u32 usecinc =
       yabsys.DecilineMode ? yabsys.DecilineUsec : yabsys.DecilineUsec * 10;
-   unsigned int m68kcycles;       // Integral M68k cycles per call
-   unsigned int m68kcenticycles;  // 1/100 M68k cycles per call
-	u32 m68k_cycles_per_deciline, scsp_cycles_per_deciline;
+	u32 m68k_cycles_per_deciline;
 	int lines, frames = 0;
 
    m68k_cycles_per_deciline = 0;
-   scsp_cycles_per_deciline = 0;
 
    lines = 0;
    frames = 0;
@@ -497,26 +493,7 @@ int YabauseEmulate(void) {
       frames = 60;
    }
 
-   if(use_new_scsp)
-   {
-      scsp_cycles_per_deciline = get_cycles_per_line_division(44100 * 512, frames, lines, 10);
-      m68k_cycles_per_deciline = get_cycles_per_line_division(44100 * 256, frames, lines, 10);
-   }
-   else
-   {
-      if (yabsys.IsPal)
-      {
-         /* 11.2896MHz / 50Hz / 313 lines / 10 calls/line = 72.20 cycles/call */
-         m68kcycles = yabsys.DecilineMode ? 72 : 722;
-         m68kcenticycles = yabsys.DecilineMode ? 20 : 0;
-      }
-      else
-      {
-         /* 11.2896MHz / 60Hz / 263 lines / 10 calls/line = 71.62 cycles/call */
-         m68kcycles = yabsys.DecilineMode ? 71 : 716;
-         m68kcenticycles = yabsys.DecilineMode ? 62 : 20;
-      }
-   }
+   m68k_cycles_per_deciline = get_cycles_per_line_division(44100 * 256, frames, lines, 10);
    
    DoMovie();
 
@@ -647,30 +624,14 @@ int YabauseEmulate(void) {
       PROFILE_STOP("CDB");
       yabsys.UsecFrac &= YABSYS_TIMING_MASK;
       
-      if(!use_new_scsp)
       {
-         int cycles;
-
-         PROFILE_START("68K");
-         cycles = m68kcycles;
-	 saved_centicycles += m68kcenticycles;
-         if (saved_centicycles >= 100) {
-            cycles++;
-            saved_centicycles -= 100;
-         }
-         M68KExec(cycles);
-         PROFILE_STOP("68K");
-      }
-      else
-      {
-         u32 m68k_integer_part = 0, scsp_integer_part = 0;
+         /* the 68K's share of the line; the SCSP's samples are made a line at a
+            time (ScspExec) */
+         u32 m68k_integer_part;
          saved_m68k_cycles += m68k_cycles_per_deciline;
          m68k_integer_part = saved_m68k_cycles >> SCSP_FRACTIONAL_BITS;
          M68KExec(m68k_integer_part);
          saved_m68k_cycles -= m68k_integer_part << SCSP_FRACTIONAL_BITS;
-
-         /* the per-sample SCSP's samples are made a line at a time (ScspExec) */
-         (void)scsp_integer_part;
       }
 
       PROFILE_STOP("Total Emulation");

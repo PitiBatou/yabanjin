@@ -1459,8 +1459,8 @@ int YabSaveStateStream(void ** stream)
 #endif
    MemStateWrite((void *)&endian, 1, 1, stream);
 
-   // Write version(fix me)
-   i = 2;
+   // Write version: 3, the sound's state as the per-sample SCSP keeps it
+   i = 3;
    MemStateWrite((void *)&i, sizeof(i), 1, stream);
 
    // Skip the next 4 bytes for now
@@ -1632,10 +1632,13 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    switch(headerversion)
    {
       case 1:
-         /* This is the "original" version of the format */
-         break;
       case 2:
-         /* version 2 adds video recording */
+         /* written before the per-sample SCSP's state was saved (version 3):
+            refused whole, before any part of it is applied */
+         YabSetError(YAB_ERR_OTHER, (void *)"Save state from an older build: not loaded");
+         return -3;
+      case 3:
+         /* version 2's layout (video recording), the SCSP section at version 5 */
          MemStateRead((void *)&framecounter, 4, 1, stream);
          movieposition=MemStateGetOffset(); // yabause was doing this, why ? it's replaced right after
          MemStateRead((void *)&movieposition, 4, 1, stream);
