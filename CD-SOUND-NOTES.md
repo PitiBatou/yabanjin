@@ -102,6 +102,21 @@ Candidates:
      the recompiler (scsp_dsp_a64.c) included; Grandia's sound identical with it on and off.
    - Volumes cached per slot from DISDL/DIPAN/EFSDL/EFPAN: all slots playing 3.86 -> 3.61 ms a
      frame at 1.104 GHz, all silent 2.05 -> 1.78.
+   - The 98-game bench with the per-sample model flagged seven games; each now checked against
+     Mednafen. The effect DSP took four fixes, all three paths (interpreter, fast interpreter,
+     recompiler), the old model's mix too: the CD inputs (EXTS) enter 8 bits up (adf2a625; VF2's
+     fight music, sent through the DSP, was 256 times too quiet); the accumulator is 26 bits,
+     saturated by the shifter, where Yabause wrapped at 24 (c273aba6; Deep Fear's reverb latched
+     at full scale); ADRS is a signed 12-bit offset and MIXS wraps at 20 bits (c273aba6); all 32
+     MADRS registers reach it, the second 16 having been taken for a mirror, and TEMP/MEMS/MIXS/
+     EFREG are the DSP's own from the CPUs (961cbd08; Deep Fear's reverb taps). The workspace's
+     `scspdspmdfn.sh` runs Mednafen's step loop beside ours on random programs: no difference
+     left. The per-sample output takes DAC18B (two bits up, wrapping) and Mednafen's 27/32
+     output level (9abfb138; VF2 and Megamix had been 4 times too quiet).
+   - Measured against Mednafen after these: VF2's fight 2,500-3,000 RMS (Mednafen 2,400-3,500),
+     Virtua Cop 1,600-1,800 (1,600-1,800), Deep Fear 463 at its first effect (463), Megamix,
+     VF Kids and Baku Baku in Mednafen's range. The old model is 1.6-1.7 times louder than
+     Mednafen in these, so the bench's "quieter" against it is the per-sample model being right.
 3. **The rewrite** (TODO, "Bigger steps"): the SCSP on Mednafen's (`scsp.inc`, GPL-2.0-or-later):
    per-sample slots with interpolation, exponential envelopes, exact LFOs and FM, the DSP in place,
    the 68K run against the samples it makes. Cost to be measured: Mednafen runs the chip per sample;
