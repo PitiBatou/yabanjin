@@ -104,6 +104,7 @@ u32 TitanLayerHash(int layer);
 
 int TitanInit();
 int TitanDeInit();
+void TitanStopThreads(void);
 void TitanReleaseMemory(void);
 void TitanErase();
 

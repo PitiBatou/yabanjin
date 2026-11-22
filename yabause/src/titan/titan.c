@@ -293,7 +293,7 @@ void TitanRenderSimplifiedCheck(pixel_t * buf, int start, int end, int can_use_s
 #define DECLARE_PRIORITY_THREAD(FUNC_NAME, THREAD_NUMBER) \
 void FUNC_NAME(void* data) \
 { \
-   for (;;) \
+   while (!YabThreadQuitting()) \
    { \
       if (YabFlagGet(priority_thread_context.need_draw[THREAD_NUMBER])) \
       { \
@@ -529,20 +529,21 @@ int TitanInit()
       if ((tt_context.backscreen = (struct PixelData  *)calloc(sizeof(struct PixelData), 704 * 512)) == NULL)
          return -1;
 
-      for (i = 0; i < 5; i++)
-      {
-         priority_thread_context.draw_finished[i] = 1;
-         priority_thread_context.need_draw[i] = 0;
-      }
-
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_0, VidsoftPriorityThread0, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_1, VidsoftPriorityThread1, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_2, VidsoftPriorityThread2, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_3, VidsoftPriorityThread3, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_4, VidsoftPriorityThread4, NULL);
-
       tt_context.inited = 1;
    }
+
+   /* the priority threads: started here again after TitanStopThreads (a
+      running one is left as it is) */
+   for (i = 0; i < 5; i++)
+   {
+      priority_thread_context.draw_finished[i] = 1;
+      priority_thread_context.need_draw[i] = 0;
+   }
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_0, VidsoftPriorityThread0, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_1, VidsoftPriorityThread1, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_2, VidsoftPriorityThread2, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_3, VidsoftPriorityThread3, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_4, VidsoftPriorityThread4, NULL);
 
    /* Freshly calloc()ed buffers are already zero; a memset would make all
     * six resident, while a normal-resolution game only ever touches the
@@ -592,6 +593,14 @@ void TitanReleaseMemory(void)
    for(i = 0;i < 6;i++)
       YabReleasePages(tt_context.vdp2framebuffer[i], sizeof(struct PixelData) * 704 * TitanLayerRows(i));
    YabReleasePages(tt_context.backscreen, sizeof(struct PixelData) * 704 * 512);
+}
+
+/* The priority threads end (VIDSoftDeInit, once nothing is drawing) */
+void TitanStopThreads(void)
+{
+   int i;
+   for (i = YAB_THREAD_VIDSOFT_PRIORITY_0; i <= YAB_THREAD_VIDSOFT_PRIORITY_4; i++)
+      YabThreadStop(i);
 }
 
 int TitanDeInit()

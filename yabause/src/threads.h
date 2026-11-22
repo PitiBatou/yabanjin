@@ -90,6 +90,12 @@ void YabThreadRemoteSleep(unsigned int id);
 // next YabThreadSleep() returns immediately.
 void YabThreadWake(unsigned int id);
 
+// YabThreadQuitting: true in a worker asked to stop (its loop leaves then).
+int YabThreadQuitting(void);
+
+// YabThreadStop: asks a worker to stop, wakes it and waits for it to end.
+void YabThreadStop(unsigned int id);
+
 // Flags handed between the emulation thread and worker threads.  Publish with
 // YabFlagSet (release) and observe with YabFlagGet (acquire), so everything
 // written before the flag was set is visible once it is seen (ARM is weakly

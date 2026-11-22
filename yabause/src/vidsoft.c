@@ -3932,7 +3932,7 @@ struct {
 #define DECLARE_THREAD(NAME, LAYER, FUNC) \
 void NAME(void * data) \
 { \
-   for (;;) \
+   while (!YabThreadQuitting()) \
    { \
       if (YabFlagGet(vidsoft_thread_context.need_draw[LAYER])) \
       { \
@@ -3974,7 +3974,7 @@ static u64 VidsoftThreadCpuNs(void)
 
 void VidsoftVdp1Thread(void* data)
 {
-   for (;;)
+   while (!YabThreadQuitting())
    {
       if (YabFlagGet(vidsoft_vdp1_thread_context.need_draw))
       {
@@ -3996,7 +3996,7 @@ void VidsoftVdp1Thread(void* data)
 
 void VidsoftVdp1SplitThread(void* data)
 {
-   for (;;)
+   while (!YabThreadQuitting())
    {
       if (YabFlagGet(vidsoft_vdp1b_context.need_draw))
       {
@@ -4046,7 +4046,7 @@ void VIDSoftSetVdp1ThreadEnable(int b)
 
 void VidsoftSpriteThread(void * data)
 {
-   for (;;)
+   while (!YabThreadQuitting())
    {
       if (YabFlagGet(vidsoft_thread_context.need_draw[TITAN_SPRITE]))
       {
@@ -4151,6 +4151,18 @@ void VIDSoftDeInit(void)
    // buffers freed below (e.g. when content is closed right after a frame)
    VidsoftWaitForVdp1Thread();
    VidsoftWaitForLayerThreads();
+
+   /* the render threads end: a frontend that unloads the core (RetroArch)
+      left them asleep in code it unmapped; VIDSoftInit starts them again */
+   YabThreadStop(YAB_THREAD_VIDSOFT_VDP1);
+   YabThreadStop(YAB_THREAD_VIDSOFT_VDP1B);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_RBG0);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG0);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG1);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG2);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG3);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_SPRITE);
+   TitanStopThreads();
 
    if (getenv("YAB_VDP1_STATS"))
    {
