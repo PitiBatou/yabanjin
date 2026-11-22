@@ -179,9 +179,14 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   games: +0.07 % (every game within 0.06 ms). SH-2 blocks are short and written back at their end,
   so few need more than 11 registers; the review's largest speed item gains nothing here. Parked.
 - **The device's timings of the review's items (2026-11-23):** at 1.104 GHz, twelve games, the
-  VDP1 timing for every list costs within 0.1 ms a frame (VF2 plays a different fight with it, not
-  comparable); `-fno-fast-math` within 0.14 ms, inside two runs' spread; the sound thread at
-  SCHED_BATCH or not, within 0.05 ms headless.
+  VDP1 timing for every list costs within 0.1 ms a frame on eleven of them; `-fno-fast-math` within
+  0.14 ms, inside two runs' spread; the sound thread at SCHED_BATCH or not, within 0.05 ms headless.
+  VF2's difference, put down to its different fight, was the timing's cost: every list's end
+  checked its journaled writes against the commands that read them, also for lists drawn at their
+  start, where only the statistics use the answer. Fighting Vipers (not among the twelve) went
+  10.0 -> 13.3 ms a frame and VF2 9.4 -> 11.7; with the check skipped there (fc4caa75) 10.2 and
+  9.5. Found with the profiler's VDP1 timing sections (`VDP1 timing: list end`, 5.6 ms in
+  Fighting Vipers).
 - **`-fno-fast-math` changes pictures, not play (2026-11-23):** under QEMU, which repeats a run
   exactly, b3ce73b6 changes pictures in ten of the 98 games (0.010-0.043 of the pixels: Lunar's
   tree, an Area 51 enemy, Bug!, Virtua Cop, VF2, Fighting Vipers, Cyberbots and others); the commit
