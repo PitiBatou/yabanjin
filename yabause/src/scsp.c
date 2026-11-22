@@ -357,7 +357,6 @@ static u8 scsp_reg[0x1000];
 
 static u8 *scsp_isr;
 static u8 *scsp_ccr;
-static u8 *scsp_dcr;
 
 static s32 *scsp_bufL;
 static s32 *scsp_bufR;
@@ -3007,6 +3006,62 @@ scsp_midi_out_read (void)
 void FASTCALL scsp_w_w (u32 a, u16 d);
 u16 FASTCALL scsp_r_w (u32 a);
 
+/* The DSP's data registers as the CPUs see them (Mednafen's map): TEMP
+   (0xC00-0xDFF), MEMS (0xE00-0xE7F) and MIXS (0xE80-0xEBF) in two words a
+   register, the low one holding the bottom byte (MIXS: nibble); EFREG
+   (0xEC0-0xEDF); EXTS (0xEE0-0xEE3) read only */
+static u32 *scsp_dsp_data_reg (u32 a, u32 *mask, u32 *shift)
+{
+  u32 *reg;
+  int mixs = 0;
+
+  if (a < 0xE00)
+    reg = (u32 *)&scsp_dsp.temp[(a & 0x1FF) >> 2];
+  else if (a < 0xE80)
+    reg = (u32 *)&scsp_dsp.mems[(a & 0x7F) >> 2];
+  else
+    {
+      reg = (u32 *)&scsp_dsp.mixs[(a & 0x3F) >> 2];
+      mixs = 1;
+    }
+  if (a & 2)
+    {
+      *shift = mixs ? 4 : 8;
+      *mask = 0xFFFF << *shift;
+    }
+  else
+    {
+      *shift = 0;
+      *mask = mixs ? 0x0F : 0xFF;
+    }
+  return reg;
+}
+
+static void scsp_dsp_data_w (u32 a, u16 d)
+{
+  if (a < 0xEC0)
+    {
+      u32 mask, shift;
+      u32 *reg = scsp_dsp_data_reg (a, &mask, &shift);
+      *reg = (*reg & ~mask) | ((d << shift) & mask & 0xFFFFFF);
+    }
+  else if (a < 0xEE0)
+    scsp_dsp.efreg[(a & 0x1F) >> 1] = d;
+}
+
+static u16 scsp_dsp_data_r (u32 a)
+{
+  if (a < 0xEC0)
+    {
+      u32 mask, shift;
+      u32 *reg = scsp_dsp_data_reg (a, &mask, &shift);
+      return (*reg & mask) >> shift;
+    }
+  if (a < 0xEE0)
+    return scsp_dsp.efreg[(a & 0x1F) >> 1];
+  return dsp_inf.get_exts ((a - 0xEE0) / 2);
+}
+
 void FASTCALL
 scsp_w_b (u32 a, u8 d)
 {
@@ -3036,19 +3091,13 @@ scsp_w_b (u32 a, u8 d)
     {
 
     }
-  else if (a < 0xC00)
+  else if (a < 0xee4)
     {
-      // DSP coefficients, addresses and program: merged into the word
-      // (they live in dsp_inf, which only the word path updates)
+      // the DSP's registers: merged into the word (they live in the DSP's
+      // state, which only the word path updates)
       u16 w = scsp_r_w (a & ~1);
       w = (a & 1) ? ((w & 0xFF00) | d) : ((w & 0x00FF) | (d << 8));
       scsp_w_w (a & ~1, w);
-      return;
-    }
-  else if (a < 0xee4)
-    {
-      a &= 0x3ff;
-      scsp_dcr[a ^ 3] = d;
       return;
     }
 
@@ -3096,15 +3145,11 @@ scsp_w_w (u32 a, u16 d)
      u32 address = (a - 0x700) / 2;
      dsp_inf.set_coef(d >> 3, address);//lower 3 bits seem to be discarded
   }
-  else if (a >= 0x780 && a < 0x7A0)
+  else if (a >= 0x780 && a < 0x7C0)
   {
+     /* 32 ring buffer addresses, one for each value of MASA */
      u32 address = (a - 0x780) / 2;
      dsp_inf.set_madrs(d, address);
-  }
-  else if (a >= 0x7A0 && a < 0x7C0)
-  {
-     //madrs mirror
-     //seems to read only (todo test)
   }
   else if (a >= 0x800 && a < 0xC00)
   {
@@ -3139,10 +3184,9 @@ scsp_w_w (u32 a, u16 d)
      dsp_inf.set_mpro(current_val, address);
      scsp_dsp_program_dirty = 1;
   }
-  else if (a < 0xee4)
+  else if (a >= 0xC00 && a < 0xee4)
     {
-      a &= 0x3ff;
-      *(u16 *)&scsp_dcr[a ^ 2] = d;
+      scsp_dsp_data_w (a, d);
       return;
     }
 
@@ -3192,19 +3236,11 @@ scsp_w_d (u32 a, u32 d)
     {
 
     }
-  else if (a < 0xC00)
-    {
-      // DSP coefficients, addresses and program: two word writes (a long
-      // write used to land only in scsp_dcr, so programs written with long
-      // writes, e.g. Virtua Cop's, were mostly lost)
-      scsp_w_w (a + 0, d >> 16);
-      scsp_w_w (a + 2, d & 0xFFFF);
-      return;
-    }
   else if (a < 0xee4)
     {
-      a &= 0x3ff;
-      *(u32 *)&scsp_dcr[a] = d;
+      // the DSP's registers: two word writes
+      scsp_w_w (a + 0, d >> 16);
+      scsp_w_w (a + 2, d & 0xFFFF);
       return;
     }
 
@@ -3237,7 +3273,9 @@ scsp_r_b (u32 a)
     }
   else if (a < 0xee4)
     {
-
+      // the DSP's registers: from the word
+      u16 w = scsp_r_w (a & ~1);
+      return (a & 1) ? (w & 0xFF) : (w >> 8);
     }
 
   SCSPLOG("WARNING: scsp r_b to %08lx\n", a);
@@ -3285,15 +3323,9 @@ scsp_r_w (u32 a)
      u32 address = (a - 0x700) / 2;
      return dsp_inf.get_coef(address) << 3;
   }
-  else if (a >= 0x780 && a < 0x7A0)
+  else if (a >= 0x780 && a < 0x7C0)
   {
      u32 address = (a - 0x780) / 2;
-     return dsp_inf.get_madrs(address);
-  }
-  else if (a >= 0x7A0 && a < 0x7C0)
-  {
-     //madrs mirror
-     u32 address = (a - 0x7A0) / 2;
      return dsp_inf.get_madrs(address);
   }
   else if (a >= 0x800 && a < 0xC00)
@@ -3322,16 +3354,8 @@ scsp_r_w (u32 a)
         break;
      }
   }
-  else if (a >= 0xE00 && a <= 0xE7F)
-  {
-     u32 address = (a - 0xE00) / 2;
-     return dsp_inf.get_mems(address);
-  }
-  else if (a >= 0xEE0 && a <= 0xEE3)
-  {
-     u32 address = (a - 0xEE0) / 2;
-     return dsp_inf.get_exts(address);
-  }
+  else if (a >= 0xC00 && a < 0xEE4)
+     return scsp_dsp_data_r (a);
   else if (a < 0xee4)
     {
 
@@ -3373,7 +3397,8 @@ scsp_r_d (u32 a)
     }
   else if (a < 0xee4)
     {
-
+      // the DSP's registers: two words
+      return ((u32)scsp_r_w (a) << 16) | scsp_r_w (a + 2);
     }
 
   SCSPLOG("WARNING: scsp r_d to %08lx\n", a);
@@ -3466,7 +3491,6 @@ scsp_init (u8 *scsp_ram, void (*sint_hand)(u32), void (*mint_hand)(void))
 
   scsp_isr = &scsp_reg[0x0000];
   scsp_ccr = &scsp_reg[0x0400];
-  scsp_dcr = &scsp_reg[0x0700];
 
   scsp.scsp_ram = scsp_ram;
   scsp.sintf = sint_hand;
