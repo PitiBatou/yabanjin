@@ -6,7 +6,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **Deep Fear:** the opening FMV plays its sound but no picture (and, in the ladder room, the player's
+1. **Deep Fear and Exhumed:** Exhumed (Bap, 2026-11-22) goes black after the Lobotomy logo with its sound
+   looping, on this morning's core too (no input under QEMU; the bench's Start presses skip it): likely
+   the same movie problem. Deep Fear's opening FMV plays its sound but no picture (and, in the ladder room, the player's
    model torn and the AIR/HP labels missing). Found so far (NOTES.md): the CD traffic is Mednafen's up
    to the movie's start; there the game's movie task requests its stream about 120 frames late, after
    its other reads, and abandons it. DTREQ and four timing settings tried: no change. Next: the PC
