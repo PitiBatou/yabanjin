@@ -235,6 +235,7 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    case 0: emit(e, LDRW(R_IN, R_DSP, OFF(mems) + st->ira_idx * 4)); break;
    case 1:
       emit(e, LDRW(R_IN, R_DSP, OFF(mixs) + st->ira_idx * 4));
+      emit(e, SBFX(0, R_IN, R_IN, 0, 20));   /* MIXS wraps at 20 bits */
       emit(e, LSLI(0, R_IN, R_IN, 4));
       break;
    case 2:
@@ -319,7 +320,7 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    emit(e, SMULL(10, 9, 16));
    emit(e, LSRI(1, 10, 10, 12));
    emit(e, ADDR(0, R_ACC, 10, 12));
-   emit(e, SBFX(0, R_ACC, R_ACC, 0, 24));
+   emit(e, SBFX(0, R_ACC, R_ACC, 0, 26));   /* the 26-bit accumulator */
    if (last) {
       emit(e, STRW(12, R_DSP, OFF(b)));
       emit(e, STRW(14, R_DSP, OFF(x)));
@@ -384,7 +385,7 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
       if (!(f & DSP_TABLE))
          emit(e, ADDR(0, 0, 0, R_MDEC));
       if (f & DSP_ADREB) {
-         LogicI(e, ANDI, 1, R_ADRS, 0xfff);
+         emit(e, SBFX(0, 1, R_ADRS, 0, 12));   /* a signed 12-bit offset */
          emit(e, ADDR(0, 0, 0, 1));
       }
       if (f & DSP_NXADR)
@@ -417,8 +418,10 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    if (f & DSP_ADRL) {
       if (st->shift == 3)
          emit(e, UBFX(0, R_ADRS, 13, 12, 12));
-      else
-         emit(e, UBFX(0, R_ADRS, R_IN, 16, 16));
+      else {
+         emit(e, SBFX(0, R_ADRS, R_IN, 16, 8));   /* INPUTS sign-extended from 24 bits */
+         LogicI(e, ANDI, R_ADRS, R_ADRS, 0xfff);
+      }
    }
 
 }
