@@ -2840,10 +2840,10 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
       fixed32 xmul, ymul, C, F;
       u32 coefx, coefy;
       u32 rcoefx, rcoefy;
-      u32 lineAddr, lineColor, lineInc;
+      u32 lineAddr = 0, lineColor, lineInc = 0;   /* set and read only with a line screen */
       u16 lineColorAddr;
 
-      fixed32 xmul2, ymul2, C2, F2;
+      fixed32 xmul2 = 0, ymul2 = 0, C2 = 0, F2 = 0;   /* set and read only with a second parameter */
       u32 coefx2, coefy2;
       u32 rcoefx2, rcoefy2;
       screeninfo_struct sinfo2;
@@ -2855,7 +2855,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
       int dotlc_en = 0, dotlc_en2 = 0;
       u32 dotlc_word = 0, dotlc_last = 0xFFFFFFFF, dotlc_color = 0;
       int isrplinewindow = 0;
-      u32 rplinewnd0addr, rplinewnd1addr;
+      u32 rplinewnd0addr = 0, rplinewnd1addr = 0;   /* set and read only with a rotation parameter window */
 
       if ((regs->RPMD & 3) == 2)
          p2 = &parameter[1 - info->rotatenum];
@@ -3002,13 +3002,15 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             L.wintab = wintab; L.rptab = rptab;
             L.Xsp = mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C;
             L.Ysp = mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F;
+            L.Xsp2 = L.Ysp2 = 0;
+            L.coefy2 = L.rcoefy2 = 0;
             if (p2 != NULL)
             {
                L.Xsp2 = mulfixed(p2->A, xmul2) + mulfixed(p2->B, ymul2) + C2;
                L.Ysp2 = mulfixed(p2->D, xmul2) + mulfixed(p2->E, ymul2) + F2;
+               L.coefy2 = coefy2; L.rcoefy2 = rcoefy2;
             }
             L.coefy = coefy; L.rcoefy = rcoefy;
-            if (p2 != NULL) { L.coefy2 = coefy2; L.rcoefy2 = rcoefy2; }
             L.dotlc = dotlc; L.dotlc_en = dotlc_en; L.dotlc_en2 = dotlc_en2;
             L.dotlc_word = dotlc_word; L.dotlc_last = dotlc_last; L.dotlc_color = dotlc_color;
             L.j = j;
@@ -6329,7 +6331,7 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 	double rightLineStep = 1; 
 
 	//a lookup table for the gouraud colors
-	COLOR colors[4];
+	COLOR colors[4] = { { 0 } };   /* set and read only for gouraud shading */
 
 	Vdp1QuadState quad_state;
 	int quad_fast;
