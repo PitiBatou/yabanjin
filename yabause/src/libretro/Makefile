@@ -207,6 +207,10 @@ ifeq ($(HAVE_SSE),1)
 	FLAGS += -mfpmath=sse
 endif
 
+# The memory helpers (memory.h: T1/T2/T3 reads and writes) read byte buffers as
+# 16- and 32-bit words; without this, -O3 and LTO may assume they can't alias
+FLAGS += -fno-strict-aliasing
+
 ifeq ($(DEBUG), 1)
 	CFLAGS += -O0 -g -DDEBUG
 	CXXFLAGS += -O0 -g -DDEBUG
