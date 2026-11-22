@@ -130,6 +130,10 @@ void TitanPutPixel(int priority, s32 x, s32 y, u32 color, int linescreen, vdp2dr
 void TitanPutHLine(int priority, s32 x, s32 y, s32 width, u32 color);
 
 void TitanRender(pixel_t * dispbuffer);
+/* TitanRender on the priority threads alone, returning at once; TitanRenderWait waits for it (at
+   once if nothing was started). Without priority threads it is TitanRender */
+void TitanRenderStart(pixel_t * dispbuffer);
+void TitanRenderWait(void);
 
 void TitanWriteColor(pixel_t * dispbuffer, s32 bufwidth, s32 x, s32 y, u32 color);
 

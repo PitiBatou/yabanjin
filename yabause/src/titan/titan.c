@@ -1015,12 +1015,21 @@ void TitanWaitForPriorityThread(int which)
    YabFlagWait(&priority_thread_context.draw_finished[which]);
 }
 
-void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
+/* Compositing started by TitanRenderStart, not yet waited for */
+static int titan_threads_pending;
+
+/* The lines split between the priority threads and, unless the main thread
+   goes on with other work (async), the main thread; async returns at once
+   (TitanRenderWait) */
+static void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified, int async)
 {
    int i;
-   int total_jobs = vidsoft_num_priority_threads + 1;//main thread runs a job
-   int num_lines_per_job = tt_context.vdp2height / total_jobs;
-   int remainder = tt_context.vdp2height % total_jobs;
+   const int main_job = !async;
+   int total_jobs = vidsoft_num_priority_threads + main_job;
+   /* an even number of lines a job: an interlaced picture's job starts on its first field's line
+      (set_layer_y) */
+   int num_lines_per_job = (tt_context.vdp2height / total_jobs) & ~1;
+   int remainder = tt_context.vdp2height - num_lines_per_job * total_jobs;
    int starts[6] = { 0 }; 
    int ends[6] = { 0 };
 
@@ -1035,8 +1044,8 @@ void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
 
    for (i = 0; i < vidsoft_num_priority_threads; i++)
    {
-      priority_thread_context.lines[i].start = starts[i+1];
-      priority_thread_context.lines[i].end = ends[i+1];
+      priority_thread_context.lines[i].start = starts[i + main_job];
+      priority_thread_context.lines[i].end = ends[i + main_job];
    }
 
    //put any remaining lines on the last thread
@@ -1047,12 +1056,32 @@ void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
       TitanStartPriorityThread(i);
    }
 
+   if (async)
+   {
+      titan_threads_pending = 1;
+      return;
+   }
+
    TitanRenderSimplifiedCheck(dispbuffer, starts[0], ends[0], can_use_simplified);
 
    for (i = 0; i < vidsoft_num_priority_threads; i++)
    {
       TitanWaitForPriorityThread(i);
    }
+}
+
+void TitanRenderWait(void)
+{
+   int i;
+   if (!titan_threads_pending)
+      return;
+   {
+      YAB_PROF_BEGIN(PROF_TITAN);
+      for (i = 0; i < vidsoft_num_priority_threads; i++)
+         TitanWaitForPriorityThread(i);
+      YAB_PROF_END(PROF_TITAN);
+   }
+   titan_threads_pending = 0;
 }
 
 /* What TitanRender and the line renderers read at VBlank-IN (the live
@@ -1099,15 +1128,11 @@ int TitanRenderInputsSame(void)
    return !memcmp(r, tt_render_regs, sizeof(r));
 }
 
-#ifdef YAB_PROFILE
-void TitanRenderBody(pixel_t * dispbuffer);
-void TitanRender(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderBody(dispbuffer); YAB_PROF_END(PROF_TITAN); }
-#define TitanRender TitanRenderBody
-#endif
-void TitanRender(pixel_t * dispbuffer)
-#ifdef YAB_PROFILE
-#undef TitanRender
-#endif
+static void TitanRenderAll(pixel_t * dispbuffer, int async);
+void TitanRender(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderAll(dispbuffer, 0); YAB_PROF_END(PROF_TITAN); }
+void TitanRenderStart(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderAll(dispbuffer, 1); YAB_PROF_END(PROF_TITAN); }
+
+static void TitanRenderAll(pixel_t * dispbuffer, int async)
 {
    int can_use_simplified_rendering = 1;
    int i;
@@ -1159,7 +1184,7 @@ void TitanRender(pixel_t * dispbuffer)
 
    if (vidsoft_num_priority_threads > 0)
    {
-      TitanRenderThreads(dispbuffer, can_use_simplified_rendering);
+      TitanRenderThreads(dispbuffer, can_use_simplified_rendering, async);
    }
    else
    {
