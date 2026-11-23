@@ -187,6 +187,22 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   10.0 -> 13.3 ms a frame and VF2 9.4 -> 11.7; with the check skipped there (fc4caa75) 10.2 and
   9.5. Found with the profiler's VDP1 timing sections (`VDP1 timing: list end`, 5.6 ms in
   Fighting Vipers).
+- **Speed: in play, 2026-11-23** (8910eeb6 on the card; standalone diatom on the ARC-S, performance
+  governor, TortOS stopped, 7,200 frames a run, from Bap's auto states of his session):
+  - Bap's session: Fighting Vipers and VF2 fine (no audio dropped); Burning Rangers 58.85 fps, 57
+    resyncs, 2,564 audio frames dropped in 254 s (1,960 in its last 78 s), fast forward capped at 1.5x
+    (57.67, 85 and 1,967 on 583e2d8f); Marvel vs. SF 58.07 fps, 955 dropped in 94 s.
+  - Burning Rangers from the exit state: 60.00 fps, nothing dropped, with or without async
+    compositing, with or without the NTSC look (blargg's filter, 0.1 ms of draw time more). Its
+    pipeline stays on there (no main CPU interrupt from the sound side).
+  - Marvel from its state: 58.5-58.9 fps either way, 2,800-3,100 audio frames dropped in two minutes
+    with async compositing, 900-1,300 without (diatom drops samples when its queue is full, after
+    slow stretches: burstier frames, more of them). Profiled: SCSP 3.5 ms a frame on the main thread,
+    the sound thread unused: the pipeline turns off at the first main CPU interrupt from the sound
+    side (frame 1) and Marvel raises them continually. A retry with backoff (exact for 10 s, then
+    the pipeline again, the wait doubling) was tried: Marvel raised the next one 3-6 frames after
+    each retry, 58.05 fps; not kept. SH-2 compiles: 2.5 blocks a frame, 1.7 ms, in that scene.
+  - From boot (attract), 62bdc053 and 8910eeb6 alike: Marvel 59.9 fps, Burning Rangers 60.
 - **Compositing during the VBlank's lines (2026-11-23, 6aa846d7, 0120e464):** VBlank-IN starts Titan on
   the priority threads and returns; VBlank-OUT waits and hands the picture over. On the device at
   1.104 GHz, thirteen heavy games, two runs each: -1.2 % against the same code compositing at

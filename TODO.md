@@ -11,9 +11,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 2. **The card upgrade (RikuGame's side, its Roadmap 9):** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
-3. **Burning Rangers in play** from Bap's slot-1 state (57.7 fps, fast forward capped at 1.5x), with
-   the per-sample model's stages inlined and the queue's drains yielding: the lock's inversion
-   shows only with the frontend running.
+3. **Burning Rangers and Marvel vs. SF in play** (NOTES.md, Speed: in play, 2026-11-23). Marvel's
+   sound runs exact on the main thread (3.5 ms a frame): it raises main CPU interrupts from the
+   sound side continually, which turn the pipeline off. The fix: a pipeline that keeps the 68K
+   exact on the emulation thread and moves only the sample synthesis to the thread. Burning
+   Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
+   late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
 
 ## Games, open
