@@ -182,7 +182,8 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   block away. A TRAPA outside a delay slot is now the block's last instruction, as a write to SR
   is: the block is 96 bytes, compiled once. Its constants past the TRAPA are loaded when it runs
   (do_consts folds only those inside the block). Exact under QEMU: the sound byte for byte from
-  the state and in eight games from boot, their pictures the same (VF2 varies between runs).
+  the state and in eight games from boot; the 98 games' pictures as before but one (VF2 varies
+  between runs), no "fail:" line in any.
   Fighter's History Dynamite's scripted run pauses at a different moment (deterministic: blocks
   end where they did not, and the cycle checks with them). On the ARC-S (kernel 7.3.5, Bap's
   state, performance governor, 7,200 frames, ABBA): 58.27/58.13 -> 59.93/59.86 fps, resyncs
