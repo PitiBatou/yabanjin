@@ -173,6 +173,26 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   frame; Marvel vs. SF (3,900 checks, 1.1 MB a frame) and Grandia (6,300) unchanged, as their hot
   pages hold data written over 1,024 times a frame at times (lost again 8-44 times a run). Those
   need protection finer than a page.
+- **Marvel vs. SF's block compiled every other frame (2026-11-23, ef7c7fe1):** the device profile
+  from Bap's state charged 1.7 ms a frame to SH-2 block compiles. Counted under QEMU (3,600
+  frames): the block at 0x06077180 was compiled 533 times, the same code each time. Past its TRAPA
+  #0x3F (the game's task switch; the code after a TRAPA is entered on RTE as a block of its own)
+  the decoding ran on through a constant pool and into variables at 0x060771E8, which the game
+  writes every few frames: in the block's protected words, each store (549) threw the 452-byte
+  block away. The decoding now ends at a TRAPA as at an unconditional branch: the block is 104
+  bytes, compiled once; 2,612 compiles in all -> 2,089. A first try, protecting only the words a
+  block reads (its instructions and the constants its loads fold in), changed nothing: those words
+  were decoded as instructions. Exact under QEMU: the sound byte for byte from the state and in
+  eight games from boot, their pictures the same (VF2 varies between runs). On the ARC-S (kernel
+  7.3.5, Bap's state, performance governor, 7,200 frames, two runs each): 58.25/58.36 ->
+  59.83/59.90 fps, resyncs 35/32 -> 5/3, audio frames dropped 540/1,798 -> 0/0.
+  - Left there, from the state under QEMU with the fix: 387 dirty checks a frame (77 KB), on
+    0x0601C000-0x0601DFFF, pages that lose their protection to the 1,024-write rule 14-79 times a
+    run; with no limit they take 1,700 trapped stores a frame instead, so the limit stays. And
+    15,900 trapped stores a frame into 0x0603D000's page (code there), none changing a value:
+    each one saved the live registers and called WriteInvalidate*, which wrote through the memory
+    handlers. Branch `drc-same-store` (1f2cc91e): the stub compares and returns; exact under QEMU
+    (the same checks), to time on the device.
 - **The recompiler's registers (2026-11-23):** branch `dynarec-regs` (0977fa6c, 03e0e102): memory_map
   pinned in x27 (no MMREG), then 19 host registers from 13 (x29, x4-x8 saved around the stubs'
   calls). Under QEMU the pictures and sound match. On the device at 1.104 GHz, two runs each, eleven

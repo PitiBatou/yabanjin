@@ -20,7 +20,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    monitor every line). Profiled since: in Marvel the 68K (about 1.0 ms a frame, polling) and the
    per-sample work for 32 slots of which 3 sound (1.5 ms after the silent-slot skip) are what is
    left; the split's stepping on both sides would gain little (NOTES.md). The 68K's poll loop is
-   now skipped (0c4cb6db, 1 ms a frame); left in Marvel's scene: the per-sample work, 1.5 ms. Burning
+   now skipped (0c4cb6db, 1 ms a frame), and a block the recompiler threw away every other frame is
+   compiled once (ef7c7fe1): Marvel's scene from Bap's state at 59.8-59.9 fps, no audio dropped
+   (NOTES.md, Speed). Left there: the per-sample work, 1.5 ms. Burning
    Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
    late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
@@ -58,6 +60,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
+- Stores of unchanged values into pages holding code: branch `drc-same-store` (1f2cc91e), exact under
+  QEMU, to time on the device (Marvel vs. SF: 15,900 a frame).
 - The decoder kept to reachable addresses (the review's robustness item).
 - The 68K: upstream Musashi's 68000 fixes since our 3.4 (STOP and interrupts, prefetch, cycle counts
   of shifts, MUL, PEA and TRAP, address errors, reset), by hand with credit, checked by the 98
