@@ -48,10 +48,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - **Burning Rangers:** slow in big scenes (Bap: mission 1's second room, the hangar). Its fires
   are drawn now; their copy out of the framebuffer waits for VDP1 every third frame. To time on the
   device: the hangar from a mission 1 state (Bap's card save, profile 1), the card's core against this.
-- **Need for Speed and Virtua Cop's loading screens:** Need for Speed's stopwatch (frames 1200-1500 of
-  the bench) is black, Virtua Cop's mission line (frame 2400) missing; Mednafen shows both, and so
-  does the band workers' renderer (branch `vdp2-banded`), which reads the layers later in the frame:
-  likely when the sprite layer reads VDP1's framebuffer on those screens.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.
@@ -110,6 +106,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Done
 
+- **2026-11-24 (night):** the sprite layer's reuse compares what the layer is drawn with
+  (51935747): Need for Speed's and Virtua Cop's loading screens drawn, as Mednafen and the band
+  workers draw them.
 - **2026-11-24 (night):** Burning Rangers' fires (NOTES.md, Games): VDP1 coordinates as 13 bits
   (98aca03e), 32-bit framebuffer reads (9ccf99cc), the VBlank erase before the frame change's list
   (974a700a); the 98 games' pictures as before but Madden NFL 97, whose logo now flies in as in
