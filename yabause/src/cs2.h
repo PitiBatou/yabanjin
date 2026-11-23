@@ -259,6 +259,10 @@ typedef struct {
 } ip_struct;
 
 extern Cs2 * Cs2Area;
+
+/* Set when the drive seeks or reads a data sector; libretro.c takes it once a
+   frame for the frontend's disc light */
+extern u8 Cs2DiscActivity;
 extern ip_struct * cdip;
 
 int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath, const char *modemip, const char *modemport);

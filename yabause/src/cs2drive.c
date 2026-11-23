@@ -56,6 +56,8 @@ enum { DRV_IDLE, DRV_STOPPING, DRV_SEEK_START, DRV_SEEK, DRV_PLAY, DRV_PAUSE };
 
 cs2drive_struct cs2drv;
 
+u8 Cs2DiscActivity;
+
 static int Cs2DriveIsData(u32 fad)
 {
   const u8 track = Cs2FADToTrack(fad);
@@ -147,6 +149,8 @@ static int Cs2DriveProcess(void)
   const int data = Cs2DriveIsData(cs2drv.sector);
   if (Cs2Area->isbufferfull && data)
      return 0;
+  if (data)
+     Cs2DiscActivity = 1;
   /* the reports' CD-ROM flag follows the sector's kind (games tell a data
      play from CD audio by it; Fighters Megamix paused a load without it) */
   if (data)
@@ -312,6 +316,8 @@ int Cs2DriveExec(u32 usec)
   const u64 num = yabsys.IsPal ? 112896 : 11289600;
   const u64 den = yabsys.IsPal ? 10000 : 1001000;
   u64 acc = cs2drv.clkfrac + (u64)usec * num;
+  if (cs2drv.phase == DRV_SEEK_START || cs2drv.phase == DRV_SEEK)
+     Cs2DiscActivity = 1;
   cs2drv.clkfrac = (u32)(acc % den);
   return Cs2DriveRun((s32)(acc / den));
 }
