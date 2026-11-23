@@ -15,7 +15,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 3. **Burning Rangers and Marvel vs. SF in play** (NOTES.md, Speed: in play, 2026-11-23). Marvel's
    sound runs exact on the main thread (3.5 ms a frame): it raises main CPU interrupts from the
    sound side continually, which turn the pipeline off. The fix: a pipeline that keeps the 68K
-   exact on the emulation thread and moves only the sample synthesis to the thread. Burning
+   and the timers exact on the emulation thread and moves only the sample synthesis to the thread,
+   one line behind, the line's 68K register writes journaled to it (NOTES.md: The sound split). Burning
    Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
    late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
@@ -54,6 +55,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
 - The decoder kept to reachable addresses (the review's robustness item).
+- The 68K: upstream Musashi's 68000 fixes since our 3.4 (STOP and interrupts, prefetch, cycle counts
+  of shifts, MUL, PEA and TRAP, address errors, reset), by hand with credit, checked by the 98
+  games' sound under QEMU. Moira (MIT, C++, vAmiga's core) parked: the 68K costs 0.2 ms a frame,
+  and its bus-exact timing would matter only with the 68K and the SCSP sharing sound RAM modelled.
 - The banded renderer (the review's speed item 4), branch `vdp2-banded`: every layer drawn and
   composited a band of lines at a time, in cache. Step 1: scroll screens drawn by line range, exact
   (YAB_BAND_TEST=N checks it against the whole frame); rotation screens too, but Panzer Dragoon Saga's

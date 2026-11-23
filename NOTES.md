@@ -187,6 +187,19 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   10.0 -> 13.3 ms a frame and VF2 9.4 -> 11.7; with the check skipped there (fc4caa75) 10.2 and
   9.5. Found with the profiler's VDP1 timing sections (`VDP1 timing: list end`, 5.6 ms in
   Fighting Vipers).
+- **The sound split, measured (2026-11-23):** per frame under QEMU (a counting build), monitor reads
+  (CA/SGC/EG of MSLC's slot), 68K register writes, 68K sound RAM writes, main CPU interrupts from the
+  sound side in 3,600 frames: Marvel vs. SF 684, 698, 1,919, 172; X-Men vs. SF 382, 390, 1,285, 224;
+  Grandia 3, 47, 1,220, 0; Burning Rangers, Waku Waku 7, Fighters Megamix, Daytona, Radiant
+  Silvergun, VF2, Panzer Dragoon Saga 0.1-0.4, 35-415, 1,070-2,220, 0. The interrupts are bit 5 (the
+  68K's own request through MCIPD), not the timers: the Capcom driver calls the SH-2 every ~20
+  frames, and polls the monitor hundreds of times a frame. So the synthesis can't run far behind
+  the 68K: a monitor read in line L needs the samples up to line L-1. The design: the 68K and the
+  timers exact on the emulation thread; the thread synthesises one line behind (about 13 us of a
+  63 us line in Marvel), the line's register writes journaled to it in order; a monitor read waits
+  for the line before; SH-2 access to sound RAM or the SCSP, states and the frame's output drain all.
+  The one inexact case: the 68K overwriting sample data in the line it is played (an underrun).
+  Checked against exact mode bit for bit under QEMU. 68K speed: 0.19 ms a frame in Marvel's profile.
 - **Speed: in play, 2026-11-23** (8910eeb6 on the card; standalone diatom on the ARC-S, performance
   governor, TortOS stopped, 7,200 frames a run, from Bap's auto states of his session):
   - Bap's session: Fighting Vipers and VF2 fine (no audio dropped); Burning Rangers 58.85 fps, 57
