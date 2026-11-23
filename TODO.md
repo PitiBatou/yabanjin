@@ -45,9 +45,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   Die Hard Trilogy's loading screen, Waku Waku 7's select music over the voice, loads in play.
 - **Waku Waku 7:** shadows flicker at a fight's start (the game alternates frames; the device's
   pacing breaks it); its voices brighter than Beetle Saturn's (recheck with the per-sample model).
-- **Burning Rangers:** slow in big scenes (Bap: mission 1's second room, the hangar). Its fires
-  are drawn now; their copy out of the framebuffer waits for VDP1 every third frame. To time on the
-  device: the hangar from a mission 1 state (Bap's card save, profile 1), the card's core against this.
+- **Burning Rangers:** slow in big scenes (Bap: mission 1's second room, the hangar). The hangar
+  from the mission 1 state at 1.104 GHz: 14.6 ms a frame with 741b81a2 (no fires), 17.1 with the
+  fires drawn (f5195737): their layer's blend about 0.75 ms, the recompiler's invalidations and the
+  game's code about 1.1, the VDP1 timing model 0.4, the framebuffer copy 0.16. Before the fires, the
+  timing model already took 2.4 ms and invalidations 2.8: the places to cut. Both averages are
+  under the 16.7 ms budget: frame by frame, and the room's speed against Mednafen, still to look at.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.
@@ -92,6 +95,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 - A version of its own (it reports Yabadabadoo's "0.4 (Yabause 0.9.15)"; Bap's call).
 - A Windows `.dll` (MinGW-w64) for Bap to test.
+- Core options (parked, Bap): SH2 Time Slice changes nothing with the recompiler (hide it where
+  `SH2_DYNAREC` is, as SH2 Core); Number of Threads' 8, 16 and 32 act as one (5 priority threads,
+  6 layers: offer 1, 2, 4); Render Thread Priority's text names the Miyoo Mini. Then a new Android
+  build (the tablet's is `android` 88d72811, before the rename, with the Sound DSP option).
 - The rest of the prune: debug switches and `#if 0` blocks in the built files; the bundled libraries'
   unused parts.
 - The shelf for real: a plastron package, the Saturn row in TortOS's `systems.cfg`, credits.
