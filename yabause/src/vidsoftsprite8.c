@@ -285,15 +285,12 @@ static int VidsoftDrawSprite8Band(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lin
 
 /* The display lines in bands of YAB_BAND_TEST lines (tests), or at once */
 int VidsoftBandTest(void);
-void VidsoftLayerBands(int h, int *first, int *end);
+int VidsoftNextBand(int h, int *y0, int *y1, int *last);
 int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width)
 {
-   int y0, first, end, n = VidsoftBandTest();
-   if (n <= 0)
-      return VidsoftDrawSprite8Band(regs, fb, vdp1_regs, lines, color_ram, vdp1width, 0, INT_MAX);
-   VidsoftLayerBands(vdp2height, &first, &end);
-   for (y0 = first; y0 < end; y0 += n)
-      if (!VidsoftDrawSprite8Band(regs, fb, vdp1_regs, lines, color_ram, vdp1width, y0, y0 + n))
+   int y0 = -1, y1, last;
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      if (!VidsoftDrawSprite8Band(regs, fb, vdp1_regs, lines, color_ram, vdp1width, y0, y1))
          return 0;
    return 1;
 }

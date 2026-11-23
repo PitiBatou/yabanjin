@@ -321,6 +321,15 @@ static void KeepLog(void)
    fprintf(stderr, "\n");
 }
 
+/* No layer line reuse from now on (vidsoft.c's band workers draw a layer
+   on several threads at once; the reuse's bookkeeping is per layer) */
+void VidsoftKeepOff(void)
+{
+   if (keep_mode < 0)
+      KeepInit();
+   keep_mode = 0;
+}
+
 void VidsoftKeepFrame(void)
 {
    const int bad_cycle = bad_cycle_setting[0] | bad_cycle_setting[1] | bad_cycle_setting[2] |

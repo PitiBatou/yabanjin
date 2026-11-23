@@ -943,6 +943,15 @@ static void Vdp2SpriteLayerDecide(void)
 }
 
 /* After VIDSoftVdp2DrawScreens: TitanErase started a new frame */
+/* The kept sprite layer's rows made this field's now: the band renderer
+   (vidsoft.c) composites inside VIDSoftVdp2DrawScreens, before
+   Vdp2SpriteLayerStarted, whose call then finds them done */
+void Vdp2SpriteLayerKeepRows(void)
+{
+   if (sprreuse_decided == 2)
+      TitanKeepLayerLines(TITAN_SPRITE, sprreuse_titan_frame);
+}
+
 static void Vdp2SpriteLayerStarted(void)
 {
    if (!sprreuse_decided)
