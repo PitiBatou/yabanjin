@@ -833,9 +833,11 @@ void Vdp2ExactSkipVerifyPicture(const u16 *pic, int width, int height)
      (frame change, framebuffer mode change) and vdp1_st_run (deferred draws,
      the only way into the shown buffer), TVMR, FBCR's interlace bits,
      Vdp1External.disptoggle;
-   - the live VDP2 registers it reads (sprite_reuse_key below) and, while
-     colour offset is enabled for sprites, each display line's colour offset
-     registers (LoadLineParamsSprite);
+   - the VDP2 registers it is drawn with (sprite_reuse_key below), each display
+     line's priorities and colour calculation ratios and, while colour offset
+     is enabled for sprites, its colour offset registers (LoadLineParamsSprite
+     reads them per line: a priority written after a field's lines were taken
+     shows only in the next field's; Need for Speed's loading picture);
    - colour RAM (palette sprite pixels) and its mode: bit 1 of
      vdp2_cram_changed, set by the write handlers;
    - its output: Titan's sprite lines and, with the sprite window on,
@@ -863,23 +865,36 @@ static int sprreuse_verify;               /* check mode: 1 drawn, 2 drawn with t
 static int sprreuse_window;               /* the drawn layer had the sprite window on */
 static u32 sprreuse_titan_frame;          /* Titan frame of the layer's lines */
 static struct SpriteReuseKey sprreuse_key;
-static u16 sprreuse_lines[270][8];
+static u16 sprreuse_lines[270][16];
 static u32 sprreuse_fields, sprreuse_kept, sprreuse_misses;
 int vdp2_sprite_kept;
 
-static void Vdp2SpriteLineKey(u16 *k, const Vdp2 *l)
+/* What the sprite layer reads of a display line (LoadLineParamsSprite): its
+   priorities and colour calculation ratios, and its colour offset if on */
+static void Vdp2SpriteLineKey(u16 *k, const Vdp2 *l, int clof)
 {
-   k[0] = l->CLOFEN & 0x40; k[1] = l->CLOFSL & 0x40;
-   k[2] = l->COAR; k[3] = l->COAG; k[4] = l->COAB;
-   k[5] = l->COBR; k[6] = l->COBG; k[7] = l->COBB;
+   memset(k, 0, 16 * sizeof(u16));
+   if (clof)
+   {
+      k[0] = l->CLOFEN & 0x40; k[1] = l->CLOFSL & 0x40;
+      k[2] = l->COAR; k[3] = l->COAG; k[4] = l->COAB;
+      k[5] = l->COBR; k[6] = l->COBG; k[7] = l->COBB;
+   }
+   k[8] = l->PRISA; k[9] = l->PRISB; k[10] = l->PRISC; k[11] = l->PRISD;
+   k[12] = l->CCRSA; k[13] = l->CCRSB; k[14] = l->CCRSC; k[15] = l->CCRSD;
 }
 
 /* VBlank-OUT, right before the software renderer draws the field's layers */
 static void Vdp2SpriteLayerDecide(void)
 {
    extern unsigned long vdp1_st_run;
+   extern Vdp2 vidsoft_render_regs;
    struct SpriteReuseKey k;
-   const Vdp2 *r = Vdp2Regs;
+   /* the registers the layer is drawn with (VIDSoftVdp2DrawStart: line 0's,
+      TVMD live), not the live ones, which already hold the next field's: a
+      change was seen a field before it was drawn, and the field drawn with
+      the old value kept (Virtua Cop's mission line stayed hidden) */
+   const Vdp2 *r = &vidsoft_render_regs;
    int i, n = 0, same;
    const int clof = r->CLOFEN & 0x40;
 
@@ -917,10 +932,10 @@ static void Vdp2SpriteLayerDecide(void)
    k.regs[n++] = r->WPSX1; k.regs[n++] = r->WPSY1; k.regs[n++] = r->WPEX1; k.regs[n++] = r->WPEY1;
 
    same = sprreuse_valid && !(vdp2_cram_changed & 2) && !memcmp(&k, &sprreuse_key, sizeof(k));
-   for (i = 0; same && clof && i < 270; i++)
+   for (i = 0; same && i < 270; i++)
    {
-      u16 l[8];
-      Vdp2SpriteLineKey(l, Vdp2Lines + i);
+      u16 l[16];
+      Vdp2SpriteLineKey(l, Vdp2Lines + i, clof);
       same = !memcmp(l, sprreuse_lines[i], sizeof(l));
    }
 
@@ -937,9 +952,8 @@ static void Vdp2SpriteLayerDecide(void)
    }
 
    sprreuse_key = k;
-   if (clof)
-      for (i = 0; i < 270; i++)
-         Vdp2SpriteLineKey(sprreuse_lines[i], Vdp2Lines + i);
+   for (i = 0; i < 270; i++)
+      Vdp2SpriteLineKey(sprreuse_lines[i], Vdp2Lines + i, clof);
    vdp2_cram_changed &= ~2;
    /* not interlaced (double density), rotated framebuffer or line windows */
    sprreuse_valid = ((r->TVMD >> 6) & 3) != 3 && !(k.tvmr & 2) &&
