@@ -1980,6 +1980,12 @@ M68KStop (void)
 
 //////////////////////////////////////////////////////////////////////////////
 
+u32
+ScspMonitorSlot (void)
+{
+  return scsp.mslc;
+}
+
 void
 ScspReset (void)
 {

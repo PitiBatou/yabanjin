@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "m68kmusashi.h"
 #include "musashi/m68k.h"
 #include "m68kcore.h"
+#include "scsp.h"
 #include "musashi/m68kcpu.h"   /* defines uint: after the system headers */
 
 struct ReadWriteFuncs
@@ -176,10 +177,19 @@ static INLINE u32 idle_norm(u32 addr)
 static u32 idle_read(u32 addr, u32 size);
 
 /* the value a write replaces; SCSP registers are not read (side effects),
-   a write to one never counts as storing the same value */
+   and a write to one never counts as storing the same value, but MSLC
+   selecting the slot it already selects: that write recomputes the monitor
+   from the slots' state, which only the samples (a line's) and key ons change
+   (sound drivers poll a slot's position so: select it, read it, again) */
 static u32 probe_old(u32 addr, u32 size, u32 value)
 {
-   return idle_norm(addr) < 0x100000 ? idle_read(addr, size) : ~value;
+   const u32 a = idle_norm(addr);
+   if (a < 0x100000)
+      return idle_read(addr, size);
+   if (a == 0x100408 && ((size == 2 && ((value >> 11) & 0x1F) == ScspMonitorSlot()) ||
+                         (size == 1 && ((value >> 3) & 0x1F) == ScspMonitorSlot())))
+      return value;
+   return ~value;
 }
 
 static void probe_log(u32 addr, u32 size, u32 val, u32 old, int write)
@@ -308,7 +318,10 @@ static int probe_classify(int first, int last)
             break;
       if (j < l.ncounters)
          continue;
-      if (probe_mem[k].addr >= 0x80000 || l.nwrites >= IDLE_WRITES)
+      /* of the SCSP's registers, only MSLC written with the slot it already selects (probe_old):
+         written again, it only recomputes the same monitor */
+      if ((probe_mem[k].addr >= 0x80000 && !(probe_mem[k].addr == 0x100408 && probe_mem[k].val == probe_mem[k].old)) ||
+          l.nwrites >= IDLE_WRITES)
          REJECT("writes-limit");
       l.waddr[l.nwrites] = probe_mem[k].addr;
       l.wsize[l.nwrites] = probe_mem[k].size;
@@ -330,7 +343,8 @@ static int probe_classify(int first, int last)
       for (j = 0; j < l.ncounters; j++)
          if (l.caddr[j] == a)
             internal = 1;
-      for (j = m0; j < k && !internal; j++)
+      /* the monitor (0x408-0x409) reads the slots' state, never what MSLC's write there put */
+      for (j = m0; j < k && !internal && !(a >= 0x100408 && a < 0x10040A); j++)
          if (probe_mem[j].write && probe_mem[j].addr < a + sz && a < probe_mem[j].addr + probe_mem[j].size)
             internal = 1;
       if (internal)
