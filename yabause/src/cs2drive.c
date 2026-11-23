@@ -58,6 +58,14 @@ cs2drive_struct cs2drv;
 
 u8 Cs2DiscActivity;
 
+/* A play the drive keeps pausing on a full buffer feeds a stream, music or a
+   movie the game takes at its own pace (Street Fighter Zero 3's fight music:
+   92 pauses in one play), not a load (none, or one at boot): from the second
+   pause the play leaves the disc light alone. Counted per play and not saved:
+   after a state load it is learnt again. */
+#define CS2_STREAM_PAUSES 2
+static int cs2drv_fullpauses;
+
 static int Cs2DriveIsData(u32 fad)
 {
   const u8 track = Cs2FADToTrack(fad);
@@ -90,6 +98,7 @@ void Cs2DriveReset(u32 fad)
    drive goes on from where it is (a play already under way continues). */
 void Cs2DriveSeek(u32 start, u32 end, u32 maxrep, u32 endirq, int keep_pickup)
 {
+  cs2drv_fullpauses = 0;
   cs2drv.start = start;
   cs2drv.end = end;
   cs2drv.maxrep = maxrep;
@@ -149,7 +158,7 @@ static int Cs2DriveProcess(void)
   const int data = Cs2DriveIsData(cs2drv.sector);
   if (Cs2Area->isbufferfull && data)
      return 0;
-  if (data)
+  if (data && cs2drv_fullpauses < CS2_STREAM_PAUSES)
      Cs2DiscActivity = 1;
   /* the reports' CD-ROM flag follows the sector's kind (games tell a data
      play from CD audio by it; Fighters Megamix paused a load without it) */
@@ -291,6 +300,7 @@ static int Cs2DriveRun(s32 clocks)
      else if (Cs2Area->isbufferfull && Cs2DriveIsData(cs2drv.sector))
      {
         /* the buffer is full: the drive pauses on the sector */
+        cs2drv_fullpauses++;
         cs2drv.loaded = 0;
         Cs2Area->status = CDB_STAT_BUSY;
         cs2drv.phase = DRV_PAUSE;
@@ -316,7 +326,7 @@ int Cs2DriveExec(u32 usec)
   const u64 num = yabsys.IsPal ? 112896 : 11289600;
   const u64 den = yabsys.IsPal ? 10000 : 1001000;
   u64 acc = cs2drv.clkfrac + (u64)usec * num;
-  if (cs2drv.phase == DRV_SEEK_START || cs2drv.phase == DRV_SEEK)
+  if ((cs2drv.phase == DRV_SEEK_START || cs2drv.phase == DRV_SEEK) && cs2drv_fullpauses < CS2_STREAM_PAUSES)
      Cs2DiscActivity = 1;
   cs2drv.clkfrac = (u32)(acc % den);
   return Cs2DriveRun((s32)(acc / den));
