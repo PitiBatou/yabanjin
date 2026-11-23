@@ -1796,6 +1796,10 @@ static void VidsoftCellScrollColumns(const Vdp2 *regs, const u8 *ram, int n, int
    }
 }
 
+/* YAB_BAND_TEST=N: every scroll and rotation screen drawn in bands of N lines, one after another
+   (each must draw what the whole frame at once does) */
+static int vidsoft_band_test = -1;
+
 /* Draws the display lines [band_y0, band_y1) of a scroll screen; the lines before band_y0 are
    walked for what they carry to the next (line scroll tables, line window addresses, the Titan row
    of each enabled line) and not drawn. info is the frame's: each band starts from a copy of it.
@@ -2204,10 +2208,6 @@ transparent:
       VidsoftKeepDrawn(info, ram);
 }
 
-/* YAB_BAND_TEST=N: every scroll screen drawn in bands of N lines, one after another (each must
-   draw what the whole frame at once does) */
-static int vidsoft_band_test = -1;
-
 static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
 {
    int y0;
@@ -2220,9 +2220,11 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
    }
    for (y0 = 0; y0 < vdp2height; y0 += vidsoft_band_test)
    {
+      const int last = y0 + vidsoft_band_test >= vdp2height;
       vdp2draw_struct band = *info;
-      Vdp2DrawScrollBand(&band, lines, regs, ram, color_ram, cell_data, y0, y0 + vidsoft_band_test,
-                         y0 + vidsoft_band_test >= vdp2height);
+      Vdp2DrawScrollBand(&band, lines, regs, ram, color_ram, cell_data, y0, y0 + vidsoft_band_test, last);
+      if (last)
+         *info = band;   /* the state the whole frame leaves */
    }
 }
 
@@ -2776,7 +2778,12 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    }
 }
 
-static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+/* Draws the display lines [band_y0, band_y1) of a rotation screen, the earlier lines walked for
+   what they carry (the start coordinates, the coefficient table row, the line colour table
+   address, the line window addresses) and not drawn; as Vdp2DrawScrollBand. parameter is
+   rewritten as coefficients are read: each band starts from a copy of the frame's */
+static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
+                                            int band_y0, int band_y1, int last)
 {
    int i, j;
    u8 *const winbuf = vidsoft_win_buf[info->titan_which_layer][0], *const rpbuf = vidsoft_win_buf[info->titan_which_layer][1];
@@ -2818,10 +2825,17 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
          SetupScreenVars(info, &sinfo, info->PlaneAddr, regs);
 
-         for (j = 0; j < vdp2height; j++)
+         for (j = 0; j < vdp2height && j < band_y1; j++)
          {
             info->LoadLineParams(info, &sinfo, j, lines);
             ReadLineWindowClip(info->islinewindow, clip, &linewnd0addr, &linewnd1addr, ram, regs);
+            if (j < band_y0)
+            {
+               /* another band's line */
+               xmul += p->deltaXst;
+               ymul += p->deltaYst;
+               continue;
+            }
             wintab = (info->wctl & 0x2a) && rbg0width <= 1024 ? VidsoftWinTable(info->wctl, clip, j, rbg0width, winbuf) : NULL;
 
             if (!vdp2_x_hires && !info->isbitmap && info->colornumber == 1 && info->patternwh == 1 && info->cellw == 8 &&
@@ -2967,7 +2981,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
          }
       }
 
-      for (j = 0; j < rbg0height; j++)
+      for (j = 0; j < rbg0height && j < band_y1; j++)
       {
          if (p->deltaKAx == 0)
          {
@@ -2994,7 +3008,8 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             lineColorAddr = (T1ReadWord(ram, lineAddr) & 0x780) | p->linescreen;
             lineColor = Vdp2ColorRamGetColor(lineColorAddr, color_ram);
             lineAddr += lineInc;
-            TitanPutLineHLine(info->linescreen, j, COLSAT2YAB32(0x3F, lineColor));
+            if (j >= band_y0)
+               TitanPutLineHLine(info->linescreen, j, COLSAT2YAB32(0x3F, lineColor));
          }
 
          info->LoadLineParams(info, &sinfo, j, lines);
@@ -3002,6 +3017,10 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
          if (userpwindow)
             ReadLineWindowClip(isrplinewindow, rpwindow, &rplinewnd0addr, &rplinewnd1addr, ram, regs);
+
+         /* another band's line */
+         if (j < band_y0)
+            goto rot_next_line;
 
          wintab = (info->wctl & 0x2a) && rbg0width <= 1024 ? VidsoftWinTable(info->wctl, clip, j, rbg0width, winbuf) : NULL;
          rptab = userpwindow && rbg0width <= 1024 ? VidsoftWinTable(regs->WCTLD, rpwindow, j, rbg0width, rpbuf) : NULL;
@@ -3204,6 +3223,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
             Rbg0PutPixel(info, color, dot, i, j);
          }
+      rot_next_line:
          xmul += p->deltaXst;
          ymul += p->deltaYst;
          coefx = 0;
@@ -3227,7 +3247,36 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
       return;
    }
 
-   Vdp2DrawScroll(info, lines, regs, ram, color_ram, cell_data);
+   Vdp2DrawScrollBand(info, lines, regs, ram, color_ram, cell_data, band_y0, band_y1, last);
+}
+
+static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+{
+   int y0, h;
+   if (vidsoft_band_test < 0)
+      vidsoft_band_test = getenv("YAB_BAND_TEST") ? atoi(getenv("YAB_BAND_TEST")) : 0;
+   if (vidsoft_band_test <= 0)
+   {
+      Vdp2DrawRotationFPBand(info, parameter, lines, regs, ram, color_ram, cell_data, 0, INT_MAX, 1);
+      return;
+   }
+   h = vdp2height > rbg0height ? vdp2height : rbg0height;
+   for (y0 = 0; y0 < h; y0 += vidsoft_band_test)
+   {
+      const int last = y0 + vidsoft_band_test >= h;
+      vdp2draw_struct band = *info;
+      vdp2rotationparameterfp_struct bandp[2];
+      bandp[0] = parameter[0];
+      bandp[1] = parameter[1];
+      Vdp2DrawRotationFPBand(&band, bandp, lines, regs, ram, color_ram, cell_data, y0, y0 + vidsoft_band_test, last);
+      if (last)
+      {
+         /* the state the whole frame leaves (VidsoftKeepRotDrawn and the caller read it) */
+         *info = band;
+         parameter[0] = bandp[0];
+         parameter[1] = bandp[1];
+      }
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
