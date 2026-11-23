@@ -200,6 +200,17 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   for the line before; SH-2 access to sound RAM or the SCSP, states and the frame's output drain all.
   The one inexact case: the 68K overwriting sample data in the line it is played (an underrun).
   Checked against exact mode bit for bit under QEMU. 68K speed: 0.19 ms a frame in Marvel's profile.
+- **The sound's costs in Marvel vs. SF and Burning Rangers (2026-11-23, from Bap's states on the ARC-S,
+  performance governor, the sound thread off):** Marvel's sound step 3.1-3.7 ms a frame: the 68K's
+  owed time paid at the line's start about 1.0 ms (its driver polls the monitor), the rendering
+  about 1.7-1.9 ms, the rest 0.4 ms; 3 slots of 32 sounding, no FM. Burning Rangers' rendering
+  4.3 ms, its effect DSP 2.0 ms of it (103 steps after the empty ones, 85 with a coefficient Y, all
+  saturating, 23 float reads, 10 float writes); 19 slots sounding, no FM.
+  - Silent slots' stages skipped (08448a0d): the rendering 0.2-0.3 ms less in both.
+  - The DSP recompiler (e6203a8e): one SBFX per sign extension on the registers' widths, a
+    five-instruction saturation, int_to_float by CLZ, TEMP's address once, SHIFTED only when
+    written: Burning Rangers' DSP 2.03/2.05 -> 1.29/1.36 ms a frame. The recompiler already ran
+    (YAB_SCSP_DSP_JIT=0: 3.5-3.7 ms); it spent about 22 ns a step.
 - **The sound split, built and timed (branch `scsp-split`, 0c391454, YAB_SCSP_SPLIT=1):** exact, the
   sound under QEMU byte for byte as the exact mode's (Marvel vs. SF, X-Men vs. SF, Burning Rangers,
   Grandia, WAVOUT). A first version hung on the recompiler only: queueing a line paid the 68K's owed
