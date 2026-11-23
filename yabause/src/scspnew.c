@@ -1591,6 +1591,7 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
 {
    int step_num, i;
    s32 out[2] = { 0, 0 };
+   u32 live = 0;
 
    /* the per-sample counter the envelope generator steps by */
    s->frame++;
@@ -1599,21 +1600,41 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
    dsp_inf.set_exts(cd_in_l, cd_in_r);
    dsp_inf.exec();
 
+   /* The slots sounding: stages 1-5 do nothing for a slot at 0x3BF or more but set its output
+      to 0 (op5), and only a key on, between samples, brings one back, so a slot silent now
+      stays silent through this call. The others' stages 1-4 are left out; the sound stack (op7)
+      is written for every slot, its position counting the slots, and an output of 0 adds
+      nothing to the mixes */
+   for (i = 0; i < 32; i++)
+      if (s->slots[i].state.attenuation < 0x3bf)
+         live |= 1u << i;
+
    for (step_num = 0; step_num < 32; step_num++)
    {
       struct Slot *last = &s->slots[(step_num - 6) & 0x1f];
+      const int s1 = (step_num - 1) & 0x1f, s2 = (step_num - 2) & 0x1f, s3 = (step_num - 3) & 0x1f;
+      const int s4 = (step_num - 4) & 0x1f;
 
-      op1(&s->slots[step_num]);                  /* phase, pitch LFO */
-      op2(&s->slots[(step_num - 1) & 0x1f], s);  /* address, modulation read */
-      op3(&s->slots[(step_num - 2) & 0x1f]);     /* waveform read */
-      op4(&s->slots[(step_num - 3) & 0x1f]);     /* interpolation, envelope, amplitude LFO */
-      op5(&s->slots[(step_num - 4) & 0x1f]);     /* level 1 */
+      if (live & (1u << step_num))
+         op1(&s->slots[step_num]);               /* phase, pitch LFO */
+      if (live & (1u << s1))
+         op2(&s->slots[s1], s);                  /* address, modulation read */
+      if (live & (1u << s2))
+         op3(&s->slots[s2]);                     /* waveform read */
+      if (live & (1u << s3))
+         op4(&s->slots[s3]);                     /* interpolation, envelope, amplitude LFO */
+      if (live & (1u << s4))
+         op5(&s->slots[s4]);                     /* level 1 */
+      else
+         s->slots[s4].state.output = 0;
       op6(&s->slots[(step_num - 5) & 0x1f]);     /* level 2 */
       op7(last, s);                              /* sound stack write */
 
       if (s->debug_mode && scsp_debug_instrument_check_is_muted(last->regs.sa))
          continue;
 
+      if (last->state.output == 0)
+         continue;
       out[0] += ((s32)last->state.output * last->dvol[0]) >> 14;
       out[1] += ((s32)last->state.output * last->dvol[1]) >> 14;
       if (last->regs.imxl)
