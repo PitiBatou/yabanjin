@@ -45,6 +45,13 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   Die Hard Trilogy's loading screen, Waku Waku 7's select music over the voice, loads in play.
 - **Waku Waku 7:** shadows flicker at a fight's start (the game alternates frames; the device's
   pacing breaks it); its voices brighter than Beetle Saturn's (recheck with the per-sample model).
+- **Burning Rangers:** slow in big scenes (Bap: mission 1's second room, the hangar). Its fires
+  are drawn now; their copy out of the framebuffer waits for VDP1 every third frame. To time on the
+  device: the hangar from a mission 1 state (Bap's card save, profile 1), the card's core against this.
+- **Need for Speed and Virtua Cop's loading screens:** Need for Speed's stopwatch (frames 1200-1500 of
+  the bench) is black, Virtua Cop's mission line (frame 2400) missing; Mednafen shows both, and so
+  does the band workers' renderer (branch `vdp2-banded`), which reads the layers later in the frame:
+  likely when the sprite layer reads VDP1's framebuffer on those screens.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.
@@ -83,12 +90,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
 - PAL: a few PAL-only discs in the test set.
-- Finishing touch: the drive's activity through libretro's LED interface, LED 1 while it seeks or
-  reads (Beetle PSX's and Genesis Plus GX Wide's convention), and image read errors (a CHD hunk that
-  won't decompress, a short or missing track file, a read past the end) as LED 2 with one line through
-  RETRO_ENVIRONMENT_SET_MESSAGE naming the sector. Nothing for stalls: from inside the core a game
-  waiting on a load it will never get looks like a game polling the drive. No load percentage
-  either: a game never says how much it will read. The frontend's side is RikuGame's (roadmap 9).
 
 ## The fork, open
 
@@ -104,6 +105,15 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Done
 
+- **2026-11-24 (night):** Burning Rangers' fires (NOTES.md, Games): VDP1 coordinates as 13 bits
+  (98aca03e), 32-bit framebuffer reads (9ccf99cc), the VBlank erase before the frame change's list
+  (974a700a); the 98 games' pictures as before but Madden NFL 97, whose logo now flies in as in
+  Mednafen. A streamed play leaves the disc LED off (20900cb0: Street Fighter Zero 3's fight music).
+- **2026-11-24:** a jump into a delay slot assembles the slot itself (56451561, inherited from
+  Yabause): Assault Suit Leynos 2's mech walks in mission 1; the 98 games' pictures as the card's
+  0eb31326 (VF2 varies as always). The disc drive's activity as LED 1 (4586938a): seeks and data
+  reads, CD audio leaving it off; no read-error light (Bap: dumps are expected to be good), no load
+  percentage (a game never says how much it will read). The frontend's mark is RikuGame's.
 - **2026-11-23 (night):** every timed VDP1 list drawn at its end, the every-frame entries and list
   gone (abf0f23b); `-ffast-math` off (b3ce73b6); the sound queue's drains yield after a spin
   (e3a31203); the per-sample model's stages inlined, the cell-scroll copy cut to the two longs read,

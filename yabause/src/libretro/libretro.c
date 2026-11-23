@@ -1472,6 +1472,33 @@ static bool read_m3u(const char *file)
    return (disk_total != 0);
 }
 
+/* The disc drive's light through libretro's LED interface, set once a frame:
+   LED 1 (the drive's in Beetle PSX and Genesis Plus GX Wide) while the drive
+   seeks or reads data; CD audio leaves it off, unlike Beetle PSX */
+static retro_set_led_state_t disc_led_cb;
+static int disc_led_on;
+
+static void disc_led_set(int on)
+{
+   if (disc_led_on == on)
+      return;
+   disc_led_on = on;
+   if (disc_led_cb)
+      disc_led_cb(1, on);
+}
+
+static void disc_led_frame(void)
+{
+   disc_led_set(Cs2DiscActivity != 0);
+   Cs2DiscActivity = 0;
+}
+
+static void disc_led_off(void)
+{
+   Cs2DiscActivity = 0;
+   disc_led_set(0);
+}
+
 void retro_init(void)
 {
    struct retro_log_callback log;
@@ -1489,6 +1516,11 @@ void retro_init(void)
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
       log_cb = log.log;
+
+   {
+      struct retro_led_interface led = { NULL };
+      disc_led_cb = environ_cb(RETRO_ENVIRONMENT_GET_LED_INTERFACE, &led) ? led.set_led_state : NULL;
+   }
 
    if (!environ_cb(RETRO_ENVIRONMENT_GET_CAN_DUPE, &can_dupe))
       can_dupe = false;
@@ -2030,6 +2062,7 @@ void retro_unload_game(void)
    devsession_deinit();
    dev_game_loaded = 0;
 #endif
+	disc_led_off();
 	YabauseDeInit();
 	crash_log_uninstall();
 	/* A frontend that keeps the core loaded starts the next game from an
@@ -2181,6 +2214,7 @@ void retro_reset(void)
    /* a hard reset in place: the saves go to disk first, and memory the
       frontend holds pointers to (the work RAMs, for achievements) stays */
    YabFlushBackups();
+   disc_led_off();
    YabauseReset();
    rom_cart_for_disc();
    game_settings_for_disc();
@@ -2320,6 +2354,7 @@ void retro_run(void)
       else if (bup_flush_in && --bup_flush_in == 0)
          YabFlushBackups();
    }
+   disc_led_frame();
 #ifdef YAB_CRASH_LOG
    crash_in_run = 0;
 #endif

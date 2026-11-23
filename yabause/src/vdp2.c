@@ -455,10 +455,18 @@ void Vdp2VBlankINBody(void);
 void Vdp2VBlankIN(void) { YAB_PROF_BEGIN(PROF_VBLANKIN); Vdp2VBlankINBody(); YAB_PROF_END(PROF_VBLANKIN); }
 #define Vdp2VBlankIN Vdp2VBlankINBody
 #endif
+/* VDP1's VBlank erase (TVMR's VBE) as it is when the VBlank starts, where the
+   chip decides on it (Mednafen); VBlank-OUT takes it then or as it is there,
+   where this core decided before (games write it inside the VBlank: Burning
+   Rangers clears it there, World Series Baseball sets it there). Both ends
+   fall in one emulated frame, so no save state comes between. */
+static int vdp1_vbe_at_vblank_in;
+
 void Vdp2VBlankIN(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2VBlankIN
 #endif
+   vdp1_vbe_at_vblank_in = (Vdp1Regs->TVMR & 8) != 0;
    /* a manual frame change asked for before this VBlank: the swap below
       (Vdp2DrawEnd) clears the flag before the status is ended */
    const int manual_change = Vdp1External.manualchange;
@@ -1123,14 +1131,18 @@ void Vdp2VBlankOUT(void) {
       a change asked for in the VBlank-OUT interrupt (Waku Waku 7, FBCR=3
       at line 0) is taken this frame. Taken here, it waited a whole frame:
       the game's logic ran every second frame, at half speed. */
+   /* VDP1's VBlank erase, decided here and done before the frame change
+      and the list it starts (Mednafen: erase, swap, draw), whether the frame
+      starts now or at the first HBlank (World Series Baseball clears VBE in
+      its VBlank-OUT interrupt) */
+   if ((Vdp1Regs->FBCR & 2) && (vdp1_vbe_at_vblank_in || (Vdp1Regs->TVMR & 8)))
+      Vdp1External.manualerase = 1;
    if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VIDCore->id == 2 /* VIDCORE_SOFT */)
       vdp2_frame_start_deferred = 1;
    else
       Vdp2FrameStart();
 
    FPSDisplay();
-   if ((Vdp1Regs->FBCR & 2) && (Vdp1Regs->TVMR & 8))
-      Vdp1External.manualerase = 1;
 
    if (!skipnextframe)
    {

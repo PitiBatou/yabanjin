@@ -182,7 +182,8 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   block away. A TRAPA outside a delay slot is now the block's last instruction, as a write to SR
   is: the block is 96 bytes, compiled once. Its constants past the TRAPA are loaded when it runs
   (do_consts folds only those inside the block). Exact under QEMU: the sound byte for byte from
-  the state and in eight games from boot, their pictures the same (VF2 varies between runs).
+  the state and in eight games from boot; the 98 games' pictures as before but one (VF2 varies
+  between runs), no "fail:" line in any.
   Fighter's History Dynamite's scripted run pauses at a different moment (deterministic: blocks
   end where they did not, and the cycle checks with them). On the ARC-S (kernel 7.3.5, Bap's
   state, performance governor, 7,200 frames, ABBA): 58.27/58.13 -> 59.93/59.86 fps, resyncs
@@ -409,6 +410,33 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
 
 ### Games
 
+- **Burning Rangers' fires** (Bap, 2026-11-23: not drawn; fixed 2026-11-24). Every third frame the
+  game draws its fires at half size into a fresh VDP1 frame (a list of its own, system clip
+  176x112), copies the 176x112 picture out of the framebuffer with 32-bit reads (an SCU DMA at
+  VBlank-IN) into VDP2 VRAM 0x60000, and shows it on NBG1: a 16-bit bitmap zoomed 2x (ZMXN1 0.5),
+  priority 6, added to the scene (CCCTL's CCMD); then draws the room, its first command blacking
+  out that corner. Three faults on the way, each found against Mednafen's dumps from the same
+  place (the card's save, profile 1, mission 1's hangar): the fire sprites' Y had junk in bits
+  13-15 (0x7FE7 for -25), which VDP1 ignores and we read as 16 bits (98aca03e); 32-bit
+  framebuffer reads returned 0, a Yabause stopgap "until Burning Rangers is fixed" (9ccf99cc);
+  and the frame's VBlank erase came after the fire list and its copy (974a700a): the game writes
+  VBE inside the VBlank, the frame change there starts the fire list at once, and the erase was
+  decided after it, so the fires were added over the frame before last (a doubled HUD). Deciding
+  the erase inside the frame start instead lost World Series Baseball's (it clears VBE in its
+  VBlank-OUT interrupt, before its deferred frame start): the 98-game bench caught it.
+- **Assault Suit Leynos 2's mech that never walked** (Bap, Android and ARC-S; fixed 2026-11-24,
+  56451561). The pad reached the game; from a mission state the interpreter walked and the
+  recompiler didn't, whichever core had made the state, so the recompiler ran something wrong. The
+  master's pushes of return addresses (its stack is in the cache's data array; YAB_DA_SLOW sends
+  those writes through C) parted at 0x0602DF38: a `bt` on the T bit of 0x06004588, the "may the mech
+  move" test, which returns its answer in T through branches into other branches' delay slots. With
+  r14 = r0 = 0 it ends at `bt 0x060045A4`, a `clrt` that is the delay slot of the `bt/s` before it.
+  `ds_assemble_entry` compiles such a jump, and its EXT, FLAGS and COMPLEX cases were given the
+  jumping branch's index: the `clrt` was never run, T stayed 1, the answer was always no. Yabause's
+  recompiler has had it from the start (Yabadabadoo 0.4, YabaSanshiro 1.20.55, pirry's build). On the
+  way: the game's stale cache lines in the data array (Mednafen's ways 0-1 at the two-way switch,
+  loaded into ours: no change); splitting blocks into one instruction each moves interrupts and the
+  CPUs' interleave, so it isn't neutral and couldn't bisect this.
 - **Radiant Silvergun's WARNING screen before Aka-O:** not a bug (Bap: Beetle Saturn shows the same).
 - **X-Men vs. Street Fighter's hang on the Capcom logo with no input:** fixed (a seek's last period
   reads the play's first sector, as Mednafen's drive). Found on Android; the bench's Start at frame

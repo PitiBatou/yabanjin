@@ -3978,7 +3978,10 @@ int match_bt(signed char i_regmap[],u32 i_dirty,int addr)
   return 1;
 }
 
-// Used when a branch jumps into the delay slot of another branch
+// Used when a branch jumps into the delay slot of another branch. i is the
+// jumping branch and t the slot instruction; every case assembles t (Assault
+// Suit Leynos 2's "may the mech move" test returns its answer in the T bit
+// through a CLRT reached this way).
 void ds_assemble_entry(int i)
 {
   int t=(ba[i]-start)>>1;
@@ -4012,11 +4015,11 @@ void ds_assemble_entry(int i)
     case MOV:
       mov_assemble(t,&regs[t]);break;
     case EXT:
-      ext_assemble(i,&regs[t]);break;
+      ext_assemble(t,&regs[t]);break;
     case FLAGS:
-      flags_assemble(i,&regs[t]);break;
+      flags_assemble(t,&regs[t]);break;
     case COMPLEX:
-      complex_assemble(i,&regs[t]);break;
+      complex_assemble(t,&regs[t]);break;
     case SYSTEM:
     case SYSCALL:
     case UJUMP:
