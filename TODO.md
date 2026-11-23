@@ -47,6 +47,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   pacing breaks it); its voices brighter than Beetle Saturn's (recheck with the per-sample model).
 - **Burning Rangers:** the fires' flames are not drawn (Bap, 2026-11-23: the tutorial and mission 1,
   against Beetle Saturn), and it plays slow.
+- **Need for Speed and Virtua Cop's loading screens:** Need for Speed's stopwatch (frames 1200-1500 of
+  the bench) is black, Virtua Cop's mission line (frame 2400) missing; Mednafen shows both, and so
+  does the band workers' renderer (branch `vdp2-banded`), which reads the layers later in the frame:
+  likely when the sprite layer reads VDP1's framebuffer on those screens.
+- **Assault Suit Leynos 2:** the mech doesn't walk in mission 1 (Bap, Android and ARC-S): the pad's
+  left and right reach the game through INTBACK as they should, Mednafen walks with the same presses.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.
