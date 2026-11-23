@@ -79,6 +79,27 @@
 #include "vidsoftkeep.h"
 #include "titan/titan.h"
 
+#if defined(__GNUC__) || defined(__clang__)
+#define KEEP_TLS __thread __attribute__((tls_model("initial-exec")))
+#else
+#define KEEP_TLS
+#endif
+
+/* Band workers draw a layer's rows at the same time: the first row of a layer
+   in a field decides all its rows (KeepBegin, KeepBeginRot) under the layer's
+   lock, and the others wait for it */
+static int keep_lock[5];
+static void KeepLock(int l)
+{
+   while (__atomic_exchange_n(&keep_lock[l], 1, __ATOMIC_ACQUIRE))
+      while (__atomic_load_n(&keep_lock[l], __ATOMIC_RELAXED))
+         ;
+}
+static void KeepUnlock(int l)
+{
+   __atomic_store_n(&keep_lock[l], 0, __ATOMIC_RELEASE);
+}
+
 extern int vdp2width, vdp2height, vdp2_interlace, rbg0width;
 
 extern int bad_cycle_setting[6];
@@ -319,15 +340,6 @@ static void KeepLog(void)
             fprintf(stderr, " %s not taken (%d) %lu;", nm[l], k, keep_st_why[l][k]);
    }
    fprintf(stderr, "\n");
-}
-
-/* No layer line reuse from now on (vidsoft.c's band workers draw a layer
-   on several threads at once; the reuse's bookkeeping is per layer) */
-void VidsoftKeepOff(void)
-{
-   if (keep_mode < 0)
-      KeepInit();
-   keep_mode = 0;
 }
 
 void VidsoftKeepFrame(void)
@@ -820,10 +832,15 @@ int VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx)
    struct VidsoftKeepLine *L;
    if (layer > TITAN_RBG0)
       return 0;
-   if (keep_layer_frame[layer] != keep_frame)
+   if (__atomic_load_n(&keep_layer_frame[layer], __ATOMIC_ACQUIRE) != keep_frame)
    {
-      keep_layer_frame[layer] = keep_frame;
-      KeepBegin(layer, info);
+      KeepLock(layer);
+      if (keep_layer_frame[layer] != keep_frame)
+      {
+         KeepBegin(layer, info);
+         __atomic_store_n(&keep_layer_frame[layer], keep_frame, __ATOMIC_RELEASE);
+      }
+      KeepUnlock(layer);
    }
    L = &vidsoft_keep_line[layer][row & 255];
    L->y = y;
@@ -837,6 +854,49 @@ void VidsoftKeepDrawn(vdp2draw_struct *info, u8 *ram)
    const int layer = info->titan_which_layer;
    if (layer <= TITAN_RBG0 && keep_layer_began[layer])
       KeepEnd(layer, info, ram);
+}
+
+/* With band workers, a layer's last band can end before the others: its rows
+   are recorded (VidsoftKeepDrawn, VidsoftKeepRotDrawn) once every band is
+   drawn, from the draw state that band ended with */
+static struct
+{
+   int pending;
+   vdp2draw_struct info;
+   u8 *ram;
+} keep_later[5], keep_later_rot;
+
+void VidsoftKeepDrawnLater(vdp2draw_struct *info, u8 *ram)
+{
+   const int layer = info->titan_which_layer;
+   if (layer > TITAN_RBG0)
+      return;
+   keep_later[layer].info = *info;
+   keep_later[layer].ram = ram;
+   keep_later[layer].pending = 1;
+}
+
+void VidsoftKeepRotDrawnLater(vdp2draw_struct *info, u8 *ram)
+{
+   keep_later_rot.info = *info;
+   keep_later_rot.ram = ram;
+   keep_later_rot.pending = 1;
+}
+
+void VidsoftKeepDrawnPending(void)
+{
+   int l;
+   for (l = 0; l <= TITAN_RBG0; l++)
+      if (keep_later[l].pending)
+      {
+         keep_later[l].pending = 0;
+         VidsoftKeepDrawn(&keep_later[l].info, keep_later[l].ram);
+      }
+   if (keep_later_rot.pending)
+   {
+      keep_later_rot.pending = 0;
+      VidsoftKeepRotDrawn(&keep_later_rot.info, keep_later_rot.ram);
+   }
 }
 
 /* Rotated RBG0 (the coefficient path's per-line loops, Vdp2RotKLine*) */
@@ -858,11 +918,11 @@ static struct KeepRotLine rot_line[KEEP_LINES];
 static screeninfo_struct rot_sinfo[2];
 static u32 rot_sinfo_frame[2];
 /* check mode: the lookup state predicted after a kept row (row, its screen) */
-static int rot_pred_row = -1;
-static u32 rot_pred_frame;
-static screeninfo_struct *rot_pred_qs;
-static int rot_pred_oc;
-static u32 rot_pred_t[6];
+static KEEP_TLS int rot_pred_row = -1;
+static KEEP_TLS u32 rot_pred_frame;
+static KEEP_TLS screeninfo_struct *rot_pred_qs;
+static KEEP_TLS int rot_pred_oc;
+static KEEP_TLS u32 rot_pred_t[6];
 
 /* the tile fields of the lookup state (Vdp2PatternAddr) */
 static INLINE void RotTileGet(const vdp2draw_struct *info, u32 *t)
@@ -892,6 +952,8 @@ static void KeepBeginRot(vdp2draw_struct *info)
    }
    rot_ok = 1;
    keep_layer_idle[layer]++;
+   if (vidsoft_keep_check && !keep_save[layer])
+      keep_save[layer] = (struct PixelData *)malloc(sizeof(struct PixelData) * 704 * KEEP_LINES);
    rot_same = keep_seq >= 2 && keep_hframe[pi] == keep_frame - 1 && keep_hpar[pi] == keep_hpar[keep_cur] &&
               keep_glob[keep_cur] == keep_glob[pi] && KeepRegsSame(layer, fr, pfr);
    for (k = 0; k < VW; k++)
@@ -950,10 +1012,15 @@ int VidsoftKeepRot(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, scr
    int which, i0, i1, x0 = 0, y0 = 0, x1 = 0, y1 = 0, fresh = 1, k;
    if (layer != TITAN_RBG0 || keep_mode == 0)
       return 0;
-   if (rot_frame != keep_frame)
+   if (__atomic_load_n(&rot_frame, __ATOMIC_ACQUIRE) != keep_frame)
    {
-      rot_frame = keep_frame;
-      KeepBeginRot(info);
+      KeepLock(TITAN_RBG0);
+      if (rot_frame != keep_frame)
+      {
+         KeepBeginRot(info);
+         __atomic_store_n(&rot_frame, keep_frame, __ATOMIC_RELEASE);
+      }
+      KeepUnlock(TITAN_RBG0);
    }
    if (vidsoft_keep_check && rot_pred_row >= 0)
    {
@@ -982,10 +1049,15 @@ int VidsoftKeepRot(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, scr
    memcpy(L->g, g, sizeof(g));
    L->which = which;
    L->rec = 0;
-   if (rot_sinfo_frame[which] != keep_frame)
+   if (__atomic_load_n(&rot_sinfo_frame[which], __ATOMIC_ACQUIRE) != keep_frame)
    {
-      rot_sinfo_frame[which] = keep_frame;
-      rot_sinfo[which] = *qs;
+      KeepLock(TITAN_RBG0);
+      if (rot_sinfo_frame[which] != keep_frame)
+      {
+         rot_sinfo[which] = *qs;
+         __atomic_store_n(&rot_sinfo_frame[which], keep_frame, __ATOMIC_RELEASE);
+      }
+      KeepUnlock(TITAN_RBG0);
    }
    if (info->specialprimode == 1 || ((info->wctl & 0x2a) && !wintab) || info->colornumber > 4)
       return 0;
@@ -1022,13 +1094,12 @@ int VidsoftKeepRot(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, scr
       if (!KeepLineOk(layer, &keep_lines[keep_cur][j]) || !KeepRegsSame(layer, &keep_lines[keep_cur][j], &keep_lines[pi][j]))
          return 0;
    }
-   vidsoft_keep_bits[layer][j >> 5] |= 1u << (j & 31);
-   keep_layer_idle[layer] = 0;
+   /* bands are runs of 16 rows: two can share a word */
+   __atomic_fetch_or(&vidsoft_keep_bits[layer][j >> 5], 1u << (j & 31), __ATOMIC_RELAXED);
+   __atomic_store_n(&keep_layer_idle[layer], 0, __ATOMIC_RELAXED);
    R->miss = 0;
    if (vidsoft_keep_check)
    {
-      if (!keep_save[layer])
-         keep_save[layer] = (struct PixelData *)malloc(sizeof(struct PixelData) * 704 * KEEP_LINES);
       memcpy(keep_save[layer] + j * 704, TitanGetLayerLine(layer, j), sizeof(struct PixelData) * vdp2width);
       keep_save_prio[layer][j] = TitanLineMaxPriority(layer, j);
       if (!info->isbitmap)

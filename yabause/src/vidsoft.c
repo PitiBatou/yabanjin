@@ -1839,11 +1839,6 @@ static int VidsoftBandWorkers(void)
       vidsoft_band_workers = e ? atoi(e) : 0;
       if (vidsoft_band_workers > 3)
          vidsoft_band_workers = 3;
-      if (vidsoft_band_workers > 0)
-      {
-         void VidsoftKeepOff(void);
-         VidsoftKeepOff();
-      }
    }
    return vidsoft_band_workers;
 }
@@ -2285,7 +2280,12 @@ transparent:
       output_y++;
    }    
    if (last)
-      VidsoftKeepDrawn(info, ram);
+   {
+      if (vidsoft_band_y0 >= 0)
+         VidsoftKeepDrawnLater(info, ram);   /* a band worker: once every band is drawn */
+      else
+         VidsoftKeepDrawn(info, ram);
+   }
 }
 
 static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
@@ -4064,9 +4064,11 @@ static void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    info.LoadLineParams = (void(*)(void *, void*, int, Vdp2*)) LoadLineParamsRBG0;
 
    Vdp2DrawRotationFP(&info, parameter, lines, regs, ram, color_ram, cell_data);
-   /* in band-major order, once its last band is drawn: it records every row */
-   if (vidsoft_band_y0 < 0 || vidsoft_band_y1 >= (vdp2height > rbg0height ? vdp2height : rbg0height))
+   /* in band-major order, once every band is drawn: it records every row */
+   if (vidsoft_band_y0 < 0)
       VidsoftKeepRotDrawn(&info, ram);
+   else if (vidsoft_band_y1 >= (vdp2height > rbg0height ? vdp2height : rbg0height))
+      VidsoftKeepRotDrawnLater(&info, ram);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -7646,6 +7648,7 @@ static void VidsoftWaitForLayerThreads(void)
          YabFlagWait(&vidsoft_bands.done[k]);
       vidsoft_bands_pending = 0;
    }
+   VidsoftKeepDrawnPending();   /* the band workers' rows, recorded now */
    if (vidsoft_num_layer_threads > 0)
    {
       int layer;
