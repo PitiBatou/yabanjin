@@ -6,9 +6,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **0.5.0's branches:** after Bap's play on the card's 62bdc053 (fc4caa75's code; it reports
-   62936438, built just before that commit), `dev` and `main` fast-forward to `experimental`,
-   tagged `v0.5.0`.
+1. **0.5.0's branches:** after Bap's play on the card's 8910eeb6 (0120e464), `dev` and `main`
+   fast-forward to `experimental`, tagged `v0.5.0`.
 2. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
@@ -51,6 +50,11 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
 - The decoder kept to reachable addresses (the review's robustness item).
+- The banded renderer (the review's speed item 4), branch `vdp2-banded`: every layer drawn and
+  composited a band of lines at a time, in cache. Step 1: scroll screens drawn by line range, exact
+  (YAB_BAND_TEST=N checks it against the whole frame); rotation screens too, but Panzer Dragoon Saga's
+  column 0 differs on a band's first line (state pixel 0 takes from the line before). Next: that,
+  the sprite layer and the line and back screens by range, then Titan by band, then the band workers.
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
 - Fast forward: frameskip 'auto' in TortOS's Saturn profile.
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
@@ -89,7 +93,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   the core reports 0.5.0 (55b30931), on the card as 2bce905e. The VDP1 timing's race check skipped for
   lists drawn at their start (fc4caa75): all 98 games on the device at 1.104 GHz 7.27 -> 6.79 ms a
   frame against 0bf3b162 (85 faster, VF2 +0.24 ms, Fighting Vipers +0.23, Die Hard Trilogy +0.18), on
-  the card as 62bdc053.
+  the card as 62bdc053. Compositing during the VBlank's lines (0120e464): -0.94 % on thirteen heavy
+  games against 62bdc053 (Grandia -0.22 ms), the 98 games under QEMU as before; on the card as
+  8910eeb6. The review's speed item 3 (master and slave sharing code) measured and dropped.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);

@@ -187,6 +187,21 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   10.0 -> 13.3 ms a frame and VF2 9.4 -> 11.7; with the check skipped there (fc4caa75) 10.2 and
   9.5. Found with the profiler's VDP1 timing sections (`VDP1 timing: list end`, 5.6 ms in
   Fighting Vipers).
+- **Compositing during the VBlank's lines (2026-11-23, 6aa846d7, 0120e464):** VBlank-IN starts Titan on
+  the priority threads and returns; VBlank-OUT waits and hands the picture over. On the device at
+  1.104 GHz, thirteen heavy games, two runs each: -1.2 % against the same code compositing at
+  VBlank-IN (plain builds; Grandia -0.27 ms, Fighting Vipers -0.18), -0.94 % with PGO against
+  62bdc053. The wait for the layer threads and the layers' 3.4 MB through RAM stay: what the banded
+  renderer would remove. A first try split 448 interlaced lines between three threads at odd lines
+  and drew the second band from the wrong field's rows: each job's lines are now even.
+- **The banded renderer, step 1 (branch `vdp2-banded`):** scroll and rotation screens draw a range of
+  display lines, the earlier lines walked for what they carry (line scroll, line windows, Titan rows;
+  rotation start coordinates, coefficient row, line colour address). YAB_BAND_TEST=16 draws every
+  such screen in 16-line bands one after another. Under QEMU the scroll screens draw the same
+  pictures as the whole frame (12 games); with the rotation screens 18 of 19 games match, and Panzer
+  Dragoon Saga differs in column 0 of each band's first line (rows 128, 144, 160; 1-3 pixels): pixel
+  0 reads state the line before leaves, which a walked line doesn't (the tile lookup, by the look of
+  it). The walk is the scaffolding: band workers would start from each band's state, worked out once.
 - **Master and slave sharing compiled code (the review's speed item 3), measured 2026-11-23:** a
   core counting each block compiled per CPU (under QEMU, the bench's runs): the slave compiles 15-178
   blocks, the master 950-1,340; blocks compiled for both, 4-8 in Fighters Megamix, Burning Rangers,
