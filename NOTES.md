@@ -410,6 +410,19 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
 
 ### Games
 
+- **Assault Suit Leynos 2's mech that never walked** (Bap, Android and ARC-S; fixed 2026-11-24,
+  56451561). The pad reached the game; from a mission state the interpreter walked and the
+  recompiler didn't, whichever core had made the state, so the recompiler ran something wrong. The
+  master's pushes of return addresses (its stack is in the cache's data array; YAB_DA_SLOW sends
+  those writes through C) parted at 0x0602DF38: a `bt` on the T bit of 0x06004588, the "may the mech
+  move" test, which returns its answer in T through branches into other branches' delay slots. With
+  r14 = r0 = 0 it ends at `bt 0x060045A4`, a `clrt` that is the delay slot of the `bt/s` before it.
+  `ds_assemble_entry` compiles such a jump, and its EXT, FLAGS and COMPLEX cases were given the
+  jumping branch's index: the `clrt` was never run, T stayed 1, the answer was always no. Yabause's
+  recompiler has had it from the start (Yabadabadoo 0.4, YabaSanshiro 1.20.55, pirry's build). On the
+  way: the game's stale cache lines in the data array (Mednafen's ways 0-1 at the two-way switch,
+  loaded into ours: no change); splitting blocks into one instruction each moves interrupts and the
+  CPUs' interleave, so it isn't neutral and couldn't bisect this.
 - **Radiant Silvergun's WARNING screen before Aka-O:** not a bug (Bap: Beetle Saturn shows the same).
 - **X-Men vs. Street Fighter's hang on the Capcom logo with no input:** fixed (a seek's last period
   reads the play's first sector, as Mednafen's drive). Found on Android; the bench's Start at frame

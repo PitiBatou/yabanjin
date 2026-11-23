@@ -51,8 +51,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   the bench) is black, Virtua Cop's mission line (frame 2400) missing; Mednafen shows both, and so
   does the band workers' renderer (branch `vdp2-banded`), which reads the layers later in the frame:
   likely when the sprite layer reads VDP1's framebuffer on those screens.
-- **Assault Suit Leynos 2:** the mech doesn't walk in mission 1 (Bap, Android and ARC-S): the pad's
-  left and right reach the game through INTBACK as they should, Mednafen walks with the same presses.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.
@@ -91,12 +89,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
 - PAL: a few PAL-only discs in the test set.
-- Finishing touch: the drive's activity through libretro's LED interface, LED 1 while it seeks or
-  reads (Beetle PSX's and Genesis Plus GX Wide's convention), and image read errors (a CHD hunk that
-  won't decompress, a short or missing track file, a read past the end) as LED 2 with one line through
-  RETRO_ENVIRONMENT_SET_MESSAGE naming the sector. Nothing for stalls: from inside the core a game
-  waiting on a load it will never get looks like a game polling the drive. No load percentage
-  either: a game never says how much it will read. The frontend's side is RikuGame's (roadmap 9).
 
 ## The fork, open
 
@@ -112,6 +104,11 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Done
 
+- **2026-11-24:** a jump into a delay slot assembles the slot itself (56451561, inherited from
+  Yabause): Assault Suit Leynos 2's mech walks in mission 1; the 98 games' pictures as the card's
+  0eb31326 (VF2 varies as always). The disc drive's activity as LED 1 (4586938a): seeks and data
+  reads, CD audio leaving it off; no read-error light (Bap: dumps are expected to be good), no load
+  percentage (a game never says how much it will read). The frontend's mark is RikuGame's.
 - **2026-11-23 (night):** every timed VDP1 list drawn at its end, the every-frame entries and list
   gone (abf0f23b); `-ffast-math` off (b3ce73b6); the sound queue's drains yield after a spin
   (e3a31203); the per-sample model's stages inlined, the cell-scroll copy cut to the two longs read,

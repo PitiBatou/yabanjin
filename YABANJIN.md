@@ -33,7 +33,8 @@ Each commit says what it changes, why, and what was checked.
 - **SH-2 recompiler:** counting idle loops skipped on the slave only; TRAPA keeps the lowered r15;
   a write to SR lets a pending interrupt in; register tables sized for every register; a TRAPA or a
   branch in a delay slot ends the block; a block's decoding can't back up to a branch target
-  forever; per-game SH-2 cache effects (Astal, Dark Savior, Dragon Force II). A store of the value
+  forever; a jump into another branch's delay slot assembles the slot's own instruction; per-game
+  SH-2 cache effects (Astal, Dark Savior, Dragon Force II). A store of the value
   already in RAM leaves compiled code alone; the trapped writes to a code page's data are limited
   per page and frame; the linker takes a dirty block from the hash table before walking the page's
   list.
@@ -63,7 +64,8 @@ Each commit says what it changes, why, and what was checked.
   (Titan's, the recompiler's code buffer and memory map) give their pages back between games.
 - **libretro:** the disc list is emptied on unload; the cartridge each listed game needs, by
   product code (ROM cartridges from the system folder; RAM sizes from Mednafen's and Ymir's
-  databases); Dark Savior draws VDP1 every frame; a Deinterlacing option (Weave, Bob).
+  databases); Dark Savior draws VDP1 every frame; a Deinterlacing option (Weave, Bob); the disc
+  drive's seeks and data reads as LED 1 of libretro's LED interface.
 
 Open work is in [TODO.md](TODO.md).
 
