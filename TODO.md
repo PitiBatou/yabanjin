@@ -17,8 +17,11 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    sound side continually, which turn the pipeline off. The fix: a pipeline that keeps the 68K
    and the timers exact on the emulation thread and moves only the sample synthesis to the thread,
    one line behind: built (branch `scsp-split`), exact, but slower in Marvel (its driver polls the
-   monitor every line). Next: a profile of generate_sample in Marvel's scene, to see whether the
-   slots' stepping, done on both sides, would leave enough on the thread (NOTES.md). Burning
+   monitor every line). Profiled since: in Marvel the 68K (about 1.0 ms a frame, polling) and the
+   per-sample work for 32 slots of which 3 sound (1.5 ms after the silent-slot skip) are what is
+   left; the split's stepping on both sides would gain little (NOTES.md). The 68K's poll loop is
+   now skipped (0c4cb6db, 1 ms a frame), and a block the recompiler threw away every other frame is
+   compiled once (0eb31326): Marvel's scene from Bap's state at 59.9 fps (NOTES.md, Speed). Left there: the per-sample work, 1.5 ms. Burning
    Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
    late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
@@ -56,6 +59,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
+- Stores of unchanged values into pages holding code: branch `drc-same-store` (1f2cc91e), exact under
+  QEMU, to time on the device (Marvel vs. SF: 15,900 a frame).
 - The decoder kept to reachable addresses (the review's robustness item).
 - The 68K: upstream Musashi's 68000 fixes since our 3.4 (STOP and interrupts, prefetch, cycle counts
   of shifts, MUL, PEA and TRAP, address errors, reset), by hand with credit, checked by the 98
@@ -113,7 +118,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   the card as 62bdc053. Compositing during the VBlank's lines (0120e464): -0.94 % on thirteen heavy
   games against 62bdc053 (Grandia -0.22 ms), the 98 games under QEMU as before; on the card as
   8910eeb6, then opt-in (YAB_ASYNC_COMPOSITE=1) and the card back on 62bdc053: in play it tripled
-  the audio Marvel vs. SF drops in a scene over its budget. The review's speed item 3 (master and slave sharing code) measured and dropped.
+  the audio Marvel vs. SF drops in a scene over its budget. Silent SCSP slots skip their stages (08448a0d), a rotation
+  screen's tile values tied to their cell cache (37eb213a, found by the banded renderer's test), the
+  SCSP DSP recompiler's sign extensions in one instruction (e6203a8e, Burning Rangers' DSP -35 %):
+  the 68K's idle skipping learns a loop that selects a slot's monitor again (0c4cb6db, Marvel vs.
+  SF's driver, 1 ms a frame): all exact (the sound byte for byte under QEMU, the 98 games' pictures),
+  not yet on the card. The review's speed item 3 (master and slave sharing code) measured and dropped.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);

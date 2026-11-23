@@ -1980,6 +1980,12 @@ M68KStop (void)
 
 //////////////////////////////////////////////////////////////////////////////
 
+u32
+ScspMonitorSlot (void)
+{
+  return scsp.mslc;
+}
+
 void
 ScspReset (void)
 {
@@ -3077,6 +3083,19 @@ SoundLoadState (const void * stream, int version, int size)
   MemStateRead((void *)&scsp.mcipd, 4, 1, stream);
   MemStateRead((void *)&new_scsp, sizeof(new_scsp), 1, stream);
   MemStateRead((void *)&scsp_dsp, sizeof(scsp_dsp), 1, stream);
+  /* the DSP registers' widths, as every write leaves them (the DSP recompiler relies on them):
+     COEF and FRC 13 bits, TEMP and MEMS 24, INPUTS a 24-bit value */
+  {
+    int k;
+    for (k = 0; k < 64; k++)
+      scsp_dsp.coef[k] &= 0x1FFF;
+    for (k = 0; k < 128; k++)
+      scsp_dsp.temp[k] &= 0xFFFFFF;
+    for (k = 0; k < 32; k++)
+      scsp_dsp.mems[k] &= 0xFFFFFF;
+    scsp_dsp.frc_reg &= 0x1FFF;
+    scsp_dsp.inputs = (s32)((u32)scsp_dsp.inputs << 8) >> 8;
+  }
   MemStateRead((void *)&scsp_dac18b, sizeof(scsp_dac18b), 1, stream);
   // The DSP's program is decoded (and recompiled) again from the loaded one
   scsp_dsp_program_changed();

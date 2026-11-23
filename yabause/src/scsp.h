@@ -117,6 +117,8 @@ int SoundLoadState(const void * stream, int version, int size);
 void ScspMuteAudio(int flags);
 void ScspUnMuteAudio(int flags);
 void ScspSetVolume(int volume);
+/* the slot the monitor (CA/SGC/EG at 0x408) shows: MSLC */
+u32 ScspMonitorSlot(void);
 
 
 u8 FASTCALL ScspReadByte(u32 addr);
