@@ -19,8 +19,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    one line behind: built (branch `scsp-split`), exact, but slower in Marvel (its driver polls the
    monitor every line). Profiled since: in Marvel the 68K (about 1.0 ms a frame, polling) and the
    per-sample work for 32 slots of which 3 sound (1.5 ms after the silent-slot skip) are what is
-   left; the split's stepping on both sides would gain little (NOTES.md). Next: what the 68K's poll
-   loop costs per pass (its accesses to the SCSP), and Musashi's 68000 fixes. Burning
+   left; the split's stepping on both sides would gain little (NOTES.md). The 68K's poll loop is
+   now skipped (0c4cb6db, 1 ms a frame); left in Marvel's scene: the per-sample work, 1.5 ms. Burning
    Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
    late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
@@ -118,7 +118,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   the audio Marvel vs. SF drops in a scene over its budget. Silent SCSP slots skip their stages (08448a0d), a rotation
   screen's tile values tied to their cell cache (37eb213a, found by the banded renderer's test), the
   SCSP DSP recompiler's sign extensions in one instruction (e6203a8e, Burning Rangers' DSP -35 %):
-  all exact (the sound byte for byte under QEMU, the 98 games' pictures), not yet on the card. The review's speed item 3 (master and slave sharing code) measured and dropped.
+  the 68K's idle skipping learns a loop that selects a slot's monitor again (0c4cb6db, Marvel vs.
+  SF's driver, 1 ms a frame): all exact (the sound byte for byte under QEMU, the 98 games' pictures),
+  not yet on the card. The review's speed item 3 (master and slave sharing code) measured and dropped.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);

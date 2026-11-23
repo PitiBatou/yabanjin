@@ -211,6 +211,14 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
     five-instruction saturation, int_to_float by CLZ, TEMP's address once, SHIFTED only when
     written: Burning Rangers' DSP 2.03/2.05 -> 1.29/1.36 ms a frame. The recompiler already ran
     (YAB_SCSP_DSP_JIT=0: 3.5-3.7 ms); it spent about 22 ns a step.
+  - The 68K's idle skipping learned nothing in Marvel's scene (YAB_68K_IDLE_LOG=1: "changes-memory",
+    then "writes-limit"): its driver's pass writes MSLC with the same slot and reads CA, and an
+    SCSP register write never counted as a value stored again, nor could the pass replay one, and
+    the CA read, at the address just written, was taken as the pass's own. With MSLC's same-slot
+    write allowed and the monitor read an input (0c4cb6db): one loop (0x226-0x282, 136 cycles a
+    pass), 99.8 % of the 68K's cycles skipped, its owed time 1.3-1.5 -> 0.24 ms a frame; plain
+    builds 57.77/57.09 -> 58.36/58.27 fps. Exact: the sound byte for byte under QEMU from Bap's
+    state and in eight games from boot.
 - **The sound split, built and timed (branch `scsp-split`, 0c391454, YAB_SCSP_SPLIT=1):** exact, the
   sound under QEMU byte for byte as the exact mode's (Marvel vs. SF, X-Men vs. SF, Burning Rangers,
   Grandia, WAVOUT). A first version hung on the recompiler only: queueing a line paid the 68K's owed
