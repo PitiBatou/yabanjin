@@ -3320,13 +3320,15 @@ static int keep_as_code(u32 addr)
 }
 
 /* TRAPA (an invalid opcode too, compiled as TRAPA #4) outside a delay slot
-   ends a block's decoding as an unconditional branch does: the handler
-   returns by RTE, which enters the instruction after it as a block of its
-   own, so the code decoded past it was reachable only by a branch inside the
-   block. Decoding on ran into what follows a TRAPA that never returns:
-   Marvel Super Heroes vs. Street Fighter's TRAPA #0x3F, a task switch, is
-   followed by a constant pool, then variables (0x060771E8) the game writes
-   every few frames, each store throwing the block away. */
+   is the block's last instruction, as a write to SR is: the handler returns
+   by RTE, which enters the instruction after it as a block of its own.
+   Decoding on ran into what follows a TRAPA that never returns, or returns
+   past words it reads: Marvel Super Heroes vs. Street Fighter's TRAPA #0x3F,
+   a task switch, is followed by a constant pool, then variables (0x060771E8)
+   the game writes every few frames, each store throwing the block away. The
+   block stops there, without the constant pool skip that follows a jump:
+   after a TRAPA the register allocator's passes keep no data words (the
+   block's constants past its end are loaded when it runs, not folded). */
 static int trapa_ends_block(int i)
 {
   return itype[i]==SYSTEM&&opcode[i]==12&&
@@ -7391,15 +7393,14 @@ int sh2_recompile_block(int addr)
       }
     }
     /* Is this the end of the block? */
-    if((i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP))||trapa_ends_block(i)) {
-      if(trapa_ends_block(i)||rt1[i-1]!=PR) { // Continue past subroutine call (BSR/JSR)
+    if(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP)) {
+      if(rt1[i-1]!=PR) { // Continue past subroutine call (BSR/JSR)
         unsigned int firstbt=0xFFFFFFFF;
-        unsigned int past=trapa_ends_block(i)?start+i*2:start+i*2-2;
         done=1;
         // Find next branch target (if any)
         for(j=i-1;j>=0;j--)
         {
-          if(ba[j]>past&&ba[j]<firstbt) firstbt=ba[j];
+          if(ba[j]>start+i*2-2&&ba[j]<firstbt) firstbt=ba[j];
         }
         // See if there are any backward branches following that one
         //printf("firstbt=%x diff=%d\n",firstbt,firstbt-(start+i*2));
@@ -7453,6 +7454,7 @@ int sh2_recompile_block(int addr)
     // A write to SR ends the block, whose exit then takes an interrupt the
     // new mask allows (sr_write_exit)
     if(writes_sr(source[i])&&!(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP))) done=1;
+    if(trapa_ends_block(i)) done=1;
     if(yabsys.emulatebios) {
       if(start+i*2>=0x200&&start+i*2<0x600) {
         strcpy(insn[i],"(BIOS)");
