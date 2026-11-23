@@ -67,6 +67,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
 - PAL: a few PAL-only discs in the test set.
+- Finishing touch: the drive's activity through libretro's LED interface, LED 1 while it seeks or
+  reads (Beetle PSX's and Genesis Plus GX Wide's convention), and image read errors (a CHD hunk that
+  won't decompress, a short or missing track file, a read past the end) as LED 2 with one line through
+  RETRO_ENVIRONMENT_SET_MESSAGE naming the sector. Nothing for stalls: from inside the core a game
+  waiting on a load it will never get looks like a game polling the drive. No load percentage
+  either: a game never says how much it will read. The frontend's side is RikuGame's (roadmap 9).
 
 ## The fork, open
 
