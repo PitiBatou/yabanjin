@@ -933,8 +933,9 @@ static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
    //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
-   if(check != sinfo->oldcellcheck)
+   if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
+      info->tilesrc = sinfo;
       sinfo->oldcellx = x[0] >> cellwh;
       sinfo->oldcelly = y[0] >> cellwh;
 	  sinfo->oldcellcheck = (sinfo->oldcelly << 16) | sinfo->oldcellx;
@@ -1052,8 +1053,9 @@ static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_str
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
    //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
-   if(check != sinfo->oldcellcheck)
+   if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
+      info->tilesrc = sinfo;
       sinfo->oldcellx = x[0] >> cellwh;
       sinfo->oldcelly = y[0] >> cellwh;
 	  sinfo->oldcellcheck = (sinfo->oldcelly << 16) | sinfo->oldcellx;
@@ -1167,6 +1169,7 @@ static INLINE void SetupScreenVars(vdp2draw_struct *info, screeninfo_struct *sin
       sinfo->oldcellx=-1;
       sinfo->oldcelly=-1;
       sinfo->oldcellcheck=-1;
+      info->tilesrc = NULL;
       sinfo->xmask = sinfo->screenwidth-1;
       sinfo->ymask = sinfo->screenheight-1;
       GeneratePlaneAddrTable(info, sinfo->planetbl, PlaneAddr, regs);
@@ -2681,7 +2684,8 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    int claimed = 0;
    struct RotLeanTile t;
    u32 ax = (u32)Xs + (u32)p->Xp, ay = (u32)Ys + (u32)p->Yp;
-   int old = sinfo->oldcellcheck;
+   /* the tile values in info are this cache's last lookup's, or none are */
+   int old = info->tilesrc == sinfo ? sinfo->oldcellcheck : -1;
    int i = 0;
 
    Vdp2RotLeanTileVals(info, ram, &t);
