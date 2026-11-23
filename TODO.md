@@ -62,8 +62,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
-- Stores of unchanged values into pages holding code: branch `drc-same-store` (1f2cc91e), exact under
-  QEMU, to time on the device (Marvel vs. SF: 15,900 a frame).
+- Stores of unchanged values into pages holding code: branch `drc-same-store` (05d9d752, on
+  experimental of 2026-11-24), the 98 games under QEMU as experimental, to time on the device
+  (Marvel vs. SF: 15,900 a frame).
 - The decoder kept to reachable addresses (the review's robustness item).
 - The 68K: upstream Musashi's 68000 fixes since our 3.4 (STOP and interrupts, prefetch, cycle counts
   of shifts, MUL, PEA and TRAP, address errors, reset), by hand with credit, checked by the 98
