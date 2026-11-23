@@ -133,6 +133,8 @@ void TitanRender(pixel_t * dispbuffer);
 /* TitanRender on the priority threads alone, returning at once; TitanRenderWait waits for it (at
    once if nothing was started). Without priority threads it is TitanRender */
 void TitanRenderStart(pixel_t * dispbuffer);
+void TitanRenderBandsBegin(void);
+void TitanRenderBand(pixel_t * dispbuffer, int start_line, int end_line);
 void TitanRenderWait(void);
 
 void TitanWriteColor(pixel_t * dispbuffer, s32 bufwidth, s32 x, s32 y, u32 color);
