@@ -1,14 +1,14 @@
 # Yabanjin: to do
 
 One line per item; the findings and numbers behind each are in [NOTES.md](NOTES.md), under the same
-section. RikuGame's `RECORDS.md` and `saturn/TEST-GAMES.md` keep the longer story; the bench and the
+section. The workspace's `saturn/RECORDS.md` and `saturn/TEST-GAMES.md` keep the longer story; the bench and the
 test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
 1. **0.5.0's branches:** after Bap's play on the card's 8910eeb6 (0120e464), `dev` and `main`
    fast-forward to `experimental`, tagged `v0.5.0`.
-2. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
+2. **The card upgrade (RikuGame's side, its Roadmap 9):** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
 3. **Burning Rangers in play** from Bap's slot-1 state (57.7 fps, fast forward capped at 1.5x), with

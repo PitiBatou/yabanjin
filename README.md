@@ -1,7 +1,7 @@
 # Yabanjin
 
 A libretro Sega Saturn core for ARM64 handhelds, software rendered, with an ARM64 SH-2 recompiler.
-It runs on the Anbernic RG ARC-S as part of RikuGame.
+Its first target, where it is tuned and played, is the Anbernic RG ARC-S, as part of RikuGame.
 
 Yabanjin is a hard fork of Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork of Yabause for
 small handhelds), from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler to

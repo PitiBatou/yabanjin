@@ -1,7 +1,7 @@
-# Yabanjin: a Saturn core for the Anbernic RG ARC-S
+# Yabanjin: a libretro Saturn core
 
-Yabanjin is a libretro Sega Saturn core for the Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55),
-part of RikuGame. It continues Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork of Yabause
+Yabanjin is a libretro Sega Saturn core for ARM64 handhelds. Its first target, where it is tuned and
+played, is the Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), as part of RikuGame. It continues Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork of Yabause
 for small handhelds) from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler
 to ARM64. Our work starts after elderica's `a4b7c6e7`.
 
