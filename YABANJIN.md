@@ -51,7 +51,9 @@ Each commit says what it changes, why, and what was checked.
   the auto region prefers Japan, the USA or Europe over a minor first region; Seek 0xFFFFFF pauses
   where the pickup is; a play of a data track first waits the seek time (Mednafen's).
 - **VDP1:** the erase window stops before X3; a plot-triggered list that never ends reports no
-  draw end.
+  draw end; coordinates as the chip reads them (corners 13 bits signed, clipping 13 unsigned, the
+  local origin 11 signed); 32-bit framebuffer reads; the VBlank erase decided at VBlank-OUT from VBE
+  at either end of the VBlank, before the frame change and its list.
 - **VDP2:** the line scroll table steps from line 0; a manual frame change ends VDP1's frame status
   (CEF) at VBlank-IN or VBlank-OUT, wherever it is taken; the sprite layer's priorities and colour
   calculation ratios are read per line; rotation coefficients come from colour RAM when CRKTE is set.
@@ -65,7 +67,7 @@ Each commit says what it changes, why, and what was checked.
 - **libretro:** the disc list is emptied on unload; the cartridge each listed game needs, by
   product code (ROM cartridges from the system folder; RAM sizes from Mednafen's and Ymir's
   databases); Dark Savior draws VDP1 every frame; a Deinterlacing option (Weave, Bob); the disc
-  drive's seeks and data reads as LED 1 of libretro's LED interface.
+  drive's seeks and data reads as LED 1 of libretro's LED interface, a streamed play left out.
 
 Open work is in [TODO.md](TODO.md).
 

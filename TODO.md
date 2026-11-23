@@ -45,8 +45,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   Die Hard Trilogy's loading screen, Waku Waku 7's select music over the voice, loads in play.
 - **Waku Waku 7:** shadows flicker at a fight's start (the game alternates frames; the device's
   pacing breaks it); its voices brighter than Beetle Saturn's (recheck with the per-sample model).
-- **Burning Rangers:** the fires' flames are not drawn (Bap, 2026-11-23: the tutorial and mission 1,
-  against Beetle Saturn), and it plays slow.
+- **Burning Rangers:** slow in big scenes (Bap: mission 1's second room, the hangar). Its fires
+  are drawn now; their copy out of the framebuffer waits for VDP1 every third frame. To time on the
+  device: the hangar from a mission 1 state (Bap's card save, profile 1), the card's core against this.
 - **Need for Speed and Virtua Cop's loading screens:** Need for Speed's stopwatch (frames 1200-1500 of
   the bench) is black, Virtua Cop's mission line (frame 2400) missing; Mednafen shows both, and so
   does the band workers' renderer (branch `vdp2-banded`), which reads the layers later in the frame:
@@ -104,6 +105,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Done
 
+- **2026-11-24 (night):** Burning Rangers' fires (NOTES.md, Games): VDP1 coordinates as 13 bits
+  (98aca03e), 32-bit framebuffer reads (9ccf99cc), the VBlank erase before the frame change's list
+  (974a700a); the 98 games' pictures as before but Madden NFL 97, whose logo now flies in as in
+  Mednafen. A streamed play leaves the disc LED off (20900cb0: Street Fighter Zero 3's fight music).
 - **2026-11-24:** a jump into a delay slot assembles the slot itself (56451561, inherited from
   Yabause): Assault Suit Leynos 2's mech walks in mission 1; the 98 games' pictures as the card's
   0eb31326 (VF2 varies as always). The disc drive's activity as LED 1 (4586938a): seeks and data
