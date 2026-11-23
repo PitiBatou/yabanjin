@@ -16,7 +16,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    sound runs exact on the main thread (3.5 ms a frame): it raises main CPU interrupts from the
    sound side continually, which turn the pipeline off. The fix: a pipeline that keeps the 68K
    and the timers exact on the emulation thread and moves only the sample synthesis to the thread,
-   one line behind, the line's 68K register writes journaled to it (NOTES.md: The sound split). Burning
+   one line behind: built (branch `scsp-split`), exact, but slower in Marvel (its driver polls the
+   monitor every line). Next: a profile of generate_sample in Marvel's scene, to see whether the
+   slots' stepping, done on both sides, would leave enough on the thread (NOTES.md). Burning
    Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
    late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).

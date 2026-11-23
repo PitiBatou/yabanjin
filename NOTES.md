@@ -200,6 +200,18 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   for the line before; SH-2 access to sound RAM or the SCSP, states and the frame's output drain all.
   The one inexact case: the 68K overwriting sample data in the line it is played (an underrun).
   Checked against exact mode bit for bit under QEMU. 68K speed: 0.19 ms a frame in Marvel's profile.
+- **The sound split, built and timed (branch `scsp-split`, 0c391454, YAB_SCSP_SPLIT=1):** exact, the
+  sound under QEMU byte for byte as the exact mode's (Marvel vs. SF, X-Men vs. SF, Burning Rangers,
+  Grandia, WAVOUT). A first version hung on the recompiler only: queueing a line paid the 68K's owed
+  time inline, and a monitor read in it waited for the line about to be queued. On the ARC-S from
+  Bap's states (standalone diatom, performance governor, a plain build, two runs each): Marvel 57.95
+  and 57.17 fps without, 55.52 and 55.02 with (resyncs 47/66 against 118/133, audio dropped
+  1,257/1,577 against 632/278); Burning Rangers 60.00 either way. Marvel's driver reads the monitor
+  about 2.6 times a line from the line's start, each read needing the line before: the emulation
+  thread waits for the thread nearly every line, and the hand-overs cost more than the rendering
+  saves. Parked. What could work: the slots' addressing and envelopes stepped on the emulation
+  thread too (the monitor answered there), only the sample fetch, interpolation, mixing and DSP on
+  the thread; worth it only if those are most of the 3.5 ms (a profile of generate_sample first).
 - **Speed: in play, 2026-11-23** (8910eeb6 on the card; standalone diatom on the ARC-S, performance
   governor, TortOS stopped, 7,200 frames a run, from Bap's auto states of his session):
   - Bap's session: Fighting Vipers and VF2 fine (no audio dropped); Burning Rangers 58.85 fps, 57
