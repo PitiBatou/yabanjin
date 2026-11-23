@@ -72,8 +72,7 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - The banded renderer (the review's speed item 4), branch `vdp2-banded`: every layer drawn and
   composited a band of lines at a time (aaa080db), by up to three band workers
   (YAB_BAND_WORKERS=N, c5d5d411), with line reuse (f02c355f); the 98 games under QEMU as the
-  renderer without bands, but Need for Speed's and Virtua Cop's loading screens, which the workers
-  draw as Mednafen. On the ARC-S at 1.104 GHz without line reuse (2026-11-23), three workers beat
+  renderer without bands. On the ARC-S at 1.104 GHz without line reuse (2026-11-23), three workers beat
   two in 9 of 12 games and the shipped renderer in Panzer Dragoon Saga (8.62 -> 6.97 ms a frame),
   Fighters Megamix, Burning Rangers and Sega Rally, lost where line reuse carries it (VF2 10.07 ->
   12.03, Radiant Silvergun 8.38 -> 9.73) and in the VDP1-heavy Duke Nukem 3D and Quake (6.6 -> 7.3,
