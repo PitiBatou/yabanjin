@@ -1796,7 +1796,12 @@ static void VidsoftCellScrollColumns(const Vdp2 *regs, const u8 *ram, int n, int
    }
 }
 
-static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+/* Draws the display lines [band_y0, band_y1) of a scroll screen; the lines before band_y0 are
+   walked for what they carry to the next (line scroll tables, line window addresses, the Titan row
+   of each enabled line) and not drawn. info is the frame's: each band starts from a copy of it.
+   The layer-line reuse ends its frame with the last band (last) */
+static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
+                                         int band_y0, int band_y1, int last)
 {
    int i, j;
    int x, y;
@@ -1885,7 +1890,7 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
       }
    }
 
-   for (j = start_line; j < vdp2height; j += line_increment)
+   for (j = start_line; j < vdp2height && j < band_y1; j += line_increment)
    {
       int Y;
       int linescrollx = 0;
@@ -1970,6 +1975,13 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
 
       if (!info->enable)
          continue;
+
+      /* another band's line */
+      if (j < band_y0)
+      {
+         output_y++;
+         continue;
+      }
 
       /* layer-line reuse (vidsoftkeep.c): nothing this line reads changed
        * since the last field drew it, so its Titan row was kept; the cell
@@ -2188,7 +2200,30 @@ transparent:
       }
       output_y++;
    }    
-   VidsoftKeepDrawn(info, ram);
+   if (last)
+      VidsoftKeepDrawn(info, ram);
+}
+
+/* YAB_BAND_TEST=N: every scroll screen drawn in bands of N lines, one after another (each must
+   draw what the whole frame at once does) */
+static int vidsoft_band_test = -1;
+
+static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+{
+   int y0;
+   if (vidsoft_band_test < 0)
+      vidsoft_band_test = getenv("YAB_BAND_TEST") ? atoi(getenv("YAB_BAND_TEST")) : 0;
+   if (vidsoft_band_test <= 0)
+   {
+      Vdp2DrawScrollBand(info, lines, regs, ram, color_ram, cell_data, 0, vdp2height, 1);
+      return;
+   }
+   for (y0 = 0; y0 < vdp2height; y0 += vidsoft_band_test)
+   {
+      vdp2draw_struct band = *info;
+      Vdp2DrawScrollBand(&band, lines, regs, ram, color_ram, cell_data, y0, y0 + vidsoft_band_test,
+                         y0 + vidsoft_band_test >= vdp2height);
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
