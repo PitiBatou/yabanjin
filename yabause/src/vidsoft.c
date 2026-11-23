@@ -6776,16 +6776,6 @@ void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out)
 {
    u32 val;
 
-   /* 32-bit reads return 0 (see case 2): no need to draw the pending VDP1
-    * job and wait for it. Burning Rangers DMAs a 176x112 picture out of the
-    * framebuffer this way every third frame, and waiting made the emulation
-    * idle for the whole draw. */
-   if (type == 2)
-   {
-      *(u32*)out = 0;
-      return;
-   }
-
    VidsoftVdp1RunJob(VidsoftFbIndex(vdp1backframebuffer));
    VidsoftWaitForVdp1Thread();
 
@@ -6807,16 +6797,21 @@ void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out)
       *(u16*)out = val;
       break;
    case 2:
-#if 0 //enable when burning rangers is fixed
-      val = T1ReadLong(vdp1backframebuffer, addr);
+      /* two words, as case 1 reads them: Burning Rangers DMAs its fires out
+         of the framebuffer this way (a 176x112 picture drawn at half size,
+         shown zoomed on NBG1 and added to the scene) */
+      val = T1ReadWord(vdp1backframebuffer, addr);
 #ifndef WORDS_BIGENDIAN
-      val = BSWAP32(val);
+      val = BSWAP16L(val);
 #endif
-      val = (val & 0xffff) << 16 | (val & 0xffff0000) >> 16;
+      {
+         u32 lo = T1ReadWord(vdp1backframebuffer, (addr + 2) & 0x3FFFF);
+#ifndef WORDS_BIGENDIAN
+         lo = BSWAP16L(lo);
+#endif
+         val = (val << 16) | (lo & 0xFFFF);
+      }
       *(u32*)out = val;
-#else
-      *(u32*)out = 0;
-#endif
       break;
    default:
       break;
