@@ -21,8 +21,7 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    per-sample work for 32 slots of which 3 sound (1.5 ms after the silent-slot skip) are what is
    left; the split's stepping on both sides would gain little (NOTES.md). The 68K's poll loop is
    now skipped (0c4cb6db, 1 ms a frame), and a block the recompiler threw away every other frame is
-   compiled once (ef7c7fe1): Marvel's scene from Bap's state at 59.8-59.9 fps, no audio dropped
-   (NOTES.md, Speed). Left there: the per-sample work, 1.5 ms. Burning
+   compiled once (0eb31326): Marvel's scene from Bap's state at 59.9 fps (NOTES.md, Speed). Left there: the per-sample work, 1.5 ms. Burning
    Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
    late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
