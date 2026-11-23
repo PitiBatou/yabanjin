@@ -6,8 +6,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **0.5.0's branches:** after Bap's play on the card's 2bce905e (55b30931's code), `dev` and
-   `main` fast-forward to `experimental`, tagged `v0.5.0`.
+1. **0.5.0's branches:** after Bap's play on the card's 62bdc053 (fc4caa75's code; it reports
+   62936438, built just before that commit), `dev` and `main` fast-forward to `experimental`,
+   tagged `v0.5.0`.
 2. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
@@ -85,7 +86,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   comparison with Mednafen (workbench `refcheck.py`). Branch `dynarec-regs` (19 host registers,
   memory_map in x27) parked: +0.07 %, nothing. A PGO profile on this code (the 98 games under QEMU):
   -8.4 % against the plain build and -7.3 % against the card's 0bf3b162 on eleven games at 1.104 GHz;
-  the core reports 0.5.0 (55b30931), on the card as 2bce905e.
+  the core reports 0.5.0 (55b30931), on the card as 2bce905e. The VDP1 timing's race check skipped for
+  lists drawn at their start (fc4caa75): all 98 games on the device at 1.104 GHz 7.27 -> 6.79 ms a
+  frame against 0bf3b162 (85 faster, VF2 +0.24 ms, Fighting Vipers +0.23, Die Hard Trilogy +0.18), on
+  the card as 62bdc053.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);
