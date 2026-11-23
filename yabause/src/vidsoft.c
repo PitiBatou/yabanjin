@@ -7417,12 +7417,13 @@ static void VidsoftWaitForLayerThreads(void)
    YAB_PROF_END(PROF_WAIT_LAYERS);
 }
 
-/* The picture is composited on the priority threads from VBlank-IN on, while the main thread
-   emulates the VBlank's lines, and handed to the frontend at VBlank-OUT
+/* With YAB_ASYNC_COMPOSITE=1 the picture is composited on the priority threads from VBlank-IN on,
+   while the main thread emulates the VBlank's lines, and handed to the frontend at VBlank-OUT
    (VIDSoftCompositeFinish), before the next frame's layers are drawn into the buffers it reads.
    Compositing reads the layers' buffers, the registers the picture is drawn with
    (vidsoft_render_regs) and its line tables, none of which change before VBlank-OUT; a resolution
-   change finishes it first. YAB_ASYNC_COMPOSITE=0 finishes it at VBlank-IN */
+   change finishes it first. By default it is finished at VBlank-IN: in play, a scene over its
+   budget (Marvel vs. SF with its sound on the main thread) dropped three times the audio with it */
 static int vidsoft_composite_pending;
 static int vidsoft_composite_repeat_field;   /* the interlace repeat below, decided at VBlank-IN */
 static int vidsoft_composite_async = -1;
@@ -7471,7 +7472,7 @@ void VIDSoftVdp2DrawEnd(void)
    }
 
    if (vidsoft_composite_async < 0)
-      vidsoft_composite_async = !(getenv("YAB_ASYNC_COMPOSITE") && getenv("YAB_ASYNC_COMPOSITE")[0] == '0');
+      vidsoft_composite_async = getenv("YAB_ASYNC_COMPOSITE") && getenv("YAB_ASYNC_COMPOSITE")[0] == '1';
 
    VidsoftWaitForLayerThreads();
 
