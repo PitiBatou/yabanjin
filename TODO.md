@@ -74,10 +74,15 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   games' sound under QEMU. Moira (MIT, C++, vAmiga's core) parked: the 68K costs 0.2 ms a frame,
   and its bus-exact timing would matter only with the 68K and the SCSP sharing sound RAM modelled.
 - The banded renderer (the review's speed item 4), branch `vdp2-banded`: every layer drawn and
-  composited a band of lines at a time, in cache. Step 1: scroll screens drawn by line range, exact
-  (YAB_BAND_TEST=N checks it against the whole frame); rotation screens too, but Panzer Dragoon Saga's
-  column 0 differs on a band's first line (state pixel 0 takes from the line before). Next: that,
-  the sprite layer and the line and back screens by range, then Titan by band, then the band workers.
+  composited a band of lines at a time (aaa080db), by up to three band workers
+  (YAB_BAND_WORKERS=N, c5d5d411), with line reuse (f02c355f); the 98 games under QEMU as the
+  renderer without bands, but Need for Speed's and Virtua Cop's loading screens, which the workers
+  draw as Mednafen. On the ARC-S at 1.104 GHz without line reuse (2026-11-23), three workers beat
+  two in 9 of 12 games and the shipped renderer in Panzer Dragoon Saga (8.62 -> 6.97 ms a frame),
+  Fighters Megamix, Burning Rangers and Sega Rally, lost where line reuse carries it (VF2 10.07 ->
+  12.03, Radiant Silvergun 8.38 -> 9.73) and in the VDP1-heavy Duke Nukem 3D and Quake (6.6 -> 7.3,
+  where two workers do better). Next: the same twelve with line reuse on the workers; then whether
+  to ship it, with how many workers, and fewer when VDP1 draws heavily.
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
 - Fast forward: frameskip 'auto' in TortOS's Saturn profile.
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
