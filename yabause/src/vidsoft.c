@@ -6696,14 +6696,14 @@ void VIDSoftVdp1PolylineDraw(u8* ram, Vdp1*regs, u8 * back_framebuffer)
 
    Vdp1ReadCommand(&cmd, regs->addr, ram);
 
-	X[0] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x0C));
-	Y[0] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x0E));
-	X[1] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x10));
-	Y[1] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x12));
-	X[2] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x14));
-	Y[2] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x16));
-	X[3] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x18));
-	Y[3] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x1A));
+	X[0] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0C));
+	Y[0] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0E));
+	X[1] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x10));
+	Y[1] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x12));
+	X[2] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x14));
+	Y[2] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x16));
+	X[3] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x18));
+	Y[3] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x1A));
 
    length = iterateOverLine(X[0], Y[0], X[1], Y[1], 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
    gouraudLineSetup(&redstep, &greenstep, &bluestep, length, gouraudA, gouraudB, ram, regs, &cmd, back_framebuffer);
@@ -6731,10 +6731,10 @@ void VIDSoftVdp1LineDraw(u8* ram, Vdp1*regs, u8* back_framebuffer)
 
    Vdp1ReadCommand(&cmd, regs->addr, ram);
 
-	x1 = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x0C));
-	y1 = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x0E));
-	x2 = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x10));
-	y2 = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x12));
+	x1 = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0C));
+	y1 = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0E));
+	x2 = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x10));
+	y2 = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x12));
 
    length = iterateOverLine(x1, y1, x2, y2, 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
    gouraudLineSetup(&redstep, &bluestep, &greenstep, length, gouraudA, gouraudB, ram, regs, &cmd, back_framebuffer);
@@ -6745,10 +6745,11 @@ void VIDSoftVdp1LineDraw(u8* ram, Vdp1*regs, u8* back_framebuffer)
 
 void VIDSoftVdp1UserClipping(u8* ram, Vdp1*regs)
 {
-   regs->userclipX1 = T1ReadWord(ram, regs->addr + 0xC);
-   regs->userclipY1 = T1ReadWord(ram, regs->addr + 0xE);
-   regs->userclipX2 = T1ReadWord(ram, regs->addr + 0x14);
-   regs->userclipY2 = T1ReadWord(ram, regs->addr + 0x16);
+   /* clipping coordinates are 13 bits, unsigned; local ones 11, signed */
+   regs->userclipX1 = T1ReadWord(ram, regs->addr + 0xC) & 0x1FFF;
+   regs->userclipY1 = T1ReadWord(ram, regs->addr + 0xE) & 0x1FFF;
+   regs->userclipX2 = T1ReadWord(ram, regs->addr + 0x14) & 0x1FFF;
+   regs->userclipY2 = T1ReadWord(ram, regs->addr + 0x16) & 0x1FFF;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -6757,16 +6758,16 @@ void VIDSoftVdp1SystemClipping(u8* ram, Vdp1*regs)
 {
    regs->systemclipX1 = 0;
    regs->systemclipY1 = 0;
-   regs->systemclipX2 = T1ReadWord(ram, regs->addr + 0x14);
-   regs->systemclipY2 = T1ReadWord(ram, regs->addr + 0x16);
+   regs->systemclipX2 = T1ReadWord(ram, regs->addr + 0x14) & 0x1FFF;
+   regs->systemclipY2 = T1ReadWord(ram, regs->addr + 0x16) & 0x1FFF;
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 void VIDSoftVdp1LocalCoordinate(u8* ram, Vdp1*regs)
 {
-   regs->localX = T1ReadWord(ram, regs->addr + 0xC);
-   regs->localY = T1ReadWord(ram, regs->addr + 0xE);
+   regs->localX = (s16)(T1ReadWord(ram, regs->addr + 0xC) << 5) >> 5;
+   regs->localY = (s16)(T1ReadWord(ram, regs->addr + 0xE) << 5) >> 5;
 }
 
 //////////////////////////////////////////////////////////////////////////////

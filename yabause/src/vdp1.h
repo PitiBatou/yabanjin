@@ -181,6 +181,8 @@ typedef struct
    u16 CMDCOLR;
    u16 CMDSRCA;
    u16 CMDSIZE;
+   /* the corners: VDP1 reads 13 bits, signed (Vdp1Coord); the top three
+      are ignored (Burning Rangers' flames have them set) */
    s16 CMDXA;
    s16 CMDYA;
    s16 CMDXB;
@@ -216,6 +218,9 @@ void FASTCALL	Sh2Vdp1WriteLong(SH2_struct *, u32, u32);
 void Vdp1Draw(void);
 void Vdp1NoDraw(void);
 void FASTCALL Vdp1ReadCommand(vdp1cmd_struct *cmd, u32 addr, u8* ram);
+
+/* A command's coordinate as VDP1 reads it: 13 bits, signed */
+static INLINE s16 Vdp1Coord(u16 v) { return (s16)(v << 3) >> 3; }
 
 int Vdp1SaveState(void ** stream);
 int Vdp1LoadState(const void * stream, int version, int size);

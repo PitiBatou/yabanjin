@@ -783,14 +783,14 @@ void FASTCALL Vdp1ReadCommand(vdp1cmd_struct *cmd, u32 addr, u8* ram) {
    cmd->CMDCOLR = T1ReadWord(ram, addr + 0x6);
    cmd->CMDSRCA = T1ReadWord(ram, addr + 0x8);
    cmd->CMDSIZE = T1ReadWord(ram, addr + 0xA);
-   cmd->CMDXA = T1ReadWord(ram, addr + 0xC);
-   cmd->CMDYA = T1ReadWord(ram, addr + 0xE);
-   cmd->CMDXB = T1ReadWord(ram, addr + 0x10);
-   cmd->CMDYB = T1ReadWord(ram, addr + 0x12);
-   cmd->CMDXC = T1ReadWord(ram, addr + 0x14);
-   cmd->CMDYC = T1ReadWord(ram, addr + 0x16);
-   cmd->CMDXD = T1ReadWord(ram, addr + 0x18);
-   cmd->CMDYD = T1ReadWord(ram, addr + 0x1A);
+   cmd->CMDXA = Vdp1Coord(T1ReadWord(ram, addr + 0xC));
+   cmd->CMDYA = Vdp1Coord(T1ReadWord(ram, addr + 0xE));
+   cmd->CMDXB = Vdp1Coord(T1ReadWord(ram, addr + 0x10));
+   cmd->CMDYB = Vdp1Coord(T1ReadWord(ram, addr + 0x12));
+   cmd->CMDXC = Vdp1Coord(T1ReadWord(ram, addr + 0x14));
+   cmd->CMDYC = Vdp1Coord(T1ReadWord(ram, addr + 0x16));
+   cmd->CMDXD = Vdp1Coord(T1ReadWord(ram, addr + 0x18));
+   cmd->CMDYD = Vdp1Coord(T1ReadWord(ram, addr + 0x1A));
    cmd->CMDGRDA = T1ReadWord(ram, addr + 0x1C);
 }
 
