@@ -45,6 +45,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   Die Hard Trilogy's loading screen, Waku Waku 7's select music over the voice, loads in play.
 - **Waku Waku 7:** shadows flicker at a fight's start (the game alternates frames; the device's
   pacing breaks it); its voices brighter than Beetle Saturn's (recheck with the per-sample model).
+- **Burning Rangers:** the fires' flames are not drawn (Bap, 2026-11-23: the tutorial and mission 1,
+  against Beetle Saturn), and it plays slow.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.
