@@ -6,8 +6,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **0.5.0's branches:** after Bap's play on the card's 8910eeb6 (0120e464), `dev` and `main`
-   fast-forward to `experimental`, tagged `v0.5.0`.
+1. **0.5.0's branches:** the card runs 62bdc053 (fc4caa75's code: no compositing during the VBlank,
+   which is opt-in since). After Bap's play, `dev` and `main` fast-forward to `experimental`, tagged
+   `v0.5.0`, with a card core built from the tagged commit (the same pictures as 62bdc053's).
 2. **The card upgrade (RikuGame's side, its Roadmap 9):** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
@@ -104,7 +105,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   frame against 0bf3b162 (85 faster, VF2 +0.24 ms, Fighting Vipers +0.23, Die Hard Trilogy +0.18), on
   the card as 62bdc053. Compositing during the VBlank's lines (0120e464): -0.94 % on thirteen heavy
   games against 62bdc053 (Grandia -0.22 ms), the 98 games under QEMU as before; on the card as
-  8910eeb6. The review's speed item 3 (master and slave sharing code) measured and dropped.
+  8910eeb6, then opt-in (YAB_ASYNC_COMPOSITE=1) and the card back on 62bdc053: in play it tripled
+  the audio Marvel vs. SF drops in a scene over its budget. The review's speed item 3 (master and slave sharing code) measured and dropped.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);
