@@ -194,6 +194,9 @@ typedef struct
    }pipe[2];
 
 
+   /* the cell cache (screeninfo_struct's oldcell*) whose lookup the tile values above are from:
+      a rotation screen has two, one per rotation parameter set, and one set of values */
+   const void *tilesrc;
 } vdp2draw_struct;
 
 

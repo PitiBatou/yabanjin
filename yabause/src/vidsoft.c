@@ -933,8 +933,9 @@ static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
    //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
-   if(check != sinfo->oldcellcheck)
+   if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
+      info->tilesrc = sinfo;
       sinfo->oldcellx = x[0] >> cellwh;
       sinfo->oldcelly = y[0] >> cellwh;
 	  sinfo->oldcellcheck = (sinfo->oldcelly << 16) | sinfo->oldcellx;
@@ -1052,8 +1053,9 @@ static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_str
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
    //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
-   if(check != sinfo->oldcellcheck)
+   if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
+      info->tilesrc = sinfo;
       sinfo->oldcellx = x[0] >> cellwh;
       sinfo->oldcelly = y[0] >> cellwh;
 	  sinfo->oldcellcheck = (sinfo->oldcelly << 16) | sinfo->oldcellx;
@@ -1167,6 +1169,7 @@ static INLINE void SetupScreenVars(vdp2draw_struct *info, screeninfo_struct *sin
       sinfo->oldcellx=-1;
       sinfo->oldcelly=-1;
       sinfo->oldcellcheck=-1;
+      info->tilesrc = NULL;
       sinfo->xmask = sinfo->screenwidth-1;
       sinfo->ymask = sinfo->screenheight-1;
       GeneratePlaneAddrTable(info, sinfo->planetbl, PlaneAddr, regs);
@@ -2718,7 +2721,8 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    int claimed = 0;
    struct RotLeanTile t;
    u32 ax = (u32)Xs + (u32)p->Xp, ay = (u32)Ys + (u32)p->Yp;
-   int old = sinfo->oldcellcheck;
+   /* the tile values in info are this cache's last lookup's, or none are */
+   int old = info->tilesrc == sinfo ? sinfo->oldcellcheck : -1;
    int i = 0;
 
    Vdp2RotLeanTileVals(info, ram, &t);
@@ -7501,12 +7505,13 @@ static void VidsoftWaitForLayerThreads(void)
    YAB_PROF_END(PROF_WAIT_LAYERS);
 }
 
-/* The picture is composited on the priority threads from VBlank-IN on, while the main thread
-   emulates the VBlank's lines, and handed to the frontend at VBlank-OUT
+/* With YAB_ASYNC_COMPOSITE=1 the picture is composited on the priority threads from VBlank-IN on,
+   while the main thread emulates the VBlank's lines, and handed to the frontend at VBlank-OUT
    (VIDSoftCompositeFinish), before the next frame's layers are drawn into the buffers it reads.
    Compositing reads the layers' buffers, the registers the picture is drawn with
    (vidsoft_render_regs) and its line tables, none of which change before VBlank-OUT; a resolution
-   change finishes it first. YAB_ASYNC_COMPOSITE=0 finishes it at VBlank-IN */
+   change finishes it first. By default it is finished at VBlank-IN: in play, a scene over its
+   budget (Marvel vs. SF with its sound on the main thread) dropped three times the audio with it */
 static int vidsoft_composite_pending;
 static int vidsoft_composite_repeat_field;   /* the interlace repeat below, decided at VBlank-IN */
 static int vidsoft_composite_async = -1;
@@ -7555,7 +7560,7 @@ void VIDSoftVdp2DrawEnd(void)
    }
 
    if (vidsoft_composite_async < 0)
-      vidsoft_composite_async = !(getenv("YAB_ASYNC_COMPOSITE") && getenv("YAB_ASYNC_COMPOSITE")[0] == '0');
+      vidsoft_composite_async = getenv("YAB_ASYNC_COMPOSITE") && getenv("YAB_ASYNC_COMPOSITE")[0] == '1';
 
    VidsoftWaitForLayerThreads();
 

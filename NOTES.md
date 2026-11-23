@@ -187,6 +187,62 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   10.0 -> 13.3 ms a frame and VF2 9.4 -> 11.7; with the check skipped there (fc4caa75) 10.2 and
   9.5. Found with the profiler's VDP1 timing sections (`VDP1 timing: list end`, 5.6 ms in
   Fighting Vipers).
+- **The sound split, measured (2026-11-23):** per frame under QEMU (a counting build), monitor reads
+  (CA/SGC/EG of MSLC's slot), 68K register writes, 68K sound RAM writes, main CPU interrupts from the
+  sound side in 3,600 frames: Marvel vs. SF 684, 698, 1,919, 172; X-Men vs. SF 382, 390, 1,285, 224;
+  Grandia 3, 47, 1,220, 0; Burning Rangers, Waku Waku 7, Fighters Megamix, Daytona, Radiant
+  Silvergun, VF2, Panzer Dragoon Saga 0.1-0.4, 35-415, 1,070-2,220, 0. The interrupts are bit 5 (the
+  68K's own request through MCIPD), not the timers: the Capcom driver calls the SH-2 every ~20
+  frames, and polls the monitor hundreds of times a frame. So the synthesis can't run far behind
+  the 68K: a monitor read in line L needs the samples up to line L-1. The design: the 68K and the
+  timers exact on the emulation thread; the thread synthesises one line behind (about 13 us of a
+  63 us line in Marvel), the line's register writes journaled to it in order; a monitor read waits
+  for the line before; SH-2 access to sound RAM or the SCSP, states and the frame's output drain all.
+  The one inexact case: the 68K overwriting sample data in the line it is played (an underrun).
+  Checked against exact mode bit for bit under QEMU. 68K speed: 0.19 ms a frame in Marvel's profile.
+- **The sound split, built and timed (branch `scsp-split`, 0c391454, YAB_SCSP_SPLIT=1):** exact, the
+  sound under QEMU byte for byte as the exact mode's (Marvel vs. SF, X-Men vs. SF, Burning Rangers,
+  Grandia, WAVOUT). A first version hung on the recompiler only: queueing a line paid the 68K's owed
+  time inline, and a monitor read in it waited for the line about to be queued. On the ARC-S from
+  Bap's states (standalone diatom, performance governor, a plain build, two runs each): Marvel 57.95
+  and 57.17 fps without, 55.52 and 55.02 with (resyncs 47/66 against 118/133, audio dropped
+  1,257/1,577 against 632/278); Burning Rangers 60.00 either way. Marvel's driver reads the monitor
+  about 2.6 times a line from the line's start, each read needing the line before: the emulation
+  thread waits for the thread nearly every line, and the hand-overs cost more than the rendering
+  saves. Parked. What could work: the slots' addressing and envelopes stepped on the emulation
+  thread too (the monitor answered there), only the sample fetch, interpolation, mixing and DSP on
+  the thread; worth it only if those are most of the 3.5 ms (a profile of generate_sample first).
+- **Speed: in play, 2026-11-23** (8910eeb6 on the card; standalone diatom on the ARC-S, performance
+  governor, TortOS stopped, 7,200 frames a run, from Bap's auto states of his session):
+  - Bap's session: Fighting Vipers and VF2 fine (no audio dropped); Burning Rangers 58.85 fps, 57
+    resyncs, 2,564 audio frames dropped in 254 s (1,960 in its last 78 s), fast forward capped at 1.5x
+    (57.67, 85 and 1,967 on 583e2d8f); Marvel vs. SF 58.07 fps, 955 dropped in 94 s.
+  - Burning Rangers from the exit state: 60.00 fps, nothing dropped, with or without async
+    compositing, with or without the NTSC look (blargg's filter, 0.1 ms of draw time more). Its
+    pipeline stays on there (no main CPU interrupt from the sound side).
+  - Marvel from its state: 58.5-58.9 fps either way, 2,800-3,100 audio frames dropped in two minutes
+    with async compositing, 900-1,300 without (diatom drops samples when its queue is full, after
+    slow stretches: burstier frames, more of them). Profiled: SCSP 3.5 ms a frame on the main thread,
+    the sound thread unused: the pipeline turns off at the first main CPU interrupt from the sound
+    side (frame 1) and Marvel raises them continually. A retry with backoff (exact for 10 s, then
+    the pipeline again, the wait doubling) was tried: Marvel raised the next one 3-6 frames after
+    each retry, 58.05 fps; not kept. SH-2 compiles: 2.5 blocks a frame, 1.7 ms, in that scene.
+  - From boot (attract), 62bdc053 and 8910eeb6 alike: Marvel 59.9 fps, Burning Rangers 60.
+- **Compositing during the VBlank's lines (2026-11-23, 6aa846d7, 0120e464):** VBlank-IN starts Titan on
+  the priority threads and returns; VBlank-OUT waits and hands the picture over. On the device at
+  1.104 GHz, thirteen heavy games, two runs each: -1.2 % against the same code compositing at
+  VBlank-IN (plain builds; Grandia -0.27 ms, Fighting Vipers -0.18), -0.94 % with PGO against
+  62bdc053. The wait for the layer threads and the layers' 3.4 MB through RAM stay: what the banded
+  renderer would remove. A first try split 448 interlaced lines between three threads at odd lines
+  and drew the second band from the wrong field's rows: each job's lines are now even.
+- **The banded renderer, step 1 (branch `vdp2-banded`):** scroll and rotation screens draw a range of
+  display lines, the earlier lines walked for what they carry (line scroll, line windows, Titan rows;
+  rotation start coordinates, coefficient row, line colour address). YAB_BAND_TEST=16 draws every
+  such screen in 16-line bands one after another. Under QEMU the scroll screens draw the same
+  pictures as the whole frame (12 games); with the rotation screens 18 of 19 games match, and Panzer
+  Dragoon Saga differs in column 0 of each band's first line (rows 128, 144, 160; 1-3 pixels): pixel
+  0 reads state the line before leaves, which a walked line doesn't (the tile lookup, by the look of
+  it). The walk is the scaffolding: band workers would start from each band's state, worked out once.
 - **Master and slave sharing compiled code (the review's speed item 3), measured 2026-11-23:** a
   core counting each block compiled per CPU (under QEMU, the bench's runs): the slave compiles 15-178
   blocks, the master 950-1,340; blocks compiled for both, 4-8 in Fighters Megamix, Burning Rangers,

@@ -1,20 +1,26 @@
 # Yabanjin: to do
 
 One line per item; the findings and numbers behind each are in [NOTES.md](NOTES.md), under the same
-section. RikuGame's `RECORDS.md` and `saturn/TEST-GAMES.md` keep the longer story; the bench and the
+section. The workspace's `saturn/RECORDS.md` and `saturn/TEST-GAMES.md` keep the longer story; the bench and the
 test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order (toward 0.5.0, then the card)
 
-1. **0.5.0's branches:** after Bap's play on the card's 62bdc053 (fc4caa75's code; it reports
-   62936438, built just before that commit), `dev` and `main` fast-forward to `experimental`,
-   tagged `v0.5.0`.
-2. **The card upgrade:** core, Saturn shelf, diatom and TortOS; the rename's stored settings
+1. **0.5.0's branches:** the card runs 62bdc053 (fc4caa75's code: no compositing during the VBlank,
+   which is opt-in since). After Bap's play, `dev` and `main` fast-forward to `experimental`, tagged
+   `v0.5.0`, with a card core built from the tagged commit (the same pictures as 62bdc053's).
+2. **The card upgrade (RikuGame's side, its Roadmap 9):** core, Saturn shelf, diatom and TortOS; the rename's stored settings
    (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
    945bb83.
-3. **Burning Rangers in play** from Bap's slot-1 state (57.7 fps, fast forward capped at 1.5x), with
-   the per-sample model's stages inlined and the queue's drains yielding: the lock's inversion
-   shows only with the frontend running.
+3. **Burning Rangers and Marvel vs. SF in play** (NOTES.md, Speed: in play, 2026-11-23). Marvel's
+   sound runs exact on the main thread (3.5 ms a frame): it raises main CPU interrupts from the
+   sound side continually, which turn the pipeline off. The fix: a pipeline that keeps the 68K
+   and the timers exact on the emulation thread and moves only the sample synthesis to the thread,
+   one line behind: built (branch `scsp-split`), exact, but slower in Marvel (its driver polls the
+   monitor every line). Next: a profile of generate_sample in Marvel's scene, to see whether the
+   slots' stepping, done on both sides, would leave enough on the thread (NOTES.md). Burning
+   Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
+   late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
 
 ## Games, open
@@ -51,6 +57,15 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
 - The decoder kept to reachable addresses (the review's robustness item).
+- The 68K: upstream Musashi's 68000 fixes since our 3.4 (STOP and interrupts, prefetch, cycle counts
+  of shifts, MUL, PEA and TRAP, address errors, reset), by hand with credit, checked by the 98
+  games' sound under QEMU. Moira (MIT, C++, vAmiga's core) parked: the 68K costs 0.2 ms a frame,
+  and its bus-exact timing would matter only with the 68K and the SCSP sharing sound RAM modelled.
+- The banded renderer (the review's speed item 4), branch `vdp2-banded`: every layer drawn and
+  composited a band of lines at a time, in cache. Step 1: scroll screens drawn by line range, exact
+  (YAB_BAND_TEST=N checks it against the whole frame); rotation screens too, but Panzer Dragoon Saga's
+  column 0 differs on a band's first line (state pixel 0 takes from the line before). Next: that,
+  the sprite layer and the line and back screens by range, then Titan by band, then the band workers.
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
 - Fast forward: frameskip 'auto' in TortOS's Saturn profile.
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
@@ -63,6 +78,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
 - PAL: a few PAL-only discs in the test set.
+- Finishing touch: the drive's activity through libretro's LED interface, LED 1 while it seeks or
+  reads (Beetle PSX's and Genesis Plus GX Wide's convention), and image read errors (a CHD hunk that
+  won't decompress, a short or missing track file, a read past the end) as LED 2 with one line through
+  RETRO_ENVIRONMENT_SET_MESSAGE naming the sector. Nothing for stalls: from inside the core a game
+  waiting on a load it will never get looks like a game polling the drive. No load percentage
+  either: a game never says how much it will read. The frontend's side is RikuGame's (roadmap 9).
 
 ## The fork, open
 
@@ -89,7 +110,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   the core reports 0.5.0 (55b30931), on the card as 2bce905e. The VDP1 timing's race check skipped for
   lists drawn at their start (fc4caa75): all 98 games on the device at 1.104 GHz 7.27 -> 6.79 ms a
   frame against 0bf3b162 (85 faster, VF2 +0.24 ms, Fighting Vipers +0.23, Die Hard Trilogy +0.18), on
-  the card as 62bdc053.
+  the card as 62bdc053. Compositing during the VBlank's lines (0120e464): -0.94 % on thirteen heavy
+  games against 62bdc053 (Grandia -0.22 ms), the 98 games under QEMU as before; on the card as
+  8910eeb6, then opt-in (YAB_ASYNC_COMPOSITE=1) and the card back on 62bdc053: in play it tripled
+  the audio Marvel vs. SF drops in a scene over its budget. The review's speed item 3 (master and slave sharing code) measured and dropped.
 - **2026-11-23:** the review's cheap items: saves written a second after the game writes them,
   atomically, and `retro_reset` in place (621abdc4); the render threads end at unload (a8bab888); the
   crash and stall handlers in development builds only (f26d4793); `-fno-strict-aliasing` (baddca1e);
