@@ -191,6 +191,9 @@ static double Vdp1TimeLineCost(s32 x0, s32 y0, s32 x1, s32 y1, int aa, int user,
 /* A quad (polygon, distorted, scaled or normal sprite) as Beetle steps it:
    along edges A->D and B->C, as many steps as the longer edge, a line
    between them at each */
+/* The local origin as the chip reads it: 11 bits, signed */
+static INLINE s32 Vdp1TimeLocal(u16 v) { return (s16)(v << 5) >> 5; }
+
 static double Vdp1TimeQuad(s32 xa, s32 ya, s32 xb, s32 yb, s32 xc, s32 yc, s32 xd, s32 yd, int user,
                            const Vdp1TimeClip *k, double pix)
 {
@@ -259,23 +262,23 @@ static int Vdp1TimeOpensWithClear(void)
          const int type = ctrl & 0xF;
          if (type == 9)
          {
-            cx = T1ReadWord(Vdp1Ram, addr + 0x14);
-            cy = T1ReadWord(Vdp1Ram, addr + 0x16);
+            cx = T1ReadWord(Vdp1Ram, addr + 0x14) & 0x1FFF;
+            cy = T1ReadWord(Vdp1Ram, addr + 0x16) & 0x1FFF;
          }
          else if (type == 10)
          {
-            lx = (s16)T1ReadWord(Vdp1Ram, addr + 0xC);
-            ly = (s16)T1ReadWord(Vdp1Ram, addr + 0xE);
+            lx = Vdp1TimeLocal(T1ReadWord(Vdp1Ram, addr + 0xC));
+            ly = Vdp1TimeLocal(T1ReadWord(Vdp1Ram, addr + 0xE));
          }
          else if (type >= 0xC)
             return 0;
          else if (type <= 7)
          {
             u16 pmod = T1ReadWord(Vdp1Ram, addr + 4);
-            s32 xa = (s16)T1ReadWord(Vdp1Ram, addr + 0xC) + lx, ya = (s16)T1ReadWord(Vdp1Ram, addr + 0xE) + ly;
-            s32 xb = (s16)T1ReadWord(Vdp1Ram, addr + 0x10) + lx, yb = (s16)T1ReadWord(Vdp1Ram, addr + 0x12) + ly;
-            s32 xc = (s16)T1ReadWord(Vdp1Ram, addr + 0x14) + lx, yc = (s16)T1ReadWord(Vdp1Ram, addr + 0x16) + ly;
-            s32 xd = (s16)T1ReadWord(Vdp1Ram, addr + 0x18) + lx, yd = (s16)T1ReadWord(Vdp1Ram, addr + 0x1A) + ly;
+            s32 xa = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0xC)) + lx, ya = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0xE)) + ly;
+            s32 xb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x10)) + lx, yb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x12)) + ly;
+            s32 xc = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x14)) + lx, yc = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x16)) + ly;
+            s32 xd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x18)) + lx, yd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x1A)) + ly;
             return type == 4 && (pmod & 0x40) && !(pmod & 0x8507) &&
                    xa <= 0 && ya <= 0 && xb == xc && ya == yb && xd == xa && yd == yc && xc >= cx && yc >= cy;
          }
@@ -409,10 +412,15 @@ static int Vdp1TimeWalkOn(void)
          const int type = ctrl & 0xF;
          const u16 pmod = T1ReadWord(Vdp1Ram, addr + 4), colr = T1ReadWord(Vdp1Ram, addr + 6);
          const u32 srca = T1ReadWord(Vdp1Ram, addr + 8) * 8, size = T1ReadWord(Vdp1Ram, addr + 0xA);
-         const s32 xa = (s16)T1ReadWord(Vdp1Ram, addr + 0xC), ya = (s16)T1ReadWord(Vdp1Ram, addr + 0xE);
-         const s32 xb = (s16)T1ReadWord(Vdp1Ram, addr + 0x10), yb = (s16)T1ReadWord(Vdp1Ram, addr + 0x12);
-         const s32 xc = (s16)T1ReadWord(Vdp1Ram, addr + 0x14), yc = (s16)T1ReadWord(Vdp1Ram, addr + 0x16);
-         const s32 xd = (s16)T1ReadWord(Vdp1Ram, addr + 0x18), yd = (s16)T1ReadWord(Vdp1Ram, addr + 0x1A);
+         /* the corners as the chip reads them, 13 bits signed (Vdp1Coord); the
+            clip corners 13 bits unsigned, the local origin 11 bits signed
+            (the renderer's reading, vidsoft.c) */
+         const u16 rxa = T1ReadWord(Vdp1Ram, addr + 0xC), rya = T1ReadWord(Vdp1Ram, addr + 0xE);
+         const u16 rxc = T1ReadWord(Vdp1Ram, addr + 0x14), ryc = T1ReadWord(Vdp1Ram, addr + 0x16);
+         const s32 xa = Vdp1Coord(rxa), ya = Vdp1Coord(rya);
+         const s32 xb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x10)), yb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x12));
+         const s32 xc = Vdp1Coord(rxc), yc = Vdp1Coord(ryc);
+         const s32 xd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x18)), yd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x1A));
          const u32 w = ((size >> 8) & 0x3F) * 8, h = size & 0xFF;
          const int cm = (pmod >> 3) & 7;
 
@@ -483,17 +491,17 @@ static int Vdp1TimeWalkOn(void)
                cost += Vdp1TimeLineCost(ax, ay, bx, by, 0, user, &clip, pix);
                break;
             case 8: case 11:
-               clip.ux0 = xa; clip.uy0 = ya; clip.ux1 = xc; clip.uy1 = yc;
+               clip.ux0 = rxa & 0x1FFF; clip.uy0 = rya & 0x1FFF; clip.ux1 = rxc & 0x1FFF; clip.uy1 = ryc & 0x1FFF;
                break;
             case 9:
                /* a system clip set after the clear may reach what it didn't cover */
-               if (!first && cover && (xc > cx || yc > cy))
+               if (!first && cover && ((s32)(rxc & 0x1FFF) > cx || (s32)(ryc & 0x1FFF) > cy))
                   return 0;
-               cx = xc; cy = yc;
-               clip.sx = xc; clip.sy = yc;
+               cx = rxc & 0x1FFF; cy = ryc & 0x1FFF;
+               clip.sx = cx; clip.sy = cy;
                break;
             case 10:
-               lx = xa; ly = ya;
+               lx = Vdp1TimeLocal(rxa); ly = Vdp1TimeLocal(rya);
                break;
             default:
                break;
