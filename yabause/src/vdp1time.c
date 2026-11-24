@@ -650,6 +650,10 @@ static int Vdp1TimeReads(const Vdp1TimeCmd *c, u32 a)
 }
 
 /* Did command reads of byte a come before write w, after it, or both? */
+/* A block's commands are listed in walk order (Vdp1TimeIndex), their read
+   times rising: every reader before a write comes ahead of every reader after
+   it, so a scan stops at the first reader after it (Burning Rangers' 161 fire
+   commands share their texture's blocks) */
 static void Vdp1TimeReaders(const Vdp1TimeWr *w, u32 a, int *before, int *after)
 {
    int j;
@@ -660,10 +664,28 @@ static void Vdp1TimeReaders(const Vdp1TimeWr *w, u32 a, int *before, int *after)
       if (!Vdp1TimeReads(c, a))
          continue;
       if (c->t >= w->t)
+      {
          *after = 1;
-      else
-         *before = 1;
+         return;
+      }
+      *before = 1;
    }
+}
+
+/* Whether a command read the byte before the write: the readers listed
+   ahead of the first command read at or after it */
+static int Vdp1TimeReadBefore(const Vdp1TimeWr *w, u32 a)
+{
+   int j;
+   for (j = vdp1time_blkfirst[a >> 8]; j < vdp1time_blkfirst[(a >> 8) + 1]; j++)
+   {
+      const Vdp1TimeCmd *c = &vdp1time_cmds[vdp1time_blkcmd[j]];
+      if (c->t >= w->t)
+         return 0;
+      if (Vdp1TimeReads(c, a))
+         return 1;
+   }
+   return 0;
 }
 
 /* The list has ended (or something needs the framebuffer, or the next list
@@ -737,12 +759,8 @@ static void Vdp1TimeFinishBody(void)
       for (b = 0; b < w->size; b++)
       {
          const u32 a = (w->addr + b) & 0x7FFFF;
-         if (!mixed)
-         {
-            Vdp1TimeReaders(w, a, &before, &after);
-            if (!before)
-               continue;
-         }
+         if (!mixed && !Vdp1TimeReadBefore(w, a))
+            continue;
          patch_addr[npatch] = a;
          patch_live[npatch++] = T1ReadByte(Vdp1Ram, a);
          T1WriteByte(Vdp1Ram, a, w->old[b]);
