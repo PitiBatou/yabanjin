@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  *   Yabause - linkage_arm64.s                                             *
  *   AArch64 linkage for the SH2 recompiler, after linkage_arm.s           *

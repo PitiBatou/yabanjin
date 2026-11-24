@@ -1,3 +1,4 @@
+# Changed for Yabanjin in 2026; the git history records each change and its date.
 LOCAL_PATH := $(call my-dir)
 
 CORE_DIR := $(LOCAL_PATH)/..

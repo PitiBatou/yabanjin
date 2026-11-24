@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  *   Yabause - assem_arm64.c                                               *
  *   AArch64 code generator for the SH2 recompiler, after assem_arm.c      *

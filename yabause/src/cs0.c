@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2004-2005 Theo Berkau
     Copyright 2006 Ex-Cyber
     Copyright 2005 Guillaume Duhamel

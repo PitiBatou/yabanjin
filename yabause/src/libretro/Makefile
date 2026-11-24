@@ -1,3 +1,4 @@
+# Changed for Yabanjin in 2026; the git history records each change and its date.
 DEBUG = 0
 DEBUG_ASAN = 0
 DEBUG_UBSAN = 0

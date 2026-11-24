@@ -1,4 +1,5 @@
-﻿#ifndef LIBRETRO_CORE_OPTIONS_INTL_H__
+﻿/* Changed for Yabanjin in 2026; the git history records each change and its date. */
+#ifndef LIBRETRO_CORE_OPTIONS_INTL_H__
 #define LIBRETRO_CORE_OPTIONS_INTL_H__
 
 #if defined(_MSC_VER) && (_MSC_VER >= 1500 && _MSC_VER < 1900)

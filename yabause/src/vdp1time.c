@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  This file is part of Yabause.
 
     Yabause is free software; you can redistribute it and/or modify

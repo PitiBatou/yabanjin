@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* Development builds only (DEV=1): session log and on-screen statistics, see devsession.c */
 #ifndef DEVSESSION_H
 #define DEVSESSION_H

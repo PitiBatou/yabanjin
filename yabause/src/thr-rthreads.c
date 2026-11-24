@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  src/thr-rthreads.c: Thread functions for Libretro
     Copyright 2019 barbudreadmon
 

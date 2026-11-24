@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Lightweight per-subsystem profiler (compiled in only with -DYAB_PROFILE).
 
     Each YAB_PROF_BEGIN/END pair adds the elapsed time to a counter; the

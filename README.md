@@ -31,9 +31,15 @@ Makefile.
 Yabanjin is free software, licensed under the GNU General Public License version 2 or (at your
 option) any later version, like Yabause. See `yabause/COPYING`.
 
+Yabanjin changes files of Yabause, its libretro port and Yabadabadoo. Its base is elderica's
+`aarch64-dynarec` branch of Yabadabadoo as of 2026-11-05 (commit a4b7c6e7). Each source file changed
+since then says so in its first line, and the git history records every change and its date. Files
+without a license header of their own are under `yabause/COPYING` too.
+
 Bundled third-party code keeps its own license: libchdr, zlib, LZMA SDK and FLAC
-(`yabause/src/libchdr`), Musashi (`yabause/src/musashi`), JUnzip (`yabause/src/junzip.c`) and
-libretro-common (`yabause/src/libretro/libretro-common`). Their notices are collected in
+(`yabause/src/libchdr`), Musashi (`yabause/src/musashi`), JUnzip (`yabause/src/junzip.c`), the sh2d
+disassembler (`yabause/src/sh2d.c`, public domain) and libretro-common
+(`yabause/src/libretro/libretro-common`). Their notices are collected in
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Credits

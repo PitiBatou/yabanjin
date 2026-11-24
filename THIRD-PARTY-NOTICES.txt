@@ -383,6 +383,9 @@ The subdir example contains a full example (currently DOS only).
 ---- JUnzip (src/junzip.c) ----
 JUnzip by Joonas Pihlajamaa, released into the public domain. https://github.com/jokkebk/JUnzip
 
+---- sh2d, the SH-2 disassembler (src/sh2d.c) ----
+sh2d by Bart Trzynadlowski (July 24, 2000), released into the public domain.
+
 ---- libretro-common (src/libretro/libretro-common) ----
 Copyright  (C) 2010-2020 The RetroArch team
 

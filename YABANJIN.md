@@ -127,7 +127,9 @@ disc then starts it. Checked on Android 16 (crDroid, Galaxy Tab A8): 60 fps, Dar
 
 ## Licence and credits
 
-GPL-2.0-or-later, as Yabause (`yabause/COPYING`).
+GPL-2.0-or-later, as Yabause (`yabause/COPYING`). Each source file changed since the base (elderica's
+a4b7c6e7) opens with a line saying it was changed for Yabanjin, the GPL's notice of changes; a file
+changed for the first time gets that line in the same commit.
 
 - **Yabause** by Guillaume Duhamel, Theo Berkau and its contributors (`yabause/AUTHORS`).
 - **The SH-2 recompiler** by Ari64 (2009-2011, in Yabause); its ARM64 backend (`assem_arm64.c`,
@@ -135,8 +137,11 @@ GPL-2.0-or-later, as Yabause (`yabause/COPYING`).
 - **Yabadabadoo**, the libretro fork for small handhelds, by ProRapSuperstarOriginalMaster.
 - **devMiyax** (YabaSanshiro, earlier uoYabause): his work merged into Yabause is in this tree,
   among it the SH-2 cache model used to find the cache effects we model per game, and Yabadabadoo
-  took a recompiler fix from YabaSanshiro (MAC.L after DMULS.L). YabaSanshiro is a sibling fork,
-  not this one's base; its own recompiler (`sh2_dynarec_devmiyax`) is not used here.
+  took a recompiler fix from YabaSanshiro (MAC.L after DMULS.L). The per-sample SCSP model in
+  `scspnew.c` is d356's model as YabaSanshiro 1.20.55 brought it (its `scsp.cpp`, GPL-2.0-or-later
+  in its header, devMiyax's notice kept). YabaSanshiro is a sibling fork, not this one's base; its
+  own recompiler (`sh2_dynarec_devmiyax`) is not used here.
+- **sh2d**, the SH-2 disassembler (`sh2d.c`), by Bart Trzynadlowski, public domain.
 - Hardware behaviour checked against Mednafen (GPL-2.0-or-later) and Ymir's notes and game
   database; the per-game cartridge list takes its product codes from both databases.
   YabaSanshiro's comments pointed to the SSHON fix.

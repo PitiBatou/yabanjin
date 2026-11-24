@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  src/threads.h: Constants and prototypes for thread handling
     Copyright 2010 Andrew Church
 
