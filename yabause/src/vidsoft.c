@@ -39,6 +39,7 @@ extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see
 
 #include "yui.h"
 #include "threads.h"
+#include "yabause.h"
 #include <limits.h>
 #include <time.h>
 
@@ -906,7 +907,13 @@ static const u8 *VidsoftWinTable(int wctl, clipping_struct *clip, int y, int wid
 /* Their buffers, one pair per Titan layer (a layer is drawn by one thread
  * at a time). Not on the stack: 2 KB more locals in the big drawing
  * functions are best avoided. */
-static u8 vidsoft_win_buf[6][2][1024];
+/* The drawing slot of this thread: 0 for the emulation thread and the layer
+   threads (each draws layers of its own), 1-3 for the band workers, which
+   draw a layer on several threads at once. Per-layer scratch buffers are per
+   slot (large thread-local arrays would not fit the static TLS block a
+   dlopened core's initial-exec variables need). */
+static VDP1_TLS int vidsoft_slot;
+static u8 vidsoft_win_buf[4][6][2][1024];
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1428,9 +1435,9 @@ struct PalRun
 };
 #define PALRUN_DRAW 1
 #define PALRUN_CLEAR 2
-/* one buffer per Titan layer (a layer is drawn by one thread at a time); a
- * line has at most 704 pixels: 704 / 8 + 1 runs, +1 where x wraps */
-static struct PalRun vidsoft_palruns[6][96];
+/* one buffer per Titan layer and drawing slot (vidsoft_slot); a line has at
+ * most 704 pixels: 704 / 8 + 1 runs, +1 where x wraps */
+static struct PalRun vidsoft_palruns[4][6][96];
 
 /* Vdp2DrawScrollRun() out of line, for the runs pass 1 leaves to it (colour
  * calc window fixed for the line) */
@@ -1603,7 +1610,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollLinePal(const in
    struct PixelData *titan_line, int linescrollx, int Y, int j, int fresh, u32 meta_base, int post_calc,
    int cc_win_pass, int start, int end)
 {
-   struct PalRun *r = vidsoft_palruns[info->titan_which_layer];
+   struct PalRun *r = vidsoft_palruns[vidsoft_slot][info->titan_which_layer];
    const int flags = (info->transparencyenable ? 1 : 0) | (fresh ? 2 : 0);
    const int n = Vdp2PalLineRuns(colornumber, r, info, sinfo, regs, ram, color_ram, colormode, titan_line, linescrollx, Y, j, fresh, meta_base, post_calc, cc_win_pass, start, end);
    u32 ofs_pos = 0, ofs_neg = 0;
@@ -1799,7 +1806,89 @@ static void VidsoftCellScrollColumns(const Vdp2 *regs, const u8 *ram, int n, int
    }
 }
 
-static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+/* YAB_BAND_TEST=N: every scroll and rotation screen drawn in bands of N lines, one after another
+   (each must draw what the whole frame at once does) */
+static int vidsoft_band_test = -1;
+/* YAB_BAND_TEST=N (tests): every layer drawn in bands of N lines, one band after another */
+int VidsoftBandTest(void)
+{
+   if (vidsoft_band_test < 0)
+      vidsoft_band_test = getenv("YAB_BAND_TEST") ? atoi(getenv("YAB_BAND_TEST")) : 0;
+   return vidsoft_band_test;
+}
+
+/* With YAB_BAND_MAJOR=1 too (tests): band after band, every layer of the band
+   is drawn and the band composited (VIDSoftVdp2DrawScreens), on this thread.
+   Band workers: N threads (YAB_BAND_WORKERS=N, 0-3; by default 3 where four
+   or more CPUs are online and the Number of Threads option is 4 or more) each draw every layer of a run of lines and
+   composite it, while the emulation goes on, in place of the layer threads'
+   whole layers and the compositing at VBlank-IN. This thread's
+   band, [vidsoft_band_y0, vidsoft_band_y1), is set while a band's layers are
+   drawn, vidsoft_band_y0 -1 otherwise (each layer then draws all its bands) */
+static int vidsoft_band_major = -1, vidsoft_band_workers = -1;
+static VDP1_TLS int vidsoft_band_y0 = -1, vidsoft_band_y1;
+static int vidsoft_band_major_frame;   /* this frame was composited band by band */
+static int VidsoftBandMajor(void)
+{
+   if (vidsoft_band_major < 0)
+      vidsoft_band_major = getenv("YAB_BAND_MAJOR") && getenv("YAB_BAND_MAJOR")[0] == '1' && VidsoftBandTest() > 0;
+   return vidsoft_band_major;
+}
+static int VidsoftBandWorkers(void)
+{
+   if (vidsoft_band_workers < 0)
+   {
+      /* three workers measured best on the ARC-S's four cores (2026-11-24,
+         twelve games at 1.104 GHz, against no workers: -4.3 % in all; Panzer
+         Dragoon Saga -22 %, Radiant Silvergun +2.6 %) */
+      const char *e = getenv("YAB_BAND_WORKERS");
+      vidsoft_band_workers = e ? atoi(e) : YabThreadCpuCount() >= 4 && yabsys.NumThreads >= 4 ? 3 : 0;
+      if (vidsoft_band_workers > 3)
+         vidsoft_band_workers = 3;
+      if (vidsoft_band_workers < 0)
+         vidsoft_band_workers = 0;
+   }
+   return vidsoft_band_workers;
+}
+
+/* The bands a layer h lines high draws now, one per call: [*y0, *y1), and
+   whether it is its last; *y0 starts at -1, 0 is returned after the last.
+   This thread's band alone if set (none if the layer ends above it), else
+   the frame in YAB_BAND_TEST bands, or whole. */
+int VidsoftNextBand(int h, int *y0, int *y1, int *last)
+{
+   const int n = VidsoftBandTest();
+   if (vidsoft_band_y0 >= 0)
+   {
+      if (*y0 >= 0 || vidsoft_band_y0 >= h)
+         return 0;
+      *y0 = vidsoft_band_y0;
+      *y1 = vidsoft_band_y1;
+   }
+   else if (n <= 0)
+   {
+      if (*y0 >= 0)
+         return 0;
+      *y0 = 0;
+      *y1 = h;
+   }
+   else
+   {
+      *y0 = *y0 < 0 ? 0 : *y0 + n;
+      if (*y0 >= h)
+         return 0;
+      *y1 = *y0 + n;
+   }
+   *last = *y1 >= h;
+   return 1;
+}
+
+/* Draws the display lines [band_y0, band_y1) of a scroll screen; the lines before band_y0 are
+   walked for what they carry to the next (line scroll tables, line window addresses, the Titan row
+   of each enabled line) and not drawn. info is the frame's: each band starts from a copy of it.
+   The layer-line reuse ends its frame with the last band (last) */
+static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
+                                         int band_y0, int band_y1, int last)
 {
    int i, j;
    int x, y;
@@ -1888,7 +1977,7 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
       }
    }
 
-   for (j = start_line; j < vdp2height; j += line_increment)
+   for (j = start_line; j < vdp2height && j < band_y1; j += line_increment)
    {
       int Y;
       int linescrollx = 0;
@@ -1974,6 +2063,13 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
       if (!info->enable)
          continue;
 
+      /* another band's line */
+      if (j < band_y0)
+      {
+         output_y++;
+         continue;
+      }
+
       /* layer-line reuse (vidsoftkeep.c): nothing this line reads changed
        * since the last field drew it, so its Titan row was kept; the cell
        * cache starts afresh after it */
@@ -1994,8 +2090,8 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
          const int cc_win_fixed = (cc_wctl & 0x2a) == 0;
          const int cc_win_pass = !(cc_wctl & 0x80);
          /* window tests per line instead of per pixel (where they can be) */
-         const u8 *win_tab = layer_win_fixed ? NULL : VidsoftWinTable(info->wctl, clip, j, vdp2width, vidsoft_win_buf[info->titan_which_layer][0]);
-         const u8 *cc_tab = cc_win_fixed ? NULL : VidsoftWinTable(cc_wctl, colorcalcwindow, j, vdp2width, vidsoft_win_buf[info->titan_which_layer][1]);
+         const u8 *win_tab = layer_win_fixed ? NULL : VidsoftWinTable(info->wctl, clip, j, vdp2width, vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][0]);
+         const u8 *cc_tab = cc_win_fixed ? NULL : VidsoftWinTable(cc_wctl, colorcalcwindow, j, vdp2width, vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][1]);
          const int zoom_x = info->coordincx != 1.0f;
          const int post_calc = info->PostPixelFetchCalc == &DoNothing ? 0 :
                                info->PostPixelFetchCalc == &DoColorOffset ? 1 : 2;
@@ -2191,7 +2287,30 @@ transparent:
       }
       output_y++;
    }    
-   VidsoftKeepDrawn(info, ram);
+   if (last)
+   {
+      if (vidsoft_band_y0 >= 0)
+         VidsoftKeepDrawnLater(info, ram);   /* a band worker: once every band is drawn */
+      else
+         VidsoftKeepDrawn(info, ram);
+   }
+}
+
+static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+{
+   int y0 = -1, y1, last;
+   if (vidsoft_band_y0 < 0 && VidsoftBandTest() <= 0)
+   {
+      Vdp2DrawScrollBand(info, lines, regs, ram, color_ram, cell_data, 0, vdp2height, 1);
+      return;
+   }
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+   {
+      vdp2draw_struct band = *info;
+      Vdp2DrawScrollBand(&band, lines, regs, ram, color_ram, cell_data, y0, y1, last);
+      if (last)
+         *info = band;   /* the state the whole frame leaves */
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2745,10 +2864,15 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    }
 }
 
-static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+/* Draws the display lines [band_y0, band_y1) of a rotation screen, the earlier lines walked for
+   what they carry (the start coordinates, the coefficient table row, the line colour table
+   address, the line window addresses) and not drawn; as Vdp2DrawScrollBand. parameter is
+   rewritten as coefficients are read: each band starts from a copy of the frame's */
+static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
+                                            int band_y0, int band_y1, int last)
 {
    int i, j;
-   u8 *const winbuf = vidsoft_win_buf[info->titan_which_layer][0], *const rpbuf = vidsoft_win_buf[info->titan_which_layer][1];
+   u8 *const winbuf = vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][0], *const rpbuf = vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][1];
    const u8 *wintab = NULL, *rptab = NULL;
    int x, y;
    screeninfo_struct sinfo;
@@ -2787,10 +2911,17 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
          SetupScreenVars(info, &sinfo, info->PlaneAddr, regs);
 
-         for (j = 0; j < vdp2height; j++)
+         for (j = 0; j < vdp2height && j < band_y1; j++)
          {
             info->LoadLineParams(info, &sinfo, j, lines);
             ReadLineWindowClip(info->islinewindow, clip, &linewnd0addr, &linewnd1addr, ram, regs);
+            if (j < band_y0)
+            {
+               /* another band's line */
+               xmul += p->deltaXst;
+               ymul += p->deltaYst;
+               continue;
+            }
             wintab = (info->wctl & 0x2a) && rbg0width <= 1024 ? VidsoftWinTable(info->wctl, clip, j, rbg0width, winbuf) : NULL;
 
             if (!vdp2_x_hires && !info->isbitmap && info->colornumber == 1 && info->patternwh == 1 && info->cellw == 8 &&
@@ -2936,7 +3067,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
          }
       }
 
-      for (j = 0; j < rbg0height; j++)
+      for (j = 0; j < rbg0height && j < band_y1; j++)
       {
          if (p->deltaKAx == 0)
          {
@@ -2963,7 +3094,8 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             lineColorAddr = (T1ReadWord(ram, lineAddr) & 0x780) | p->linescreen;
             lineColor = Vdp2ColorRamGetColor(lineColorAddr, color_ram);
             lineAddr += lineInc;
-            TitanPutLineHLine(info->linescreen, j, COLSAT2YAB32(0x3F, lineColor));
+            if (j >= band_y0)
+               TitanPutLineHLine(info->linescreen, j, COLSAT2YAB32(0x3F, lineColor));
          }
 
          info->LoadLineParams(info, &sinfo, j, lines);
@@ -2971,6 +3103,10 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
          if (userpwindow)
             ReadLineWindowClip(isrplinewindow, rpwindow, &rplinewnd0addr, &rplinewnd1addr, ram, regs);
+
+         /* another band's line */
+         if (j < band_y0)
+            goto rot_next_line;
 
          wintab = (info->wctl & 0x2a) && rbg0width <= 1024 ? VidsoftWinTable(info->wctl, clip, j, rbg0width, winbuf) : NULL;
          rptab = userpwindow && rbg0width <= 1024 ? VidsoftWinTable(regs->WCTLD, rpwindow, j, rbg0width, rpbuf) : NULL;
@@ -3173,6 +3309,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
             Rbg0PutPixel(info, color, dot, i, j);
          }
+      rot_next_line:
          xmul += p->deltaXst;
          ymul += p->deltaYst;
          coefx = 0;
@@ -3196,20 +3333,53 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
       return;
    }
 
-   Vdp2DrawScroll(info, lines, regs, ram, color_ram, cell_data);
+   Vdp2DrawScrollBand(info, lines, regs, ram, color_ram, cell_data, band_y0, band_y1, last);
+}
+
+static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+{
+   int y0 = -1, y1, h, last;
+   if (vidsoft_band_y0 < 0 && VidsoftBandTest() <= 0)
+   {
+      Vdp2DrawRotationFPBand(info, parameter, lines, regs, ram, color_ram, cell_data, 0, INT_MAX, 1);
+      return;
+   }
+   h = vdp2height > rbg0height ? vdp2height : rbg0height;
+   while (VidsoftNextBand(h, &y0, &y1, &last))
+   {
+      vdp2draw_struct band = *info;
+      vdp2rotationparameterfp_struct bandp[2];
+      bandp[0] = parameter[0];
+      bandp[1] = parameter[1];
+      /* interlaced, the layer's lines are a field's (compositing reads row
+         y / 2 for display line y): the band's rows are half its lines */
+      const int r0 = vdp2_interlace ? y0 / 2 : y0;
+      const int r1 = last ? INT_MAX : vdp2_interlace ? y1 / 2 : y1;
+      Vdp2DrawRotationFPBand(&band, bandp, lines, regs, ram, color_ram, cell_data, r0, r1, last);
+      if (last)
+      {
+         /* the state the whole frame leaves (VidsoftKeepRotDrawn and the caller read it) */
+         *info = band;
+         parameter[0] = bandp[0];
+         parameter[1] = bandp[1];
+      }
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void Vdp2DrawBackScreen(void)
+/* The back screen's display lines [y0, y1) */
+static void Vdp2DrawBackScreenBand(int y0, int y1)
 {
    int i, j;
+   if (y1 > vdp2height)
+      y1 = vdp2height;
 
    // Only draw black if TVMD's DISP and BDCLMD bits are cleared
    if ((vidsoft_render_regs.TVMD & 0x8000) == 0 && (vidsoft_render_regs.TVMD & 0x100) == 0)
    {
       // Draw Black
-      for (j = 0; j < vdp2height; j++)
+      for (j = y0; j < y1; j++)
          TitanPutBackHLine(j, COLSAT2YAB32(0x3F, 0));
    }
    else
@@ -3229,7 +3399,8 @@ static void Vdp2DrawBackScreen(void)
       if (vidsoft_render_regs.BKTAU & 0x8000)
       {
          // Per Line
-         for (i = 0; i < vdp2height; i++)
+         scrAddr += 2 * y0;
+         for (i = y0; i < y1; i++)
          {
             dot = T1ReadWord(Vdp2Ram, scrAddr);
             scrAddr += 2;
@@ -3242,7 +3413,7 @@ static void Vdp2DrawBackScreen(void)
          // Single Color
          dot = T1ReadWord(Vdp2Ram, scrAddr);
 
-         for (j = 0; j < vdp2height; j++)
+         for (j = y0; j < y1; j++)
             TitanPutBackHLine(j, info.PostPixelFetchCalc(&info, COLSAT2YAB16(0x3f, dot)));
       }
    }
@@ -3250,7 +3421,8 @@ static void Vdp2DrawBackScreen(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void Vdp2DrawLineScreen(void)
+/* The line screen's display lines [y0, y1) */
+static void Vdp2DrawLineScreenBand(int y0, int y1)
 {
    u32 scrAddr;
    u16 color;
@@ -3268,11 +3440,14 @@ static void Vdp2DrawLineScreen(void)
       scrAddr = (vidsoft_render_regs.LCTA.all & 0x3FFFF) << 1;
 
    alpha = (vidsoft_render_regs.CCRLB & 0x1f) << 1;
+   if (y1 > vdp2height)
+      y1 = vdp2height;
 
    if (vidsoft_render_regs.LCTA.part.U & 0x8000)
    {
       /* per line */
-      for (i = 0; i < vdp2height; i++)
+      scrAddr += 2 * y0;
+      for (i = y0; i < y1; i++)
       {
          color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
          dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
@@ -3286,9 +3461,23 @@ static void Vdp2DrawLineScreen(void)
       /* single color, implemented but not tested... */
       color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
       dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
-      for (i = 0; i < vdp2height; i++)
+      for (i = y0; i < y1; i++)
          TitanPutLineHLine(1, i, COLSAT2YAB32(alpha, dot));
    }
+}
+
+static void Vdp2DrawBackScreen(void)
+{
+   int y0 = -1, y1, last;
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      Vdp2DrawBackScreenBand(y0, y1);
+}
+
+static void Vdp2DrawLineScreen(void)
+{
+   int y0 = -1, y1, last;
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      Vdp2DrawLineScreenBand(y0, y1);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -3883,7 +4072,11 @@ static void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    info.LoadLineParams = (void(*)(void *, void*, int, Vdp2*)) LoadLineParamsRBG0;
 
    Vdp2DrawRotationFP(&info, parameter, lines, regs, ram, color_ram, cell_data);
-   VidsoftKeepRotDrawn(&info, ram);
+   /* in band-major order, once every band is drawn: it records every row */
+   if (vidsoft_band_y0 < 0)
+      VidsoftKeepRotDrawn(&info, ram);
+   else if (vidsoft_band_y1 >= (vdp2height > rbg0height ? vdp2height : rbg0height))
+      VidsoftKeepRotDrawnLater(&info, ram);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -4132,6 +4325,15 @@ int VIDSoftInit(void)
    YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG2, VidsoftNbg2Thread, 0);
    YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG3, VidsoftNbg3Thread, 0);
    YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_SPRITE, VidsoftSpriteThread, 0);
+   if (VidsoftBandWorkers() > 0)
+   {
+      void VidsoftBandThread0(void *), VidsoftBandThread1(void *), VidsoftBandThread2(void *);
+      YabThreadStart(YAB_THREAD_VIDSOFT_BAND_0, VidsoftBandThread0, 0);
+      if (VidsoftBandWorkers() > 1)
+         YabThreadStart(YAB_THREAD_VIDSOFT_BAND_1, VidsoftBandThread1, 0);
+      if (VidsoftBandWorkers() > 2)
+         YabThreadStart(YAB_THREAD_VIDSOFT_BAND_2, VidsoftBandThread2, 0);
+   }
 
    return 0;
 }
@@ -4170,6 +4372,9 @@ void VIDSoftDeInit(void)
    YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG2);
    YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG3);
    YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_SPRITE);
+   YabThreadStop(YAB_THREAD_VIDSOFT_BAND_0);
+   YabThreadStop(YAB_THREAD_VIDSOFT_BAND_1);
+   YabThreadStop(YAB_THREAD_VIDSOFT_BAND_2);
    TitanStopThreads();
 
    if (getenv("YAB_VDP1_STATS"))
@@ -6951,7 +7156,14 @@ static INLINE void VidsoftSpritePut(struct PixelData **line, int priority, s32 x
    (*line)[x].meta = TitanPackMeta(priority, linescreen, info->titan_shadow_type, info->titan_shadow_enabled);
 }
 
-void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram)
+/* The sprite layer's display lines [band_y0, band_y1); the earlier lines are
+ * walked for what they carry (the line window addresses, the line's colour
+ * offset, which a line without registers of its own keeps from the line
+ * before, the framebuffer row in interlace and the Titan row). The sprite
+ * window mask is cleared by the caller: it is indexed by framebuffer
+ * position, any row of which a rotated framebuffer can reach from any line. */
+static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram,
+                                  int band_y0, int band_y1)
 {
    int i, i2;
    u16 pixel;
@@ -6972,11 +7184,6 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
    int fast = 0, xmode = 0, ccwin_on = 0;
    u8 winline[704], ccwin[704], ccline[704];
 #define SPRITE_POST(v) (post_calc == 0 ? (v) : post_calc == 1 ? DoColorOffset(&info, (v)) : info.PostPixelFetchCalc(&info, (v)))
-
-   if (sprite_window_enabled)
-   {
-      memset(spr_window_mask, 0, 704 * 512);
-   }
 
    // Figure out whether to draw vdp1 framebuffer or vdp2 framebuffer pixels
    // based on priority
@@ -7041,7 +7248,7 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
          VidsoftWindowLine(vdp2_regs->WCTLD >> 8, colorcalcwindow, 0, vdp2width, ccwin);
       }
 
-      for (i2 = start_line; i2 < vdp2height; i2 += line_increment)
+      for (i2 = start_line; i2 < vdp2height && i2 < band_y1; i2 += line_increment)
       {
          float framebuffer_readout_pos = 0;
          struct PixelData *sprite_line = NULL; // claimed on the first pixel written
@@ -7062,6 +7269,13 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
          else
          {
             y = i2;
+         }
+
+         /* another band's line */
+         if (i2 < band_y0)
+         {
+            output_y++;
+            continue;
          }
 
          if (fast)
@@ -7404,10 +7618,41 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
 }
 #undef SPRITE_POST
 
+void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram)
+{
+   int y0 = -1, y1, last;
+   /* in band order, once a frame before the bands */
+   if ((vdp2_regs->SPCTL & 0x10) && vidsoft_band_y0 < 0)
+      memset(spr_window_mask, 0, 704 * 512);
+   if (vidsoft_band_y0 < 0 && VidsoftBandTest() <= 0)
+   {
+      VidsoftDrawSpriteBand(vdp2_regs, spr_window_mask, vdp1_front_framebuffer, vdp2_ram, vdp1_regs, vdp2_lines, color_ram, 0, INT_MAX);
+      return;
+   }
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      VidsoftDrawSpriteBand(vdp2_regs, spr_window_mask, vdp1_front_framebuffer, vdp2_ram, vdp1_regs, vdp2_lines, color_ram, y0, y1);
+}
+
+
+/* The band workers' runs of lines (YAB_BAND_WORKERS) */
+static struct
+{
+   volatile int need[3], done[3];
+   int y0[3], y1[3];
+} vidsoft_bands;
+static int vidsoft_bands_pending;
 
 static void VidsoftWaitForLayerThreads(void)
 {
    YAB_PROF_BEGIN(PROF_WAIT_LAYERS);
+   if (vidsoft_bands_pending)
+   {
+      int k;
+      for (k = 0; k < vidsoft_bands_pending; k++)
+         YabFlagWait(&vidsoft_bands.done[k]);
+      vidsoft_bands_pending = 0;
+   }
+   VidsoftKeepDrawnPending();   /* the band workers' rows, recorded now */
    if (vidsoft_num_layer_threads > 0)
    {
       int layer;
@@ -7477,7 +7722,9 @@ void VIDSoftVdp2DrawEnd(void)
    VidsoftWaitForLayerThreads();
 
    vidsoft_composite_repeat_field = vdp2_interlace && vdp2_frame_number - vdp2_picture_frame != 1;
-   if (vidsoft_composite_async)
+   if (vidsoft_band_major_frame)
+      vidsoft_band_major_frame = 0;   /* composited band by band (VIDSoftVdp2DrawScreens) */
+   else if (vidsoft_composite_async)
       TitanRenderStart(dispbuffer);
    else
       TitanRender(dispbuffer);
@@ -7541,6 +7788,57 @@ int CanUseSpriteThread()
    
    return 1;
 }
+
+/* The layers' inputs for the bands of this frame (VIDSoftVdp2DrawScreens) */
+struct VidsoftBandInputs
+{
+   Vdp2 *lines, *regs;
+   u8 *ram, *cram;
+   struct CellScrollData *cells;
+   Vdp1 *vdp1regs;
+   int sprite_first;   /* the sprite layer was drawn whole first */
+};
+static struct VidsoftBandInputs vidsoft_band_in;
+
+/* Every layer of display lines [y0, y1), then the lines composited */
+static void VidsoftDrawBand(int y0, int y1)
+{
+   const struct VidsoftBandInputs *in = &vidsoft_band_in;
+   vidsoft_band_y0 = y0;
+   vidsoft_band_y1 = y1;
+   if (!vdp2_sprite_kept && !in->sprite_first &&
+       !(vdp1pixelsize == 1 && VidsoftDrawSprite8(in->regs, vdp1frontframebuffer, in->vdp1regs, in->lines, in->cram, vdp1width)))
+      VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
+   Vdp2DrawNBG0(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawNBG1(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawNBG2(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawNBG3(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawRBG0(in->lines, in->regs, in->ram, in->cram, in->cells);
+   TitanRenderBand(dispbuffer, y0, y1);
+   vidsoft_band_y0 = -1;
+}
+
+#define DECLARE_BAND_THREAD(NAME, W) \
+void NAME(void * data) \
+{ \
+   vidsoft_slot = W + 1; \
+   while (!YabThreadQuitting()) \
+   { \
+      if (YabFlagGet(vidsoft_bands.need[W])) \
+      { \
+         vidsoft_bands.need[W] = 0; \
+         YAB_PROF_TBEGIN(PROF_T_LAYERS); \
+         VidsoftDrawBand(vidsoft_bands.y0[W], vidsoft_bands.y1[W]); \
+         YAB_PROF_TEND(PROF_T_LAYERS); \
+         YabFlagSet(vidsoft_bands.done[W], 1); \
+         YabFlagNotify(); \
+      } \
+      YabThreadSleep(); \
+   } \
+}
+DECLARE_BAND_THREAD(VidsoftBandThread0, 0)
+DECLARE_BAND_THREAD(VidsoftBandThread1, 1)
+DECLARE_BAND_THREAD(VidsoftBandThread2, 2)
 
 #ifdef YAB_PROFILE
 void VIDSoftVdp2DrawScreensBody(void);
@@ -7624,6 +7922,61 @@ void VIDSoftVdp2DrawScreens(void)
    else
       VidsoftBuildPalette(Vdp2ColorRam);
 
+   if (VidsoftBandMajor() || (VidsoftBandWorkers() > 0 && vidsoft_num_layer_threads > 0))
+   {
+      const int h = vdp2height > rbg0height ? vdp2height : rbg0height;
+      struct VidsoftBandInputs *in = &vidsoft_band_in;
+      /* the inputs the layer threads would draw from (the snapshot, whose
+         colour RAM the frame's palette is built from), or the live ones */
+      const int snap = vidsoft_num_layer_threads > 0;
+      in->lines = snap ? vidsoft_thread_context.lines : Vdp2Lines;
+      in->regs = snap ? &vidsoft_thread_context.regs : &vidsoft_render_regs;
+      in->ram = snap ? vidsoft_thread_context.ram : Vdp2Ram;
+      in->cram = snap ? vidsoft_thread_context.color_ram : Vdp2ColorRam;
+      in->cells = snap ? vidsoft_thread_context.cell_scroll_data : cell_scroll_data;
+      if (snap)
+         vidsoft_thread_context.vdp1regs = *Vdp1Regs;
+      in->vdp1regs = snap ? &vidsoft_thread_context.vdp1regs : Vdp1Regs;
+      /* a layer whose window uses the sprite window can read its mask at any
+         row (a rotated framebuffer reaches any): then the sprite layer is drawn
+         first, whole; otherwise each band draws its own rows (the condition
+         under which the renderer without bands uses its sprite thread) */
+      in->sprite_first = !CanUseSpriteThread();
+      if (!vdp2_sprite_kept && in->sprite_first)
+         VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
+      if (vdp2_sprite_kept)
+      {
+         void Vdp2SpriteLayerKeepRows(void);
+         Vdp2SpriteLayerKeepRows();
+      }
+      TitanRenderBandsBegin();
+      vidsoft_band_major_frame = 1;
+      if (!VidsoftBandMajor())
+      {
+         /* runs of lines a multiple of 16 high (even: an interlaced frame's
+            two fields), one per worker */
+         const int w = VidsoftBandWorkers(), run = ((h + w - 1) / w + 15) & ~15;
+         int k;
+         for (k = 0; k < w; k++)
+         {
+            vidsoft_bands.y0[k] = k * run;
+            vidsoft_bands.y1[k] = (k + 1) * run;
+            vidsoft_bands.done[k] = 0;
+            YabFlagSet(vidsoft_bands.need[k], 1);
+            YabThreadWake(YAB_THREAD_VIDSOFT_BAND_0 + k);
+         }
+         vidsoft_bands_pending = w;
+      }
+      else
+      {
+         const int n = VidsoftBandTest();
+         int y0;
+         for (y0 = 0; y0 < h; y0 += n)
+            VidsoftDrawBand(y0, y0 + n);
+      }
+      return;
+   }
+
    //draw vdp2 sprite layer on a thread if sprite window is not enabled
    if (vdp2_sprite_kept)
       ; /* nothing it reads changed: its lines stay (vdp2.c) */
@@ -7691,6 +8044,8 @@ void VIDSoftVdp2DrawScreen(int screen)
 
 void VIDSoftVdp2SetResolution(u16 TVMD)
 {
+   if (vidsoft_bands_pending)   /* the band workers draw at the old one */
+      VidsoftWaitForLayerThreads();
    /* the picture being composited is the old size's */
    VIDSoftCompositeFinish();
    // This needs some work

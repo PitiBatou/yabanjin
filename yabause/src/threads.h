@@ -47,6 +47,9 @@ enum {
    YAB_THREAD_VIDSOFT_PRIORITY_4,
    YAB_THREAD_VIDSOFT_LAYER_SPRITE,
    YAB_THREAD_VIDSOFT_VDP1B,
+   YAB_THREAD_VIDSOFT_BAND_0,
+   YAB_THREAD_VIDSOFT_BAND_1,
+   YAB_THREAD_VIDSOFT_BAND_2,
    YAB_NUM_THREADS      // Total number of subthreads
 };
 
@@ -67,6 +70,8 @@ int YabThreadStart(unsigned int id, void (*func)(void *), void *arg);
 // after this call (Linux; 0 = same priority as the emulation thread).
 // YAB_WORKER_NICE in the environment overrides it.
 void YabThreadSetWorkerNice(int nice);
+// YabThreadCpuCount: the CPUs online, 0 where it isn't known
+int YabThreadCpuCount(void);
 
 // YabThreadSelfId:  The calling thread's YAB_THREAD_* ID, or -1 (the
 // emulation thread, frontend threads).

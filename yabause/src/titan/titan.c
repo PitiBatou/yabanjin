@@ -1132,14 +1132,18 @@ static void TitanRenderAll(pixel_t * dispbuffer, int async);
 void TitanRender(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderAll(dispbuffer, 0); YAB_PROF_END(PROF_TITAN); }
 void TitanRenderStart(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderAll(dispbuffer, 1); YAB_PROF_END(PROF_TITAN); }
 
-static void TitanRenderAll(pixel_t * dispbuffer, int async)
+/* The frame's compositing setup: the registers, whether the simplified path
+   applies (returned), the layers' priorities and the active layers, those
+   written this frame or, with all_layers, every layer (one with nothing
+   written reads as empty rows). -1: nothing to composite with. */
+static int TitanRenderSetup(int all_layers)
 {
    int can_use_simplified_rendering = 1;
    int i;
 
    if (!tt_context.inited || (!tt_context.trans))
    {
-      return;
+      return -1;
    }
    TitanReadRenderRegs(tt_render_regs);
    tt_render_regs_valid = 1;
@@ -1179,8 +1183,35 @@ static void TitanRenderAll(pixel_t * dispbuffer, int async)
 
    tt_context.num_active_layers = 0;
    for (i = TITAN_SPRITE; i >= 0; i--)
-      if (tt_context.layer_dirtied[i])
+      if (all_layers || tt_context.layer_dirtied[i])
          tt_context.active_layers[tt_context.num_active_layers++] = i;
+   return can_use_simplified_rendering;
+}
+
+/* Band-major compositing (vidsoft.c, YAB_BAND_MAJOR): the frame's setup once,
+   before any band is drawn, so with every layer active; then each band's
+   lines as soon as its layers are drawn */
+static int titan_band_simplified = -1;
+void TitanRenderBandsBegin(void)
+{
+   titan_band_simplified = TitanRenderSetup(1);
+}
+void TitanRenderBand(pixel_t * dispbuffer, int start_line, int end_line)
+{
+   if (titan_band_simplified < 0)
+      return;
+   if (end_line > tt_context.vdp2height)
+      end_line = tt_context.vdp2height;
+   if (start_line < end_line)
+      TitanRenderSimplifiedCheck(dispbuffer, start_line, end_line, titan_band_simplified);
+}
+
+static void TitanRenderAll(pixel_t * dispbuffer, int async)
+{
+   int can_use_simplified_rendering = TitanRenderSetup(0);
+
+   if (can_use_simplified_rendering < 0)
+      return;
 
    if (vidsoft_num_priority_threads > 0)
    {

@@ -53,6 +53,13 @@ int VidsoftKeepRot(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, scr
                    fixed32 Xs, fixed32 Ys, Vdp2 *regs, u8 *ram, const u8 *wintab, int j);
 /* From Vdp2DrawRBG0 after the rotation draw: note what the drawn rows read */
 void VidsoftKeepRotDrawn(vdp2draw_struct *info, u8 *ram);
+
+/* A band worker's last band of a layer: VidsoftKeepDrawn or
+   VidsoftKeepRotDrawn with this draw state once every band is drawn, which
+   VidsoftKeepDrawnPending runs (after the workers are waited for) */
+void VidsoftKeepDrawnLater(vdp2draw_struct *info, u8 *ram);
+void VidsoftKeepRotDrawnLater(vdp2draw_struct *info, u8 *ram);
+void VidsoftKeepDrawnPending(void);
 /* vidsoft.c: the tile lookup of a rotated line at (x, y), as the pixel loop does it */
 void VidsoftRotLookup(vdp2draw_struct *info, screeninfo_struct *sinfo, Vdp2 *regs, u8 *ram, int x, int y);
 
