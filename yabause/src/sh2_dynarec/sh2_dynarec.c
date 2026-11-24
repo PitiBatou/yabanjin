@@ -9133,6 +9133,14 @@ int sh2_recompile_block(int addr)
       if(rt1[i]==TBIT||rt2[i]==TBIT)
         if(!srloaded&&rt1[i]!=SR&&rt2[i]!=SR)
           {srloaded=1;load_regs(regs[i].regmap_entry,regs[i].regmap,SR,SR,SR);}
+      // A delayed conditional branch runs a MAC.L or MAC.W in its delay slot after the test, with
+      // MACL and MACH where the branch's map puts them (load_regs_moved finds them there and loads
+      // nothing). The MAC reads them without naming them as sources, so they are loaded here as
+      // complex_assemble loads them. Every way in passes here: the fall-through, a branch to the
+      // branch, and the return from its cycle-count stub, after which the register held whatever
+      // the C code left (Virtua Fighter 2's slave added its products to a host address).
+      if(itype[i]==SJUMP&&itype[i+1]==COMPLEX&&(opcode[i+1]|4)==4&&opcode2[i+1]==15)
+        load_regs(regs[i].regmap_entry,regs[i].regmap,MACL,MACH,MACH);
       address_generation(i,&regs[i],regs[i].regmap_entry);
       load_consts(regmap_pre[i],regs[i].regmap,i);
       if(itype[i]==RJUMP||itype[i]==UJUMP||itype[i]==SJUMP)
