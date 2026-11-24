@@ -1087,6 +1087,17 @@ void ll_add_nodup(struct ll_entry **head,int vaddr,void *addr)
   ll_add(head,vaddr,addr);
 }
 
+// ll_add_nodup for a clean entry point, with the source range of its block
+static void ll_add_nodup_bounds(struct ll_entry **head,int vaddr,void *addr,pointer bstart,pointer bend)
+{
+  struct ll_entry *ptr;
+  for(ptr=*head;ptr!=NULL;ptr=ptr->next)
+    if(ptr->vaddr==vaddr) return;
+  ll_add(head,vaddr,addr);
+  (*head)->bstart=bstart;
+  (*head)->bend=bend;
+}
+
 // Check if an address is already compiled
 // but don't return addresses which are about to expire from the cache
 void *check_addr(u32 vaddr)
@@ -1331,6 +1342,77 @@ void invalidate_blocks(u32 firstblock,u32 lastblock)
   memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
   #endif
 }
+// A store changed a word of compiled code (Burning Rangers rewrites single
+// instructions of its 3D routines, neg and nop, bt and bf, about 30 times a
+// frame): only the blocks whose source holds the word are taken out, their
+// clean entry points, hash entries and the links into them. The page stays
+// protected and its other blocks clean; invalidating it whole left every
+// block of the page entered through its source check until it was cleaned
+// again. Returns 0 (nothing done) when an entry point lacks its range.
+static int invalidate_word(u32 addr)
+{
+  u32 a=addr&0xDFFFFFFF, wp=a>>12, b, removed[64];
+  pointer host;
+  int nremoved=0, k;
+  if(a>=0x6000000&&a<0x8000000) host=(pointer)HighWram+(a&0xFFFFF);
+  else if(a>=0x200000&&a<0x300000) host=(pointer)LowWram+(a&0xFFFFF);
+  else return 0;
+  // a block starts at most two pages before the word (MAXBLOCK, invalidate_blocks)
+  for(b=wp>=2?wp-2:0;b<=wp;b++) {
+    struct ll_entry *e;
+    u32 pg=b&0xDFFFF;
+    if(pg>1024) pg=1024+(pg&1023);
+    for(e=jump_in[pg];e!=NULL;e=e->next)
+      if(!e->bend) return 0;
+  }
+  for(b=wp>=2?wp-2:0;b<=wp;b++) {
+    struct ll_entry **pp;
+    u32 pg=b&0xDFFFF;
+    if(pg>1024) pg=1024+(pg&1023);
+    pp=&jump_in[pg];
+    while(*pp) {
+      struct ll_entry *e=*pp;
+      if(host>=e->bstart&&host<e->bend) {
+        if(nremoved==64) return -1; // too many to track: the caller takes the pages whole
+        removed[nremoved++]=e->vaddr;
+        remove_hash(e->vaddr);
+        *pp=e->next;
+        free(e);
+      }
+      else pp=&e->next;
+    }
+  }
+  // the links made into the entry points taken out
+  for(k=0;k<nremoved;k++) {
+    struct ll_entry **pp;
+    u32 pg=(removed[k]&0xDFFFFFFF)>>12;
+    if(pg>1024) pg=1024+(pg&1023);
+    pp=&jump_out[pg];
+    while(*pp) {
+      struct ll_entry *e=*pp;
+      if(e->vaddr==removed[k]) {
+        pointer host_addr=(pointer)kill_pointer(e->addr);
+        #if defined(__arm__) || defined(__aarch64__)
+          needs_clear_cache[(host_addr-(pointer)BASE_ADDR)>>17]|=1<<(((host_addr-(pointer)BASE_ADDR)>>12)&31);
+        #endif
+        *pp=e->next;
+        free(e);
+      }
+      else pp=&e->next;
+    }
+  }
+  #if defined(__arm__) || defined(__aarch64__)
+    if(nremoved) do_clear_cache();
+  #endif
+  #ifdef USE_MINI_HT
+  if(nremoved) {
+    memset(mini_ht_master,-1,sizeof(mini_ht_master));
+    memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
+  }
+  #endif
+  return 1;
+}
+
 // Writes a frame to the data words of a page holding code that are let
 // through, trapped, before the page is invalidated
 #define INVALIDATE_PAGE_WRITES 1024
@@ -1361,8 +1443,13 @@ void invalidate_addr(u32 addr)
   //printf("invalidate_count: %d\n",invalidate_count);
   //printf("invalidate_addr(%x)\n",addr);
   //invalidate_block(addr>>12);
-  invalidate_blocks(addr>>12,addr>>12);
-  assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));
+  // A changed code word takes out only the blocks holding it (it stays marked:
+  // other blocks may hold it too); a data word past its page's limit, or a
+  // page with an entry lacking its range, takes the pages whole
+  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)||invalidate_word(addr)<=0) {
+    invalidate_blocks(addr>>12,addr>>12);
+    assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));
+  }
   
   // Keep track of recent writes that invalidated the cache, so we don't
   // attempt constant propagation in areas that are frequently written
@@ -1458,7 +1545,7 @@ void clean_blocks(u32 page)
               inv_debug("INV: Restored %x (%x/%x)\n",head->vaddr, (int)(pointer)head->addr, (int)(pointer)clean_addr);
               //printf("page=%x, addr=%x\n",page,head->vaddr);
               //assert(head->vaddr>>12==(page|0x80000));
-              ll_add_nodup(jump_in+page,head->vaddr,clean_addr);
+              ll_add_nodup_bounds(jump_in+page,head->vaddr,clean_addr,start,end);
               ht_bin=hash_table[ht_index(head->vaddr)];
               if(ht_bin[0]==head->vaddr) {
                 ht_bin[1]=(pointer)clean_addr; // Replace existing entry
@@ -9234,7 +9321,7 @@ int sh2_recompile_block(int addr)
         // the range do_dirty_stub's stub checks: the source's words, whole
         ll_add_dirty(jump_dirty+page,vaddr,(void *)out,(pointer)source&~3,((pointer)source+slen*2+2)&~3);
         entry_point=do_dirty_stub(i);
-        ll_add_nodup(jump_in+page,vaddr,(void *)entry_point);
+        ll_add_nodup_bounds(jump_in+page,vaddr,(void *)entry_point,(pointer)source&~3,((pointer)source+slen*2+2)&~3);
         if((itype[i]==CJUMP||itype[i]==SJUMP)&&ccstub_return[i]) set_jump_target(ccstub_return[i],entry_point);
 
         // If there was an existing entry in the hash table,
