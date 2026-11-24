@@ -1113,12 +1113,17 @@ void *check_addr(u32 vaddr)
   struct ll_entry *head;
   u32 page;
   pointer *ht_bin=hash_table[ht_index(vaddr)];
+  // Not a block the expiry is about to free (within three eighths of the
+  // buffer ahead of the code being written): the distance is taken in 32
+  // bits, as in the other lookups, where the shift drops everything above
+  // the buffer's size. No branch is linked to a block whose incoming links
+  // are already cut.
   if(ht_bin[0]==vaddr) {
-    if(((ht_bin[1]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
+    if((((u32)ht_bin[1]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
       if(isclean(ht_bin[1])) return (void *)ht_bin[1];
   }
   if(ht_bin[2]==vaddr) {
-    if(((ht_bin[3]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
+    if((((u32)ht_bin[3]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
       if(isclean(ht_bin[3])) return (void *)ht_bin[3];
   }
   page=(vaddr&0xDFFFFFFF)>>12;
@@ -4339,6 +4344,7 @@ void do_cc(int i,signed char i_regmap[],int *adj,int addr,int taken,int invert)
 void do_ccstub(int n)
 {
   int i;
+  int target=-1; // the host register a register jump's address is in
   literal_pool(256);
   assem_debug("do_ccstub %x\n",start+stubs[n][4]*2);
   set_jump_target(stubs[n][1],(pointer)out);
@@ -4382,6 +4388,7 @@ void do_ccstub(int n)
         r=get_reg(branch_regs[i].regmap,RTEMP);
       }
       emit_writeword(r,slave?(pointer)&slave_pc:(pointer)&master_pc);
+      target=r;
     }
     else {printf("Unknown branch type in do_ccstub\n");exit(1);}
   }
@@ -4400,11 +4407,12 @@ void do_ccstub(int n)
   if(stubs[n][6]==TAKEN) {
     if(internal_branch(ba[i]))
       load_needed_regs(branch_regs[i].regmap,regs[(ba[i]-start)>>1].regmap_entry);
-    else if(itype[i]==RJUMP) {
-      if(get_reg(branch_regs[i].regmap,RTEMP)>=0)
-        emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,get_reg(branch_regs[i].regmap,RTEMP));
-      else
-        emit_loadreg(rs1[i],get_reg(branch_regs[i].regmap,rs1[i]));
+    else if(itype[i]==RJUMP&&target>=0) {
+      // The address comes back in the register it was saved from, the one
+      // the jump after this stub reads (not RTEMP's, which an earlier BRAF,
+      // BSRF or RTE of the block can leave mapped). A jump to a constant
+      // address needs no register.
+      emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,target);
     }
   }else if(stubs[n][6]==NOTTAKEN) {
     if(i<slen-2) load_needed_regs(branch_regs[i].regmap,regmap_pre[i+2]);
@@ -5487,6 +5495,10 @@ void system_assemble(int i,struct regstat *i_regs)
     unsigned int hr;
     u32 reglist=0;
     assert(opcode[i]==12); // TRAPA
+    // The cycle count is none of TRAPA's rs1-rs3 (SR, VBR and R15): the loads
+    // before this leave it out, and after a DIV1 or MAC, which free every
+    // register, its host register holds something else until read back here.
+    if(i_regs->regmap_entry[HOST_CCREG]!=CCREG) emit_loadreg(CCREG,HOST_CCREG);
     t=get_reg(i_regs->regmap,-1);
     b=get_reg(i_regs->regmap,VBR);
     sr=get_reg(i_regs->regmap,SR);
@@ -7845,6 +7857,11 @@ int sh2_recompile_block(int addr)
           //  if(!bt[(constaddr-start)>>1]) printf("oops: %x\n",constaddr);
           //assert(bt[(constaddr-start)>>1]);
         }
+        // The first pass keeps its constants across a skipped constant pool
+        // and across branch targets. Where this pass finds none, the jump is
+        // assembled as one to an unknown address, and the liveness passes do
+        // not go by the first pass's target either: what a subroutine writes
+        // would count as dead.
         else ba[i]=-1;
       }
     }
