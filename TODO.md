@@ -90,6 +90,17 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
 - PAL: a few PAL-only discs in the test set.
+- ST-V, Sega's arcade Saturn (Bap, 2026-11-25; after the VDP2 check's merge). Model: Mednafen
+  1.32.1 (GPL-2.0-or-later, portable with credit): `ss/cart/stv.cpp`, `ss/stvio.cpp` and
+  `db.cpp`'s `STVGI` table (each game's ROM files and layout, controls). Core side: MAME-style zips
+  (junzip.c is in the tree), the ROMs where the cartridge slot is, the I/O board where the CD block
+  is (coins, Start, Test, Service, 3 or 6 buttons), the 93C46 EEPROM as the game's save, the ST-V
+  BIOS (`epr-20091.ic8` for Japan), and no disc assumed (`libretro.c`'s loading, the product-code
+  lists). Mednafen's 39 games without a protection chip first (Cotton Boomerang, Funky Head Boxers,
+  Guardian Force, Final Arch, Suiko Enbu...); the 315-5881 and 315-5838 chips (Astra SuperStars,
+  Final Fight Revenge, Decathlete) later, from MAME and MiSTer's RTL (`rtl/Saturn/STV/`). Needs
+  MAME-format romsets and the ST-V BIOS from Bap (FBNeo has no ST-V); RikuGame's side is a shelf
+  or a place under Arcade, the coin, Test and Service buttons, names and box art.
 
 ## The fork, open
 
