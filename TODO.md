@@ -45,12 +45,15 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   Die Hard Trilogy's loading screen, Waku Waku 7's select music over the voice, loads in play.
 - **Waku Waku 7:** shadows flicker at a fight's start (the game alternates frames; the device's
   pacing breaks it); its voices brighter than Beetle Saturn's (recheck with the per-sample model).
-- **Burning Rangers:** slow in big scenes (Bap: mission 1's second room, the hangar). The hangar
-  from the mission 1 state at 1.104 GHz: 14.6 ms a frame with 741b81a2 (no fires), 17.1 with the
-  fires drawn (f5195737): their layer's blend about 0.75 ms, the recompiler's invalidations and the
-  game's code about 1.1, the VDP1 timing model 0.4, the framebuffer copy 0.16. Before the fires, the
-  timing model already took 2.4 ms and invalidations 2.8: the places to cut. Both averages are
-  under the 16.7 ms budget: frame by frame, and the room's speed against Mednafen, still to look at.
+- **Burning Rangers:** its game speed in mission 1's hangar is near Mednafen's now (29.7 new pictures
+  a second against 31.2; NOTES.md, Games). Its main thread there (13 ms a frame at 1.104 GHz): the
+  sound queue's drains 11 %, its self-modifying code (branch `drc-reprotect2`), a timed list drawn
+  at its end on the emulation thread (Vdp1TimeFinish, 6 %).
+- **Recompiler, RTE's delay slot:** the slot runs before SR is popped (rjump_assemble), the chip and
+  Mednafen pop first. Marvel vs. SF has seven RTEs with `rotl r14` in the slot (0x06018F38,
+  0x0601931A, 0x0601963A, 0x06019658, 0x06019698, 0x060196BA, 0x060196D8): the T it sets is lost
+  to the popped SR. Builds with assertions stop there (sh2_recompile_block's RJUMP case); release
+  builds skip the check.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.
@@ -64,7 +67,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 ## Speed, open
 
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
-- Dirty blocks reached by indirect jumps: branch `reprotect`, to time on the device.
+- Dirty blocks reached by indirect jumps: branch `reprotect` (b4d4ca41), now on `drc-reprotect2` with
+  the cached dirty bounds and the per-block invalidation, to time on the device.
+- The band workers' losses (Duke Nukem 3D, Quake +1.5-1.8 %, Radiant Silvergun +2.6 %): the
+  emulation thread's waits for the sound thread with seven busy threads (NOTES.md, Speed).
 - Stores of unchanged values into pages holding code: branch `drc-same-store` (05d9d752, on
   experimental of 2026-11-24), the 98 games under QEMU as experimental, to time on the device
   (Marvel vs. SF: 15,900 a frame).
@@ -73,15 +79,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   of shifts, MUL, PEA and TRAP, address errors, reset), by hand with credit, checked by the 98
   games' sound under QEMU. Moira (MIT, C++, vAmiga's core) parked: the 68K costs 0.2 ms a frame,
   and its bus-exact timing would matter only with the 68K and the SCSP sharing sound RAM modelled.
-- The banded renderer (the review's speed item 4), branch `vdp2-banded`: every layer drawn and
-  composited a band of lines at a time (aaa080db), by up to three band workers
-  (YAB_BAND_WORKERS=N, c5d5d411), with line reuse (f02c355f); the 98 games under QEMU as the
-  renderer without bands. On the ARC-S at 1.104 GHz without line reuse (2026-11-23), three workers beat
-  two in 9 of 12 games and the shipped renderer in Panzer Dragoon Saga (8.62 -> 6.97 ms a frame),
-  Fighters Megamix, Burning Rangers and Sega Rally, lost where line reuse carries it (VF2 10.07 ->
-  12.03, Radiant Silvergun 8.38 -> 9.73) and in the VDP1-heavy Duke Nukem 3D and Quake (6.6 -> 7.3,
-  where two workers do better). Next: the same twelve with line reuse on the workers; then whether
-  to ship it, with how many workers, and fewer when VDP1 draws heavily.
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
 - Fast forward: frameskip 'auto' in TortOS's Saturn profile.
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).

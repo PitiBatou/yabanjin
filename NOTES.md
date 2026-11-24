@@ -284,14 +284,20 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   62bdc053. The wait for the layer threads and the layers' 3.4 MB through RAM stay: what the banded
   renderer would remove. A first try split 448 interlaced lines between three threads at odd lines
   and drew the second band from the wrong field's rows: each job's lines are now even.
-- **The banded renderer, step 1 (branch `vdp2-banded`):** scroll and rotation screens draw a range of
-  display lines, the earlier lines walked for what they carry (line scroll, line windows, Titan rows;
-  rotation start coordinates, coefficient row, line colour address). YAB_BAND_TEST=16 draws every
-  such screen in 16-line bands one after another. Under QEMU the scroll screens draw the same
-  pictures as the whole frame (12 games); with the rotation screens 18 of 19 games match, and Panzer
-  Dragoon Saga differs in column 0 of each band's first line (rows 128, 144, 160; 1-3 pixels): pixel
-  0 reads state the line before leaves, which a walked line doesn't (the tile lookup, by the look of
-  it). The walk is the scaffolding: band workers would start from each band's state, worked out once.
+- **The banded renderer (merged 2026-11-24, fed264d5; three workers by default on four or more
+  CPUs):** each band worker draws every layer of a run of lines and composites it while the
+  emulation goes on, in place of the layer threads' whole layers and the compositing at VBlank-IN;
+  line reuse in the workers. The 98 games' pictures under QEMU as the renderer without bands. On the
+  ARC-S at 1.104 GHz, two runs each, ms a frame without workers / with three: Panzer Dragoon Saga
+  8.49/6.61, Metal Slug 6.26/5.59, Fighters Megamix 7.46/6.84, Virtua Fighter 2 9.76/9.29, Grandia
+  9.70/9.31, Burning Rangers 7.33/7.08, Sega Rally 6.94/6.81, Daytona 7.96/7.93, Panzer Dragoon II
+  7.13/7.16, Duke Nukem 3D 6.59/6.69, Quake 6.58/6.70, Radiant Silvergun 8.35/8.55 (the twelve -4.3
+  %). Where it loses, the emulation thread waits longer for the sound thread with seven busy threads
+  on four cores (Duke's drains 2.2 -> 2.7 ms a frame, profile build). Tried and dropped: the workers
+  at nice 19 (as at nice 10), as SCHED_IDLE (-3.8 %: Duke and Quake -4 %, Radiant Silvergun +5.6 %),
+  two workers (no gain). The first device runs lost 7-12 % in Duke, Quake and Grandia: with the
+  sprite window on in SPCTL, the emulation thread drew the whole sprite layer first, which only a
+  layer whose window uses it needs (3cd42738).
 - **Master and slave sharing compiled code (the review's speed item 3), measured 2026-11-23:** a
   core counting each block compiled per CPU (under QEMU, the bench's runs): the slave compiles 15-178
   blocks, the master 950-1,340; blocks compiled for both, 4-8 in Fighters Megamix, Burning Rangers,
@@ -424,6 +430,18 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   decided after it, so the fires were added over the frame before last (a doubled HUD). Deciding
   the erase inside the frame start instead lost World Series Baseball's (it clears VBE in its
   VBlank-OUT interrupt, before its deferred frame start): the 98-game bench caught it.
+- **Burning Rangers slow in mission 1's second room** (Bap, 2026-11-23; 523dda8a, 2026-11-24). The
+  game itself ran slow there, not the device. From the same moment (the game's timer at 6.75 s; the
+  card's save, profile 1), up held for 600 frames: our core showed 22.3 new pictures a second and
+  the timer gained 7.8 s; Mednafen 31.2 and 9.7 s. With the VDP1 timing model off, 29.7. The model
+  read a command's coordinates as 16 bits: the fire sprites' junk Y bits (98aca03e) made each a quad
+  thousands of lines high, and the game waited for lists the chip ends far sooner. Read as the chip
+  does (13-bit corners and clips, 11-bit local origin): 29.7 pictures a second, the timer at 11.70 s
+  after 300 frames (Mednafen 11.45). On the ARC-S at 1.104 GHz the hangar takes 13.05 ms a frame
+  against 17.35 (the model's walk 11 % of the main thread -> 0.7 %), with more of the game's frames
+  drawn. A first comparison from boot started apart: the fixed-frame script reached the data select
+  two seconds earlier in our core and its later presses went back to the title; no sign of slower
+  loading.
 - **Assault Suit Leynos 2's mech that never walked** (Bap, Android and ARC-S; fixed 2026-11-24,
   56451561). The pad reached the game; from a mission state the interpreter walked and the
   recompiler didn't, whichever core had made the state, so the recompiler ran something wrong. The
