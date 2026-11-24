@@ -117,7 +117,8 @@ static unsigned players = 7;
 static bool all_devices_ready = false;
 
 // disk swapping
-#define M3U_MAX_FILE 5
+/* The longest Saturn sets known have 4 discs (Panzer Dragoon Saga, Enemy Zero, Riven) */
+#define M3U_MAX_FILE 8
 static char disk_paths[M3U_MAX_FILE][PATH_MAX];
 static char disk_labels[M3U_MAX_FILE][PATH_MAX];
 static struct retro_disk_control_callback retro_disk_control_cb;
@@ -1442,31 +1443,36 @@ static bool read_m3u(const char *file)
       return false;
    }
 
-   while (fgets(line, sizeof(line), f) && disk_total <= M3U_MAX_FILE)
+   /* One disc a line, relative to the playlist's folder or absolute, quotes
+      around it allowed; comment ('#') and blank lines skipped. Lines past
+      M3U_MAX_FILE discs are left out. */
+   while (fgets(line, sizeof(line), f))
    {
-      if (line[0] == '#')
+      char *p = line;
+      size_t len;
+
+      line[strcspn(line, "\r\n")] = '\0';
+      if (p[0] == '#')
+         continue;
+      if (p[0] == '"')
+         p++;
+      len = strlen(p);
+      if (len > 0 && p[len - 1] == '"')
+         p[--len] = '\0';
+      if (len == 0)
          continue;
 
-      char *carriage_return = strchr(line, '\r');
-      if (carriage_return)
-         *carriage_return = '\0';
-
-      char *newline = strchr(line, '\n');
-      if (newline)
-         *newline = '\0';
-
-      if (line[0] == '"')
-         memmove(line, line + 1, strlen(line));
-
-      if (line[strlen(line) - 1] == '"')
-         line[strlen(line) - 1]  = '\0';
-
-      if (line[0] != '\0')
+      if (disk_total >= M3U_MAX_FILE)
       {
-         snprintf(disk_paths[disk_total], sizeof(disk_paths[disk_total]), "%s%c%s", g_roms_dir, slash, line);
-         fill_pathname(disk_labels[disk_total], path_basename(disk_paths[disk_total]), "", sizeof(disk_labels[disk_total]));
-         disk_total++;
+         log_cb(RETRO_LOG_WARN, "m3u: more than %d discs, \"%s\" and after left out\n", M3U_MAX_FILE, p);
+         break;
       }
+      if (path_is_absolute(p))
+         snprintf(disk_paths[disk_total], sizeof(disk_paths[disk_total]), "%s", p);
+      else
+         snprintf(disk_paths[disk_total], sizeof(disk_paths[disk_total]), "%s%c%s", g_roms_dir, slash, p);
+      fill_pathname(disk_labels[disk_total], path_basename(disk_paths[disk_total]), "", sizeof(disk_labels[disk_total]));
+      disk_total++;
    }
 
    fclose(f);
@@ -1940,7 +1946,10 @@ bool retro_load_game(const struct retro_game_info *info)
       }
       else if (!have_bios)
       {
+         /* Changing discs goes through the real BIOS's disc check */
+         struct retro_message msg = { "Multi-disc games (.m3u) need the Saturn BIOS in the BIOS folder.", 60 * 10 };
          log_cb(RETRO_LOG_ERROR, "Aborting, you don't have a real bios, but it is required for m3u support\n");
+         environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
          return false;
       }
       else
@@ -2070,6 +2079,7 @@ void retro_unload_game(void)
 	 * empty disc list: retro_load_game appends to it and boots disk_index */
 	disk_total = 0;
 	disk_index = 0;
+	disk_tray_open = false;
 }
 
 unsigned retro_get_region(void)
