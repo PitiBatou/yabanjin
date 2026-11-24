@@ -1401,14 +1401,23 @@ static int invalidate_word(u32 addr)
       else pp=&e->next;
     }
   }
+  if(!nremoved) {
+    // No clean block holds the word (its blocks are dirty, entered through
+    // their source check): it is unmarked, and its next writes count as data.
+    // A block restored later (get_addr, clean_blocks) marks its words again.
+    // Without this, a game writing a variable in a block's constant pool
+    // (X-Men vs. SF) searched these lists on every write.
+    u32 index=a;
+    if(index>4194304) index=(a|0x400000)&0x7fffff;
+    cached_code_words[index>>5]&=~(1<<((index>>2)&7));
+    return 1;
+  }
   #if defined(__arm__) || defined(__aarch64__)
-    if(nremoved) do_clear_cache();
+    do_clear_cache();
   #endif
   #ifdef USE_MINI_HT
-  if(nremoved) {
-    memset(mini_ht_master,-1,sizeof(mini_ht_master));
-    memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
-  }
+  memset(mini_ht_master,-1,sizeof(mini_ht_master));
+  memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
   #endif
   return 1;
 }
@@ -1418,6 +1427,20 @@ static int invalidate_word(u32 addr)
 #define INVALIDATE_PAGE_WRITES 1024
 u32 invalidate_frame;
 static u32 invalidate_page_frame[2048], invalidate_page_count[2048];
+
+// Code words a frame a page may take out block by block (Burning Rangers'
+// rewrites: up to about 36), past which the page is taken whole
+#define INVALIDATE_WORD_LIMIT 64
+static u32 invalidate_word_frame[2048], invalidate_word_count[2048];
+static int invalidate_word_quota(u32 index)
+{
+  u32 page=(index>>12)&2047;
+  if(invalidate_word_frame[page]!=invalidate_frame) {
+    invalidate_word_frame[page]=invalidate_frame;
+    invalidate_word_count[page]=0;
+  }
+  return invalidate_word_count[page]++<INVALIDATE_WORD_LIMIT;
+}
 
 void invalidate_addr(u32 addr)
 {
@@ -1444,9 +1467,10 @@ void invalidate_addr(u32 addr)
   //printf("invalidate_addr(%x)\n",addr);
   //invalidate_block(addr>>12);
   // A changed code word takes out only the blocks holding it (it stays marked:
-  // other blocks may hold it too); a data word past its page's limit, or a
-  // page with an entry lacking its range, takes the pages whole
-  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)||invalidate_word(addr)<=0) {
+  // other blocks may hold it too), up to INVALIDATE_WORD_LIMIT times a frame in
+  // a page; a data word past its page's limit, a page past that one, or a page
+  // with an entry lacking its range, takes the pages whole
+  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)||!invalidate_word_quota(index)||invalidate_word(addr)<=0) {
     invalidate_blocks(addr>>12,addr>>12);
     assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));
   }
