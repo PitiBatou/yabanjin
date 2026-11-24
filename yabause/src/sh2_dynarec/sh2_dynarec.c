@@ -5529,7 +5529,9 @@ void system_assemble(int i,struct regstat *i_regs)
     // r15 is lowered by this instruction, so the dirty set before it may not
     // list it: the handler would start with the old stack pointer.
     emit_storereg(15,st);
-    emit_movimm(start+i*2+2,sr);
+    // TRAPA saves the address of the next instruction, an invalid opcode its
+    // own (SH7604 hardware manual, 4.5.4)
+    emit_movimm(start+i*2+((source[i]&0xFF00)==0xC300?2:0),sr);
     emit_addimm(b,imm[i]<<2,b);
     map=do_map_w(st,st,map,cache,0,0,0);
     do_map_w_branch(map,0,0,&jaddr);

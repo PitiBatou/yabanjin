@@ -90,12 +90,15 @@ static INLINE u64 SH2DivPartial64(u64 dividend, u32 divisor)
    return dividend;
 }
 
-/* DVDNTH:DVDNTL / DVSR (signed), dvsr != 0, as the SH7604 divides (Mednafen's
- * DIVU_S64_S32). Returns 1 on overflow, else 0; *l / *h get the new DVDNTL /
- * DVDNTH. A quotient outside -2^31+1 .. 2^31-1 overflows, except +2^31 from
- * an exact division by a negative divisor. On overflow DVDNTH holds the
- * divider's partial result and DVDNTL 0x7FFFFFFF or 0x80000000 by the sign
- * of DVDNTH ^ DVSR, or the partial result's low word when ovfie is set. */
+/* DVDNTH:DVDNTL / DVSR (signed), dvsr != 0, as the SH7604 divides. Returns 1
+ * on overflow, else 0; *l / *h get the new DVDNTL / DVDNTH. A quotient
+ * outside -2^31+1 .. 2^31-1 overflows, except a magnitude of exactly 2^31
+ * from an exact division of a negative dividend: by a negative divisor
+ * (+2^31, which leaves 0x80000000) or by a positive one (-2^31). The second
+ * is Ymir's rule and what MiSTer's divider does; Mednafen overflows there.
+ * On overflow DVDNTH holds the divider's partial result (Mednafen's
+ * DIVU64_Partial) and DVDNTL 0x7FFFFFFF or 0x80000000 by the sign of
+ * DVDNTH ^ DVSR, or the partial result's low word when ovfie is set. */
 static INLINE int SH2DivS64by32(u32 dvsr, u32 h, u32 l, u32 *nl, u32 *nh, int ovfie)
 {
    int nneg = (s32) h < 0;
@@ -112,7 +115,7 @@ static INLINE int SH2DivS64by32(u32 dvsr, u32 h, u32 l, u32 *nl, u32 *nh, int ov
    if (u1 < v)
    {
       q = SH2DivU64by32(u1, u0, v, &r);
-      if (!qneg && q == 0x80000000 && (s32) dvsr < 0 && r == 0)
+      if (q == 0x80000000 && nneg && r == 0)
       {
          *nl = q;
          *nh = 0;

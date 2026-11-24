@@ -1602,7 +1602,7 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
             sh->onchip.DVCR |= 1;
 
             if (sh->onchip.DVCR & 0x2)
-               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (MSH2->onchip.IPRA >> 12) & 0xF);
+               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (sh->onchip.IPRA >> 12) & 0xF);
          }
          else
          {
@@ -1649,7 +1649,7 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
             sh->onchip.DVCR |= 1;
 
             if (sh->onchip.DVCR & 0x2)
-               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (MSH2->onchip.IPRA >> 12) & 0xF);
+               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (sh->onchip.IPRA >> 12) & 0xF);
          }
          else
          {
@@ -1663,7 +1663,7 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
             sh->onchip.DVDNTH = nh;
 
             if (overflow && (sh->onchip.DVCR & 0x2))
-               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (MSH2->onchip.IPRA >> 12) & 0xF);
+               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (sh->onchip.IPRA >> 12) & 0xF);
 
             sh->onchip.DVDNTUL = sh->onchip.DVDNTL;
             sh->onchip.DVDNTUH = sh->onchip.DVDNTH;

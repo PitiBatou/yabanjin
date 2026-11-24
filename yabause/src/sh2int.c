@@ -243,9 +243,10 @@ static void FASTCALL SH2undecoded(SH2_struct * sh)
    sh->regs.R[15]-=4;
    sh->MappedMemoryWriteLong(sh, sh->regs.R[15],sh->regs.SR.all);
 
-   // Save regs.PC on stack
+   // Save regs.PC on stack: the address of the invalid instruction itself
+   // (SH7604 hardware manual, 4.5.4), not of the one after it as TRAPA saves
    sh->regs.R[15]-=4;
-   sh->MappedMemoryWriteLong(sh, sh->regs.R[15],sh->regs.PC + 2);
+   sh->MappedMemoryWriteLong(sh, sh->regs.R[15],sh->regs.PC);
 
    // What caused the exception? The delay slot or a general instruction?
    // 4 for General Instructions, 6 for delay slot
