@@ -265,6 +265,7 @@ struct ll_entry
   u32 reg32;
   void *addr;
   struct ll_entry *next;
+  pointer bstart,bend; // a jump_dirty entry: the source range its stub checks (get_bounds)
 };
 
   u32 start;
@@ -421,6 +422,7 @@ struct ll_entry
 int sh2_recompile_block(int addr);
 void *get_addr_ht(u32 vaddr);
 void get_bounds(pointer addr,pointer *start,pointer *end);
+static INLINE void dirty_bounds(const struct ll_entry *e,pointer *start,pointer *end);
 void invalidate_addr(u32 addr);
 void remove_hash(int vaddr);
 void dyna_linker();
@@ -509,7 +511,7 @@ void *get_addr(u32 vaddr)
         memory_map[(vaddr^0x20000000)>>12]|=0x40000000;
         #endif
         restore_candidate[page>>3]|=1<<(page&7);
-        get_bounds((pointer)head->addr,&start,&end);
+        dirty_bounds(head,&start,&end);
         if(start-(pointer)HighWram<0x100000) {
           u32 vstart=start-(pointer)HighWram+0x6000000;
           u32 vend=end-(pointer)HighWram+0x6000000;
@@ -1041,7 +1043,34 @@ void ll_add(struct ll_entry **head,int vaddr,void *addr)
   new_entry->reg32=0;
   new_entry->addr=addr;
   new_entry->next=*head;
+  new_entry->bstart=new_entry->bend=0;
   *head=new_entry;
+}
+
+// A jump_dirty entry with the source range its dirty stub will check: the
+// walks over jump_dirty read it here instead of decoding the stub
+// (get_bounds), which Burning Rangers' writes into its code pages made
+// tens of thousands of times a frame
+static void ll_add_dirty(struct ll_entry **head,int vaddr,void *addr,pointer bstart,pointer bend)
+{
+  ll_add(head,vaddr,addr);
+  (*head)->bstart=bstart;
+  (*head)->bend=bend;
+}
+
+// The source range of a jump_dirty entry, as get_bounds decodes it from
+// the entry's stub
+static INLINE void dirty_bounds(const struct ll_entry *e,pointer *start,pointer *end)
+{
+  *start=e->bstart;
+  *end=e->bend;
+#ifndef NDEBUG
+  {
+    pointer s,t;
+    get_bounds((pointer)e->addr,&s,&t);
+    assert(s==*start&&t==*end);
+  }
+#endif
 }
 
 // Add to linked list only if there is not an existing record
@@ -1240,7 +1269,7 @@ void invalidate_blocks(u32 firstblock,u32 lastblock)
     while(head!=NULL) {
       pointer start,end;
       if((head->vaddr>>12)==block) { // Ignore vaddr hash collision
-        get_bounds((pointer)head->addr,&start,&end);
+        dirty_bounds(head,&start,&end);
         if(start>=(pointer)LowWram&&end<(pointer)LowWram+1048576) {
           u32 s=512+(((start-(pointer)LowWram)>>12)&255), e=512+(((end-1-(pointer)LowWram)>>12)&255);
           if(s<=tlast&&e>=tfirst) {
@@ -1398,7 +1427,7 @@ void clean_blocks(u32 page)
           //printf("Possibly Restore %x (%x)\n",head->vaddr, (int)head->addr);
           u32 i;
           u32 inv=0;
-          get_bounds((pointer)head->addr,&start,&end);
+          dirty_bounds(head,&start,&end);
           if(start-(pointer)HighWram<0x100000) {
             vstart=start-(pointer)HighWram+0x6000000;
             vend=end-(pointer)HighWram+0x6000000;
@@ -9202,7 +9231,8 @@ int sh2_recompile_block(int addr)
         literal_pool(256);
         assem_debug("%8x (%d) <- %8x\n",instr_addr[i],i,start+i*2);
         assem_debug("jump_in: %x\n",start+i*2);
-        ll_add(jump_dirty+page,vaddr,(void *)out);
+        // the range do_dirty_stub's stub checks: the source's words, whole
+        ll_add_dirty(jump_dirty+page,vaddr,(void *)out,(pointer)source&~3,((pointer)source+slen*2+2)&~3);
         entry_point=do_dirty_stub(i);
         ll_add_nodup(jump_in+page,vaddr,(void *)entry_point);
         if((itype[i]==CJUMP||itype[i]==SJUMP)&&ccstub_return[i]) set_jump_target(ccstub_return[i],entry_point);
