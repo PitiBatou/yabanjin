@@ -2777,7 +2777,7 @@ void load_assemble(int i,struct regstat *i_regs)
       //}else
       // if((i_regs->isconst>>rs1[i])&1)
       //  assert(constaddr==i_regs->constmap[rs1[i]]+offset);
-      if(addrmode[i]==POSTINC) constaddr-=1<<size;
+      if(addrmode[i]==POSTINC&&rt1[i]!=rt2[i]) constaddr-=1<<size; // as address_generation
       //printf("constaddr=%x offset=%x\n",constaddr,offset);
       memtarget=can_direct_read(constaddr);
     }
@@ -3050,7 +3050,10 @@ void store_assemble(int i,struct regstat *i_regs)
   }
   if(addrmode[i]==PREDEC) {
     assert(s>=0);
-    if(!((i_regs->wasdoingcp>>s)&1)&&rt1[i]==rs1[i]) emit_addimm(s,-(1<<size),s); // Old value is written, so this "pre-decrement" is really post-decrement
+    // Old value is written, so this "pre-decrement" is really post-decrement.
+    // With the register a known constant too: it stops being one here
+    // (store_alloc), so its host register has to end with the new value.
+    if(rt1[i]==rs1[i]) emit_addimm(s,-(1<<size),s);
   }
   //if(opcode[i]==0x2B || opcode[i]==0x3F)
   //if(opcode[i]==0x2B || opcode[i]==0x28)
@@ -3131,7 +3134,15 @@ void rmw_assemble(int i,struct regstat *i_regs)
   if(opcode2[i]==13) type=RMWA_STUB; // AND.B
   if(opcode2[i]==14) type=RMWX_STUB; // XOR.B
   if(opcode2[i]==15) type=RMWO_STUB; // OR.B
-  if(!c||memtarget) {
+  if(c&&map<0) {
+    // A constant address that is not work RAM: no page to work on in
+    // place, the stub does it through the handlers. It takes the address
+    // as the code above leaves a register's, with work RAM's byte swap.
+    emit_movimm(constaddr^1,addr);
+    jaddr=(pointer)out;
+    emit_jmp(0);
+  }
+  else if(!c||memtarget) {
     if(opcode2[i]==11) { // TAS.B
       signed char sr;
       sr=get_reg(i_regs->regmap,SR);
@@ -3320,6 +3331,13 @@ void multdiv_assemble(int i,struct regstat *i_regs)
       if(opcode2[i]==5) emit_mul(s2); // DMULU.L
       if(opcode2[i]==13) emit_imul(s2); // DMULS.L
       #else
+      // MACL can be without a register where MACH has one (the pass that
+      // drops unneeded registers takes it from the copy of a delay slot
+      // that a branch lands on): the low word then goes to the scratch
+      // register, not to whichever register number -1 names
+      #ifdef HOST_TEMPREG
+      if(tl<0) tl=HOST_TEMPREG;
+      #endif
       if(opcode2[i]==5) emit_umull(s1,s2,th,tl); // DMULU.L
       if(opcode2[i]==13) emit_smull(s1,s2,th,tl); // DMULS.L
       #endif
@@ -3723,7 +3741,10 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       }else{
         c=(i_regs->wasdoingcp>>rs)&1;
         constaddr=cpmap[i][rs]+offset;
-        if(addrmode[i]==POSTINC) constaddr-=1<<((opcode[i]==4)?2:(opcode2[i]&3));
+        // A constant address register has had its increment already
+        // (load_alloc), except when it is also the register loaded
+        // (MOV @Rm+,Rm: the constant ends there and was left as it was)
+        if(addrmode[i]==POSTINC&&!(itype[i]==LOAD&&rt1[i]==rt2[i])) constaddr-=1<<((opcode[i]==4)?2:(opcode2[i]&3));
       }
       if(addrmode[i]==PREDEC&&!c) {
         if(rt1[i]!=rs1[i]) emit_addimm(rs,-(1<<((opcode[i]==4)?2:(opcode2[i]&3))),rs);
@@ -3817,7 +3838,7 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       }else{
         c=(regs[i+1].wasdoingcp>>rs)&1;
         constaddr=cpmap[i+1][rs]+offset;
-        if(addrmode[i+1]==POSTINC) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
+        if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
       if(c) {
@@ -3855,7 +3876,7 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       }else{
         c=(regs[i+1].wasdoingcp>>rs)&1;
         constaddr=cpmap[i+1][rs]+offset;
-        if(addrmode[i+1]==POSTINC) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
+        if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
       if(c&&(rs1[i+1]!=rt1[i+1]||itype[i+1]!=LOAD||addrmode[i+1]==DUALIND||addrmode[i+1]==GBRIND)) {
@@ -7901,7 +7922,11 @@ int sh2_recompile_block(int addr)
         if(rs1[i]==TBIT||rs2[i]==TBIT) current.u&=~(1LL<<SR);
         if(rt1[i]==TBIT||rt2[i]==TBIT) current.u&=~(1LL<<SR);
       } else {
+        // The block's last instruction: what runs next is unknown, so every
+        // register is needed after it. regs[] is reused from block to block,
+        // so regs[i].u is set here as well, not left from another block.
         current.u=0;
+        regs[i].u=0;
       }
     }
     is_ds[i]=ds;
