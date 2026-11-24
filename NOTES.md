@@ -462,6 +462,24 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   drawn. A first comparison from boot started apart: the fixed-frame script reached the data select
   two seconds earlier in our core and its later presses went back to the title; no sign of slower
   loading.
+- **Virtua Fighter 2 and Fighting Vipers different from one launch to the next** (fixed
+  2026-11-24, 0966078e). Under QEMU every run of either game gave other pictures from about frame
+  1,900 on: a few hundred pixels of the fighters' polygons (VF2) or of the arena's fence posts
+  (Fighting Vipers), the same fight; the 98-game bench flagged them in every comparison. Not the
+  threads: with QEMU's guest addresses fixed (`SATBENCH_QEMUARGS="-R 0x100000000"`) every run was
+  identical, sound thread, band workers and VDP1 thread on. The runs parted in frame 1,918, in high
+  work RAM only, with both CPUs' cycle counts equal tenth of a line by tenth of a line: the same
+  instructions computed other values. The slave's MAC.L calls got a host address as MACL. Its
+  matrix code clears MAC and then branches with BF/S, MAC.L in the delay slot (0x0602860C); the
+  delayed branch runs the slot with MACL in the register the branch's map gives it, and nothing
+  loaded it there (MAC.L reads MACL and MACH without naming them as sources). On the fall-through
+  the register still held CLRMAC's zero; when the CPU's slice ended at that branch, the cycle
+  stub came back through the branch's entry with what the C code had left. The products' carry
+  into MACH moved vertices by one unit here and there, differently at each launch, on the ARC-S
+  too. Now loaded before the branch: six runs of each game identical, with and without the sound
+  thread, and the other 96 games unchanged. On the way, the slave's SR read 0xFFFFFFF0 (LDC from
+  -16, M and Q set): LDC, LDC.L and RTE now keep SR's defined bits, as the interpreter does
+  (9cd361a0).
 - **Assault Suit Leynos 2's mech that never walked** (Bap, Android and ARC-S; fixed 2026-11-24,
   56451561). The pad reached the game; from a mission state the interpreter walked and the
   recompiler didn't, whichever core had made the state, so the recompiler ran something wrong. The

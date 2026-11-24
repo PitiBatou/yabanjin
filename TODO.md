@@ -28,9 +28,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Games, open
 
-- **Virtua Fighter 2 varies between runs** under QEMU, which repeats other games exactly: a few
-  hundred pixels of the fighters' polygons, the same fight. Not the VDP1 split (it varies with
-  YAB_VDP1_SPLIT=0 too).
 - **Theme Park:** its intro movie cut short (Mednafen plays it; Mednafen emulates the SH-2 cache for
   it).
 - **refcheck's flags to look at:** Gex (Mednafen reads two files near frame 4100, the run none) and
