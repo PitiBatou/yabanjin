@@ -7929,9 +7929,11 @@ void VIDSoftVdp2DrawScreens(void)
       if (snap)
          vidsoft_thread_context.vdp1regs = *Vdp1Regs;
       in->vdp1regs = snap ? &vidsoft_thread_context.vdp1regs : Vdp1Regs;
-      /* the sprite window mask can be read at any row (a rotated framebuffer
-         reaches any): with it on, the sprite layer is drawn first, whole */
-      in->sprite_first = (vidsoft_render_regs.SPCTL & 0x10) != 0;
+      /* a layer whose window uses the sprite window can read its mask at any
+         row (a rotated framebuffer reaches any): then the sprite layer is drawn
+         first, whole; otherwise each band draws its own rows (the condition
+         under which the renderer without bands uses its sprite thread) */
+      in->sprite_first = !CanUseSpriteThread();
       if (!vdp2_sprite_kept && in->sprite_first)
          VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
       if (vdp2_sprite_kept)
