@@ -440,6 +440,23 @@ void DynarecSlaveRtePop(void);
 void cc_interrupt();
 void cc_interrupt_master();
 void slave_entry();
+void cc_interrupt_tiny();
+void slave_entry_tiny();
+int idle_call_is_empty(u32 desc,u32 addr);
+int idle_counter_skip(int cc,u32 desc,u32 iter);
+
+/* Stress modes for testing the recompiler, read from the environment when it
+   starts; all off, the code compiled is the usual code.
+   YAB_DRC_JUNK: junk in host registers where they are undefined (the sum of
+     1 after a call into C or the linkage's helpers, 2 after a slice's end,
+     4 at a block's entry from outside).
+   YAB_DRC_STUBS=1: every cycle check takes its stub (registers written back
+     and loaded again), which comes straight back when the slice has not
+     ended. The timing is unchanged.
+   YAB_DRC_TINY=1: the two CPUs take turns at every cycle check that is not
+     a call or return (linkage_arm64.s, slave_entry_tiny), within the same
+     tenth of a line. Changes how the CPUs interleave, so pictures too. */
+static int drc_junk,drc_stubs,drc_tiny;
 void div1();
 void macl();
 void macw();
@@ -4341,14 +4358,66 @@ void do_cc(int i,signed char i_regmap[],int *adj,int addr,int taken,int invert)
   add_stub(CC_STUB,jaddr,idle?idle:(pointer)out,(*adj==0||invert||idle)?0:count,i,addr,taken,0);
 }
 
+// The slice ends: to the frame loop, which comes back here when this CPU
+// runs again. Everything in host registers but the cycle count is lost.
+static void emit_slice_end(void)
+{
+  if(slave) {
+    emit_load_return_address(SLAVERA_REG);
+    emit_jmp(drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+  }
+  else {
+    emit_call(drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+  }
+#ifdef __aarch64__
+  if(drc_junk&2) emit_junk(0x17FF,1);
+#endif
+}
+
 void do_ccstub(int n)
 {
   int i;
   int target=-1; // the host register a register jump's address is in
+#ifdef __aarch64__
+  int every=0; // YAB_DRC_STUBS: 1 the check was "cycle count >= 0", 2 ">= YAB_CALLCAP"
+  int limit=0; // the cycle count that ends the slice
+  int again=0; // this stub goes back to before its check
+  pointer passed=(pointer)dynarec_local+DL_STUBPASS+4*slave;
+#endif
   literal_pool(256);
   assem_debug("do_ccstub %x\n",start+stubs[n][4]*2);
-  set_jump_target(stubs[n][1],(pointer)out);
   i=stubs[n][4];
+#ifdef __aarch64__
+  if(drc_stubs) {
+    // The check's conditional branch becomes a plain one; the test is made
+    // again below, around the slice's end
+    u32 *check=(u32 *)stubs[n][1];
+    if(*check==(0x54000000|C_PL)) every=1;
+    if(*check==(0x54000000|C_GE)) every=2;
+    if(every) *check=0x14000000;
+#ifdef YAB_CALLCAP
+    if(every==2) limit=CLOCK_DIVIDER*YAB_CALLCAP;
+#endif
+    again=every&&stubs[n][6]==NODS&&(bt[i]||i==0);
+  }
+#endif
+  set_jump_target(stubs[n][1],(pointer)out);
+#ifdef __aarch64__
+  if(again) {
+    // Back from this stub the check runs again and would come here for
+    // ever: the second time (the stub left a mark) the check is made here
+    pointer first;
+    emit_readword(passed,HOST_TEMPREG);
+    emit_test(HOST_TEMPREG,HOST_TEMPREG);
+    first=(pointer)out;
+    emit_jeq(0);
+    emit_zeroreg(HOST_TEMPREG);
+    emit_writeword(HOST_TEMPREG,passed);
+    emit_cmpimm(HOST_CCREG,limit-CLOCK_DIVIDER*(int)stubs[n][3]);
+    emit_jl(stubs[n][2]);
+    set_jump_target(first,(pointer)out);
+  }
+#endif
   if(stubs[n][6]==NODS) {
     if(itype[i+1]==LOAD&&rs1[i+1]==rt1[i+1]&&addrmode[i+1]!=DUALIND&&addrmode[i+1]!=GBRIND) {
       int hr=get_reg(regs[i].regmap,rs1[i+1]);
@@ -4396,13 +4465,37 @@ void do_ccstub(int n)
   if(stubs[n][6]==NODS) assert(regs[i].regmap[HOST_CCREG]==CCREG||regs[i].regmap[HOST_CCREG]==-1);
   else assert(branch_regs[i].regmap[HOST_CCREG]==CCREG||branch_regs[i].regmap[HOST_CCREG]==-1);
   if(stubs[n][3]) emit_addimm(HOST_CCREG,CLOCK_DIVIDER*stubs[n][3],HOST_CCREG);
-  if(slave) {
-    emit_load_return_address(SLAVERA_REG);
-    emit_jmp((pointer)cc_interrupt);
+#ifdef __aarch64__
+  if(every) {
+    // With cycles left the stub goes on at once; with YAB_DRC_TINY a check
+    // that is not a call or return swaps the CPUs instead (the linkage sees
+    // the count's sign)
+    pointer ended,skip=0;
+    emit_cmpimm(HOST_CCREG,limit);
+    ended=(pointer)out;
+    emit_jge(0);
+    if(again) {
+      emit_movimm(1,HOST_TEMPREG);
+      emit_writeword(HOST_TEMPREG,passed);
+    }
+    if(!(drc_tiny&&every==1)) {
+      skip=(pointer)out;
+      emit_jmp(0);
+    }
+    set_jump_target(ended,(pointer)out);
+    if(slave) {
+      emit_load_return_address(SLAVERA_REG);
+      emit_jmp(drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+    }
+    else {
+      emit_call(drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+    }
+    if(skip) set_jump_target(skip,(pointer)out);
+    if(drc_junk&2) emit_junk(0x17FF,1);
   }
-  else {
-    emit_call((pointer)slave_entry);
-  }
+  else
+#endif
+  emit_slice_end();
   if(stubs[n][3]&&stubs[n][6]!=NODS) emit_addimm(HOST_CCREG,-CLOCK_DIVIDER*stubs[n][3],HOST_CCREG);
   if(stubs[n][6]==TAKEN) {
     if(internal_branch(ba[i]))
@@ -5105,13 +5198,7 @@ static void idle_yield(int i,int idle,signed char i_regmap[],u32 i_dirty)
   emit_movimm(ba[i],0);
   emit_writeword(0,slave?(pointer)&slave_pc:(pointer)&master_pc);
   if(idle!=3) emit_andimm(HOST_CCREG,3,HOST_CCREG);
-  if(slave) {
-    emit_load_return_address(SLAVERA_REG);
-    emit_jmp((pointer)cc_interrupt);
-  }
-  else {
-    emit_call((pointer)slave_entry);
-  }
+  emit_slice_end();
   if(nonidle) set_jump_target(nonidle,(pointer)out);
   add_to_linker((pointer)out,ba[i],0);
   emit_jmp(0);
@@ -5563,12 +5650,7 @@ void system_assemble(int i,struct regstat *i_regs)
       emit_jmp(jump_vaddr_reg[slave][t]);
       set_jump_target(slow,(pointer)out);
       emit_writeword(t,slave?(pointer)&slave_pc:(pointer)&master_pc);
-      if(slave) {
-        emit_load_return_address(SLAVERA_REG);
-        emit_jmp((pointer)cc_interrupt);
-      }
-      else
-        emit_call((pointer)slave_entry);
+      emit_slice_end();
       emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,t);
     }
     emit_jmp(jump_vaddr_reg[slave][t]);
@@ -6423,6 +6505,12 @@ void disassemble_inst(int i)
 void sh2_dynarec_init()
 {
   idle_skip_off = getenv("YAB_DYNAREC_IDLE") && !atoi(getenv("YAB_DYNAREC_IDLE"));
+  drc_junk = getenv("YAB_DRC_JUNK") ? atoi(getenv("YAB_DRC_JUNK")) : 0;
+  drc_tiny = getenv("YAB_DRC_TINY") ? atoi(getenv("YAB_DRC_TINY")) : 0;
+  drc_stubs = drc_tiny || (getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS")));
+#ifndef __aarch64__
+  drc_junk = drc_stubs = drc_tiny = 0;
+#endif
   int n;
   //printf("Init new dynarec\n");
   out=(u8 *)BASE_ADDR;

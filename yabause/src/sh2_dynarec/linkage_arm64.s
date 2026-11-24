@@ -552,6 +552,125 @@ macw:
 	ret
 	.size	macw, .-macw
 
+/* YAB_DRC_TINY (sh2_dynarec.c): compiled code comes here instead of to
+   slave_entry and cc_interrupt, and from every cycle check that is not a
+   call or return, whether the cycle count has reached zero or not. While
+   both CPUs have cycles left in this tenth of a line they take turns, one
+   check each; a CPU whose count reaches zero has its timers run and waits
+   for the other. With both done the frame loop goes on as usual. tiny_state:
+   bit 0 the slave has been given this tenth's cycles, bit 1 the master is
+   done, bit 2 the slave is done. */
+	.bss
+	.align	2
+tiny_state:
+	.space	4
+	.text
+	.align	2
+	.global	slave_entry_tiny
+	.type	slave_entry_tiny, %function
+slave_entry_tiny:
+	adrp	x9, tiny_state
+	ldr	w10, [x9, #:lo12:tiny_state]
+	ldr	x20, [x28, #DL_SLAVE_IP]
+	tbz	w25, #31, tiny_master_done
+	tbnz	w10, #2, 1f /* the slave is done: the master goes on */
+	cbz	x20, 1f /* no slave */
+	str	w25, [x28, #DL_MASTER_CC]
+	str	x30, [x28, #DL_MASTER_IP]
+	tbnz	w10, #0, tiny_run_slave
+	/* the slave's cycles for this tenth of a line */
+	orr	w10, w10, #1
+	str	w10, [x9, #:lo12:tiny_state]
+	ldr	w11, [x28, #DL_SLAVE_CC]
+	ldr	w12, [x28, #DL_SH2CYCLES]
+	sub	w11, w11, w12
+	str	w11, [x28, #DL_SLAVE_CC]
+	b	tiny_run_slave
+1:
+	ret
+tiny_master_done:
+	tbnz	w10, #0, 2f
+	/* the slave has not run in this tenth: slave_entry gives it its cycles */
+	cbz	x20, slave_entry
+	mov	w10, #2
+	str	w10, [x9, #:lo12:tiny_state]
+	b	slave_entry
+2:
+	orr	w19, w10, #2
+	str	w19, [x9, #:lo12:tiny_state]
+	ldr	w0, [x28, #DL_SH2CYCLES]
+	str	w25, [x28, #DL_MASTER_CC]
+	str	x30, [x28, #DL_MASTER_IP]
+	bl	DynarecFRTExec
+	ldr	w0, [x28, #DL_SH2CYCLES]
+	bl	DynarecWDTExec
+	ldr	x20, [x28, #DL_SLAVE_IP]
+	tbnz	w19, #2, 3f
+	cbnz	x20, tiny_run_slave
+3:
+	adrp	x9, tiny_state
+	str	wzr, [x9, #:lo12:tiny_state]
+	b	cc_interrupt_master
+tiny_run_slave:
+	ldaddr	x7, SSH2
+	ldaddr	x8, NumberOfInterruptsOffset
+	ldaddr	x9, CurrentSH2
+	ldr	x7, [x7]
+	ldr	x8, [x8]
+	str	x7, [x9] /* CurrentSH2 */
+	map_dataarray 1
+	ldr	w12, [x7, x8]
+	cbz	w12, 4f
+	bl	DynarecSlaveHandleInterrupts
+4:
+	ldr	w25, [x28, #DL_SLAVE_CC]
+	ldr	x0, [x28, #DL_SLAVE_IP]
+	br	x0
+	.size	slave_entry_tiny, .-slave_entry_tiny
+
+	.global	cc_interrupt_tiny
+	.type	cc_interrupt_tiny, %function
+cc_interrupt_tiny:
+	adrp	x9, tiny_state
+	ldr	w10, [x9, #:lo12:tiny_state]
+	tbnz	w25, #31, 1f
+	/* the slave's cycles are used up */
+	tbz	w10, #1, 2f
+	str	wzr, [x9, #:lo12:tiny_state]
+	b	cc_interrupt /* the master's too: the usual end of both slices */
+1:
+	tbz	w10, #1, 3f
+	br	x23 /* the master is done: the slave goes on */
+2:
+	orr	w10, w10, #4
+	str	w10, [x9, #:lo12:tiny_state]
+	ldr	w0, [x28, #DL_SH2CYCLES]
+	str	w25, [x28, #DL_SLAVE_CC]
+	str	x23, [x28, #DL_SLAVE_IP]
+	bl	DynarecFRTExec
+	ldr	w0, [x28, #DL_SH2CYCLES]
+	bl	DynarecWDTExec
+	b	4f
+3:
+	str	w25, [x28, #DL_SLAVE_CC]
+	str	x23, [x28, #DL_SLAVE_IP]
+4:
+	ldaddr	x7, MSH2
+	ldaddr	x8, NumberOfInterruptsOffset
+	ldaddr	x9, CurrentSH2
+	ldr	x7, [x7]
+	ldr	x8, [x8]
+	str	x7, [x9] /* CurrentSH2 */
+	map_dataarray 0
+	ldr	w12, [x7, x8]
+	cbz	w12, 5f
+	bl	DynarecMasterHandleInterrupts
+5:
+	ldr	w25, [x28, #DL_MASTER_CC]
+	ldr	x30, [x28, #DL_MASTER_IP]
+	br	x30
+	.size	cc_interrupt_tiny, .-cc_interrupt_tiny
+
 /* BIOS functions (emulated BIOS): w0 = PC */
 	.align	2
 	.global	master_handle_bios
