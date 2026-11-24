@@ -365,6 +365,11 @@ struct ll_entry
 #define MGEN1 32 // Maptable address generation temporary register
 #define MGEN2 33 // Maptable address generation temporary register
 
+// SR's defined bits (M, Q, I3-I0, S, T): what LDC and RTE write to it, as the interpreter does.
+// Unmasked, Virtua Fighter 2's slave set its interrupt mask with LDC from -16 and carried
+// 0xFFFFFFF0, M and Q set, into the SR its MAC.L calls read.
+#define SR_MASK 0x3F3
+
   /* instruction types */
 #define NOP 0     // No operation
 #define LOAD 1    // Load
@@ -2859,6 +2864,7 @@ void load_assemble(int i,struct regstat *i_regs)
     }
     else
       inline_readstub(LOADL_STUB,i,constaddr,i_regs->regmap,rt1[i],ccadj[i],reglist);
+    if(rt1[i]==SR&&!dummy) emit_andimm(t,SR_MASK,t); // LDC.L @Rm+,SR, after the stub's return too
   }
   if(addrmode[i]==POSTINC) {
     if(!((i_regs->wasdoingcp>>s)&1)) {
@@ -3292,6 +3298,7 @@ void mov_assemble(int i,struct regstat *i_regs)
     s=get_reg(i_regs->regmap,rs1[i]);
     if(s>=0) {if(s!=t) emit_mov(s,t);}
     else emit_loadreg(rs1[i],t);
+    if(rt1[i]==SR) emit_andimm(t,SR_MASK,t); // LDC Rm,SR
   }
 }
 
@@ -4626,6 +4633,7 @@ void rjump_assemble(int i,struct regstat *i_regs)
     emit_rorimm(sr,16,sr);
     assert(jaddr);
     add_stub(LOADS_STUB,jaddr,(pointer)out,i,sp,(pointer)(&branch_regs[i]),ccadj[i],reglist);
+    emit_andimm(sr,SR_MASK,sr); // after the stub's return too
     store_regs_bt(branch_regs[i].regmap,branch_regs[i].dirty,-1);
     // Take a pending interrupt the handler masked now (as the interpreter does)
     if(temp!=0) emit_mov(temp,0);
