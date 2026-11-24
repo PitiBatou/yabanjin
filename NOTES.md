@@ -462,6 +462,26 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   drawn. A first comparison from boot started apart: the fixed-frame script reached the data select
   two seconds earlier in our core and its later presses went back to the title; no sign of slower
   loading.
+- **The SH-2 checked against Mednafen and Ymir (2026-11-25, merged 84be667f):** `workbench/saturn/sh2fuzz`
+  runs random and hand-made SH-2 programs through Mednafen's and Ymir's SH-2 on the PC and through
+  Yabanjin's interpreter and recompiler under QEMU; where the two references agree Yabanjin must
+  match, and a difference is shrunk to its shortest program. Ymir's divider and MAC test vectors run
+  the same way. The recompiler's stress modes (`YAB_DRC_JUNK`, junk in host registers wherever they
+  are undefined; `YAB_DRC_STUBS`, every cycle check takes its stub; `YAB_DRC_TINY`, the two CPUs
+  alternate at every check; off unless set) find register faults in the games. Twenty faults fixed,
+  each on its own branch with its evidence (the manuals' pages, the references): seventeen in the
+  recompiler, most in delay slots (RTE popping PC and SR before its slot, as the chip does: Marvel
+  vs. SF's seven RTEs with `rotl r14` in the slot; PC-relative loads in slots; a MAC's sum written
+  back from any slot; a register jump after a slice ended there; PR and SR in slots; a constant
+  `mov Rn,@-Rn` and `mov @Rm+,Rm`; a block's last instruction compiled with another block's
+  liveness), three shared with the interpreter (an invalid opcode stacks its own address; the
+  divider's exact -2^31, settled by Ymir and MiSTer's divider against Mednafen; the slave's divider
+  interrupt level). Random programs: about one in five wrong in the recompiler before, 5 of 193,822
+  after (TODO.md, the two classes left). Under QEMU the 98 games as before but Virtua Fighter 2 and
+  Fighting Vipers, whose MAC sums are now written back; with junk and every stub taken, the 98 as
+  without. Where Mednafen and Ymir disagree, the manuals or MiSTer's RTL decide; three groups, none
+  used by a known game. Tiny slices change 7 games' pictures (CPU interleaving), with no register
+  fault behind it.
 - **Virtua Fighter 2 and Fighting Vipers different from one launch to the next** (fixed
   2026-11-24, 0966078e). Under QEMU every run of either game gave other pictures from about frame
   1,900 on: a few hundred pixels of the fighters' polygons (VF2) or of the arena's fence posts

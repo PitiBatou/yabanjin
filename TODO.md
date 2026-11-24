@@ -47,11 +47,17 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   sound queue's drains 12 % (the emulation thread waits while the sound thread runs an entry),
   recompiled code 21 %, a timed list drawn at its end on the emulation thread (Vdp1TimeFinish, 6 %
   before 94d0a1f5).
-- **Recompiler, RTE's delay slot:** the slot runs before SR is popped (rjump_assemble), the chip and
-  Mednafen pop first. Marvel vs. SF has seven RTEs with `rotl r14` in the slot (0x06018F38,
-  0x0601931A, 0x0601963A, 0x06019658, 0x06019698, 0x060196BA, 0x060196D8): the T it sets is lost
-  to the popped SR. Builds with assertions stop there (sh2_recompile_block's RJUMP case); release
-  builds skip the check.
+- **Recompiler, a store over code later in the same block:** the block runs the old instruction until
+  it leaves the block (4 of the 5 sh2fuzz differences left after the checks' fixes, NOTES.md). A loop
+  that rewrites itself inside one block would run stale code; no test game shows it.
+- **An invalid opcode or a branch in a delay slot** raises the slot illegal instruction exception on
+  the chip (vector 6, the branch's target stacked: SH7604 hardware manual 4.5.3); neither core does
+  (the fifth sh2fuzz difference).
+- **Recompiler, smaller:** the first pass reads the previous block's length when it decides whether a
+  literal lies inside the block (its effect cancelled by drc-rjump-stale-target, the root left);
+  `ds_assemble_entry`'s assertion `internal_branch(ba[i]+2)` fired in debug builds before the fixes,
+  not rechecked since; a conditional delayed branch followed at once by a branch is handled only when
+  not taken.
 - **X-Men vs. SF:** a dark strip on Ryu's stage during a super.
 - **Marvel vs. SF:** colours wrong when the intro is skipped (seen once).
 - **By ear with the per-sample model:** Burning Rangers' busy scenes, Dragon Force II's dialogue level.

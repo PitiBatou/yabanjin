@@ -93,9 +93,9 @@ any change it is made again.
    only that platform lists), then the build above with `PGO=gen PGO_DIR=/src/pgo/o` (an
    instrumented core).
 2. The workbench's `sat-bench.py run LABEL --qemu` with that core as
-   `plastron/out/saturn/yaba-LABEL.so` (in its container `/src` is `plastron/out/saturn`): every game (98,
+   `saturn/out/yaba-LABEL.so` in the workspace (in its container `/src` is that folder): every game (98,
    about 3 hours with the four groups `sh2 cache`, `scu vdp1 vdp2`, `cd sound smpc` and
-   `cart speed` side by side), each game's exit adding to `plastron/out/saturn/pgo/o`. QEMU runs
+   `cart speed` side by side), each game's exit adding to `saturn/out/pgo/o`. QEMU runs
    the same instructions as the device, so the counts are the device's; the device itself does as
    well (`PGO_DIR=/tmp/pgo/o`, `mkdir -p /tmp/pgo/o` there first), slower and for fewer games.
 3. Those .gcda files copied to `yabause/src/libretro/pgo-profile/o` (not tracked), then
