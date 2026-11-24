@@ -164,15 +164,35 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
 - **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done"): flags worked out only
   where read, counters in host registers; about 2 ms of Grandia's movie frames, under 0.6 ms of
   a fight's.
+- **Self-modifying code, Burning Rangers (merged 2026-11-24, ad82ce92):** its 3D routines rewrite
+  single instructions about 30 times a frame (neg and nop at 0x06013C8C and 0x06014764, bt and bf
+  at 0x0601418E and 0x06014AAE, mission 1's hangar). Each rewrite invalidated the pages whole: about
+  100 page invalidations a frame, each walking about 800 dirty entries and decoding each one's stub
+  (get_bounds); the pages' other blocks then ran through their source check. A fifth of the main
+  thread on the ARC-S went to invalidate_blocks and get_bounds. Now dirty and clean entries keep the
+  source range of their block (0af288d0), and a changed code word takes out only the blocks holding
+  it (0739c82b): the hangar at 1.104 GHz 12.99 -> 11.78 ms a frame, Fighters Megamix -1.9 %. The
+  first version kept a word marked once its blocks were gone: X-Men vs. SF and Grandia write
+  variables kept in blocks' constant pools, and every such write searched the clean entries
+  (invalidate_addr 29 % of X-Men's main thread, +37 %); a word no clean block holds is now
+  unmarked, and a page past 64 such invalidations a frame is taken whole (d827e7bb). Marvel vs. SF
+  and Daytona +0.8 %. Tried and dropped: the data-word limit at 4,096 (QEMU had it faster; on the
+  ARC-S the trapped stores cost more than the invalidations they save: the hangar 11.70 -> 12.78
+  ms), and `reprotect` (b4d4ca41) on top, below.
 - **Dirty blocks reached by indirect jumps:** a block whose page lost its protection stays entered
   through its check (the hash table holds the dirty stub) until `clean_blocks` restores it, which
-  needs the page protected again. Re-protecting from the check itself thrashed pages that really
-  take writes (440 ms a frame); a rule that re-protects only pages quiet for a while would help
-  games that wrote near their code once. That rule is branch `reprotect` (b4d4ca41; the 98-game bench under QEMU as the `speed` build, not timed on the device):
-  under QEMU Fighters Megamix's checks 1,138 -> 8 a frame, Madden's bytes compared 947 -> 280 KB a
-  frame; Marvel vs. SF (3,900 checks, 1.1 MB a frame) and Grandia (6,300) unchanged, as their hot
-  pages hold data written over 1,024 times a frame at times (lost again 8-44 times a run). Those
-  need protection finer than a page.
+  needs the page protected again. Branch `reprotect` (b4d4ca41) re-protects pages quiet for a while,
+  once a frame, 64 pages in turn, comparing each dirty block's source. Timed on the ARC-S (2026-11-24,
+  on top of the self-modifying code work): Fighters Megamix -2.5 %, but X-Men vs. SF +37 % and
+  Grandia +30 % (their many dirty blocks compared every frame): parked.
+- **Stores of unchanged values (merged 2026-11-24, e14598e9):** a store into a page holding code
+  compares first and returns from its stub when the value is already there. Marvel vs. SF 12.08 ->
+  11.88 ms a frame at 1.104 GHz; X-Men vs. SF, the twelve timing games and Burning Rangers' hangar
+  as before (its stores change values).
+- **VDP1 timing's journal scan (94d0a1f5):** a timed list's end checks each byte of each journaled
+  write against the commands reading its block; the scan now stops at the first reader after the
+  write (the same answers: a block's readers are in walk order). Burning Rangers' hangar under QEMU:
+  the list's end 0.43 -> 0.11 ms a frame.
 - **Marvel vs. SF's block compiled every other frame (2026-11-23, 0eb31326):** the device profile
   from Bap's state charged 1.7 ms a frame to SH-2 block compiles. Counted under QEMU (3,600
   frames): the block at 0x06077180 was compiled 533 times, the same code each time. Past its TRAPA

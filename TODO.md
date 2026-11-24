@@ -46,9 +46,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - **Waku Waku 7:** shadows flicker at a fight's start (the game alternates frames; the device's
   pacing breaks it); its voices brighter than Beetle Saturn's (recheck with the per-sample model).
 - **Burning Rangers:** its game speed in mission 1's hangar is near Mednafen's now (29.7 new pictures
-  a second against 31.2; NOTES.md, Games). Its main thread there (13 ms a frame at 1.104 GHz): the
-  sound queue's drains 11 %, its self-modifying code (branch `drc-reprotect2`), a timed list drawn
-  at its end on the emulation thread (Vdp1TimeFinish, 6 %).
+  a second against 31.2; NOTES.md, Games). Its main thread there (11.8 ms a frame at 1.104 GHz): the
+  sound queue's drains 12 % (the emulation thread waits while the sound thread runs an entry),
+  recompiled code 21 %, a timed list drawn at its end on the emulation thread (Vdp1TimeFinish, 6 %
+  before 94d0a1f5).
 - **Recompiler, RTE's delay slot:** the slot runs before SR is popped (rjump_assemble), the chip and
   Mednafen pop first. Marvel vs. SF has seven RTEs with `rotl r14` in the slot (0x06018F38,
   0x0601931A, 0x0601963A, 0x06019658, 0x06019698, 0x060196BA, 0x060196D8): the T it sets is lost
@@ -67,13 +68,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 ## Speed, open
 
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
-- Dirty blocks reached by indirect jumps: branch `reprotect` (b4d4ca41), now on `drc-reprotect2` with
-  the cached dirty bounds and the per-block invalidation, to time on the device.
 - The band workers' losses (Duke Nukem 3D, Quake +1.5-1.8 %, Radiant Silvergun +2.6 %): the
   emulation thread's waits for the sound thread with seven busy threads (NOTES.md, Speed).
-- Stores of unchanged values into pages holding code: branch `drc-same-store` (05d9d752, on
-  experimental of 2026-11-24), the 98 games under QEMU as experimental, to time on the device
-  (Marvel vs. SF: 15,900 a frame).
 - The decoder kept to reachable addresses (the review's robustness item).
 - The 68K: upstream Musashi's 68000 fixes since our 3.4 (STOP and interrupts, prefetch, cycle counts
   of shifts, MUL, PEA and TRAP, address errors, reset), by hand with credit, checked by the 98
@@ -110,6 +106,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Done
 
+- **2026-11-24 (day):** Burning Rangers' hangar at the game's speed: the VDP1 timing model reads
+  coordinates as the chip does (523dda8a; the hangar 17.35 -> 13.05 ms a frame at 1.104 GHz), its
+  self-modifying code invalidates block by block (ad82ce92; 12.99 -> 11.78), the timing journal's
+  scan stops early (94d0a1f5). The band renderer merged with three workers by default (fed264d5;
+  the twelve timing games -4.3 %). Stores of unchanged values (e14598e9; Marvel vs. SF -1.7 %).
+  Parked: `reprotect` (X-Men +37 %), the data-word limit at 4,096, band workers niced or idle.
 - **2026-11-24 (night):** the sprite layer's reuse compares what the layer is drawn with
   (51935747): Need for Speed's and Virtua Cop's loading screens drawn, as Mednafen and the band
   workers draw them.
