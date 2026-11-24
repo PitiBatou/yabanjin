@@ -159,6 +159,16 @@ void YabThreadSetWorkerNice(int nice)
 #endif
 }
 
+int YabThreadCpuCount(void)
+{
+#ifdef __linux__
+	long n = sysconf(_SC_NPROCESSORS_ONLN);
+	return n > 0 ? (int)n : 0;
+#else
+	return 0;
+#endif
+}
+
 int YabThreadStart(unsigned int id, void (*func)(void *), void *arg)
 {
 	if (!flag_lock)

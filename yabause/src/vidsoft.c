@@ -39,6 +39,7 @@ extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see
 
 #include "yui.h"
 #include "threads.h"
+#include "yabause.h"
 #include <limits.h>
 #include <time.h>
 
@@ -1818,8 +1819,10 @@ int VidsoftBandTest(void)
 
 /* With YAB_BAND_MAJOR=1 too (tests): band after band, every layer of the band
    is drawn and the band composited (VIDSoftVdp2DrawScreens), on this thread.
-   YAB_BAND_WORKERS=N (tests, 1-3): N threads each draw every layer of a run
-   of lines and composite it, while the emulation goes on. This thread's
+   Band workers: N threads (YAB_BAND_WORKERS=N, 0-3; by default 3 where four
+   or more CPUs are online and the Number of Threads option is 4 or more) each draw every layer of a run of lines and
+   composite it, while the emulation goes on, in place of the layer threads'
+   whole layers and the compositing at VBlank-IN. This thread's
    band, [vidsoft_band_y0, vidsoft_band_y1), is set while a band's layers are
    drawn, vidsoft_band_y0 -1 otherwise (each layer then draws all its bands) */
 static int vidsoft_band_major = -1, vidsoft_band_workers = -1;
@@ -1835,10 +1838,15 @@ static int VidsoftBandWorkers(void)
 {
    if (vidsoft_band_workers < 0)
    {
+      /* three workers measured best on the ARC-S's four cores (2026-11-24,
+         twelve games at 1.104 GHz, against no workers: -4.3 % in all; Panzer
+         Dragoon Saga -22 %, Radiant Silvergun +2.6 %) */
       const char *e = getenv("YAB_BAND_WORKERS");
-      vidsoft_band_workers = e ? atoi(e) : 0;
+      vidsoft_band_workers = e ? atoi(e) : YabThreadCpuCount() >= 4 && yabsys.NumThreads >= 4 ? 3 : 0;
       if (vidsoft_band_workers > 3)
          vidsoft_band_workers = 3;
+      if (vidsoft_band_workers < 0)
+         vidsoft_band_workers = 0;
    }
    return vidsoft_band_workers;
 }

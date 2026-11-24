@@ -70,6 +70,8 @@ int YabThreadStart(unsigned int id, void (*func)(void *), void *arg);
 // after this call (Linux; 0 = same priority as the emulation thread).
 // YAB_WORKER_NICE in the environment overrides it.
 void YabThreadSetWorkerNice(int nice);
+// YabThreadCpuCount: the CPUs online, 0 where it isn't known
+int YabThreadCpuCount(void);
 
 // YabThreadSelfId:  The calling thread's YAB_THREAD_* ID, or -1 (the
 // emulation thread, frontend threads).

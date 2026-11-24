@@ -59,3 +59,8 @@ void YabThreadSetWorkerNice(int nice)
 {
    (void)nice;
 }
+
+int YabThreadCpuCount(void)
+{
+   return 1;
+}
