@@ -151,6 +151,28 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Games outside the test set, from Mednafen's, Ymir's and YabaSanshiro's notes (NOTES.md, Bigger
   steps and Candidates).
 
+## The second review: whole-system benches (Bap, 2026-11-26)
+
+The first review checked each chip alone; these look at what lies between them. In this order:
+1. **Shortcuts switched off:** the 98 games with each speed shortcut off in turn (`YAB_LNKEEP`,
+   `YAB_EXACTSKIP`, `YAB_SPRREUSE`, `YAB_VDP1_LAZY`, the SH-2's and the 68000's idle skipping, the
+   sound thread) against the default; any picture or sound difference is a shortcut changing what
+   a game does (the scroll fractions' cost was one). About 35 minutes under QEMU a switch.
+2. **Timing sensitivity:** the 98 games with the two SH-2s taking turns at every cycle check
+   (`YAB_DRC_TINY`) and on the interpreter; a game whose pictures move depends on timing between
+   chips, and gets compared with Mednafen frame by frame at that scene.
+3. **YabauseUT:** the Yabause project's test disc (about 16,700 lines run on the Saturn: SCU DMA,
+   interrupts and timers, the CD block, SCSP, SMPC, the SH-2's on-chip parts, the slave, VDP1, VDP2,
+   cartridges), pruned from this tree, a copy in `saturn/out/yaba-x86/yabauseut`. Needs an SH-2
+   cross-compiler and its iapetus library; its expected values are its author's, checked against
+   Mednafen and Ymir before they are believed. Then the differential method on the parts it
+   covers that no harness has: SCU DMA and the interrupt controller, the CD block's commands.
+4. **Raster effects:** the games seen rewriting VDP2 registers inside the picture (Albert Odyssey,
+   Baku Baku, Batsugun, Daytona CCE, Resident Evil, Need for Speed, Sega Rally, World Series
+   Baseball) against Mednafen's pictures at those scenes, to see which show it.
+5. **Where the references disagree:** a real Saturn booting a test disc made from the open
+   questions (the review's list), or MiSTer's RTL under Verilator as a fourth opinion.
+
 ## At the end of the review (Bap, 2026-11-25)
 
 - **The write-up of the code audit**, once every component is checked (the SH-2 and its recompiler,
