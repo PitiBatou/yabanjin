@@ -615,6 +615,15 @@ Vdp2 * Vdp2RestoreRegs(int line, Vdp2* lines) {
 
 //////////////////////////////////////////////////////////////////////////////
 
+int Vdp2DisplayLines(u16 tvmd) {
+   const int vreso = (tvmd >> 4) & 0x3;
+   if (!yabsys.IsPal)
+      return 224 + (vreso & 1) * 16;
+   return vreso < 2 ? 224 + vreso * 16 : 256;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
 static void FPSDisplay(void)
 {
    static int fpsframecount = 0;
@@ -723,7 +732,7 @@ static int Vdp2ExactSkipLiveSame(void)
    now.CCCTL = exactskip_regs.CCCTL;
    if (!Vdp2PictureRegsSame(&now, &exactskip_regs))
       return 0;
-   n = 224 + (Vdp2Regs->TVMD & 0x30) < 270 ? 224 + (Vdp2Regs->TVMD & 0x30) : 270;
+   n = Vdp2DisplayLines(Vdp2Regs->TVMD);
    for (i = 1; i < n; i++)
       if ((l[i].CCCTL ^ l[0].CCCTL) | (l[i].CCRNA ^ l[0].CCRNA) |
           (l[i].CCRNB ^ l[0].CCRNB) | (l[i].CCRR ^ l[0].CCRR))
@@ -1292,6 +1301,9 @@ u16 FASTCALL Vdp2ReadWord(u32 addr) {
          return Vdp2Regs->HCNT;
       case 0x00A:
          return Vdp2Regs->VCNT;
+      case 0x00E:
+         /* RAMCTL reads back, less its unused bits */
+         return Vdp2Regs->RAMCTL & 0xB3FF;
       default:
       {
          LOG("Unhandled VDP2 word read: %08X\n", addr);
@@ -1326,7 +1338,7 @@ void FASTCALL Vdp2WriteWord(u32 addr, u16 val) {
    {
       case 0x000:
          Vdp2Regs->TVMD = val;
-         yabsys.VBlankLineCount = 225+(val & 0x30);
+         yabsys.VBlankLineCount = Vdp2DisplayLines(val) + 1;
          return;
       case 0x002:
          Vdp2Regs->EXTEN = val;

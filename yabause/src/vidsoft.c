@@ -932,7 +932,7 @@ static INLINE void GeneratePlaneAddrTable(vdp2draw_struct *info, u32 *planetbl, 
 //////////////////////////////////////////////////////////////////////////////
 
 static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
-                                 screeninfo_struct *sinfo, Vdp2* regs, u8 * ram, int bad_cycle)
+                                 screeninfo_struct *sinfo, Vdp2* regs, u8 * ram)
 {
    int planenum;
    int flipfunction;
@@ -963,23 +963,9 @@ static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
                      ((x[0] & sinfo->pagepixelwh_mask) >> cellwh)) << (info->patterndatasize_bits+1);
 
       Vdp2PatternAddr(info, regs, ram); // Heh, this could be optimized
-
-      //pipeline the tiles so that they shift over by 1
-      info->pipe[0] = info->pipe[1];
-
-      info->pipe[1].paladdr = info->paladdr;
-      info->pipe[1].charaddr = info->charaddr;
-      info->pipe[1].flipfunction = info->flipfunction;
    }
 
-   if (bad_cycle)
-   {
-      flipfunction = info->pipe[0].flipfunction;
-   }
-   else
-   {
-      flipfunction = info->flipfunction;
-   }
+   flipfunction = info->flipfunction;
 
    // Figure out which pixel in the tile we want
    if (info->patternwh == 1)
@@ -1048,9 +1034,7 @@ static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
 }
 
 /* Vdp2MapCalcXY() for the fast path of Vdp2DrawScroll(), inlined into its
- * per-format line loops. That path is only taken without bad cycle
- * emulation, so the tile pipeline (info->pipe), which only bad cycle
- * emulation reads, is not maintained. */
+ * per-format line loops. */
 static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_struct *info, int *x, int *y,
                                  screeninfo_struct *sinfo, Vdp2* regs, u8 * ram)
 {
@@ -1901,7 +1885,6 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
    int *mosaic_y, *mosaic_x;
    clipping_struct colorcalcwindow[2];
    int start_line = 0, line_increment = 0;
-   int bad_cycle = bad_cycle_setting[info->titan_which_layer];
    int charaddr, paladdr;
    int output_y = 0;
    u32 linescrollx_table[512] = { 0 };
@@ -2103,14 +2086,14 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
          /* A line that is still stale from an earlier frame gets every pixel
           * written (zero where nothing is drawn) instead of being cleared first */
          const int fresh = skip_line ? 0 : TitanClaimLayerLine(layer, output_y);
-         /* Fast path: without mosaic or bad cycle emulation. Unzoomed, x advances
+         /* Fast path: without mosaic. Unzoomed, x advances
           * by one per pixel, so the line splits into runs inside one 8-pixel
           * block (split further where x wraps) that share tile data, row and
           * flip; zoomed, x is computed per pixel and the tile lookup is redone
           * only when x enters a new block. Vdp2MapCalcXY() is still called at
           * the start of each block, keeping its tile state exactly as before. A
           * layer window only selects which spans of the line are drawn. */
-         const int fast = !info->isbitmap && info->mosaicxmask == 1 && !bad_cycle &&
+         const int fast = !info->isbitmap && info->mosaicxmask == 1 &&
                           ((sinfo.xmask & (sinfo.xmask + 1)) == 0);
          /* the cell scroll column a bitmap's pixels are in (bm_vcs) */
          int vcs_x_cell = -1;
@@ -2202,7 +2185,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
             {
                // Tile
                y=Y;
-               Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram, bad_cycle);
+               Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram);
             }
             else if (bm_vcs)
             {
@@ -2214,16 +2197,8 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
                y = ((linescrolly_fix[j & 511] + vcs_cur) >> 8) & sinfo.ymask;
             }
 
-            if (!bad_cycle)
-            {
-               charaddr = info->charaddr;
-               paladdr = info->paladdr;
-            }
-            else
-            {
-               charaddr = info->pipe[0].charaddr;
-               paladdr = info->pipe[0].paladdr;
-            }
+            charaddr = info->charaddr;
+            paladdr = info->paladdr;
 
             if (!Vdp2FetchPixel(info, x, y, &color, &dot, ram, charaddr, paladdr,color_ram))
                goto transparent;
@@ -2954,7 +2929,7 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
                if (!info->isbitmap)
                {
                   // Tile
-                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram,0);
+                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram);
                }
  
                // Fetch pixel
@@ -3248,7 +3223,7 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
                if (!info->isbitmap)
                {
                   // Tile
-                  Vdp2MapCalcXY(info, &x, &y, &sinfo2, regs, ram, 0);
+                  Vdp2MapCalcXY(info, &x, &y, &sinfo2, regs, ram);
                }
             }
             else if (p->msb) continue;
@@ -3280,7 +3255,7 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
                if (!info->isbitmap)
                {
                   // Tile
-                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram, 0);
+                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram);
                }
             }
 
@@ -3830,7 +3805,8 @@ static void Vdp2DrawNBG2(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    info.mapwh = 2;
 
    ReadPlaneSize(&info, regs->PLSZ >> 4);
-   info.x = regs->SCXN2 & 0x7FF;
+   /* shown a cell late (Vdp2CellDelay): the whole layer a cell to the right */
+   info.x = (regs->SCXN2 & 0x7FF) - 8 * bad_cycle_setting[TITAN_NBG2];
    info.y = regs->SCYN2 & 0x7FF;
    ReadPatternData(&info, regs->PNCN2, regs->CHCTLB & 0x1);
     
@@ -3909,7 +3885,7 @@ static void Vdp2DrawNBG3(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    info.mapwh = 2;
 
    ReadPlaneSize(&info, regs->PLSZ >> 6);
-   info.x = regs->SCXN3 & 0x7FF;
+   info.x = (regs->SCXN3 & 0x7FF) - 8 * bad_cycle_setting[TITAN_NBG3];
    info.y = regs->SCYN3 & 0x7FF;
    ReadPatternData(&info, regs->PNCN3, regs->CHCTLB & 0x10);
 
@@ -7077,7 +7053,7 @@ int VIDSoftVdp2Reset(void)
    display is not drawn per line. */
 static u16 VidsoftCheckColorCalcLines(void)
 {
-   const int n = 224 + (Vdp2Regs->TVMD & 0x30) < 270 ? 224 + (Vdp2Regs->TVMD & 0x30) : 270;
+   const int n = Vdp2DisplayLines(Vdp2Regs->TVMD);
    const Vdp2 *l = Vdp2Lines;
    u16 ctl_or = 0, ctl_and = 0xFFFF, diff = 0;
    int i;
@@ -7104,6 +7080,52 @@ static u16 VidsoftCheckColorCalcLines(void)
    under the next frame's priorities. TVMD stays live (the resolution sizes the buffers). */
 Vdp2 vidsoft_render_regs;
 
+/* Does NBG2 or NBG3 show each cell's pattern one cell late? It does when the VRAM cycle
+   pattern reads the character patterns before the pattern name read of their cell can serve
+   them, so that the read uses the name of the cell before:
+   - in the normal modes, a character pattern read less than three timings after the pattern
+     name read. The cell's reads are those of T4 to T7 and of T0 to T3 of the next cycle;
+     table 3.4 of the manual allows the fourth timing after the name's and later. The third
+     is not known and counts as in time.
+   - in the hi-res modes, a read before the pattern name read in the cycle.
+   Only where every character pattern read of the layer is one of these, and for cells of
+   1x1: the mixed cases and the 2x2 cells are not known either. */
+static int Vdp2CellDelay(const Vdp2 *regs, int nbg)
+{
+   const int hires = (regs->TVMD & 6) != 0;
+   const int slots = hires ? 4 : 8;
+   /* a bank not divided in two follows its first half's pattern */
+   const u32 bank[4] = {
+      ((u32)regs->CYCA0L << 16) | regs->CYCA0U,
+      (regs->RAMCTL & 0x100) ? ((u32)regs->CYCA1L << 16) | regs->CYCA1U : 0xFFFFFFFF,
+      ((u32)regs->CYCB0L << 16) | regs->CYCB0U,
+      (regs->RAMCTL & 0x200) ? ((u32)regs->CYCB1L << 16) | regs->CYCB1U : 0xFFFFFFFF,
+   };
+   int pn = 0, cg = 0, first, b, t;
+
+   if (!(regs->BGON & (1 << nbg)) || (regs->CHCTLB & (nbg == 2 ? 0x01 : 0x10)))
+      return 0;
+   for (b = 0; b < 4; b++)
+      for (t = 0; t < slots; t++)
+      {
+         const int access = (bank[b] >> (28 - 4 * t)) & 0xF;
+         if (access == nbg)
+            pn |= 1 << t;
+         else if (access == nbg + 4)
+            cg |= 1 << t;
+      }
+   if (!pn || !cg)
+      return 0;
+   first = __builtin_ctz(pn);
+   for (t = 0; t < slots; t++)
+      if (cg & (1 << t))
+      {
+         if (hires ? t >= first : (t >= 4 ? t : t + 8) - first > 2)
+            return 0;
+      }
+   return 1;
+}
+
 void VIDSoftVdp2DrawStart(void)
 {
    int titanblendmode = TITAN_BLEND_TOP;
@@ -7120,20 +7142,8 @@ void VIDSoftVdp2DrawStart(void)
    Vdp2DrawBackScreen();
    Vdp2DrawLineScreen();
 
-   //dracula x bad cycle setting
-   if (vidsoft_render_regs.CYCA0L == 0x5566 &&
-      vidsoft_render_regs.CYCA0U == 0x47ff &&
-      vidsoft_render_regs.CYCA1L == 0xffff &&
-      vidsoft_render_regs.CYCA1U == 0xffff &&
-      vidsoft_render_regs.CYCB0L == 0x12ff &&
-      vidsoft_render_regs.CYCB0U == 0x03ff &&
-      vidsoft_render_regs.CYCB1L == 0xffff &&
-      vidsoft_render_regs.CYCB1U == 0xffff)
-   {
-      bad_cycle_setting[TITAN_NBG3] = 1;
-   }
-   else
-      bad_cycle_setting[TITAN_NBG3] = 0;
+   bad_cycle_setting[TITAN_NBG2] = Vdp2CellDelay(&vidsoft_render_regs, 2);
+   bad_cycle_setting[TITAN_NBG3] = Vdp2CellDelay(&vidsoft_render_regs, 3);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -7857,7 +7867,19 @@ void VIDSoftVdp2DrawScreens(void)
 
    if (vdp2_skip_draw) return;
 
-   VIDSoftVdp2SetResolution(Vdp2Regs->TVMD);
+   {
+      /* The draw start drew the back and line screens before the picture's size is set here:
+         in the frame where the size changes they are drawn again, at the new one. The size is
+         set here alone, with the display on: while it is off the renderer keeps the last
+         picture's size and interlace, on which skipping unchanged fields depends. */
+      const int width = vdp2width, height = vdp2height;
+      VIDSoftVdp2SetResolution(Vdp2Regs->TVMD);
+      if (vdp2width != width || vdp2height != height)
+      {
+         Vdp2DrawBackScreen();
+         Vdp2DrawLineScreen();
+      }
+   }
    layer_priority[TITAN_NBG0] = vidsoft_render_regs.PRINA & 0x7;
    layer_priority[TITAN_NBG1] = ((vidsoft_render_regs.PRINA >> 8) & 0x7);
    layer_priority[TITAN_NBG2] = (vidsoft_render_regs.PRINB & 0x7);
@@ -8090,19 +8112,7 @@ void VIDSoftVdp2SetResolution(u16 TVMD)
       vdp2_x_hires = 0;
 
    // Vertical Resolution
-   switch ((TVMD >> 4) & 0x3)
-   {
-      case 0:
-         rbg0height = vdp2height = 224;
-         break;
-      case 1:
-         rbg0height = vdp2height = 240;
-         break;
-      case 2:
-         rbg0height = vdp2height = 256;
-         break;
-      default: break;
-   }
+   rbg0height = vdp2height = Vdp2DisplayLines(TVMD);
 
    // Check for interlace
    switch ((TVMD >> 6) & 0x3)

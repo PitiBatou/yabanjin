@@ -468,5 +468,8 @@ void Vdp2SetVdp1DrawEveryFrame(int every);
 extern int vdp2_skip_draw;
 
 Vdp2 * Vdp2RestoreRegs(int line, Vdp2* lines);
+/* The lines a field displays for a TVMD: 224 or 240, on PAL also 256 (VRESO 2 and 3). NTSC has no
+   256-line mode: its VRESO counts by its low bit alone */
+int Vdp2DisplayLines(u16 tvmd);
 
 #endif

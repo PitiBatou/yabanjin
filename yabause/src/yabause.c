@@ -717,6 +717,8 @@ void YabauseSetVideoFormat(int type) {
    yabsys.OneFrameTime =
       type ? (yabsys.tickfreq / 50) : (yabsys.tickfreq * 1001 / 60000);
    Vdp2Regs->TVSTAT = (Vdp2Regs->TVSTAT & ~0x1) | (type & 0x1);
+   /* the lines a TVMD displays follow the standard */
+   yabsys.VBlankLineCount = Vdp2DisplayLines(Vdp2Regs->TVMD) + 1;
    ScspChangeVideoFormat(type);
    YabauseChangeTiming(yabsys.CurSH2FreqType);
    lastticks = YabauseGetTicks();

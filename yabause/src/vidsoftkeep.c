@@ -185,7 +185,7 @@ static struct PixelData *keep_save[5];
 static u8 keep_save_prio[5][KEEP_LINES];
 
 static unsigned long keep_st_drawn[5], keep_st_kept[5], keep_st_rec[5], keep_st_miss;
-/* fields a layer was not taken: 1 interlace, 2 > 256 lines, 3 bitmap, 4 mosaic, 5 bad cycle, 6 sprite window,
+/* fields a layer was not taken: 1 interlace, 2 > 256 lines, 3 bitmap, 4 mosaic, 6 sprite window,
    7 a line without the layer */
 static unsigned long keep_st_why[5][12];
 static u32 keep_st_fields;
@@ -314,7 +314,7 @@ static int KeepRegsSame(int l, const Vdp2 *a, const Vdp2 *b)
    calculation (then each layer line takes it from its own line)? */
 static int KeepColorCalcLines(void)
 {
-   const int n = 224 + (Vdp2Regs->TVMD & 0x30) < 270 ? 224 + (Vdp2Regs->TVMD & 0x30) : 270;
+   const int n = Vdp2DisplayLines(Vdp2Regs->TVMD);
    const Vdp2 *l = Vdp2Lines;
    u16 diff = 0;
    int i;
@@ -345,8 +345,8 @@ static void KeepLog(void)
 
 void VidsoftKeepFrame(void)
 {
-   const int bad_cycle = bad_cycle_setting[0] | bad_cycle_setting[1] | bad_cycle_setting[2] |
-                         bad_cycle_setting[3] | bad_cycle_setting[4];
+   /* NBG2 and NBG3 shown a cell late (vidsoft.c, Vdp2CellDelay): part of the key, as it moves their rows */
+   const int bad_cycle = (bad_cycle_setting[TITAN_NBG2] ? 0x200 : 0) | (bad_cycle_setting[TITAN_NBG3] ? 0x1000 : 0);
    int i, n;
    if (keep_mode < 0)
       KeepInit();
@@ -363,7 +363,7 @@ void VidsoftKeepFrame(void)
       keep_cells[keep_cur][i][0] = cell_scroll_data[i].data[0];
       keep_cells[keep_cur][i][1] = cell_scroll_data[i].data[1];
    }
-   keep_glob[keep_cur] = (Vdp2External.disptoggle & 0xFF) | (KeepColorCalcLines() ? 0x100 : 0) | (bad_cycle ? 0x200 : 0) |
+   keep_glob[keep_cur] = (Vdp2External.disptoggle & 0xFF) | (KeepColorCalcLines() ? 0x100 : 0) | bad_cycle |
                          (Vdp2Internal.ColorMode << 10);
    memcpy(keep_vchg[keep_cur], vdp2_vram_vchg, sizeof(keep_vchg[0]));
    memcpy(keep_cchg[keep_cur], vdp2_cram_vchg, sizeof(keep_cchg[0]));
@@ -429,7 +429,7 @@ static void KeepBegin(int layer, vdp2draw_struct *info)
    wctl = info->wctl;
    {
       const int why = n > KEEP_LINES ? 2 : info->isbitmap && layer != TITAN_RBG0 ? 3 : info->mosaicxmask != 1 ? 4 :
-                      (keep_glob[keep_cur] & 0x200) ? 5 : (wctl & 0x20) || (fr->WCTLD & 0x2000) ? 6 :
+                      (wctl & 0x20) || (fr->WCTLD & 0x2000) ? 6 :
                       layer == TITAN_RBG0 && KeepRotTable(fr) + 0x100 > 0x80000 ? 11 : 0;
       if (why)
       {
@@ -945,7 +945,7 @@ static void KeepBeginRot(vdp2draw_struct *info)
    }
    rot_began = 1;
    why = vdp2_interlace ? 1 : vdp2height > KEEP_LINES ? 2 : info->mosaicxmask != 1 || info->mosaicymask != 1 ? 4 :
-         (keep_glob[keep_cur] & 0x200) ? 5 : (info->wctl & 0x20) || (fr->WCTLD & 0x2000) ? 6 : 0;
+         (info->wctl & 0x20) || (fr->WCTLD & 0x2000) ? 6 : 0;
    if (why)
    {
       keep_st_why[layer][why]++;
