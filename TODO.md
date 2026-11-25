@@ -98,20 +98,33 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   unpaced runs (the bench's usual, as fast forward runs them), pictures compared; Duke Nukem 3D and
   Quake first, whose device pictures differ from QEMU's. By the code nothing in the emulation follows
   host time but the SMPC's clock (discs read synchronously, every frame emulated in full).
-- ST-V, Sega's arcade Saturn (Bap, 2026-11-25; after the VDP2 check's merge). Model: Mednafen
-  1.32.1 (GPL-2.0-or-later, portable with credit): `ss/cart/stv.cpp`, `ss/stvio.cpp` and
-  `db.cpp`'s `STVGI` table (each game's ROM files and layout, controls). Core side: MAME-style zips
-  (junzip.c is in the tree), the ROMs where the cartridge slot is, the I/O board where the CD block
-  is (coins, Start, Test, Service, 3 or 6 buttons), the 93C46 EEPROM as the game's save, the ST-V
-  BIOS (`epr-20091.ic8` for Japan), and no disc assumed (`libretro.c`'s loading, the product-code
-  lists). Mednafen's 39 games without a protection chip first (Cotton Boomerang, Funky Head Boxers,
-  Guardian Force, Final Arch, Suiko Enbu...); the 315-5881 and 315-5838 chips (Astra SuperStars,
-  Final Fight Revenge, Decathlete) later, from MAME and MiSTer's RTL (`rtl/Saturn/STV/`). Needs
-  MAME-format romsets and the ST-V BIOS from Bap (FBNeo has no ST-V); RikuGame's side is a shelf
-  or a place under Arcade, the coin, Test and Service buttons, names and box art.
-
-## The fork, open
-
+- ST-V, Sega's arcade Saturn (Bap, 2026-11-25; after the review's merges). Model: Mednafen 1.32.1
+  (GPL-2.0-or-later, ported with credit). The sets: `~/Developer/saturn/stv`, 51 MAME-format zips
+  and `stvbios.zip` (every region's BIOS). Against Mednafen's table (`ss/db.cpp`'s `STVGI`, by file
+  name and size): 33 work there (Baku Baku, Columns '97, Cotton 2, Cotton Boomerang, Critter
+  Crusher, Danchi de Hanafuda and de Quiz, Die Hard Arcade, Ejihon Tantei, Funky Head Boxers, Find
+  Love, Golden Axe The Duel, Guardian Force, Groove on Fight, Hanagumi Taisen Columns, Intro Don Don,
+  Maru-Chan de Goo, Mausuke, Othello Shiyouyo, Pebble Beach, Purikura, Puyo Puyo Sun, Radiant
+  Silvergun (its own handling), Sando-R, SanJeon SuJeon, Sea Bass Fishing, Shanghai, Shienryu,
+  Soukyu Gurentai, both Treasure Hunts, Winter Heat, Zen Nippon Pro-Wrestling); 4 need the 315-5881
+  or 315-5838 chip (Astra SuperStars, Final Fight Revenge, Steep Slope Sliders, Decathlete); 10 are
+  marked broken there (extra sound board, mahjong panels and the like); 2 are split clones without
+  their parent's files (dnmtdeka, decathlto: a merged set, or the loader reading the parent's zip);
+  znpwfvt is not in the table. The port, by Mednafen's pieces:
+  - the table (`STVGI`: area, controls, chip, ROM layout) and its lookup from the zip's files;
+  - loading a zip (junzip.c is in the tree), each file placed by the layout (byte, 16-bit LE or BE);
+  - the cartridge ROM at 0x02000000-0x04FFFFFF (`cart/stv.cpp`), with Radiant Silvergun's counter
+    at 0x04FFFFFC;
+  - the I/O board (`stvio.cpp`): 0x00400000-0x0040007F (coins, Start, Test, Service, 3 or 6
+    buttons), the 93C46 EEPROM kept as the game's save, the pads as SMPC external devices, reset
+    before the SMPC's, input each frame;
+  - the BIOS by area: `epr-20091.ic8` (Japan), `epr-17952a.ic8` (North America), `epr-17954a.ic8`
+    (Europe), from the system folder or `stvbios.zip`;
+  - the 68000's ST-V sound mapping (`sound.cpp`, `TA_STV`);
+  - no CD block, and nothing in `libretro.c` assuming a disc (product codes, region, disc control).
+  Mednafen runs ST-V games with its full SH-2 cache model and a VDP1 slowdown: Yabanjin has no cache
+  model, so a game that leans on the cache shows it first. RikuGame's side: a shelf or a place under
+  Arcade, names, coin, Test and Service buttons, the EEPROM as the save.
 - The SH-2 check's history by kind, after the VDP2 batch 2 is in (Bap, 2026-11-25): the 56 commits
   after v0.5.0 (Fable's 20 fixes, its test tree, the comment rewrite) as five commits: delay slots,
   registers and constants, register jumps with cycle counts and block links, the SH-2 itself,
