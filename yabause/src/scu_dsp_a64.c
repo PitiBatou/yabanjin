@@ -18,9 +18,8 @@
 
 /* The SCU DSP recompiler (scu_dsp_a64.h). The generated code follows ScuExec's interpreter step
    for step: one step of the slice's budget per instruction, the same delayed jumps, the same
-   counters, flags and register widths (the interpreter's C expressions on scudspregs_struct's
-   bit-fields: AND's result sign-extended, the other ALU results zero-extended, each with bits
-   32-47 set from AC's sign). What it doesn't compile it leaves to the interpreter, at the
+   counters, flags and register widths (an operation on the low word leaves bits 32-47 as AC's,
+   the 48 bits kept sign-extended). What it doesn't compile it leaves to the interpreter, at the
    instruction boundary before it. */
 
 #include "scu_dsp_a64.h"
@@ -226,8 +225,8 @@ static void EmitALU(Emit *e, u32 inst)
    int op = (inst >> 26) & 0xF;
    int c = 16;
    switch (op) {
-      case 0x0: /* NOP: ALU = AC's low word, sign-extended */
-         emit(e, SXTW(R_ALU, R_AC));
+      case 0x0: /* NOP: ALU = AC */
+         emit(e, MOVR(1, R_ALU, R_AC));
          return;
       case 0x6: /* AD2 */
          emit(e, ADDR(1, R_ALU, R_AC, R_P));
@@ -253,14 +252,12 @@ static void EmitALU(Emit *e, u32 inst)
       default: /* 7, C, D, E: no ALU operation, the ALU and the flags stay */
          return;
    }
-   /* Bits 32-47 from AC's sign (the interpreter's AC.part.L & 0xffff00000000) */
-   emit(e, SBFX(1, 15, R_AC, 31, 1));
+   /* Bits 32-47 are AC's: these operations work on the low word */
+   emit(e, UBFX(1, 15, R_AC, 32, 16));
    emit(e, UBFIZ(1, 15, 15, 32, 16));
-   if (op == 0x1)
-      emit(e, SXTW(R_ALU, 10));
-   else
-      emit(e, MOVR(0, R_ALU, 10));
+   emit(e, MOVR(0, R_ALU, 10));
    emit(e, LOG(ORR_, 1, R_ALU, R_ALU, 15, 0));
+   emit(e, SBFX(1, R_ALU, R_ALU, 0, 48));   /* kept sign-extended, as AC and P */
    emit(e, CMPI(0, 10, 0));
    emit(e, CSET(0, 15, EQ));
    emit(e, LSRI(0, 14, 10, 31));
@@ -276,10 +273,11 @@ static int WriteD1(Emit *e, int num, int rs)
       case 0x5: emit(e, SXTW(R_P, rs)); return 0;
       case 0x6: emit(e, STRW(rs, R_DSP, OFF(RA0))); return 0;
       case 0x7: emit(e, STRW(rs, R_DSP, OFF(WA0))); return 0;
-      case 0xA: emit(e, STRH(rs, R_DSP, OFF(LOP))); return 0;
+      case 0xA: emit(e, UBFX(0, 17, rs, 0, 12)); emit(e, STRH(17, R_DSP, OFF(LOP))); return 0;
       case 0xB: emit(e, STRB(rs, R_DSP, OFF(TOP))); return 0;
       case 0xC: case 0xD: case 0xE: case 0xF:
-         emit(e, STRB(rs, R_DSP, OFF(CT) + (num - 0xC)));
+         emit(e, UBFX(0, 17, rs, 0, 6));
+         emit(e, STRB(17, R_DSP, OFF(CT) + (num - 0xC)));
          return 1;
       default: return 0;
    }
@@ -358,11 +356,10 @@ static u32 *CondSkip(Emit *e, int cond)
       case 0x22: emit(e, TBZ(R_FL, F_S)); break;
       case 0x24: emit(e, TBZ(R_FL, F_C)); break;
       case 0x28: emit(e, TBZ(R_FL, F_T0)); break;
-      case 0x03: /* !Z || !S: skipped when both are set */
+      case 0x03: /* neither Z nor S: skipped when either is set */
          emit(e, UBFX(0, 9, R_FL, F_Z, 2));
-         emit(e, CMPI(0, 9, 3));
          at = e->p;
-         emit(e, BCOND(EQ));
+         emit(e, CBNZW(9));
          break;
       case 0x23: /* Z || S: skipped when neither is */
          emit(e, UBFX(0, 9, R_FL, F_Z, 2));
@@ -411,10 +408,10 @@ static void EmitMvi(Emit *e, u32 inst, int pc)
          WriteMD(e, 14, dest);
          break;
       case 0x4: MovImm(e, 0, R_RX, val); break;
-      case 0x5: MovImm(e, 0, R_P, val); break;   /* (s64)(u32): zero-extended */
+      case 0x5: MovImm(e, 1, R_P, (u64)(s64)(s32)val); break;   /* sign-extended */
       case 0x6: MovImm(e, 0, 14, val & 0x1FFFFFF); emit(e, STRW(14, R_DSP, OFF(RA0))); break;
       case 0x7: MovImm(e, 0, 14, val & 0x1FFFFFF); emit(e, STRW(14, R_DSP, OFF(WA0))); break;
-      case 0xA: MovImm(e, 0, 14, val & 0xffff); emit(e, STRH(14, R_DSP, OFF(LOP))); break;
+      case 0xA: MovImm(e, 0, 14, val & 0xfff); emit(e, STRH(14, R_DSP, OFF(LOP))); break;
       case 0xC: /* PC with the value 0xFFFFFFFF: jmpaddr reads as no jump; TOP and delayed change */
          MovImm(e, 0, 14, (pc + 1) & 0xff);
          emit(e, STRB(14, R_DSP, OFF(TOP)));
@@ -539,7 +536,7 @@ static void EmitInstruction(Emit *e, const u32 *ram, int k)
 
    /* SGL's idle loop: ALU = AC as its NOP does, PC stays, the slice ends */
    if (IsIdle(ram, k)) {
-      emit(e, SXTW(R_ALU, R_AC));
+      emit(e, MOVR(1, R_ALU, R_AC));
       emit(e, MOVZ(0, R_TIME, 0, 0));
       ToExit(e, B_, ExitAt(k));
       return;

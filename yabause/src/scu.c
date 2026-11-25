@@ -54,6 +54,9 @@ scudspregs_struct * ScuDsp;
 scubp_struct * ScuBP;
 volatile ScuDmaNow_struct ScuDmaNow;
 /* Bit i set: CT[i] steps after the current bus moves (MC0-MC3 reads) */
+/* AC, P and the ALU are 48 bits kept sign-extended in 64 */
+#define DSP_SEXT48(v) ((s64)((u64)(v) << 16) >> 16)
+
 static u32 incMask = 0;
 
 /* Immediate DMA ends still to come, per level (see ScuDmaEndLater) */
@@ -1861,22 +1864,22 @@ static INLINE void writed1busdest(u8 num, u32 val)
           ScuDsp->WA0 = val;
           return;
       case 0xA:
-          ScuDsp->LOP = (u16)val;
+          ScuDsp->LOP = (u16)val & 0xFFF;
           return;
       case 0xB:
           ScuDsp->TOP = (u8)val;
           return;
       case 0xC:
-          ScuDsp->CT[0] = (u8)val;
+          ScuDsp->CT[0] = (u8)val & 0x3F;
           return;
       case 0xD:
-          ScuDsp->CT[1] = (u8)val;
+          ScuDsp->CT[1] = (u8)val & 0x3F;
           return;
       case 0xE:
-          ScuDsp->CT[2] = (u8)val;
+          ScuDsp->CT[2] = (u8)val & 0x3F;
           return;
       case 0xF:
-          ScuDsp->CT[3] = (u8)val;
+          ScuDsp->CT[3] = (u8)val & 0x3F;
           return;
       default: break;
    }
@@ -1911,7 +1914,7 @@ static INLINE void writeloadimdest(u8 num, u32 val)
           ScuDsp->RX = val;
           return;
       case 0x5: // PL
-          ScuDsp->P.all = (s64)val;
+          ScuDsp->P.all = (s64)(s32)val;
           return;
       case 0x6: // RA0
           val = (val & 0x1FFFFFF);
@@ -1922,7 +1925,7 @@ static INLINE void writeloadimdest(u8 num, u32 val)
           ScuDsp->WA0 = val;
           return;
       case 0xA: // LOP
-          ScuDsp->LOP = (u16)val;
+          ScuDsp->LOP = (u16)val & 0xFFF;
           return;
       case 0xC: // PC->TOP, PC
           ScuDsp->TOP = ScuDsp->PC+1;
@@ -2487,7 +2490,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
           dsp->ProgramRam[(u8)(dsp->PC + 2)] == 0 &&
           !(real_timing && scu_dma_queue[0].status == DMA_ACTIVE))
       {
-         dsp->ALU.all = dsp->AC.part.L;
+         dsp->ALU.all = dsp->AC.all;
          break;
       }
 
@@ -2504,11 +2507,11 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
       {
          case 0x0: // NOP
             //AC is moved as-is to the ALU
-            dsp->ALU.all = dsp->AC.part.L;
+            dsp->ALU.all = dsp->AC.all;
             break;
          case 0x1: // AND
             //the upper 16 bits of AC are not modified for and, or, add, sub, rr and rl8
-            dsp->ALU.all = (s64)(dsp->AC.part.L & dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(dsp->AC.part.L & dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2517,7 +2520,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             dsp->ProgControlPort.part.C = 0;
             break;
          case 0x2: // OR
-            dsp->ALU.all = (s64)(dsp->AC.part.L | ((u32)dsp->P.part.L)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(dsp->AC.part.L | ((u32)dsp->P.part.L))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2526,7 +2529,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             dsp->ProgControlPort.part.C = 0;
             break;
          case 0x3: // XOR
-            dsp->ALU.all = (s64)(dsp->AC.part.L ^ (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(dsp->AC.part.L ^ (u32)dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2535,7 +2538,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             dsp->ProgControlPort.part.C = 0;
             break;
          case 0x4: // ADD
-            dsp->ALU.all = (u64)((u32)dsp->AC.part.L + (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((u64)((u32)dsp->AC.part.L + (u32)dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2550,7 +2553,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             //   dsp->ProgControlPort.part.V = 0;
             break;
          case 0x5: // SUB
-            dsp->ALU.all = (s64)((s32)dsp->AC.part.L - (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((s32)dsp->AC.part.L - (u32)dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2584,9 +2587,9 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
          case 0x8: // SR
             dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
 
-            dsp->ALU.all = (s64)((dsp->AC.part.L & 0x80000000) | (dsp->AC.part.L >> 1)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((dsp->AC.part.L & 0x80000000) | (dsp->AC.part.L >> 1))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
             dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
 
@@ -2597,9 +2600,9 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
          case 0x9: // RR
             dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
 
-            dsp->ALU.all = (s64)((dsp->ProgControlPort.part.C << 31) | ((u32)dsp->AC.part.L >> 1) | (dsp->AC.part.L & 0xffff00000000));
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((dsp->ProgControlPort.part.C << 31) | ((u32)dsp->AC.part.L >> 1)) | ((u64)dsp->AC.all & 0xffff00000000ull));
             
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
             //rotating 0x00000001 right will produce 0x80000000 and set 
             //the sign bit.
@@ -2609,7 +2612,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
          case 0xA: // SL
             dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
 
-            dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 1)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((u32)(dsp->AC.part.L << 1))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2620,18 +2623,18 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
 
             dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
 
-            dsp->ALU.all = (s64)(((u32)dsp->AC.part.L << 1) | dsp->ProgControlPort.part.C) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(((u32)dsp->AC.part.L << 1) | dsp->ProgControlPort.part.C)) | ((u64)dsp->AC.all & 0xffff00000000ull));
             
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 			   
             dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
             
             break;
          case 0xF: // RL8
 
-            dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((u32)(dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
             //rotating 0x00ffffff left 8 will produce 0xffffff00 and
             //set the sign bit
@@ -2722,7 +2725,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
                         writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
                      break;
                   case 0x03: // MVI Imm,[d]NZS
-                     if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
+                     if (!dsp->ProgControlPort.part.Z && !dsp->ProgControlPort.part.S)
                         writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
                      break;
                   case 0x04: // MVI Imm,[d]NC
@@ -2827,7 +2830,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
                         LOG("scu\t: JMP NS: S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
                         break;
                      case 0x43: // JMP NZS, Imm
-                        if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
+                        if (!dsp->ProgControlPort.part.Z && !dsp->ProgControlPort.part.S)
                         {
                            dsp->jmpaddr = instruction & 0xFF;
                            dsp->delayed = 0; 
