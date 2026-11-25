@@ -129,7 +129,7 @@ else ifeq ($(platform), arcs)
 	CC_AS = aarch64-buildroot-linux-gnu-gcc
 	AR = aarch64-buildroot-linux-gnu-ar
 	FLAGS += -pthread -fomit-frame-pointer
-	FLAGS += -mcpu=cortex-a53
+	FLAGS += -mcpu=cortex-a55
 	LDFLAGS += -pthread
 	HAVE_SSE = 0
 	DYNAREC = 4
