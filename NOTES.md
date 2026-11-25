@@ -586,7 +586,9 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   `arcs` target's (then `h700`) `-mcpu=cortex-a53`, on the device in A53/A55/A55/A53 order, seven
   heavy games: within 1.6 % either way on every game (Batsugun, Radiant Silvergun, Daytona, Panzer
   Dragoon II, Fighters Megamix, VF2, Fighting Vipers), less than the clock's own swing. At 70-73 C
-  the RK3566 ran at 1.1-1.6 GHz throughout.
+  the RK3566 ran at 1.1-1.6 GHz throughout. In PGO+LTO builds at a locked 1.104 GHz (2026-11-25),
+  the A55 build was 0.3-1.3 % faster in 11 of the 14 timing games and 0.2-0.5 % slower in Marvel vs.
+  SF, VF2 and X-Men vs. SF (the games code layout moves most): the build is tuned for the A55 since.
 - **Worker priority (2026-11-20):** `yabanjin_worker_priority` (then `yabadabadoo_`) low against
   normal, five heavy games at a locked 1.104 GHz, ABBA: within 0.6 % on every game (noise). Panzer
   Dragoon Saga's wait for its rotation layer (3.1 ms on one thread) isn't scheduling: it needs the

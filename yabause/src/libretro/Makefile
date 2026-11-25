@@ -118,8 +118,7 @@ ifneq (,$(findstring unix,$(platform)))
 	endif
 
 # The Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), built with RikuGame's Buildroot
-# toolchain (CC=... on the command line). -mcpu=cortex-a53, from the H700 entry this replaces:
-# cortex-a55 measured within 1.6 % of it either way on seven heavy games (TODO.md, Build flags).
+# toolchain (CC=... on the command line), its code tuned for the A55 (NOTES.md, Build flags).
 else ifeq ($(platform), arcs)
 	TARGET := $(TARGET_NAME)_libretro.so
 	fpic := -fPIC

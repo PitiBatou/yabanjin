@@ -83,7 +83,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
 - The code buffer at 32 MB: X-Men vs. SF 1 % faster in a plain build, 16 MB more RAM where a game
   fills it; to time in the PGO+LTO build and weigh against the memory (NOTES.md, Speed).
-- `-mcpu=cortex-a55` (the ARC-S's cores; the build names the A53): untimed.
 - Duke Nukem 3D and Quake: the device's pictures differ from QEMU's, the same with every core.
 
 ## Play, open
@@ -261,7 +260,8 @@ The first review checked each chip alone; these look at what lies between them. 
 - Grandia, Whizz, Bug! and Baku Baku play (d047df58, 6e44c88d, 06e1e04e, 023417da).
 - The core kept loaded between games: its leaks and kept buffers.
 - The Android build, in RetroArch on Bap's tablet (branch `android`).
-- Measured, nothing to do: SCSP interpolation's cost, worker priority, `-mcpu=cortex-a55`.
+- The ARC-S build tuned for the Cortex-A55 (00b5d64e): in PGO+LTO, 11 of the 14 timing games 0.3-1.3 % faster.
+- Measured, nothing to do: SCSP interpolation's cost, worker priority.
 - Tried and dropped: NEON for Titan's compositing.
 - Not bugs: Radiant Silvergun's WARNING screen; Grandia's unskippable opening movie; the bench's
   sound columns since the CD audio buffer change (ce97cb76).
