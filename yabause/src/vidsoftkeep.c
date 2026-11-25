@@ -27,7 +27,8 @@
     drawn field:
     - the frame registers the layer is set up from (as the field's layers saw
       them at DrawScreens), less those it never reads: status, back screen,
-      sprite-only and the other layers' own registers, the fraction scroll; the
+      sprite-only and the other layers' own registers; the fraction scroll
+      where it is read (with line scroll, on an axis that is not zoomed); the
       zoom as the renderer reads it (& 0x7FF00), the colour offset and colour
       calculation enable as this layer's; plus the display toggle, bad-cycle
       emulation and per-line colour calculation;
@@ -275,7 +276,7 @@ static void KeepInit(void)
       for (o = 0; o < 5; o++)
          if (o != l && !(l == TITAN_NBG0 && o == TITAN_RBG0)) /* NBG0 may be RBG1: keeps the rotation registers */
             KeepClr(m, own[o]);
-      /* never read (fraction scroll), compared as read (zoom, colour offset: KeepRegsSame) */
+      /* compared as read (fraction scroll, zoom, colour offset: KeepRegsSame) */
       KeepClr(m, "SCXDN0 SCYDN0 SCXDN1 SCYDN1 ZMXN0 ZMYN0 ZMXN1 ZMYN1 COAR COAG COAB COBR COBG COBB CLOFEN CLOFSL");
       /* colour calculation: this layer's enable and the shared bits (the other layers' enables are theirs) */
       m[offsetof(Vdp2, CCCTL) / 2] = 0xFFA0 | ccbit[l];
@@ -297,6 +298,23 @@ static int KeepRegsSame(int l, const Vdp2 *a, const Vdp2 *b)
       return 0;
    if (l == TITAN_NBG1 && ((a->ZMXN1.all ^ b->ZMXN1.all) & 0x7FF00 || (a->ZMYN1.all ^ b->ZMYN1.all) & 0x7FF00))
       return 0;
+   /* The scroll registers' fractions, where the renderer reads them: with line scroll or vertical
+      cell scroll on an axis that is not zoomed (they add to the tables' values; alone they
+      never move a dot) */
+   if (l == TITAN_NBG0 && (b->SCRCTL & 0x7))
+   {
+      if ((b->ZMXN0.all & 0x7FF00) == 0x10000 && !(b->SCRCTL & 0x8) && ((a->SCXDN0 ^ b->SCXDN0) & 0xFF00))
+         return 0;
+      if ((b->ZMYN0.all & 0x7FF00) == 0x10000 && ((a->SCYDN0 ^ b->SCYDN0) & 0xFF00))
+         return 0;
+   }
+   if (l == TITAN_NBG1 && (b->SCRCTL & 0x700))
+   {
+      if ((b->ZMXN1.all & 0x7FF00) == 0x10000 && !(b->SCRCTL & 0x800) && ((a->SCXDN1 ^ b->SCXDN1) & 0xFF00))
+         return 0;
+      if ((b->ZMYN1.all & 0x7FF00) == 0x10000 && ((a->SCYDN1 ^ b->SCYDN1) & 0xFF00))
+         return 0;
+   }
    if ((a->CLOFEN & c) != (b->CLOFEN & c))
       return 0;
    if (a->CLOFEN & c)
@@ -550,7 +568,7 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
       int x = xx & xmask, y = y0, tx, ty, i;
       u32 row, len;
       if (L->lsx)
-         x = (x + L->lsx) & 0x3FF;
+         x = (x + L->lsx) & xmask;
       /* unzoomed, x steps by one per pixel: go to the next 8-pixel block, or
          to where xx wraps at the map's width (the line scroll can put that
          inside a block) */
@@ -981,7 +999,7 @@ static INLINE int RotPos(const s32 *g, const screeninfo_struct *qs, int i, int *
       if (x > qs->xmask || y > qs->ymask)
          return 0;
    }
-   else if (x > 512 || y > 512)
+   else if (x > 511 || y > 511)
       return 0;
    *px = x;
    *py = y;

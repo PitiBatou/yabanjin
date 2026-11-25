@@ -1138,6 +1138,52 @@ static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_str
    }
 }
 
+/* Screen-over mode 1, a dot outside the display area: the cell the screen-over pattern name
+   register names, repeated. Its pattern name is decoded as the tile lookup's current cell,
+   under a key no cell of the map has, and x and y are left inside it: the lookup that
+   follows takes the dot from it and looks no cell up. */
+static __attribute__((noinline)) void Vdp2RotOverCell(vdp2draw_struct *info, const vdp2rotationparameterfp_struct *p,
+                                                      screeninfo_struct *sinfo, Vdp2 *regs, int *x, int *y)
+{
+   const int cellwh = 2 + info->patternwh;
+   if (sinfo->oldcellcheck != 0x40000000 || info->tilesrc != sinfo)
+   {
+      u8 pn[4] = { (u8)(p->overpn >> 8), (u8)p->overpn, 0, 0 };
+      info->addr = 0;
+      Vdp2PatternAddr(info, regs, pn);
+      sinfo->oldcellcheck = 0x40000000;
+      info->tilesrc = sinfo;
+   }
+   *x &= (1 << cellwh) - 1;
+   *y = (*y & ((1 << cellwh) - 1)) | (0x4000 << cellwh);
+}
+
+/* A rotation screen's dot at (x, y) against its display area, by the screen-over mode:
+   0 the area repeats; 1 outside it one cell repeats (Vdp2RotOverCell; a bitmap repeats);
+   2 nothing outside it; 3 nothing outside 512x512. Returns 0 where there is no dot. */
+static INLINE int Vdp2RotArea(vdp2draw_struct *info, const vdp2rotationparameterfp_struct *p,
+                              screeninfo_struct *sinfo, Vdp2 *regs, int *x, int *y)
+{
+   switch (p->screenover)
+   {
+      case 1:
+         if (!info->isbitmap && ((*x > sinfo->xmask) || (*y > sinfo->ymask)))
+         {
+            Vdp2RotOverCell(info, p, sinfo, regs, x, y);
+            return 1;
+         }
+         /* fall through */
+      case 0:
+         *x &= sinfo->xmask;
+         *y &= sinfo->ymask;
+         return 1;
+      case 2:
+         return !((*x > sinfo->xmask) || (*y > sinfo->ymask));
+      default:
+         return !((*x > 511) || (*y > 511));
+   }
+}
+
 //////////////////////////////////////////////////////////////////////////////
 
 static INLINE void SetupScreenVars(vdp2draw_struct *info, screeninfo_struct *sinfo, void FASTCALL (* PlaneAddr)(void *, int, Vdp2*), Vdp2* regs)
@@ -1185,6 +1231,35 @@ static INLINE void SetupScreenVars(vdp2draw_struct *info, screeninfo_struct *sin
       sinfo->xmask = info->cellw-1;
       sinfo->ymask = info->cellh-1;
    }
+}
+
+/* Does a rotation screen that is not turned stay inside its display area (512x512 in
+   screen-over mode 3) over the whole picture? Its edge is never seen then and the
+   screen-over mode makes no difference. */
+static int Vdp2RotStaysInside(vdp2draw_struct *info, const vdp2rotationparameterfp_struct *p,
+                              screeninfo_struct *sinfo, Vdp2 *regs)
+{
+   const s64 xs = (((s64)p->kx * (p->Xst - p->Px)) >> FP_SIZE) + p->Px + p->Mx;
+   const s64 ys = (((s64)p->ky * (p->Yst - p->Py)) >> FP_SIZE) + p->Py + p->My;
+   const s64 xe = xs + (s64)p->kx * (rbg0width - 1), ye = ys + (s64)p->ky * (vdp2height - 1);
+   s64 w, h;
+
+   SetupScreenVars(info, sinfo, info->PlaneAddr, regs);
+   w = (s64)(p->screenover == 3 ? 512 : sinfo->xmask + 1) << FP_SIZE;
+   h = (s64)(p->screenover == 3 ? 512 : sinfo->ymask + 1) << FP_SIZE;
+   return xs >= 0 && xe >= 0 && xs < w && xe < w && ys >= 0 && ye >= 0 && ys < h && ye < h;
+}
+
+/* The same for one line of a turned screen with coefficients of 1, from the line's start
+   (Xs, Ys): both its ends inside, so every dot of it */
+static INLINE int Vdp2RotLineInside(const vdp2rotationparameterfp_struct *p, const screeninfo_struct *sinfo,
+                                    fixed32 Xs, fixed32 Ys)
+{
+   const s64 x0 = (s64)Xs + p->Xp, y0 = (s64)Ys + p->Yp;
+   const s64 x1 = x0 + (s64)p->dX * (rbg0width - 1), y1 = y0 + (s64)p->dY * (rbg0width - 1);
+   const s64 w = (s64)(p->screenover == 3 ? 512 : sinfo->xmask + 1) << FP_SIZE;
+   const s64 h = (s64)(p->screenover == 3 ? 512 : sinfo->ymask + 1) << FP_SIZE;
+   return x0 >= 0 && x1 >= 0 && x0 < w && x1 < w && y0 >= 0 && y1 >= 0 && y0 < h && y1 < h;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1461,7 +1536,7 @@ static INLINE __attribute__((always_inline)) int Vdp2PalLineRuns(const int color
 
       x = base;
       if (linescrollx)
-         x = (x + linescrollx) & 0x3FF;
+         x = (x + linescrollx) & xmask;
 
       run = 8 - (x & 7);
       if (run > xmask + 1 - base)
@@ -1637,7 +1712,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollLineFast(const i
 
       x = base;
       if (linescrollx)
-         x = (x + linescrollx) & 0x3FF;
+         x = (x + linescrollx) & sinfo->xmask;
 
       run = 8 - (x & 7);
       if (run > sinfo->xmask + 1 - base)
@@ -1666,14 +1741,21 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollLineZoom(const i
    const int *mosaic_x)
 {
    int i, block = -1, x0 = 0, xf0 = 0, yf = 0, dir = 1;
+   /* NBG0 and NBG1 count in 1/256 dot, the line's fraction and the dots' steps summed as the chip
+      sums them; an unrotated RBG0 the same in 1/65536 dot, its step being a coefficient of 16
+      bits of fraction (the sum wraps at 2^32, where the screen's width has long wrapped) */
+   const int fixed = info->titan_which_layer != TITAN_RBG0;
+   const int inc8 = (int)(info->coordincx * 256.0f), frac8 = info->linexfrac;
+   const u32 inc16 = (u32)(int)(info->coordincx * 65536.0f);
    for (i = start; i < end; i++)
    {
-      int x = info->x + mosaic_x[i]*info->coordincx;
+      int x = fixed ? info->x + ((frac8 + mosaic_x[i] * inc8) >> 8) :
+                      info->x + (int)(((u32)frac8 + (u32)mosaic_x[i] * inc16) >> 16);
       x &= sinfo->xmask;
       if (linescrollx)
       {
          x += linescrollx;
-         x &= 0x3FF;
+         x &= sinfo->xmask;
       }
       if ((x >> 3) != block)
       {
@@ -1923,67 +2005,70 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
    if (bm_vcs)
       VidsoftCellScrollColumns(regs, ram, info->titan_which_layer == TITAN_NBG1, 704 / 8 + 2, vcs_cell);
 
-   //pre-generate line scroll tables: display line j reads entry j, the odd
-   //field of a double-density screen too
-   for (j = 0; j < vdp2height; j++)
+   /* The line scroll table: an entry holds the X, Y and zoom values that are on, in that order,
+      and is read every lineinc lines; display line j takes entry j / lineinc (the odd field of a
+      double-density screen too). info->linescrolltbl is left past the last entry read. */
+   if (info->islinescroll)
    {
-      if (info->islinescroll)
+      const u32 tbl = info->linescrolltbl;
+      const int has_x = info->islinescroll & 0x1, has_y = (info->islinescroll >> 1) & 0x1;
+      const int entry = (has_x + has_y + ((info->islinescroll >> 2) & 0x1)) * 4;
+      for (j = 0; j < vdp2height; j++)
       {
-         //line scroll interval bit
-         /* line 0 reads the table's first entry and moves on, like every line */
-         int need_increment = (((j + 1) % info->lineinc) == 0);
+         const u32 at = tbl + (j / info->lineinc) * entry;
 
-         //horizontal line scroll
-         if (info->islinescroll & 0x1)
-         {
-            linescrollx_table[j] = (T1ReadLong(ram, info->linescrolltbl) >> 16) & 0x7FF;
-            if (need_increment)
-               info->linescrolltbl += 4;
-         }
+         //horizontal line scroll, with its fraction
+         if (has_x)
+            linescrollx_table[j] = (T1ReadLong(ram, at & 0x7FFFC) >> 8) & 0x7FFFF;
 
          //vertical line scroll
-         if (info->islinescroll & 0x2)
+         if (has_y)
          {
-            linescrolly_table[j] = ((T1ReadWord(ram, info->linescrolltbl) & 0x7FF)) + scrolly;
-            linescrolly_fix[j] = ((T1ReadLong(ram, info->linescrolltbl) >> 8) & 0x7FFFF) + (scrolly << 8);
-            if (need_increment)
-               info->linescrolltbl += 4;
+            const u32 v = T1ReadLong(ram, (at + has_x * 4) & 0x7FFFC);
+            linescrolly_table[j] = ((v >> 16) & 0x7FF) + scrolly;
+            linescrolly_fix[j] = ((v >> 8) & 0x7FFFF) + (scrolly << 8);
             y = info->y;
          }
 
          //line zoom
          if (info->islinescroll & 0x4)
-         {
-            lineszoom_table[j] = (T1ReadLong(ram, info->linescrolltbl) & 0x7FF00) / (float)65536.0;
-            if (need_increment)
-               info->linescrolltbl += 4;
-         }
+            lineszoom_table[j] = (T1ReadLong(ram, (at + (has_x + has_y) * 4) & 0x7FFFC) & 0x7FF00) / (float)65536.0;
       }
+      info->linescrolltbl = tbl + ((vdp2height + info->lineinc - 1) / info->lineinc) * entry;
    }
 
    for (j = start_line; j < vdp2height && j < band_y1; j += line_increment)
    {
       int Y;
       int linescrollx = 0;
+      /* the line's Y with its fraction (NBG0 and NBG1 in 1/256 dot, an unrotated RBG0 in 1/65536) */
+      const int fixed = info->titan_which_layer != TITAN_RBG0;
+      const int incy8 = (int)(info->coordincy * 256.0f);
+      u32 y8;
+      info->linexfrac = info->xfrac;
       // precalculate the coordinate for the line(it's faster) and do line
       // scroll
       if (info->islinescroll)
       {
-         //horizontal line scroll
+         //horizontal line scroll: its value and the scroll register's fraction, as one sum
          if (info->islinescroll & 0x1)
          {
-            linescrollx = linescrollx_table[j];
+            const int x8 = linescrollx_table[j] + info->xfrac;
+            linescrollx = x8 >> 8;
+            info->linexfrac = x8 & 0xFF;
          }
 
          //vertical line scroll
          if (info->islinescroll & 0x2)
          {
+            /* the table's value, and the vertical steps of the lines since it was read (a
+               double-density field steps two lines at a time, from the even one) */
+            const int since = mosaic_y[j] & (info->lineinc - 1) & (vdp2_interlace ? ~1 : ~0);
             info->y = linescrolly_table[j];
-            y = info->y;
+            y8 = linescrolly_fix[j] + info->yfrac + incy8 * since;
          }
          else
-            //y = info->y+((int)(info->coordincy *(float)(info->mosaicymask > 1 ? (j / info->mosaicymask * info->mosaicymask) : j)));
-			y = info->y + info->coordincy*mosaic_y[j];
+            y8 = (info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
 
          //line zoom
          if (info->islinescroll & 0x4)
@@ -1992,8 +2077,14 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
          }
       }
       else
-         //y = info->y+((int)(info->coordincy *(float)(info->mosaicymask > 1 ? (j / info->mosaicymask * info->mosaicymask) : j)));
-		 y = info->y + info->coordincy*mosaic_y[j];
+         y8 = (info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
+      if (fixed)
+         y = y8 >> 8;
+      else
+      {
+         y = info->y + (int)(((u32)info->yfrac + (u32)mosaic_y[j] * (u32)(int)(info->coordincy * 65536.0f)) >> 16);
+         y8 = (u32)y << 8;
+      }
 
       if (vdp2_interlace)
       {
@@ -2006,7 +2097,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
       y &= sinfo.ymask;
 
       if (bm_vcs)
-         linescrolly_fix[j & 511] = (info->islinescroll & 0x2) ? linescrolly_fix[j] : (u32)y << 8;
+         linescrolly_fix[j & 511] = y8;
       else if (info->isverticalscroll && (!vdp2_x_hires))//seems to be ignored in hi res
       {
          // this is *wrong*, vertical scroll use a different value per cell
@@ -2168,16 +2259,18 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
                goto transparent;
 
             if (zoom_x)
-               x = info->x + mosaic_x[i]*info->coordincx;
+               x = info->titan_which_layer != TITAN_RBG0 ?
+                   info->x + ((info->linexfrac + mosaic_x[i] * (int)(info->coordincx * 256.0f)) >> 8) :
+                   info->x + (int)(((u32)info->linexfrac + (u32)mosaic_x[i] * (u32)(int)(info->coordincx * 65536.0f)) >> 16);
             else
                x = info->x + mosaic_x[i];
             x &= sinfo.xmask;
 
             if (linescrollx) {
                x += linescrollx;
-               /* a bitmap wraps at its own width (Grandia packs its movie's
+               /* at the bitmap's or the map's width (Grandia packs its movie's
                   352-pixel lines into a 512-wide bitmap with line scroll) */
-               x &= info->isbitmap ? sinfo.xmask : 0x3FF;
+               x &= sinfo.xmask;
             }
 
             // Fetch Pixel, if it isn't transparent, continue
@@ -2385,7 +2478,7 @@ struct RotCoefLine
 
 /* One line of the coefficient loop of Vdp2DrawRotationFP(), for one colour
  * format (not hi-res). Same steps and results as the generic loop, with the
- * per-line terms hoisted (A*xmul + B*ymul + C, and dX*i kept as a running
+ * per-line terms hoisted (A*xmul + B*ymul + C*zmul, and dX*i kept as a running
  * sum, which is the same value modulo 2^32), the coefficient read, tile
  * lookup and pixel fetch inlined, and the pixel written straight into the
  * Titan line, claimed once, instead of through Rbg0PutPixel(). */
@@ -2448,8 +2541,14 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
             info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
          switch(p2->screenover) {
-            case 0:
             case 1:
+               if (!info->isbitmap && ((x > L->sinfo2->xmask) || (y > L->sinfo2->ymask)))
+               {
+                  Vdp2RotOverCell(info, p2, L->sinfo2, L->regs, &x, &y);
+                  break;
+               }
+               /* fall through */
+            case 0:
                x &= L->sinfo2->xmask;
                y &= L->sinfo2->ymask;
                break;
@@ -2457,7 +2556,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
                if ((x > L->sinfo2->xmask) || (y > L->sinfo2->ymask)) continue;
                break;
             case 3:
-               if ((x > 512) || (y > 512)) continue;
+               if ((x > 511) || (y > 511)) continue;
          }
 
          if (!info->isbitmap)
@@ -2472,8 +2571,14 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
             info->charaddr = info->bmcharaddr[info->rotatenum];
 
          switch(p->screenover) {
-            case 0:
             case 1:
+               if (!info->isbitmap && ((x > L->sinfo->xmask) || (y > L->sinfo->ymask)))
+               {
+                  Vdp2RotOverCell(info, p, L->sinfo, L->regs, &x, &y);
+                  break;
+               }
+               /* fall through */
+            case 0:
                x &= L->sinfo->xmask;
                y &= L->sinfo->ymask;
                break;
@@ -2481,7 +2586,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
                if ((x > L->sinfo->xmask) || (y > L->sinfo->ymask)) continue;
                break;
             case 3:
-               if ((x > 512) || (y > 512)) continue;
+               if ((x > 511) || (y > 511)) continue;
          }
 
          if (!info->isbitmap)
@@ -2590,7 +2695,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
 
       x = touint(mulfixed(kx, (fixed32)cx) + Xp);
       y = touint(mulfixed(ky, (fixed32)cy) + Yp);
-      if (over <= 1)
+      if (over == 0)
       {
          x &= xmask;
          y &= ymask;
@@ -2599,8 +2704,17 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
       {
          if ((x > xmask) || (y > ymask)) continue;
       }
-      else if ((x > 512) || (y > 512))
-         continue;
+      else if (over == 3)
+      {
+         if ((x > 511) || (y > 511)) continue;
+      }
+      else if (!BM && ((x > xmask) || (y > ymask)))
+         Vdp2RotOverCell(info, q, qs, regs, &x, &y);
+      else
+      {
+         x &= xmask;
+         y &= ymask;
+      }
 
       if (!BM)
          Vdp2MapCalcXYFast(info, &x, &y, qs, regs, ram);
@@ -2867,20 +2981,26 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
 
    if (!p->coefenab)
    {
-      fixed32 xmul, ymul, C, F;
+      fixed32 xmul, ymul, zmul;
 
       // Since coefficients aren't being used, we can simplify the drawing process
-      if (IsScreenRotatedFP(p))
+      // (as a scroll screen, which repeats: only where the display area does, or is never left)
+      if (IsScreenRotatedFP(p) && (p->screenover == 0 || Vdp2RotStaysInside(info, p, &sinfo, regs)))
       {
-         // No rotation
-         info->x = touint(mulfixed(p->kx, (p->Xst - p->Px)) + p->Px + p->Mx);
-         info->y = touint(mulfixed(p->ky, (p->Yst - p->Py)) + p->Py + p->My);
+         // No rotation: the start with its fraction, the coefficients the steps
+         const fixed32 xs = mulfixed(p->kx, (p->Xst - p->Px)) + p->Px + p->Mx;
+         const fixed32 ys = mulfixed(p->ky, (p->Yst - p->Py)) + p->Py + p->My;
+         const int fracbits = info->titan_which_layer == TITAN_RBG0 ? 0 : 8;
+         info->x = touint(xs);
+         info->y = touint(ys);
+         info->xfrac = decipart(xs) >> fracbits;
+         info->yfrac = decipart(ys) >> fracbits;
          info->coordincx = tofloat(p->kx);
          info->coordincy = tofloat(p->ky);
       }
       else
       {
-         GenerateRotatedVarFP(p, &xmul, &ymul, &C, &F);
+         GenerateRotatedVarFP(p, &xmul, &ymul, &zmul);
 
          // Do simple rotation
          CalculateRotationValuesFP(p);
@@ -2900,19 +3020,22 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
             }
             wintab = (info->wctl & 0x2a) && rbg0width <= 1024 ? VidsoftWinTable(info->wctl, clip, j, rbg0width, winbuf) : NULL;
 
+            /* (the lean line knows no screen-over mode: for a line that never leaves the area) */
             if (!vdp2_x_hires && !info->isbitmap && info->colornumber == 1 && info->patternwh == 1 && info->cellw == 8 &&
                 p->kx == tofixed(1) && p->ky == tofixed(1) && (info->wctl & 0xaa) == 0 && info->specialcolormode <= 1 &&
-                info->PostPixelFetchCalc == &DoNothing && Vdp2Internal.ColorMode == vidsoft_pal_mode && color_ram == vidsoft_pal_src)
-               Vdp2RotLeanLine(info, p, &sinfo, mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C,
-                  mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F, regs, ram, j);
+                info->PostPixelFetchCalc == &DoNothing && Vdp2Internal.ColorMode == vidsoft_pal_mode && color_ram == vidsoft_pal_src &&
+                (p->screenover == 0 || Vdp2RotLineInside(p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
+                                                         Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul))))
+               Vdp2RotLeanLine(info, p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
+                  Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul), regs, ram, j);
             /* The coefficient loop's per-line loops give the same pixels:
              * their running dX sum is mulfixed(dX, tofixed(i)) modulo 2^32,
-             * and with screen-over 0/1 they mask the position as this loop
-             * does. They take the priority once per line, so not with
+             * and they test the position against the display area as this
+             * loop does. They take the priority once per line, so not with
              * special priority mode 1 (a priority bit per tile). */
-            else if (!vdp2_x_hires && p->screenover <= 1 && info->colornumber <= 4 && info->priority != 0 && info->specialprimode != 1)
+            else if (!vdp2_x_hires && info->colornumber <= 4 && info->priority != 0 && info->specialprimode != 1)
                vdp2_rot_kline[info->isbitmap ? 1 : 0][info->colornumber](info, p, &sinfo,
-                  mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C, mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F,
+                  Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul), Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul),
                   regs, ram, color_ram, wintab, clip, j);
             else
             for (i = 0; i < rbg0width; i++)
@@ -2922,8 +3045,10 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
                if (!WIN_AT(wintab, info->wctl, clip, i, j))
                   continue;
 
-               x = GenerateRotatedXPosFP(p, i, xmul, ymul, C) & sinfo.xmask;
-               y = GenerateRotatedYPosFP(p, i, xmul, ymul, F) & sinfo.ymask;
+               x = GenerateRotatedXPosFP(p, i, xmul, ymul, zmul);
+               y = GenerateRotatedYPosFP(p, i, xmul, ymul, zmul);
+               if (!Vdp2RotArea(info, p, &sinfo, regs, &x, &y))
+                  continue;
 
                // Convert coordinates into graphics
                if (!info->isbitmap)
@@ -2949,13 +3074,13 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
    }
    else
    {
-      fixed32 xmul, ymul, C, F;
+      fixed32 xmul, ymul, zmul;
       u32 coefx, coefy;
       u32 rcoefx, rcoefy;
       u32 lineAddr = 0, lineColor, lineInc = 0;   /* set and read only with a line screen */
       u16 lineColorAddr;
 
-      fixed32 xmul2 = 0, ymul2 = 0, C2 = 0, F2 = 0;   /* set and read only with a second parameter */
+      fixed32 xmul2 = 0, ymul2 = 0, zmul2 = 0;   /* set and read only with a second parameter */
       u32 coefx2, coefy2;
       u32 rcoefx2, rcoefy2;
       screeninfo_struct sinfo2;
@@ -2980,7 +3105,7 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
          p2 = &parameter[1 - info->rotatenum];
       }
 
-      GenerateRotatedVarFP(p, &xmul, &ymul, &C, &F);
+      GenerateRotatedVarFP(p, &xmul, &ymul, &zmul);
 
       // Rotation using Coefficient Tables(now this stuff just gets wacky. It
       // has to be done in software, no exceptions)
@@ -2988,16 +3113,19 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
 
       SetupScreenVars(info, &sinfo, p->PlaneAddr, regs);
       coefx = coefy = 0;
-      rcoefx = rcoefy = 0;
+      rcoefx = 0;
+      /* the table's start has a fraction too: the lines' steps add to it */
+      rcoefy = p->coefenab ? decipart(p->KAst) : 0;
 
       if (p2 != NULL)
       {
          Vdp2ReadRotationTableFP(1 - info->rotatenum, p2, regs, ram);
-         GenerateRotatedVarFP(p2, &xmul2, &ymul2, &C2, &F2);
+         GenerateRotatedVarFP(p2, &xmul2, &ymul2, &zmul2);
          CalculateRotationValuesFP(p2);
          SetupScreenVars(info, &sinfo2, p2->PlaneAddr, regs);
          coefx2 = coefy2 = 0;
-         rcoefx2 = rcoefy2 = 0;
+         rcoefx2 = 0;
+         rcoefy2 = p2->coefenab ? decipart(p2->KAst) : 0;
       }
 
       if (Rbg0CheckRam(regs))//sonic r / all star baseball 97
@@ -3103,12 +3231,12 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
             if (userpwindow ? rptab[0] : !p->msb)
             {
                if (!p->msb)
-                  hr(info, p, &sinfo, mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C,
-                     mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F, regs, ram, color_ram, wintab, clip, j);
+                  hr(info, p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
+                     Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul), regs, ram, color_ram, wintab, clip, j);
             }
             else if (p2 != NULL && !(p2->coefenab && p2->msb))
-               hr(info, p2, &sinfo2, mulfixed(p2->A, xmul2) + mulfixed(p2->B, ymul2) + C2,
-                  mulfixed(p2->D, xmul2) + mulfixed(p2->E, ymul2) + F2, regs, ram, color_ram, wintab, clip, j);
+               hr(info, p2, &sinfo2, Vdp2RotSum(p2->A, xmul2, p2->B, ymul2, p2->C, zmul2),
+                  Vdp2RotSum(p2->D, xmul2, p2->E, ymul2, p2->F, zmul2), regs, ram, color_ram, wintab, clip, j);
          }
          else if (!vdp2_x_hires)
          {
@@ -3117,14 +3245,14 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
             L.regs = regs; L.ram = ram; L.color_ram = color_ram;
             L.clip = clip; L.rpwindow = rpwindow; L.userpwindow = userpwindow;
             L.wintab = wintab; L.rptab = rptab;
-            L.Xsp = mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C;
-            L.Ysp = mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F;
+            L.Xsp = Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul);
+            L.Ysp = Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul);
             L.Xsp2 = L.Ysp2 = 0;
             L.coefy2 = L.rcoefy2 = 0;
             if (p2 != NULL)
             {
-               L.Xsp2 = mulfixed(p2->A, xmul2) + mulfixed(p2->B, ymul2) + C2;
-               L.Ysp2 = mulfixed(p2->D, xmul2) + mulfixed(p2->E, ymul2) + F2;
+               L.Xsp2 = Vdp2RotSum(p2->A, xmul2, p2->B, ymul2, p2->C, zmul2);
+               L.Ysp2 = Vdp2RotSum(p2->D, xmul2, p2->E, ymul2, p2->F, zmul2);
                L.coefy2 = coefy2; L.rcoefy2 = rcoefy2;
             }
             L.coefy = coefy; L.rcoefy = rcoefy;
@@ -3197,27 +3325,13 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
             {
                if ((p2 == NULL) || (p2->coefenab && p2->msb)) continue;
 
-               x = GenerateRotatedXPosFP(p2, i, xmul2, ymul2, C2);
-               y = GenerateRotatedYPosFP(p2, i, xmul2, ymul2, F2);
+               x = GenerateRotatedXPosFP(p2, i, xmul2, ymul2, zmul2);
+               y = GenerateRotatedYPosFP(p2, i, xmul2, ymul2, zmul2);
                if (info->isbitmap)
                   info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
-               switch(p2->screenover) {
-                  case 0:
-                     x &= sinfo2.xmask;
-                     y &= sinfo2.ymask;
-                     break;
-                  case 1:
-                     VDP2LOG("Screen-over mode 1 not implemented");
-                     x &= sinfo2.xmask;
-                     y &= sinfo2.ymask;
-                     break;
-                  case 2:
-                     if ((x > sinfo2.xmask) || (y > sinfo2.ymask)) continue;
-                     break;
-                  case 3:
-                     if ((x > 512) || (y > 512)) continue;
-               }
+               if (!Vdp2RotArea(info, p2, &sinfo2, regs, &x, &y))
+                  continue;
 
                // Convert coordinates into graphics
                if (!info->isbitmap)
@@ -3229,27 +3343,13 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
             else if (p->msb) continue;
             else
             {
-               x = GenerateRotatedXPosFP(p, i, xmul, ymul, C);
-               y = GenerateRotatedYPosFP(p, i, xmul, ymul, F);
+               x = GenerateRotatedXPosFP(p, i, xmul, ymul, zmul);
+               y = GenerateRotatedYPosFP(p, i, xmul, ymul, zmul);
                if (p2 != NULL && info->isbitmap)
                   info->charaddr = info->bmcharaddr[info->rotatenum];
 
-               switch(p->screenover) {
-                  case 0:
-                     x &= sinfo.xmask;
-                     y &= sinfo.ymask;
-                     break;
-                  case 1:
-                     VDP2LOG("Screen-over mode 1 not implemented");
-                     x &= sinfo.xmask;
-                     y &= sinfo.ymask;
-                     break;
-                  case 2:
-                     if ((x > sinfo.xmask) || (y > sinfo.ymask)) continue;
-                     break;
-                  case 3:
-                     if ((x > 512) || (y > 512)) continue;
-               }
+               if (!Vdp2RotArea(info, p, &sinfo, regs, &x, &y))
+                  continue;
 
                // Convert coordinates into graphics
                if (!info->isbitmap)
@@ -3576,6 +3676,8 @@ static void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
          info.x = regs->SCXIN0 & 0x7FF;
          info.y = regs->SCYIN0 & 0x7FF;
+         info.xfrac = regs->SCXDN0 >> 8;
+         info.yfrac = regs->SCYDN0 >> 8;
 
          info.charaddr = (regs->MPOFN & 0x7) * 0x20000;
          info.paladdr = (regs->BMPNA & 0x7) << 8;
@@ -3592,11 +3694,19 @@ static void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
          info.x = regs->SCXIN0 & 0x7FF;
          info.y = regs->SCYIN0 & 0x7FF;
+         info.xfrac = regs->SCXDN0 >> 8;
+         info.yfrac = regs->SCYDN0 >> 8;
          ReadPatternData(&info, regs->PNCN0, regs->CHCTLA & 0x1);
       }
 
       info.coordincx = (regs->ZMXN0.all & 0x7FF00) / (float) 65536;
       info.coordincy = (regs->ZMYN0.all & 0x7FF00) / (float) 65536;
+      /* On a zoomed axis the scroll register's fraction is left out: it would move the picture by
+         a part of a dot every frame the game scrolls, and no line could be kept (vidsoftkeep.c) */
+      if (info.coordincx != 1.0f || (regs->SCRCTL & 0x8))
+         info.xfrac = 0;
+      if (info.coordincy != 1.0f)
+         info.yfrac = 0;
       info.PlaneAddr = (void FASTCALL(*)(void *, int, Vdp2*))&Vdp2NBG0PlaneAddr;
    }
 
@@ -3697,6 +3807,8 @@ static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
       info.x = regs->SCXIN1 & 0x7FF;
       info.y = regs->SCYIN1 & 0x7FF;
+      info.xfrac = regs->SCXDN1 >> 8;
+      info.yfrac = regs->SCYDN1 >> 8;
 
       info.charaddr = ((regs->MPOFN & 0x70) >> 4) * 0x20000;
       info.paladdr = regs->BMPNA & 0x700;
@@ -3712,6 +3824,8 @@ static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
       info.x = regs->SCXIN1 & 0x7FF;
       info.y = regs->SCYIN1 & 0x7FF;
+      info.xfrac = regs->SCXDN1 >> 8;
+      info.yfrac = regs->SCYDN1 >> 8;
 
       ReadPatternData(&info, regs->PNCN1, regs->CHCTLA & 0x100);
    }
@@ -3730,6 +3844,10 @@ static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    ReadVdp2ColorOffset(regs, &info, 0x2, 0x2);
    info.coordincx = (regs->ZMXN1.all & 0x7FF00) / (float) 65536;
    info.coordincy = (regs->ZMYN1.all & 0x7FF00) / (float) 65536;
+   if (info.coordincx != 1.0f || (regs->SCRCTL & 0x800))
+      info.xfrac = 0;
+   if (info.coordincy != 1.0f)
+      info.yfrac = 0;
 
    info.priority = (regs->PRINA >> 8) & 0x7;
    info.PlaneAddr = (void FASTCALL(*)(void *, int, Vdp2*))&Vdp2NBG1PlaneAddr;
