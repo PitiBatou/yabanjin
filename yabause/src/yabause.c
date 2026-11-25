@@ -45,6 +45,7 @@
 #include "scu.h"
 #include "sh2core.h"
 #include "smpc.h"
+#include "stv.h"
 #include "vidsoft.h"
 #include "vdp2.h"
 #include "yui.h"
@@ -397,6 +398,24 @@ void YabauseResetNoLoad(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* The SMPC's SYSRES: as YabauseResetNoLoad, the work RAMs kept */
+static void YabauseSystemReset(void) {
+   SH2Reset(MSH2);
+   YabauseStopSlave();
+   Cs2Reset();
+   ScuReset();
+   ScspReset();
+   Vdp1Reset();
+   Vdp2Reset();
+   SmpcReset();
+   SmpcSysresDone();
+   if (stv_game)
+      StvReset();
+   SH2PowerOn(MSH2);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
 void YabauseReset(void) {
 
    YabauseResetNoLoad();
@@ -477,6 +496,9 @@ int YabauseEmulate(void) {
       yabsys.DecilineMode ? yabsys.DecilineUsec : yabsys.DecilineUsec * 10;
 	u32 m68k_cycles_per_deciline;
 	int lines, frames = 0;
+
+   if (SmpcTakeSysres())
+      YabauseSystemReset();
 
    m68k_cycles_per_deciline = 0;
 

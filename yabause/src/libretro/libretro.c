@@ -26,6 +26,7 @@
 #include "peripheral.h"
 #include "cdbase.h"
 #include "yabause.h"
+#include "../stv.h"
 #include "yui.h"
 #include "threads.h"
 #include "cheat.h"
@@ -1894,6 +1895,42 @@ bool retro_load_game(const struct retro_game_info *info)
 
    check_variables();
 
+   /* An ST-V set: a zip whose files are one of the table's games. Any other zip is a disc. */
+   StvFreeRom();
+   if (!strcasecmp(path_get_extension(info->path), "zip"))
+   {
+      const stv_game_t *game = StvLookup(info->path);
+      if (game)
+      {
+         const char *bios = StvBiosName(game);
+         char zip[PATH_MAX_LENGTH];
+         snprintf(bios_path, sizeof(bios_path), "%s%c%s", g_system_dir, slash, bios);
+         snprintf(zip, sizeof(zip), "%s%cstvbios.zip", g_system_dir, slash);
+         if (does_file_exist(bios_path) != 1 && does_file_exist(zip) == 1)
+         {
+            /* From MAME's stvbios.zip, copied out once into the save folder */
+            snprintf(bios_path, sizeof(bios_path), "%s%c%s", g_save_dir, slash, bios);
+            if (does_file_exist(bios_path) != 1 && StvExtract(zip, bios, bios_path))
+               log_cb(RETRO_LOG_ERROR, "ST-V: can't copy %s out of %s\n", bios, zip);
+         }
+         if (does_file_exist(bios_path) != 1)
+         {
+            struct retro_message msg = { "ST-V games need the ST-V BIOS (stvbios.zip) in the BIOS folder.", 60 * 10 };
+            log_cb(RETRO_LOG_ERROR, "ST-V: no %s in %s, nor stvbios.zip\n", bios, g_system_dir);
+            environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+            return false;
+         }
+         if (StvLoadRom(info->path, game))
+         {
+            log_cb(RETRO_LOG_ERROR, "ST-V: can't read %s's ROMs from %s\n", game->name, info->path);
+            return false;
+         }
+         log_cb(RETRO_LOG_INFO, "ST-V: %s%s, BIOS %s\n", game->name, game->broken ? " (listed by Mednafen as not working)" : "", bios_path);
+      }
+   }
+
+   if (!stv_game)
+   {
    snprintf(bios_path, sizeof(bios_path), "%s%csaturn_bios.bin", g_system_dir, slash);
    if (does_file_exist(bios_path) != 1)
    {
@@ -1908,6 +1945,7 @@ bool retro_load_game(const struct retro_game_info *info)
             log_cb(RETRO_LOG_WARN, "%s NOT FOUND\n", bios_path);
          }
       }
+   }
    }
 
    bool have_bios = does_file_exist(bios_path) == 1;
@@ -1995,6 +2033,13 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.m68kcoretype         = M68KCORE_MUSASHI;
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
+   if (stv_game)
+   {
+      /* No disc and no cartridge: the game's ROM is the cartridge space (stv.c) */
+      yinit.cdcoretype = CDCORE_DUMMY;
+      yinit.carttype   = CART_NONE;
+      yinit.regionid   = stv_game->area;
+   }
    yinit.buppath              = bup_path;
    yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;

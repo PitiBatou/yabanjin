@@ -44,6 +44,7 @@
 #include "scsp.h"
 #include "scu.h"
 #include "smpc.h"
+#include "stv.h"
 #include "vdp1.h"
 #include "vdp2.h"
 #include "yabause.h"
@@ -614,6 +615,8 @@ void MappedMemoryCartChanged(void)
 {
    SH2_struct *sh2[2] = { MSH2, SSH2 };
    int i;
+   if (stv_game)
+      return;   /* an ST-V's cartridge space is its game's ROM */
    for (i = 0; i < 2; i++)
       FillMemoryArea(sh2[i], 0x200, 0x3FF, CartridgeArea->Cs0ReadByte,
                                            CartridgeArea->Cs0ReadWord,
@@ -687,6 +690,22 @@ void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2)
                                            &Cs1WriteByte,
                                            &Cs1WriteWord,
                                            &Cs1WriteLong);
+      if (stv_game)
+      {
+         /* An ST-V: its game's ROM over both cartridge ranges, its I/O board at 0x00400000 */
+         FillMemoryArea(sh2[i], 0x200, 0x4FF, &StvCartReadByte,
+                                              &StvCartReadWord,
+                                              &StvCartReadLong,
+                                              &StvCartWriteByte,
+                                              &StvCartWriteWord,
+                                              &StvCartWriteLong);
+         FillMemoryArea(sh2[i], 0x040, 0x040, &StvIoReadByte,
+                                              &StvIoReadWord,
+                                              &StvIoReadLong,
+                                              &StvIoWriteByte,
+                                              &StvIoWriteWord,
+                                              &StvIoWriteLong);
+      }
       {
          FillMemoryArea(sh2[i], 0x580, 0x58F, 
             &Cs2ReadByte,
@@ -1240,7 +1259,10 @@ void MappedMemoryLoadExec(const char *filename, u32 pc)
 
 int LoadBios(const char *filename)
 {
-   return T123Load(BiosRom, 0x80000, 2, filename);
+   int ret = T123Load(BiosRom, 0x80000, 2, filename);
+   if (ret == 0 && stv_game)
+      StvSwapBios(BiosRom);
+   return ret;
 }
 
 //////////////////////////////////////////////////////////////////////////////

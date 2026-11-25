@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "smpc.h"
+#include "stv.h"
 #ifdef YABANJIN_DEV
 time_t devsession_rtc(time_t v);
 #endif
@@ -100,6 +101,23 @@ void SmpcRecheckRegion(void) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
+
+/* SYSRES: the whole system but the work RAMs reset at the start of the next frame, OREG31
+   then reading the command (Mednafen's SMPC_StartFrame). The ST-V BIOS issues it at power-on and
+   loops until it lands. */
+static int smpc_sysres_pending = 0;
+
+int SmpcTakeSysres(void)
+{
+   int p = smpc_sysres_pending;
+   smpc_sysres_pending = 0;
+   return p;
+}
+
+void SmpcSysresDone(void)
+{
+   SmpcRegs->OREG[31] = 0x0D;
+}
 
 void SmpcReset(void) {
    memset((void *)SmpcRegs, 0, sizeof(Smpc));
@@ -576,7 +594,8 @@ void SmpcExec(s32 t) {
                SMPCLOG("smpc\t: CDOFF not implemented\n");
                break;
             case 0xD:
-               SMPCLOG("smpc\t: SYSRES not implemented\n");
+               SMPCLOG("smpc\t: SYSRES\n");
+               smpc_sysres_pending = 1;
                break;
             case 0xE:
                SMPCLOG("smpc\t: CKCHG352\n");
@@ -618,8 +637,17 @@ void SmpcExec(s32 t) {
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* An ST-V's ports: what the CPU last wrote to each port's data register; the register itself reads
+   the lines (stv.c) */
+static u8 stv_pdr_out[2] = { 0xFF, 0xFF };
+
 u8 FASTCALL SmpcReadByte(SH2_struct *sh, u32 addr) {
    addr &= 0x7F;
+   if (stv_game && (addr == 0x75 || addr == 0x77))
+   {
+      int port = addr == 0x77;
+      SmpcRegs->PDR[port] = StvSmpcPort(port, stv_pdr_out[port], SmpcRegs->DDR[port]);
+   }
    return SmpcRegsT[addr >> 1];
 }
 
@@ -740,6 +768,16 @@ u8 do_th_mode(u8 val)
 void FASTCALL SmpcWriteByte(SH2_struct *sh, u32 addr, u8 val) {
    addr &= 0x7F;
    SmpcRegsT[addr >> 1] = val;
+
+   if (stv_game && (addr == 0x75 || addr == 0x77 || addr == 0x79 || addr == 0x7B))
+   {
+      /* An ST-V: the ports are the EEPROM's and the sound side's lines, not pads */
+      int port = addr == 0x77 || addr == 0x7B;
+      if (addr == 0x75 || addr == 0x77)
+         stv_pdr_out[port] = val;
+      SmpcRegs->PDR[port] = StvSmpcPort(port, stv_pdr_out[port], SmpcRegs->DDR[port]);
+      return;
+   }
 
    switch(addr) {
       case 0x01: // Maybe an INTBACK continue/break request
