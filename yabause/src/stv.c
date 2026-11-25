@@ -613,14 +613,14 @@ u8 StvSmpcPort(int port, u8 pdr, u8 ddr)
    if (port == 0)
    {
       u8 ectrl = pdr & 0x1C;
-      StvEepBus(ectrl & 0x04, ectrl & 0x08, ectrl & 0x10);
+      StvEepBus((ectrl & 0x04) != 0, (ectrl & 0x08) != 0, (ectrl & 0x10) != 0);
       prev_ectrl = ectrl;
       tmp &= (u8)~0x23;
    }
    else
    {
       u8 sctrl = pdr & 0x18;
-      tmp = (u8)((tmp & ~1) | StvEepBus(prev_ectrl & 0x04, prev_ectrl & 0x08, prev_ectrl & 0x10));
+      tmp = (u8)((tmp & ~1) | StvEepBus((prev_ectrl & 0x04) != 0, (prev_ectrl & 0x08) != 0, (prev_ectrl & 0x10) != 0));
       if (prev_sctrl != sctrl)
       {
          if ((prev_sctrl ^ sctrl) & 0x08)
