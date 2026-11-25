@@ -132,6 +132,27 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Games outside the test set, from Mednafen's, Ymir's and YabaSanshiro's notes (NOTES.md, Bigger
   steps and Candidates).
 
+## At the end of the review (Bap, 2026-11-25)
+
+- **The write-up of the code audit**, once every component is checked (the SH-2 and its recompiler,
+  VDP2, the 68000, the SCU DSP, the SCSP's voices, VDP1):
+  - every bug and change the audit found, component by component, each with what was wrong, the fix
+    and its cost on the ARC-S;
+  - the method and the sources: the differential harnesses (sh2fuzz, vdp2fuzz, vdp1fuzz, scspmdfn,
+    the DSP fuzzers, m68ktest), Mednafen and Ymir as references, the manuals (Renesas' SH-1/SH-2
+    software manual, Hitachi's SH7604 hardware manual, Sega's VDP1, VDP2, SCU and SCSP manuals and
+    technical bulletins), MiSTer's RTL as the tie-breaker, Tom Harte's 68000 single-step tests, the
+    98-game bench and the device timing under the cost rule; the order of authority used, and the
+    cases left unconfirmed;
+  - how much of the original code was changed, counted on the files left after the prune only (lines
+    changed against lines kept, per component);
+  - what the fixes mean in play, with games: Virtua Fighter 2's and Fighting Vipers' geometry, Astra
+    Superstars' backgrounds, Die Hard Trilogy's lines, Ultraman's title, Sonic R's far sea, noise
+    percussion, FM instruments, and the rest;
+  - the whole before and after: the CD block on Mednafen's drive model, the sound model (the
+    per-sample SCSP, its DSP), the band renderer, the SCU and SCSP DSP recompilers, PGO and the A55
+    build, speed from the card's first core to the last.
+
 ## Done
 
 - **2026-11-24 (day):** Burning Rangers' hangar at the game's speed: the VDP1 timing model reads
