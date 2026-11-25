@@ -94,6 +94,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
 - PAL: a few PAL-only discs in the test set.
+- Fast forward: the 14 timing games paced at 60 a second as in play (handover's `REALTIME=1`) against
+  unpaced runs (the bench's usual, as fast forward runs them), pictures compared; Duke Nukem 3D and
+  Quake first, whose device pictures differ from QEMU's. By the code nothing in the emulation follows
+  host time but the SMPC's clock (discs read synchronously, every frame emulated in full).
 - ST-V, Sega's arcade Saturn (Bap, 2026-11-25; after the VDP2 check's merge). Model: Mednafen
   1.32.1 (GPL-2.0-or-later, portable with credit): `ss/cart/stv.cpp`, `ss/stvio.cpp` and
   `db.cpp`'s `STVGI` table (each game's ROM files and layout, controls). Core side: MAME-style zips
