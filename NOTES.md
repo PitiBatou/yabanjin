@@ -161,6 +161,31 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
 
 ## Speed
 
+- **Timing on the ARC-S, what moves it (2026-11-25):**
+  - **Single runs drift.** Runs of one core made minutes apart differ by up to 0.15 ms a frame in
+    X-Men vs. SF (two builds of the same source: 11.64 and 11.80 ms, frames 600-2700). Cores are
+    compared in rounds, the order rotated each round, four rounds; one round's spread is then
+    0.03-0.10 ms.
+  - **Code layout alone moves a plain build by 2 %.** X-Men, plain builds: 0.5.0 11.33 ms, the
+    SH-2 checks' fixes on top 11.61. A bisect put the step at drc-ds-entry-loads, which adds no
+    instruction to X-Men's compiled code (its 26 entries into a delay slot already hold SR); the
+    build before it with the same lines behind a flag that is always off is as slow (11.45 ->
+    11.70): the hot C helpers (get_addr, verify_code, dyna_linker) had moved 0x50-0x90 bytes.
+    `-falign-functions=64` takes the lottery out of plain builds, on the fast side (11.41 and 11.42),
+    and changes nothing in the PGO+LTO build (the 14 timing games within +-0.9 %, the hangar 9.91
+    -> 9.87 ms): not in the build. A cost under 2 % in a plain build is checked against a control of
+    the same size before it is believed.
+  - **The checks' fixes, PGO+LTO with a profile of their own, against 0.5.0:** Quake -7.0 %,
+    Sega Rally -6.6 %, Panzer Dragoon Saga -6.4 %, Duke Nukem 3D -6.4 %, Panzer Dragoon II -5.2 %,
+    the hangar -4.2 %, Metal Slug -2.9 %, Grandia -2.3 %; X-Men vs. SF and Virtua Fighter 2 +0.8 %,
+    the rest within 0.5 %. The gain is the profile's: 0.5.0's no longer matched its source.
+  - **The code buffer at 32 MB** (`TARGET_SIZE_2` 25): X-Men, plain, 11.53 -> 11.41 ms (it recompiles
+    enough to wrap 16 MB); 16 MB more RAM in a game that fills it. Not taken (TODO.md).
+  - **Save RAM between runs:** the device's bench kept each game's saves in /tmp from one run to the
+    next, so the first run after a boot differed from the rest in X-Men vs. SF, Daytona USA CE and
+    Radiant Silvergun, and never matched QEMU's; every run now starts blank (the workspace's
+    fa07ad5). Duke Nukem 3D and Quake still differ between the device and QEMU (from frames 1500 and
+    900), with both cores, the same in every run on each.
 - **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done"): flags worked out only
   where read, counters in host registers; about 2 ms of Grandia's movie frames, under 0.6 ms of
   a fight's.

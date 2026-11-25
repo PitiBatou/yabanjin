@@ -81,6 +81,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
 - Fast forward: frameskip 'auto' in TortOS's Saturn profile.
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
+- The code buffer at 32 MB: X-Men vs. SF 1 % faster in a plain build, 16 MB more RAM where a game
+  fills it; to time in the PGO+LTO build and weigh against the memory (NOTES.md, Speed).
+- `-mcpu=cortex-a55` (the ARC-S's cores; the build names the A53): untimed.
+- Duke Nukem 3D and Quake: the device's pictures differ from QEMU's, the same with every core.
 
 ## Play, open
 
