@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*
 must fix:
 	callm
@@ -452,7 +453,7 @@ asl       32  r     .     1110...110100...  ..........  U U U    8   8   8
 asl       16  .     .     1110000111......  A+-DXWL...  U U U    8   8   6
 bcc        8  .     .     0110............  ..........  U U U   10  10   6
 bcc       16  .     .     0110....00000000  ..........  U U U   10  10   6
-bcc       32  .     .     0110....11111111  ..........  . . U    .   .   6
+bcc       32  .     .     0110....11111111  ..........  U U U   10  10   6
 bchg       8  r     .     0000...101......  A+-DXWL...  U U U    8   8   4
 bchg      32  r     d     0000...101000...  ..........  U U U    8   8   4
 bchg       8  s     .     0000100001......  A+-DXWL...  U U U   12  12   4
@@ -906,26 +907,8 @@ M68KMAKE_OP(1111, 0, ., .)
 M68KMAKE_OP(abcd, 8, rr, .)
 {
 	uint* r_dst = &DX;
-	uint src = DY;
-	uint dst = *r_dst;
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	*r_dst = MASK_OUT_BELOW_8(*r_dst) | res;
+	*r_dst = MASK_OUT_BELOW_8(*r_dst) | m68ki_abcd(MASK_OUT_ABOVE_8(DY), MASK_OUT_ABOVE_8(*r_dst));
 }
 
 
@@ -933,25 +916,8 @@ M68KMAKE_OP(abcd, 8, mm, ax7)
 {
 	uint src = OPER_AY_PD_8();
 	uint ea  = EA_A7_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -959,25 +925,8 @@ M68KMAKE_OP(abcd, 8, mm, ay7)
 {
 	uint src = OPER_A7_PD_8();
 	uint ea  = EA_AX_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -985,25 +934,8 @@ M68KMAKE_OP(abcd, 8, mm, axy7)
 {
 	uint src = OPER_A7_PD_8();
 	uint ea  = EA_A7_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -1011,25 +943,8 @@ M68KMAKE_OP(abcd, 8, mm, .)
 {
 	uint src = OPER_AY_PD_8();
 	uint ea  = EA_AX_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -2277,7 +2192,14 @@ M68KMAKE_OP(bcc, 32, ., .)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(M68KMAKE_CC)
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4433,13 +4355,11 @@ M68KMAKE_OP(divs, 16, ., d)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -4456,6 +4376,7 @@ M68KMAKE_OP(divs, 16, ., d)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -4471,13 +4392,11 @@ M68KMAKE_OP(divs, 16, ., .)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -4494,6 +4413,7 @@ M68KMAKE_OP(divs, 16, ., .)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -4520,6 +4440,7 @@ M68KMAKE_OP(divu, 16, ., d)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -4546,6 +4467,7 @@ M68KMAKE_OP(divu, 16, ., .)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -7567,66 +7489,16 @@ M68KMAKE_OP(mull, 32, ., .)
 M68KMAKE_OP(nbcd, 8, ., d)
 {
 	uint* r_dst = &DY;
-	uint dst = *r_dst;
-	uint res = MASK_OUT_ABOVE_8(0x9a - dst - XFLAG_AS_1());
 
-	if(res != 0x9a)
-	{
-		FLAG_V = ~res; /* Undefined V behavior */
-
-		if((res & 0x0f) == 0xa)
-			res = (res & 0xf0) + 0x10;
-
-		res = MASK_OUT_ABOVE_8(res);
-
-		FLAG_V &= res; /* Undefined V behavior part II */
-
-		*r_dst = MASK_OUT_BELOW_8(*r_dst) | res;
-
-		FLAG_Z |= res;
-		FLAG_C = CFLAG_SET;
-		FLAG_X = XFLAG_SET;
-	}
-	else
-	{
-		FLAG_V = VFLAG_CLEAR;
-		FLAG_C = CFLAG_CLEAR;
-		FLAG_X = XFLAG_CLEAR;
-	}
-	FLAG_N = NFLAG_8(res);	/* Undefined N behavior */
+	*r_dst = MASK_OUT_BELOW_8(*r_dst) | m68ki_sbcd(MASK_OUT_ABOVE_8(*r_dst), 0);
 }
 
 
 M68KMAKE_OP(nbcd, 8, ., .)
 {
 	uint ea = M68KMAKE_GET_EA_AY_8;
-	uint dst = m68ki_read_8(ea);
-	uint res = MASK_OUT_ABOVE_8(0x9a - dst - XFLAG_AS_1());
 
-	if(res != 0x9a)
-	{
-		FLAG_V = ~res; /* Undefined V behavior */
-
-		if((res & 0x0f) == 0xa)
-			res = (res & 0xf0) + 0x10;
-
-		res = MASK_OUT_ABOVE_8(res);
-
-		FLAG_V &= res; /* Undefined V behavior part II */
-
-		m68ki_write_8(ea, MASK_OUT_ABOVE_8(res));
-
-		FLAG_Z |= res;
-		FLAG_C = CFLAG_SET;
-		FLAG_X = XFLAG_SET;
-	}
-	else
-	{
-		FLAG_V = VFLAG_CLEAR;
-		FLAG_C = CFLAG_CLEAR;
-		FLAG_X = XFLAG_CLEAR;
-	}
-	FLAG_N = NFLAG_8(res);	/* Undefined N behavior */
+	m68ki_write_8(ea, m68ki_sbcd(m68ki_read_8(ea), 0));
 }
 
 
@@ -9075,26 +8947,8 @@ M68KMAKE_OP(rts, 32, ., .)
 M68KMAKE_OP(sbcd, 8, rr, .)
 {
 	uint* r_dst = &DX;
-	uint src = DY;
-	uint dst = *r_dst;
-	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res -= 6;
-	res += HIGH_NIBBLE(dst) - HIGH_NIBBLE(src);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res += 0xa0;
-
-	res = MASK_OUT_ABOVE_8(res);
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-	FLAG_Z |= res;
-
-	*r_dst = MASK_OUT_BELOW_8(*r_dst) | res;
+	*r_dst = MASK_OUT_BELOW_8(*r_dst) | m68ki_sbcd(MASK_OUT_ABOVE_8(DY), MASK_OUT_ABOVE_8(*r_dst));
 }
 
 
@@ -9102,25 +8956,8 @@ M68KMAKE_OP(sbcd, 8, mm, ax7)
 {
 	uint src = OPER_AY_PD_8();
 	uint ea  = EA_A7_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res -= 6;
-	res += HIGH_NIBBLE(dst) - HIGH_NIBBLE(src);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res += 0xa0;
-
-	res = MASK_OUT_ABOVE_8(res);
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_sbcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -9128,25 +8965,8 @@ M68KMAKE_OP(sbcd, 8, mm, ay7)
 {
 	uint src = OPER_A7_PD_8();
 	uint ea  = EA_AX_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res -= 6;
-	res += HIGH_NIBBLE(dst) - HIGH_NIBBLE(src);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res += 0xa0;
-
-	res = MASK_OUT_ABOVE_8(res);
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_sbcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -9154,25 +8974,8 @@ M68KMAKE_OP(sbcd, 8, mm, axy7)
 {
 	uint src = OPER_A7_PD_8();
 	uint ea  = EA_A7_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res -= 6;
-	res += HIGH_NIBBLE(dst) - HIGH_NIBBLE(src);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res += 0xa0;
-
-	res = MASK_OUT_ABOVE_8(res);
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_sbcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -9180,25 +8983,8 @@ M68KMAKE_OP(sbcd, 8, mm, .)
 {
 	uint src = OPER_AY_PD_8();
 	uint ea  = EA_AX_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(dst) - LOW_NIBBLE(src) - XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res -= 6;
-	res += HIGH_NIBBLE(dst) - HIGH_NIBBLE(src);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res += 0xa0;
-
-	res = MASK_OUT_ABOVE_8(res);
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_sbcd(src, m68ki_read_8(ea)));
 }
 
 

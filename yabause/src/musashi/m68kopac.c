@@ -20,26 +20,8 @@ void m68k_op_1111(void)
 void m68k_op_abcd_8_rr(void)
 {
 	uint* r_dst = &DX;
-	uint src = DY;
-	uint dst = *r_dst;
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	*r_dst = MASK_OUT_BELOW_8(*r_dst) | res;
+	*r_dst = MASK_OUT_BELOW_8(*r_dst) | m68ki_abcd(MASK_OUT_ABOVE_8(DY), MASK_OUT_ABOVE_8(*r_dst));
 }
 
 
@@ -47,25 +29,8 @@ void m68k_op_abcd_8_mm_ax7(void)
 {
 	uint src = OPER_AY_PD_8();
 	uint ea  = EA_A7_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -73,25 +38,8 @@ void m68k_op_abcd_8_mm_ay7(void)
 {
 	uint src = OPER_A7_PD_8();
 	uint ea  = EA_AX_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -99,25 +47,8 @@ void m68k_op_abcd_8_mm_axy7(void)
 {
 	uint src = OPER_A7_PD_8();
 	uint ea  = EA_A7_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -125,25 +56,8 @@ void m68k_op_abcd_8_mm(void)
 {
 	uint src = OPER_AY_PD_8();
 	uint ea  = EA_AX_PD_8();
-	uint dst = m68ki_read_8(ea);
-	uint res = LOW_NIBBLE(src) + LOW_NIBBLE(dst) + XFLAG_AS_1();
 
-	FLAG_V = ~res; /* Undefined V behavior */
-
-	if(res > 9)
-		res += 6;
-	res += HIGH_NIBBLE(src) + HIGH_NIBBLE(dst);
-	FLAG_X = FLAG_C = (res > 0x99) << 8;
-	if(FLAG_C)
-		res -= 0xa0;
-
-	FLAG_V &= res; /* Undefined V behavior part II */
-	FLAG_N = NFLAG_8(res); /* Undefined N behavior */
-
-	res = MASK_OUT_ABOVE_8(res);
-	FLAG_Z |= res;
-
-	m68ki_write_8(ea, res);
+	m68ki_write_8(ea, m68ki_abcd(src, m68ki_read_8(ea)));
 }
 
 
@@ -4408,7 +4322,14 @@ void m68k_op_bhi_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_HI())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4427,7 +4348,14 @@ void m68k_op_bls_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_LS())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4446,7 +4374,14 @@ void m68k_op_bcc_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_CC())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4465,7 +4400,14 @@ void m68k_op_bcs_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_CS())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4484,7 +4426,14 @@ void m68k_op_bne_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_NE())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4503,7 +4452,14 @@ void m68k_op_beq_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_EQ())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4522,7 +4478,14 @@ void m68k_op_bvc_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_VC())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4541,7 +4504,14 @@ void m68k_op_bvs_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_VS())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4560,7 +4530,14 @@ void m68k_op_bpl_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_PL())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4579,7 +4556,14 @@ void m68k_op_bmi_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_MI())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4598,7 +4582,14 @@ void m68k_op_bge_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_GE())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4617,7 +4608,14 @@ void m68k_op_blt_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_LT())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4636,7 +4634,14 @@ void m68k_op_bgt_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_GT())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
@@ -4655,7 +4660,14 @@ void m68k_op_ble_32(void)
 		REG_PC += 4;
 		return;
 	}
-	m68ki_exception_illegal();
+	/* the 68000 has no long branch: a displacement byte of 0xff is the short one's -1 */
+	if(COND_LE())
+	{
+		m68ki_trace_t0();			   /* auto-disable (see m68kcpu.h) */
+		m68ki_branch_8(MASK_OUT_ABOVE_8(REG_IR));
+		return;
+	}
+	USE_CYCLES(CYC_BCC_NOTAKE_B);
 }
 
 
