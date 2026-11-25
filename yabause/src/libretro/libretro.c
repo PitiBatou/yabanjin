@@ -411,6 +411,36 @@ static int PERLIBRETROHandleEvents(void)
 
    input_poll_cb();
 
+   if (stv_game)
+   {
+      /* An ST-V cabinet: the buttons where the Saturn pad has them (switches 1-3 on the Saturn's
+         A, B, C; 4-6 on X, Y, Z), the coin on Select, Test and Service on L3 and R3 */
+      static const struct { unsigned id; u16 bit; } map[] = {
+         { RETRO_DEVICE_ID_JOYPAD_L,     0x0001 },   /* Z */
+         { RETRO_DEVICE_ID_JOYPAD_X,     0x0002 },   /* Y */
+         { RETRO_DEVICE_ID_JOYPAD_Y,     0x0004 },   /* X */
+         { RETRO_DEVICE_ID_JOYPAD_UP,    0x0010 },
+         { RETRO_DEVICE_ID_JOYPAD_DOWN,  0x0020 },
+         { RETRO_DEVICE_ID_JOYPAD_LEFT,  0x0040 },
+         { RETRO_DEVICE_ID_JOYPAD_RIGHT, 0x0080 },
+         { RETRO_DEVICE_ID_JOYPAD_A,     0x0100 },   /* B */
+         { RETRO_DEVICE_ID_JOYPAD_R,     0x0200 },   /* C */
+         { RETRO_DEVICE_ID_JOYPAD_B,     0x0400 },   /* A */
+         { RETRO_DEVICE_ID_JOYPAD_START, 0x0800 },
+      };
+      u16 pad[2] = { 0, 0 };
+      unsigned k, p;
+      for (p = 0; p < 2; p++)
+         for (k = 0; k < sizeof(map) / sizeof(map[0]); k++)
+            if (input_state_cb_wrapper(p, RETRO_DEVICE_JOYPAD, 0, map[k].id))
+               pad[p] |= map[k].bit;
+      StvSetInput(pad[0], pad[1],
+                  input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT) != 0,
+                  input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3) != 0,
+                  input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3) != 0);
+      return YabauseExec() != 0 ? -1 : 0;
+   }
+
    for(i = 0; i < players; i++)
    {
          int analog_left_x = 0;

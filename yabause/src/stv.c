@@ -635,6 +635,67 @@ u8 StvSmpcPort(int port, u8 pdr, u8 ddr)
    return (u8)((pdr & ddr) | (tmp & ~ddr));
 }
 
+
+///////////////////////////////////////////////////////////////////////////////
+// The cabinet's controls (Mednafen's STVIO_UpdateInput). Each player's buttons as Mednafen's
+// gamepad word: bit 0 Z, 1 Y, 2 X, 4 up, 5 down, 6 left, 7 right, 8 B, 9 C, 10 A, 11 Start. Port A
+// is player 1's stick and switches 1-3, port B player 2's; port F switches 4-6 (player 1 low,
+// player 2 high); port C the coin (bit 0), Test (2), Service (3) and the Starts (4, 5); all active
+// low.
+
+static int coin_pending, coin_frames, coin_prev;
+
+void StvSetInput(u16 p1, u16 p2, int coin, int test, int service)
+{
+   u16 pad[2];
+   int i;
+
+   pad[0] = p1;
+   pad[1] = p2;
+   memset(io_in, 0xFF, sizeof(io_in));
+   for (i = 0; i < 2; i++)
+   {
+      u16 t = pad[i];
+      io_in[i] ^= (u8)((((t & 0xA0) >> 1) | ((t & 0x50) << 1)) | ((t >> 10) & 0x01) | ((t >> 7) & 0x06));
+      if (stv_game && stv_game->control == STV_CTL_RSG)
+      {
+         /* Radiant Silvergun's three buttons and their pairs, as the home port's extra buttons */
+         if (t & 0x1) io_in[i] &= (u8)~0x3;
+         if (t & 0x2) io_in[i] &= (u8)~0x5;
+         if (t & 0x4) io_in[i] &= (u8)~0x6;
+         if (t & 0x8) io_in[i] &= (u8)~0x7;
+      }
+      else
+         io_in[5] ^= (u8)((((t >> 2) & 0x01) | (t & 0x02) | ((t << 2) & 0x04)) << (i * 4));
+      io_in[2] ^= (u8)((t & 0x0800) >> (7 - i));
+   }
+   if (test)
+      io_in[2] ^= 0x04;
+   if (service)
+      io_in[2] ^= 0x08;
+
+   /* A coin is a pulse the board sees for a few frames, with a gap before the next */
+   if (coin && !coin_prev)
+      coin_pending++;
+   coin_prev = coin;
+   if (coin_frames > 0)
+      coin_frames--;
+   else if (coin_frames < 0)
+      coin_frames++;
+   else if (coin_pending)
+   {
+      coin_pending--;
+      coin_frames = 5;
+   }
+   if (coin_frames > 0)
+   {
+      io_in[2] ^= 0x01;
+      if (coin_frames == 1)
+         coin_frames = -5;
+   }
+   io_in[3] = 0x00;
+}
+
 void StvReset(void)
 {
    rsg_on = 0;
@@ -642,6 +703,8 @@ void StvReset(void)
    io_dir = 0xFF;
    memset(io_out, 0xFF, sizeof(io_out));
    memset(io_in, 0xFF, sizeof(io_in));
+   io_in[3] = 0x00;
+   coin_pending = coin_frames = coin_prev = 0;
    StvEepPower();
    prev_sctrl = 0xFF;
    prev_ectrl = 0x1C;

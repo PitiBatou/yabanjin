@@ -76,6 +76,10 @@ void FASTCALL StvIoWriteLong(SH2_struct *sh, u32 addr, u32 val);
 
 void StvReset(void);
 
+/* The cabinet's controls for this frame: each player's buttons as Mednafen's gamepad word (bit 0 Z,
+   1 Y, 2 X, 4-7 up, down, left, right, 8 B, 9 C, 10 A, 11 Start), the coin, Test and Service */
+void StvSetInput(u16 p1, u16 p2, int coin, int test, int service);
+
 /* The SMPC's port 1 or 2 (port 0 or 1 here) as an ST-V wires it, after a write of its data (pdr)
    or direction (ddr) or before a read: what the port's data register reads */
 u8 StvSmpcPort(int port, u8 pdr, u8 ddr);
