@@ -565,13 +565,13 @@ void Vdp1DrawCommands(u8 * ram, Vdp1 * regs, u8* back_framebuffer)
          regs->addr += 0x20;
          break;
       case 1: // ASSIGN, jump to CMDLINK
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 2: // CALL, call a subroutine
          if (returnAddr == 0xFFFFFFFF)
             returnAddr = regs->addr + 0x20;
 
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 3: // RETURN, return from subroutine
          if (returnAddr != 0xFFFFFFFF) {
@@ -583,6 +583,9 @@ void Vdp1DrawCommands(u8 * ram, Vdp1 * regs, u8* back_framebuffer)
          break;
       }
 
+      /* a table sits on a 32-byte boundary (the link's two low bits are not used), and the
+         one after the last is the first */
+      regs->addr &= 0x7FFFF;
       command = T1ReadWord(ram, regs->addr);
       commandCounter++;
    }
@@ -643,13 +646,13 @@ void Vdp1FakeDrawCommands(u8 * ram, Vdp1 * regs)
          regs->addr += 0x20;
          break;
       case 1: // ASSIGN, jump to CMDLINK
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 2: // CALL, call a subroutine
          if (returnAddr == 0xFFFFFFFF)
             returnAddr = regs->addr + 0x20;
 
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 3: // RETURN, return from subroutine
          if (returnAddr != 0xFFFFFFFF) {
@@ -661,6 +664,9 @@ void Vdp1FakeDrawCommands(u8 * ram, Vdp1 * regs)
          break;
       }
 
+      /* a table sits on a 32-byte boundary (the link's two low bits are not used), and the
+         one after the last is the first */
+      regs->addr &= 0x7FFFF;
       command = T1ReadWord(ram, regs->addr);
       commandCounter++;
    }
@@ -683,11 +689,11 @@ static int Vdp1ListLoops(void)
       switch ((command & 0x3000) >> 12)
       {
       case 0: addr += 0x20; break;
-      case 1: addr = T1ReadWord(Vdp1Ram, addr + 2) * 8; break;
+      case 1: addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8; break;
       case 2:
          if (ret == 0xFFFFFFFF)
             ret = addr + 0x20;
-         addr = T1ReadWord(Vdp1Ram, addr + 2) * 8;
+         addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8;
          break;
       case 3:
          if (ret != 0xFFFFFFFF) { addr = ret; ret = 0xFFFFFFFF; }
@@ -874,13 +880,13 @@ static u32 Vdp1DebugGetCommandNumberAddr(u32 number)
             addr += 0x20;
             break;
          case 1: // ASSIGN, jump to CMDLINK
-            addr = T1ReadWord(Vdp1Ram, addr + 2) * 8;
+            addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8;
             break;
          case 2: // CALL, call a subroutine
             if (returnAddr == 0xFFFFFFFF)
                returnAddr = addr + 0x20;
 	
-            addr = T1ReadWord(Vdp1Ram, addr + 2) * 8;
+            addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8;
             break;
          case 3: // RETURN, return from subroutine
             if (returnAddr != 0xFFFFFFFF) {

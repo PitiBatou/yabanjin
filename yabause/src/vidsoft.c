@@ -4614,12 +4614,12 @@ static int Vdp1ListNeedsOneThread(u8 *ram, u32 addr)
          addr += 0x20;
          break;
       case 1:
-         addr = T1ReadWord(ram, addr + 2) * 8;
+         addr = (T1ReadWord(ram, addr + 2) & 0xFFFC) * 8;
          break;
       case 2:
          if (returnAddr == 0xFFFFFFFF)
             returnAddr = addr + 0x20;
-         addr = T1ReadWord(ram, addr + 2) * 8;
+         addr = (T1ReadWord(ram, addr + 2) & 0xFFFC) * 8;
          break;
       case 3:
          if (returnAddr != 0xFFFFFFFF) {
@@ -4630,6 +4630,7 @@ static int Vdp1ListNeedsOneThread(u8 *ram, u32 addr)
             addr += 0x20;
          break;
       }
+      addr &= 0x7FFFF;
       command = T1ReadWord(ram, addr);
       commandCounter++;
    }
@@ -4980,16 +4981,6 @@ static INLINE u16  Vdp1ReadPattern16( u32 base, u32 offset , u8 * ram) {
   return dot;
 }
 
-static INLINE u16  Vdp1ReadPattern64(u32 base, u32 offset, u8 * ram) {
-
-   return T1ReadByte(ram, (base + offset) & 0x7FFFF) & 0x3F;
-}
-
-static INLINE u16  Vdp1ReadPattern128(u32 base, u32 offset, u8 * ram) {
-
-   return T1ReadByte(ram, (base + offset) & 0x7FFFF) & 0x7F;
-}
-
 static INLINE u16  Vdp1ReadPattern256(u32 base, u32 offset, u8 * ram) {
 
    return T1ReadByte(ram, (base + offset) & 0x7FFFF) & 0xFF;
@@ -5042,13 +5033,14 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
 
    characterAddress = cmd->CMDSRCA << 3;
    colorbank = cmd->CMDCOLR;
-	colorlut = (u32)colorbank << 3;
+   /* a colour lookup table sits on a 32-byte boundary: the address's two low bits are not used */
+	colorlut = (u32)(colorbank & 0xFFFC) << 3;
    SPD = ((cmd->CMDPMOD & 0x40) != 0);//show the actual color of transparent pixels if 1 (they won't be drawn transparent)
    endcodesEnabled = ((cmd->CMDPMOD & 0x80) == 0) ? 1 : 0;
    flip = (cmd->CMDCTRL & 0x30) >> 4;
 
-	//4 polygon, 5 polyline or 6 line
-	if(currentShape == 4 || currentShape == 5 || currentShape == 6) {
+	/* 4 polygon, 5 polyline, 6 line, and 7, a polyline too: one colour, no texture */
+	if(currentShape >= 4) {
 		isTextured = 0;
       untexturedColor = cmd->CMDCOLR;
 	}
@@ -5092,30 +5084,23 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
 			currentPixelIsVisible = 0xffff;
 			break;
 		case 0x2://8pp bank (64 color)
-			//is there a hardware bug with endcodes in this color mode?
-			//there are white lines around some characters in scud
-			//using an endcode of 63 eliminates the white lines
-			//but also causes some dropout due to endcodes being triggered that aren't triggered on hardware
-			//the closest thing i can do to match the hardware is make all pixels with color index 63 transparent
-			//this needs more hardware testing
-
-			endcode = 63;
-         currentPixel = Vdp1ReadPattern64(characterAddress + (linenumber*(characterWidth)), currentlineindex, ram);
-			if(isTextured && endcodesEnabled && currentPixel == endcode)
-				currentPixel = 0;
-		//		return 1;
-			if (!((currentPixel == 0) && !SPD)) 
-				currentPixel = (colorbank&0xffc0) | currentPixel;
-			currentPixelIsVisible = 0x3f;
-			break;
 		case 0x3://128 color
-			endcode = 0xff;
-         currentPixel = Vdp1ReadPattern128(characterAddress + (linenumber*characterWidth), currentlineindex, ram);
-			if(isTextured && endcodesEnabled && currentPixel == endcode)
-				return 1;
-			if (!((currentPixel == 0) && !SPD)) 
-				currentPixel = (colorbank&0xff80) | currentPixel;//dead or alive needs colorbank to be masked
-			currentPixelIsVisible = 0x7f;
+			{
+				/* The byte is tested whole: 0 is transparent and 0xFF the end code. The colour is
+				   its low 6 or 7 bits under the colour bank's high bits, so 0x40, 0x80 and 0xC0
+				   are colour 0, drawn, and 0x3F, 0x7F and 0xBF colour 63, not end codes. */
+				const int mask = ((cmd->CMDPMOD >> 3) & 0x7) == 2 ? 0x3f : 0x7f;
+				endcode = 0xff;
+				currentPixel = Vdp1ReadPattern256(characterAddress + (linenumber*characterWidth), currentlineindex, ram);
+				if(isTextured && endcodesEnabled && currentPixel == endcode)
+					return 1;
+				currentPixelIsVisible = mask;
+				if (currentPixel != 0 || SPD)
+				{
+					currentPixel = (colorbank & ~mask) | (currentPixel & mask);//dead or alive needs colorbank to be masked
+					currentPixelIsVisible = 0xffff;
+				}
+			}
 			break;
 		case 0x4://256 color
 			endcode = 0xff;
@@ -5129,7 +5114,7 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
 		case 0x5://16bpp bank
 		case 0x6://prohibited, used by (at least) Beach de Reach and seems to behave like 0x5
 			endcode = 0x7fff;
-         currentPixel = Vdp1ReadPattern64k(characterAddress + (linenumber*characterWidth * 2), currentlineindex, ram);
+         currentPixel = Vdp1ReadPattern64k((characterAddress & ~0xFu) + (linenumber*characterWidth * 2), currentlineindex, ram);
 			if(isTextured && endcodesEnabled && currentPixel == endcode)
 				return 1;
 
@@ -5339,7 +5324,24 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
 				(int)leftColumnColor.b)
 				);
 			break;
-		default:
+		case 6: // gouraud, then half luminance
+		case 7: // gouraud, then half transparent
+			{
+				/* the dot is shaded first; mode 6 halves it, mode 7 averages it with the
+				   framebuffer's dot where that is an RGB one (as modes 2 and 3 do unshaded) */
+				const u16 shaded = COLOR(
+					gouraudAdjust(currentPixel&0x001F, (int)leftColumnColor.r),
+					gouraudAdjust((currentPixel&0x03e0) >> 5, (int)leftColumnColor.g),
+					gouraudAdjust((currentPixel&0x7c00) >> 10, (int)leftColumnColor.b));
+				if ((cmd->CMDPMOD & 0x7) == 6)
+					VDP1W(*(iPix)) = ((shaded & ~0x8421) >> 1) | (1 << 15);
+				else if (*(iPix) & (1 << 15))
+					VDP1W(*(iPix)) = (((*iPix & shaded & 0x7FFF) + (((*iPix ^ shaded) & 0x7BDE) >> 1))) | 0x8000;
+				else
+					VDP1W(*(iPix)) = shaded;
+			}
+			break;
+		default: // 5: gouraud with shadow
 			VDP1W(*(iPix)) = alphablend16( COLOR((int)leftColumnColor.r,(int)leftColumnColor.g, (int)leftColumnColor.b), currentPixel, (1 << 7) ) | (1 << 15);
 			break;
 		}
@@ -5517,12 +5519,16 @@ static int Vdp1QuadSetup(Vdp1QuadState *st, Vdp1 *regs, vdp1cmd_struct *cmd)
       return 0;
    st->fb8 = vdp1pixelsize != 2;
    st->characterAddress = cmd->CMDSRCA << 3;
+   /* a 16-bit pattern starts on a 16-byte boundary, a colour lookup table on a 32-byte one: the
+      addresses' low bits are not used */
+   if (st->colormode >= 5)
+      st->characterAddress &= ~0xFu;
    st->colorbank = cmd->CMDCOLR;
-   st->colorlut = (u32)st->colorbank << 3;
+   st->colorlut = (u32)(st->colorbank & 0xFFFC) << 3;
    st->SPD = ((cmd->CMDPMOD & 0x40) != 0);
    st->endcodesEnabled = ((cmd->CMDPMOD & 0x80) == 0) ? 1 : 0;
    st->flip = (cmd->CMDCTRL & 0x30) >> 4;
-   st->isTextured = !(shape == 4 || shape == 5 || shape == 6);
+   st->isTextured = shape < 4;
    st->untexturedColor = st->isTextured ? 0 : cmd->CMDCOLR;
    st->mesh = cmd->CMDPMOD & 0x0100;
    st->drawmode = cmd->CMDPMOD & 0x7;
@@ -5572,7 +5578,21 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
                     gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                     gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
       break;
-   default:
+   case 6: // gouraud, then half luminance
+   case 7: // gouraud, then half transparent (as putpixel())
+      {
+         const u16 shaded = COLOR(gouraudAdjust(cp & 0x001F, (int)lr),
+                                  gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
+                                  gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
+         if (drawmode == 6)
+            VDP1W(*iPix) = ((shaded & ~0x8421) >> 1) | (1 << 15);
+         else if (*iPix & (1 << 15))
+            VDP1W(*iPix) = (((*iPix & shaded & 0x7FFF) + (((*iPix ^ shaded) & 0x7BDE) >> 1))) | 0x8000;
+         else
+            VDP1W(*iPix) = shaded;
+      }
+      break;
+   default: // 5: gouraud with shadow
       VDP1W(*iPix) = alphablend16(COLOR((int)lr, (int)lg, (int)lb), cp, (1 << 7)) | (1 << 15);
       break;
    }
@@ -5660,16 +5680,19 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
          vis = 0xffff;
          break;
       case 2:
-         cp = Vdp1ReadPattern64(L.rowaddr, idx, L.ram);
-         if (L.endcodes && cp == 63) cp = 0;
-         if (!((cp == 0) && !L.SPD)) cp = (L.colorbank & 0xffc0) | cp;
-         vis = 0x3f;
-         break;
       case 3:
-         cp = Vdp1ReadPattern128(L.rowaddr, idx, L.ram);
-         if (L.endcodes && cp == 0xff) { endcode = 1; break; }
-         if (!((cp == 0) && !L.SPD)) cp = (L.colorbank & 0xff80) | cp;
-         vis = 0x7f;
+         {
+            /* as getpixel(): the whole byte for transparency and the end code */
+            const int mask = colormode == 2 ? 0x3f : 0x7f;
+            cp = Vdp1ReadPattern256(L.rowaddr, idx, L.ram);
+            if (L.endcodes && cp == 0xff) { endcode = 1; break; }
+            vis = mask;
+            if (cp != 0 || L.SPD)
+            {
+               cp = (L.colorbank & ~mask) | (cp & mask);
+               vis = 0xffff;
+            }
+         }
          break;
       case 4:
          cp = Vdp1ReadPattern256(L.rowaddr, idx, L.ram);
@@ -6871,90 +6894,57 @@ void VIDSoftVdp1ScaledSpriteDraw(u8* ram, Vdp1*regs, u8 * back_framebuffer){
 	x0 = cmd.CMDXA + regs->localX;
 	y0 = cmd.CMDYA + regs->localY;
 
-	switch ((cmd.CMDCTRL >> 8) & 0xF)
+	/* The zoom point, two bits for each axis: 0 the far side is point C's (two corners), 1 point
+	   A is the near side and the size (point B) runs from it, 2 A is the middle, 3 the far
+	   side. The halves of an odd or negative size are the chip's: size >> 1 before A, the rest
+	   after. The values the manual leaves out (1 to 4, 8, 12) mix the two-corner rule on one
+	   axis with a zoom point on the other. */
+	switch ((cmd.CMDCTRL >> 8) & 0x3)
 	{
-	case 0x0: // Only two coordinates
+	case 0:
+		x1 = cmd.CMDXC + regs->localX;
+		break;
+	case 1:
+		x1 = x0 + cmd.CMDXB;
+		break;
+	case 2:
+		x1 = x0 + ((cmd.CMDXB + 1) >> 1);
+		x0 -= cmd.CMDXB >> 1;
+		break;
 	default:
-		x1 = ((int)cmd.CMDXC) - x0 + regs->localX + 1;
-		y1 = ((int)cmd.CMDYC) - y0 + regs->localY + 1;
+		x1 = x0;
+		x0 -= cmd.CMDXB;
 		break;
-	case 0x5: // Upper-left
-		x1 = ((int)cmd.CMDXB) + 1;
-		y1 = ((int)cmd.CMDYB) + 1;
+	}
+	switch ((cmd.CMDCTRL >> 10) & 0x3)
+	{
+	case 0:
+		y1 = cmd.CMDYC + regs->localY;
 		break;
-	case 0x6: // Upper-Center
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1/2;
-		x1++;
-		y1++;
+	case 1:
+		y1 = y0 + cmd.CMDYB;
 		break;
-	case 0x7: // Upper-Right
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1;
-		x1++;
-		y1++;
+	case 2:
+		y1 = y0 + ((cmd.CMDYB + 1) >> 1);
+		y0 -= cmd.CMDYB >> 1;
 		break;
-	case 0x9: // Center-left
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		y0 = y0 - y1/2;
-		x1++;
-		y1++;
-		break;
-	case 0xA: // Center-center
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1/2;
-		y0 = y0 - y1/2;
-		x1++;
-		y1++;
-		break;
-	case 0xB: // Center-right
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1;
-		y0 = y0 - y1/2;
-		x1++;
-		y1++;
-		break;
-	case 0xD: // Lower-left
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		y0 = y0 - y1;
-		x1++;
-		y1++;
-		break;
-	case 0xE: // Lower-center
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1/2;
-		y0 = y0 - y1;
-		x1++;
-		y1++;
-		break;
-	case 0xF: // Lower-right
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1;
-		y0 = y0 - y1;
-		x1++;
-		y1++;
+	default:
+		y1 = y0;
+		y0 -= cmd.CMDYB;
 		break;
 	}
 
 	topLeftx = x0;
 	topLefty = y0;
 
-	topRightx = x1+x0 - 1;
+	topRightx = x1;
 	topRighty = topLefty;
 
-	bottomRightx = x1+x0 - 1;
-	bottomRighty = y1+y0 - 1;
+	bottomRightx = x1;
+	bottomRighty = y1;
 
 	bottomLeftx = topLeftx;
-	bottomLefty = y1+y0 - 1;
+	bottomLefty = y1;
 
    drawQuad(topLeftx, topLefty, bottomLeftx, bottomLefty, topRightx, topRighty, bottomRightx, bottomRighty, ram, regs, &cmd, back_framebuffer);
 }

@@ -124,7 +124,7 @@ int QuadRevStart(int tid, const vdp1cmd_struct *cmd, Vdp1 *regs, u8 *ram, u8 *fb
    static int on = -1;
    QuadLine *L = &quad_rev_line[tid];
    const int pmod = cmd->CMDPMOD, shape = cmd->CMDCTRL & 0x7;
-   const int isTextured = !(shape == 4 || shape == 5 || shape == 6);
+   const int isTextured = shape < 4;
    const int user_clip = (pmod & 0x0400) ? ((((pmod >> 9) & 0x3) == 0x3) ? 2 : 1) : 0;
 
    if (on < 0)
@@ -136,7 +136,7 @@ int QuadRevStart(int tid, const vdp1cmd_struct *cmd, Vdp1 *regs, u8 *ram, u8 *fb
                            pmod & 0x0100, pmod & 0x8000, dil_skip, user_clip))
       return 0;
    L->pts = pts; L->fb = (u16 *)fb; L->fb8 = fb; L->ram = ram; L->regs = regs; L->cmd = (vdp1cmd_struct *)cmd;
-   L->colorbank = cmd->CMDCOLR; L->colorlut = (u32)cmd->CMDCOLR << 3;
+   L->colorbank = cmd->CMDCOLR; L->colorlut = (u32)(cmd->CMDCOLR & 0xFFFC) << 3;
    L->colormode = (pmod >> 3) & 0x7; L->drawmode = pmod & 0x7; L->flip = (cmd->CMDCTRL & 0x30) >> 4;
    L->SPD = (pmod & 0x40) != 0; L->endcodes = isTextured && !(pmod & 0x80); L->isTextured = isTextured;
    L->untexturedColor = 0; L->mesh = 0; L->msbon = 0; L->dil_skip = dil_skip; L->cw = cw;
