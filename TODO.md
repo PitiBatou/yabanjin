@@ -93,6 +93,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Disc swapping through an `.m3u` (Panzer Dragoon Saga, Deep Fear).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
+- Multitap: today two core options (`yabanjin_multitap_port1` and `_port2`, off by default: 2
+  players; port 1's on gives players 1-6 on port 1 and 7 on port 2), no detection, and RikuGame's
+  Saturn profile sets neither. Every disc lists its peripherals in its boot header (16 characters
+  at 0x50; `T` is the 6Player, as Ymir's `saturn_header.cpp` reads it): an Auto value would put the
+  multitap on port 1 for those discs only, no game list. Also: one multitap alone keeps the
+  previous player count (`PERLIBRETROInit` sets it only for none or both).
 - PAL: a few PAL-only discs in the test set.
 - Fast forward: the 14 timing games paced at 60 a second as in play (handover's `REALTIME=1`) against
   unpaced runs (the bench's usual, as fast forward runs them), pictures compared; Duke Nukem 3D and
