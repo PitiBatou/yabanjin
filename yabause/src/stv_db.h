@@ -1,5 +1,6 @@
 /* The ST-V games: each one's name, area, controls, protection chip and ROM layout (offset in the
-   cartridge space, size, how the file's bytes lie on the 16-bit bus, the file's name in its MAME set).
+   cartridge space, size, how the file's bytes lie on the 16-bit bus, the file's name in its MAME set,
+   and for a first file named alike in several sets, the CRC-32 of its first 0x80 bytes).
    Taken from Mednafen 1.32.1's ss/db.cpp (Copyright (C) Mednafen Team; GPL-2.0-or-later), its
    entries and order unchanged; "broken" marks the games Mednafen lists as not working. */
 #ifndef STV_DB_H
@@ -37,6 +38,7 @@ static const stv_game_t stv_games[] =
       { 0x1C00000, 0x0400000, STV_MAP_16LE, "gfx6.u18" },
    } },
    { "Choro Q Hyper Racing 5", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22.bin", 0x4F4D6229 },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24.bin" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26.bin" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28.bin" },
@@ -76,6 +78,7 @@ static const stv_game_t stv_games[] =
       { 0x2000000, 0x0400000, STV_MAP_16LE, "mpr-18788.ic9" },
    } },
    { "DaeJeon! SanJeon SuJeon", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_SANJEON, 0, 0, {
+      { 0x0000001, 0x0200000, STV_MAP_BYTE, "ic11", 0x0D30DA34 },
       { 0x0400000, 0x0200000, STV_MAP_16BE, "ic13" },
       { 0x0600000, 0x0200000, STV_MAP_16BE, "ic14" },
       { 0x0800000, 0x0200000, STV_MAP_16BE, "ic15" },
@@ -96,6 +99,7 @@ static const stv_game_t stv_games[] =
       { 0x1000000, 0x0400000, STV_MAP_16LE, "mpr21973.5" },
    } },
    { "Danchi de Quiz", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 0, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22", 0xD2CAACB5 },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28" },
@@ -116,12 +120,6 @@ static const stv_game_t stv_games[] =
       { 0x1000000, 0x0400000, STV_MAP_16LE, "5" },
       { 0x1400000, 0x0400000, STV_MAP_16LE, "6" },
       { 0x1800000, 0x0400000, STV_MAP_16LE, "1" },
-      { 0x0400000, 0x0400000, STV_MAP_16LE, "1" },
-      { 0x0800000, 0x0400000, STV_MAP_16LE, "2" },
-      { 0x0C00000, 0x0400000, STV_MAP_16LE, "3" },
-      { 0x1000000, 0x0400000, STV_MAP_16LE, "4" },
-      { 0x1400000, 0x0400000, STV_MAP_16LE, "5" },
-      { 0x1800000, 0x0400000, STV_MAP_16LE, "6" },
       { 0x1C00000, 0x0400000, STV_MAP_16LE, "8" },
       { 0x2000000, 0x0400000, STV_MAP_16LE, "9" },
       { 0x2400000, 0x0400000, STV_MAP_16LE, "10" },
@@ -202,6 +200,7 @@ static const stv_game_t stv_games[] =
       { 0x2000000, 0x0400000, STV_MAP_16LE, "mpr20433.9" },
       { 0x2400000, 0x0400000, STV_MAP_16LE, "mpr20434.10" },
       { 0x2800000, 0x0400000, STV_MAP_16LE, "mpr20435.11" },
+      { 0x2C00000, 0x0400000, STV_MAP_16LE, "mpr20436.12" },
    } },
    { "Funky Head Boxers", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 0, {
       { 0x0000001, 0x0100000, STV_MAP_BYTE, "fr18541a.13" },
@@ -234,6 +233,7 @@ static const stv_game_t stv_games[] =
       { 0x1400000, 0x0400000, STV_MAP_16LE, "mpr19819.6" },
       { 0x1800000, 0x0400000, STV_MAP_16LE, "mpr19814.1" },
       { 0x1C00000, 0x0400000, STV_MAP_16LE, "mpr19821.8" },
+      { 0x2000000, 0x0200000, STV_MAP_16LE, "mpr19822.9" },
    } },
    { "Guardian Force", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 0, {
       { 0x0200000, 0x0200000, STV_MAP_16LE, "mpr20844.7" },
@@ -244,6 +244,7 @@ static const stv_game_t stv_games[] =
       { 0x1400000, 0x0400000, STV_MAP_16LE, "mpr20843.6" },
    } },
    { "Hashire Patrol Car", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22.bin", 0x635EB1AF },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24.bin" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26.bin" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28.bin" },
@@ -278,6 +279,7 @@ static const stv_game_t stv_games[] =
       { 0x1400000, 0x0400000, STV_MAP_16LE, "mpr20421.6" },
       { 0x1800000, 0x0400000, STV_MAP_16LE, "mpr20422.1" },
       { 0x1C00000, 0x0400000, STV_MAP_16LE, "mpr20423.8" },
+      { 0x2000000, 0x0400000, STV_MAP_16LE, "mpr20443.9" },
    } },
    { "Mausuke no Ojama the World", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 0, {
       { 0x0000001, 0x0100000, STV_MAP_BYTE, "ic13.bin" },
@@ -291,6 +293,7 @@ static const stv_game_t stv_games[] =
       { 0x1C00000, 0x0200000, STV_MAP_16LE, "mcj-06.8" },
    } },
    { "Microman Battle Charge", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22", 0x83523F5E },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28" },
@@ -300,6 +303,7 @@ static const stv_game_t stv_games[] =
       { 0x1200000, 0x0200000, STV_MAP_16LE, "ic36" },
    } },
    { "Nerae Super Goal", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22.bin", 0xC7B1A30B },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24.bin" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26.bin" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28.bin" },
@@ -396,6 +400,7 @@ static const stv_game_t stv_games[] =
       { 0x2000000, 0x0400000, STV_MAP_16LE, "mpr20145.9" },
       { 0x2400000, 0x0400000, STV_MAP_16LE, "mpr20146.10" },
       { 0x2800000, 0x0400000, STV_MAP_16LE, "mpr20147.11" },
+      { 0x2C00000, 0x0400000, STV_MAP_16LE, "mpr20148.12" },
    } },
    { "Sea Bass Fishing", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 0, {
       { 0x0000001, 0x0100000, STV_MAP_BYTE, "seabassf.13" },
@@ -418,6 +423,7 @@ static const stv_game_t stv_games[] =
       { 0x0800000, 0x0400000, STV_MAP_16LE, "mpr19633.3" },
    } },
    { "Sky Challenger", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22.bin", 0x6AE68F06 },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24.bin" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26.bin" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28.bin" },
@@ -425,6 +431,7 @@ static const stv_game_t stv_games[] =
       { 0x0C00000, 0x0200000, STV_MAP_16LE, "ic32.bin" },
    } },
    { "Soreyuke Anpanman Crayon Kids", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22.bin", 0x8483A390 },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24.bin" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26.bin" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28.bin" },
@@ -504,6 +511,7 @@ static const stv_game_t stv_games[] =
       { 0x2000000, 0x0400000, STV_MAP_16LE, "mpr-18788.ic9" },
    } },
    { "Technical Bowling", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
+      { 0x0200000, 0x0200000, STV_MAP_16LE, "ic22", 0xD426412C },
       { 0x0400000, 0x0200000, STV_MAP_16LE, "ic24" },
       { 0x0600000, 0x0200000, STV_MAP_16LE, "ic26" },
       { 0x0800000, 0x0200000, STV_MAP_16LE, "ic28" },
@@ -546,6 +554,7 @@ static const stv_game_t stv_games[] =
       { 0x0C00000, 0x0400000, STV_MAP_16LE, "mpr17948.4" },
       { 0x1000000, 0x0400000, STV_MAP_16LE, "mpr17949.5" },
       { 0x1400000, 0x0400000, STV_MAP_16LE, "mpr17950.6" },
+      { 0x1800000, 0x0200000, STV_MAP_16LE, "mpr17945.1" },
    } },
    { "Virtual Mahjong", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
       { 0x0200000, 0x0200000, STV_MAP_16LE, "mpr19620.7" },
@@ -578,10 +587,6 @@ static const stv_game_t stv_games[] =
       { 0x1C00000, 0x0400000, STV_MAP_16LE, "mpr20115.8" },
    } },
    { "Yatterman Plus", 0x1, STV_CTL_3B, STV_CHIP_NONE, STV_TWIDDLE_NONE, 0, 1, {
-      { 0x0000000, 0x0080000, STV_MAP_16LE, "epr-21122.ic13" },
-      { 0x0080000, 0x0080000, STV_MAP_16LE, "epr-21122.ic13" },
-      { 0x0080001, 0x0020000, STV_MAP_BYTE, "epr-21121.bin" },
-      { 0x0030001, 0x0020000, STV_MAP_BYTE, "epr-21121.bin" },
       { 0x0200000, 0x0080000, STV_MAP_16LE, "epr-21122.ic13" },
       { 0x0280000, 0x0080000, STV_MAP_16LE, "epr-21122.ic13" },
       { 0x0400000, 0x0400000, STV_MAP_16LE, "mpr-21125.ic02" },

@@ -27,6 +27,7 @@ typedef struct
    u32 offset, size;
    u8 map;
    const char *file;
+   u32 head_crc32;   /* the CRC-32 of the file's first 0x80 bytes, 0 when its name tells the set */
 } stv_rom_t;
 
 typedef struct
@@ -42,7 +43,8 @@ typedef struct
 } stv_game_t;
 
 /* The game in the ST-V set at path (a MAME-style zip), or NULL: every file of a table entry
-   present with its size; the entry with the most files when several match. */
+   present with its size, and its first file's head CRC-32 when the entry gives one; the entry
+   with the most files when several match. */
 const stv_game_t *StvLookup(const char *path);
 
 /* The cartridge ROM from the set, laid out as the SH-2s read it. 0 on success. */

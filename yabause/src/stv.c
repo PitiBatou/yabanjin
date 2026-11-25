@@ -18,6 +18,7 @@
 #include "stv.h"
 #include "memory.h"
 #include "junzip.h"
+#include "zlib.h"
 #include "m68kcore.h"
 #include "scsp.h"
 #include "smpc.h"
@@ -98,6 +99,25 @@ static const stv_member_t *StvFind(const stv_dir_t *dir, const char *file)
    return NULL;
 }
 
+static int StvReadMember(JZFile *zip, const stv_member_t *m, u8 *buf);
+
+/* The CRC-32 of a member's first 0x80 bytes, as Mednafen's table gives it; 0 when unreadable */
+static u32 StvHeadCrc(const char *path, const stv_member_t *m)
+{
+   stv_dir_t dir;
+   JZFile *zip;
+   u8 *buf;
+   u32 crc = 0;
+   if (m->header.uncompressedSize < 0x80 || StvReadDir(path, &zip, &dir))
+      return 0;
+   buf = (u8 *)malloc(m->header.uncompressedSize);
+   if (buf && !StvReadMember(zip, m, buf))
+      crc = (u32)crc32(0, buf, 0x80);
+   free(buf);
+   zip->close(zip);
+   return crc;
+}
+
 const stv_game_t *StvLookup(const char *path)
 {
    stv_dir_t dir;
@@ -124,6 +144,8 @@ const stv_game_t *StvLookup(const char *path)
          }
          files++;
       }
+      if (ok && game->roms[0].head_crc32)
+         ok = StvHeadCrc(path, StvFind(&dir, game->roms[0].file)) == game->roms[0].head_crc32;
       if (ok && files > best_files)
       {
          best = game;
