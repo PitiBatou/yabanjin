@@ -99,7 +99,7 @@ struct SlotState
    s32 waveform_phase_value;
    s32 sample_offset;
    u32 read_addr;        /* the waveform address of the last sample read (16 bits; the monitor's CA) */
-   u32 lfo_counter;
+   s32 wave_index1;      /* the second sample of the interpolated pair (wave_index is the first) */
    u32 lfo_pos;          // doubles as the 8-bit LFOCounter for the scsp3-style LFO
 
    // 6-bit sub-sample fraction (sia) captured in op2 for linear interpolation in op3
@@ -142,20 +142,16 @@ struct Slot
 
 struct Scsp
 {
-   // scsp3 modulation ring (SoundStack[64]): op7 commits each slot's output here through the
-   // 4-sample delay line below; op2 reads the FM modulator taps from it.
+   /* The sound stack: the last 64 slot outputs (two samples), which modulated slots read (op2);
+      op6 writes a slot's output five slots after the slot. */
    u16 sound_stack[64];
    struct Slot slots[32];
 
    int debug_mode;
 
-   // scsp3 SoundStackDelayer[4]: 4-sample delay line for the modulation ring.
+   /* (unused: kept for the saved state's layout) */
    s16 sound_stack_delayer[4];
-   // Free-running counter incremented once per op7, tracking scsp3's GlobalCounter
-   // (GC == 32*sample + slot). op7 writes/inhibits via GC; op2 reads via (GC + 5) to absorb the
-   // 5-stage op2->op7 pipeline gap.
-   // NOTE: a residual parity-phase skew in this ring leaves FM cross-modulation with a Nyquist
-   // buzz; resolving it (correcting the delayer's parity placement) is tracked as a follow-up.
+   /* The slots run since the start, 32 a sample: the stack's place for op2 and op6 */
    u32 global_counter;
    u32 frame;
 };

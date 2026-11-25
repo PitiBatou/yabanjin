@@ -421,7 +421,7 @@ static void op1(struct Slot * slot, u32 noise_at)
    u32 oct = slot->regs.oct ^ 8;
    s32 base;
 
-   if (slot->state.attenuation >= 0x3bf)
+   if (slot->state.attenuation >= 0x3c0)
       return;
 
    // Frequency increment with pitch LFO folded in (scsp3 RunSample). The new pipeline keeps
@@ -475,11 +475,11 @@ static u32 new_scsp_shortwave_mask(struct Slot * slot)
 //modulation data read
 static void op2(struct Slot * slot, struct Scsp * s)
 {
-   s32 md_out = 0;
+   s32 md_out = 0, md_out1 = 0;
    s32 sample_delta = slot->state.waveform_phase_value >> 18;
    u16 read_addr;
 
-   if (slot->state.attenuation >= 0x3bf)
+   if (slot->state.attenuation >= 0x3c0)
       return;
 
    /* The address, 16 bits, as the last sample's step left it, against the loop: first the loop
@@ -557,9 +557,22 @@ static void op2(struct Slot * slot, struct Scsp * s)
       md_out = ((s32)((u32)(sia >> 6) << 21)) >> 21;
       slot->state.sample_frac = sia & 0x3F;
 
+      /* The second sample of the pair takes its whole steps of modulation with the next slot's
+         fraction, not this one's: the chip's own slip, a sample off now and then in a modulated
+         voice. The next slot's phase is this sample's before its step (a slot at rest keeps the
+         last it had) */
+      {
+         const struct Slot *ns = &s->slots[(slot->state.num + 1) & 0x1f];
+         u32 nf = ns->state.attenuation < 0x3bf ? ns->state.read_phase_frac
+                                                : (u32)(ns->state.waveform_phase_value >> 12) & 0x3F;
+         if (ns->state.backwards)
+            nf ^= 0x3F;
+         md_out1 = ((s32)((u32)((modalizer + (s32)nf) >> 6) << 21)) >> 21;
+      }
    }
 
    slot->state.wave_index = read_addr + md_out;
+   slot->state.wave_index1 = (u16)(read_addr + 1) + md_out1;
 
    /* the address this sample is read at, for the slot monitor (CA) */
    slot->state.read_addr = read_addr;
@@ -574,7 +587,7 @@ static void op3(struct Slot * slot, u32 noise_at)
    u16 sbxor = sb_xor_table[slot->regs.sbctl & 3];
    s32 sample;
 
-   if (slot->state.attenuation < 0x3bf)
+   if (slot->state.attenuation < 0x3c0)
    {
       if (slot->regs.ssctl == 0)
       {
@@ -582,7 +595,7 @@ static void op3(struct Slot * slot, u32 noise_at)
          // are wrapped independently by the ShortWaveMask so short loops stay in range.
          u32 mask = new_scsp_shortwave_mask(slot);
          u32 i0 = ((u32)slot->state.wave_index) & mask;
-         u32 i1 = ((u32)(slot->state.wave_index + 1)) & mask;
+         u32 i1 = ((u32)slot->state.wave_index1) & mask;
          u32 sia = slot->state.sample_frac & 0x3F;
          u32 addr0, addr1;
          s32 s0, s1;
@@ -615,6 +628,8 @@ static void op3(struct Slot * slot, u32 noise_at)
 
       slot->state.output = (s16)sample;
    }
+   else
+      slot->state.output = 0;   /* a waveform that ended in this sample's address stage */
 }
 
 void change_envelope_state(struct Slot * slot, enum EnvelopeStates new_state)
@@ -700,7 +715,7 @@ void do_decay(struct Slot * slot, int rate_in)
 
    if (need_envelope_step(rate, slot->state.sample_counter, slot))
    {
-      if (slot->state.attenuation < 0x3bf)
+      if (slot->state.attenuation < 0x3c0)
          slot->state.attenuation += decay_rate;
    }
 }
@@ -709,7 +724,7 @@ void do_decay(struct Slot * slot, int rate_in)
 //eg (scsp3 RunEG: exponential attack via ~EnvLevel, SampleCounter/XC bit-trick clocking)
 static void op4(struct Slot * slot)
 {
-   if (slot->state.attenuation >= 0x3bf)
+   if (slot->state.attenuation >= 0x3c0)
       return;
 
    // SampleCounter is the per-sample tick (scsp3 GlobalCounter>>5). scsp3 evaluates it at the START
@@ -749,11 +764,12 @@ static void op4(struct Slot * slot)
    if (slot->state.envelope == ATTACK && (erate_noscale + key_eg_scale) >= 0x20)
       clock_eg = 0;
 
-   // scsp3 executes RunEG before the key-on, so the key-on sample never advances the envelope.
+   /* the envelope's step comes before the key on in a sample: the first sample of a note neither
+      moves the level nor leaves the attack */
    if (slot->state.eg_keyon_skip)
    {
       slot->state.eg_keyon_skip = 0;
-      clock_eg = 0;
+      return;
    }
 
    if (clock_eg)
@@ -811,12 +827,7 @@ s16 apply_volume(u16 tl, u16 slot_att, const s16 s)
 //level 1
 static void op5(struct Slot * slot, u32 noise_at)
 {
-   if (slot->state.attenuation >= 0x3bf)
-   {
-      slot->state.output = 0;
-      return;
-   }
-   else
+   /* (a slot whose envelope ends in this sample still gives the sample, at the level reached) */
    {
       s16 sample = 0;
 
@@ -833,40 +844,27 @@ static void op5(struct Slot * slot, u32 noise_at)
    }
 }
 
-//level 2
-static void op6(struct Slot * slot)
+/* Level 2 and the sound stack: the 64 last slot outputs, two samples of them, that modulated
+   slots read (op2). A slot's output is in the stack from the fifth slot after it on, as the
+   chip's: this stage runs five slots behind the first, before the read stage of the next step.
+   SI (stack write inhibit) keeps the entry's last value. */
+static void op6(struct Slot * slot, struct Scsp *s)
 {
-   
+   const u32 at = s->global_counter - 5;
+
+   if (!slot->regs.si)
+      s->sound_stack[at & 0x3F] = (u16)slot->state.output;
 }
 
-//sound stack write
+/* the count of slots since the start: 32 a sample (the stack's place for op2 and op6) */
 static void op7(struct Slot * slot, struct Scsp*s)
 {
-   {
-      // scsp3 GlobalCounter mechanics: commit the 4-deep delayed output to ring entry (GC-4),
-      // gated by the LIVE StackWriteInhibit of the slot being written, then advance the counter.
-      // op7 processes slot[step-6] while global_counter has advanced to 32*frame+step, so the
-      // GlobalCounter that scsp3 would have for this slot is global_counter-6. delayer[3] holds
-      // slot(step-10)'s output, which scsp3 stores at ring entry (GlobalCounter-6-4).
-      u32 gc = s->global_counter - 6;
-
-      if (!s->slots[(gc - 4) & 0x1F].regs.si)
-         s->sound_stack[(gc - 4) & 0x3F] = (u16)s->sound_stack_delayer[3];
-
-
-      s->sound_stack_delayer[3] = s->sound_stack_delayer[2];
-      s->sound_stack_delayer[2] = s->sound_stack_delayer[1];
-      s->sound_stack_delayer[1] = s->sound_stack_delayer[0];
-      s->sound_stack_delayer[0] = slot->state.output;
-
-      s->global_counter++;
-   }
+   s->global_counter++;
 
    // Record sample for debug waveform display (Issue #73)
    // Only record when debug mode is active to avoid performance overhead
 
    slot->state.sample_counter++;
-   // lfo_counter is no longer used; the scsp3-style LFO is paced by lfo_time_counter in op1.
 }
 
 struct DebugInstrument
@@ -1602,13 +1600,13 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
    dsp_inf.set_exts(cd_in_l, cd_in_r);
    dsp_inf.exec();
 
-   /* The slots sounding: stages 1-5 do nothing for a slot at 0x3BF or more but set its output
+   /* The slots sounding: stages 1-5 do nothing for a slot at 0x3C0 or more but set its output
       to 0 (op5), and only a key on, between samples, brings one back, so a slot silent now
       stays silent through this call. The others' stages 1-4 are left out; the sound stack (op7)
       is written for every slot, its position counting the slots, and an output of 0 adds
       nothing to the mixes */
    for (i = 0; i < 32; i++)
-      if (s->slots[i].state.attenuation < 0x3bf)
+      if (s->slots[i].state.attenuation < 0x3c0)
          live |= 1u << i;
 
    for (step_num = 0; step_num < 32; step_num++)
@@ -1632,8 +1630,8 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
          op5(&s->slots[s4], noise_at + NOISE_PERIOD - 3);   /* level 1, amplitude LFO */
       else
          s->slots[s4].state.output = 0;
-      op6(&s->slots[(step_num - 5) & 0x1f]);     /* level 2 */
-      op7(last, s);                              /* sound stack write */
+      op6(&s->slots[(step_num - 5) & 0x1f], s);  /* level 2, sound stack write */
+      op7(last, s);
 
       if (s->debug_mode && scsp_debug_instrument_check_is_muted(last->regs.sa))
          continue;
