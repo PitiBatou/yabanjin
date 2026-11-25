@@ -1959,6 +1959,13 @@ bool retro_load_game(const struct retro_game_info *info)
       }
    }
 
+   {
+      /* A vertical ST-V cabinet's picture turned a quarter left, as Mednafen shows it; every other
+         game upright, since the core stays loaded from one game to the next */
+      unsigned rotation = (stv_game && stv_game->rotate) ? 1 : 0;
+      environ_cb(RETRO_ENVIRONMENT_SET_ROTATION, &rotation);
+   }
+
    if (!stv_game)
    {
    snprintf(bios_path, sizeof(bios_path), "%s%csaturn_bios.bin", g_system_dir, slash);
