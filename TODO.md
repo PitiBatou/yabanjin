@@ -108,6 +108,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## The fork, open
 
+- The SH-2 check's history by kind, after the VDP2 batch 2 is in (Bap, 2026-11-25): the 56 commits
+  after v0.5.0 (Fable's 20 fixes, its test tree, the comment rewrite) as five commits: delay slots,
+  registers and constants, register jumps with cycle counts and block links, the SH-2 itself,
+  the stress modes; each fix's message kept as a paragraph, the last tree the same as now, each
+  commit built and passing sh2fuzz's hand sets; the later commits replayed and the open branches
+  moved onto bfb263df's new equivalent (the design notes artifact, Part 4).
 - A version of its own (it reports Yabadabadoo's "0.4 (Yabause 0.9.15)"; Bap's call).
 - A Windows `.dll` (MinGW-w64) for Bap to test.
 - Core options (parked, Bap): SH2 Time Slice changes nothing with the recompiler (hide it where
