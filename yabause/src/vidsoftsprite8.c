@@ -38,6 +38,7 @@
 void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable); /* vidsoft.c */
 
 extern int vdp2width, vdp2height, vdp2_x_hires, vdp2_interlace;   /* vidsoft.c */
+extern int vidsoft_ofs_late;
 
 /* vidsoft.c's COLSAT2YAB16/COLSAT2YAB32 and COLOR_ADD */
 #if defined WORDS_BIGENDIAN
@@ -141,6 +142,9 @@ static void Sprite8Setup(struct Sprite8Table *t, const Vdp2 *regs, const u8 *pri
       priority = prioritytable[spi.priority];
       t->meta[b] = priority ? TitanPackMeta(priority, linescreen, spi.normalshadow ? TITAN_NORMAL_SHADOW : 0, 0) : 0;
       t->shadow[b] = spi.normalshadow != 0;
+      /* with no screen's shadow enabled a normal shadow dot shows nothing */
+      if (spi.normalshadow && !(regs->SDCTL & 0x3F))
+         t->meta[b] = 0;
       if (spi.normalshadow)
       {
          t->color[b] = Sprite8Colsat16(0x3f, 0);
@@ -148,6 +152,8 @@ static void Sprite8Setup(struct Sprite8Table *t, const Vdp2 *regs, const u8 *pri
       }
 
       dot = Sprite8ColorRamGetColor(coloroffset + pixel, color_ram);
+      if (regs->CCCTL & 0x200)
+         alpha = colorcalctable[spi.colorcalc];
       if (cc)
       {
          int transparent = 0;
@@ -261,7 +267,7 @@ static int VidsoftDrawSprite8Band(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lin
       return 1;
 
    Sprite8ColorOffset(regs, &info);
-   clof_on = (regs->CLOFEN & 0x40) != 0;
+   clof_on = !vidsoft_ofs_late && (regs->CLOFEN & 0x40) != 0;
    Vdp2GetInterlaceInfo(&start_line, &line_increment);
    for (i2 = start_line; i2 < vdp2height && i2 < band_y1; i2 += line_increment)
    {

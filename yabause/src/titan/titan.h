@@ -82,6 +82,16 @@ int TitanClaimLayerLine(int layer, int y);
    maxprio (a claim alone assumes 7). Lets the compositor skip layers. */
 void TitanSetLineMaxPriority(int layer, int y, int maxprio);
 void TitanSetLayerDirty(int layer);
+/* A sprite layer line holds a dot that shadows itself: the line is composited dot by dot even
+   when the frame takes the fast compositor, which knows no shadow */
+void TitanSetSpriteLineShadow(int y);
+/* The chip adds a dot's colour offset after its colour calculation: the two dots are mixed as
+   they are, then the top dot's screen's offset is added. A layer adding its own offset to its dots
+   first, which costs less, shows the same unless a dot is mixed. So for a picture with colour
+   calculation on a screen and an offset that isn't zero (lines: the registers of its n display
+   lines), this returns 1, the layers are to leave their dots without their offset, and
+   compositing adds the offsets; for any other it returns 0 and the dots carry their offset. */
+int TitanOffsetAfterCalc(const Vdp2 *lines, int n);
 /* The layers' priorities as the lines they are drawn from give them (NBG0-NBG3, RBG0, at line 0),
    and whether any line gives another: compositing sorts by these, not by the live registers, which
    by VBlank-IN already hold the next frame's (a game that changes them every frame) */

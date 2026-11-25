@@ -105,6 +105,7 @@ static void KeepUnlock(int l)
 extern int vdp2width, vdp2height, vdp2_interlace, rbg0width;
 
 extern int bad_cycle_setting[6];
+extern int vidsoft_ofs_late;   /* vidsoft.c */
 
 /* per layer (Titan index 0..4): the rows this field keeps (in check mode: draws
    and compares) */
@@ -315,6 +316,9 @@ static int KeepRegsSame(int l, const Vdp2 *a, const Vdp2 *b)
       if ((b->ZMYN1.all & 0x7FF00) == 0x10000 && ((a->SCYDN1 ^ b->SCYDN1) & 0xFF00))
          return 0;
    }
+   /* (rows whose colour offset the compositor adds hold none of it) */
+   if (vidsoft_ofs_late)
+      return 1;
    if ((a->CLOFEN & c) != (b->CLOFEN & c))
       return 0;
    if (a->CLOFEN & c)
@@ -382,7 +386,7 @@ void VidsoftKeepFrame(void)
       keep_cells[keep_cur][i][1] = cell_scroll_data[i].data[1];
    }
    keep_glob[keep_cur] = (Vdp2External.disptoggle & 0xFF) | (KeepColorCalcLines() ? 0x100 : 0) | bad_cycle |
-                         (Vdp2Internal.ColorMode << 10);
+                         (Vdp2Internal.ColorMode << 10) | (vidsoft_ofs_late ? 0x4000 : 0);
    memcpy(keep_vchg[keep_cur], vdp2_vram_vchg, sizeof(keep_vchg[0]));
    memcpy(keep_cchg[keep_cur], vdp2_cram_vchg, sizeof(keep_cchg[0]));
    memset(vdp2_vram_vchg, 0, sizeof(vdp2_vram_vchg));

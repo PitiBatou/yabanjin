@@ -636,9 +636,13 @@ static INLINE u32 FASTCALL DoColorOffset(void *info, u32 pixel)
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* The picture's colour offsets are added after colour calculation, by the compositor: the layers
+   leave their dots without them (TitanOffsetAfterCalc). */
+int vidsoft_ofs_late;
+
 static INLINE void ReadVdp2ColorOffset(Vdp2 * regs, vdp2draw_struct *info, int clofmask, int ccmask)
 {
-   if (regs->CLOFEN & clofmask)
+   if ((regs->CLOFEN & clofmask) && !vidsoft_ofs_late)
    {
       // color offset enable
       if (regs->CLOFSL & clofmask)
@@ -706,7 +710,8 @@ static INLINE int Vdp2FetchPixelCN(int colornumber, int colormode, vdp2draw_stru
          }
       case 2: // 16 BPP(palette)
          *dot = T1ReadWord(ram, ((charaddr + ((y * info->cellw) + x) * 2) & 0x7FFFF));
-         if ((*dot == 0) && info->transparencyenable) return 0;
+         /* the 11 bits that index the palette decide: the word's others are not read */
+         if (!(*dot & 0x7FF) && info->transparencyenable) return 0;
          else
          {
             *color = Vdp2ColorRamGetColorCM(colormode, info->coloroffset + *dot, vdp2_color_ram);
@@ -2737,7 +2742,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
          else if (CN == 2)
          {
             dot = T1ReadWord(ram, ((charaddr + ((y * cellw) + x) * 2) & 0x7FFFF));
-            if ((dot == 0) && transparent) continue;
+            if (!(dot & 0x7FF) && transparent) continue;
             color = Vdp2ColorRamGetColorCMI(colormode, coloroffset + dot, color_ram);
          }
          else if (CN == 3)
@@ -3464,6 +3469,8 @@ static void Vdp2DrawBackScreenBand(int y0, int y1)
       u32 scrAddr;
       u16 dot;
       vdp2draw_struct info = { 0 };
+      /* its ratio, for the screen over it when the ratios are the second screen's */
+      const int alpha = (vidsoft_render_regs.CCCTL & 0x200) ? ((~(vidsoft_render_regs.CCRLB >> 8) & 0x1F) << 1) + 1 : 0x3F;
 
       ReadVdp2ColorOffset(&vidsoft_render_regs, &info, (1 << 5), 0);
 
@@ -3481,7 +3488,7 @@ static void Vdp2DrawBackScreenBand(int y0, int y1)
             dot = T1ReadWord(Vdp2Ram, scrAddr);
             scrAddr += 2;
 
-            TitanPutBackHLine(i, info.PostPixelFetchCalc(&info, COLSAT2YAB16(0x3f, dot)));
+            TitanPutBackHLine(i, info.PostPixelFetchCalc(&info, COLSAT2YAB16(alpha, dot)));
          }
       }
       else
@@ -3490,7 +3497,7 @@ static void Vdp2DrawBackScreenBand(int y0, int y1)
          dot = T1ReadWord(Vdp2Ram, scrAddr);
 
          for (j = y0; j < y1; j++)
-            TitanPutBackHLine(j, info.PostPixelFetchCalc(&info, COLSAT2YAB16(0x3f, dot)));
+            TitanPutBackHLine(j, info.PostPixelFetchCalc(&info, COLSAT2YAB16(alpha, dot)));
       }
    }
 }
@@ -3515,7 +3522,8 @@ static void Vdp2DrawLineScreenBand(int y0, int y1)
    else
       scrAddr = (vidsoft_render_regs.LCTA.all & 0x3FFFF) << 1;
 
-   alpha = (vidsoft_render_regs.CCRLB & 0x1f) << 1;
+   /* its ratio, used when the ratios are the second screen's: stored as a layer's */
+   alpha = ((~vidsoft_render_regs.CCRLB & 0x1f) << 1) + 1;
    if (y1 > vdp2height)
       y1 = vdp2height;
 
@@ -7253,6 +7261,7 @@ void VIDSoftVdp2DrawStart(void)
    TitanSetRenderRegs(&vidsoft_render_regs);
    if (vdp2_skip_draw) return;
    ccctl = VidsoftCheckColorCalcLines();
+   vidsoft_ofs_late = TitanOffsetAfterCalc(Vdp2Lines, Vdp2DisplayLines(Vdp2Regs->TVMD));
    if (ccctl & 0x100) titanblendmode = TITAN_BLEND_ADD;
    else if (ccctl & 0x200) titanblendmode = TITAN_BLEND_BOTTOM;
    TitanSetBlendingMode(titanblendmode);
@@ -7320,9 +7329,17 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
    {
       int SPCCCS = (vdp2_regs->SPCTL >> 12) & 0x3;
       int SPCCN = (vdp2_regs->SPCTL >> 8) & 0x7;
+      /* A shadow dot darkens the screens SDCTL enables it on. With none enabled it shows nothing,
+         and a transparent dot with its top bit set is a shadow only when TPSDSL says so. */
+      const int shadow_any = (vdp2_regs->SDCTL & 0x3F) != 0;
+      const int shadow_tp = shadow_any && (vdp2_regs->SDCTL & 0x100);
+      /* the line being drawn holds a dot that shadows itself (TitanSetSpriteLineShadow) */
+      int self_shadow = 0;
       u8 colorcalctable[8];
       vdp2rotationparameterfp_struct p;
       int x, y;
+      /* the ratios are the second screen's (CCRTMD): every dot carries its own */
+      const int ratio_second = (vdp2_regs->CCCTL & 0x200) != 0;
       int output_y = 0;
 
       VidsoftSpriteTables(vdp2_regs, prioritytable, colorcalctable);
@@ -7333,7 +7350,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
       ReadVdp2ColorOffset(vdp2_regs, &info, 0x40, 0x40);
       /* the offset is on for the frame if enabled now; its value can change
        * per line (LoadLineParamsSprite), so a zero is skipped line by line */
-      clof_on = (vdp2_regs->CLOFEN & 0x40) != 0;
+      clof_on = !vidsoft_ofs_late && (vdp2_regs->CLOFEN & 0x40) != 0;
 
       wctl = vdp2_regs->WCTLC >> 8;
       clip[0].xstart = clip[0].ystart = clip[0].xend = clip[0].yend = 0;
@@ -7435,7 +7452,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                info.titan_shadow_type = 0;
                if (pixel & 0x8000 && colormode)
                {
-                  u8 alpha = 0x3F;
+                  u8 alpha = ratio_second ? colorcalctable[0] : 0x3F;
                   if (cc[i] && ccwin_on)
                   {
                      switch (SPCCCS) {
@@ -7454,10 +7471,17 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   spritepixelinfo_struct spi;
                   u8 alpha = 0x3F;
                   u32 dot;
+                  const u16 raw = pixel;
 
                   Vdp1GetSpritePixelInfo(vdp1spritetype, &pixel, &spi);
+                  /* with the ratios the second screen's, the dot carries its own whether or not it
+                     takes part in colour calculation itself */
+                  if (ratio_second)
+                     alpha = colorcalctable[spi.colorcalc];
                   if (spi.normalshadow)
                   {
+                     if (!shadow_any)
+                        continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                      VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                      continue;
@@ -7483,16 +7507,24 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   }
                   if (spi.msbshadow)
                   {
-                     info.titan_shadow_type = TITAN_MSB_SHADOW;
-                     if (pixel == 0)
+                     /* the top bit alone: a transparent shadow, where TPSDSL has those */
+                     if (!(raw & 0x7FFF))
                      {
-                        VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, 0)), info.linescreen, &info);
+                        info.titan_shadow_type = TITAN_NORMAL_SHADOW;
+                        if (shadow_tp)
+                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                         continue;
                      }
+                     info.titan_shadow_type = TITAN_MSB_SHADOW;
+                     self_shadow = 1;
                   }
                   VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info);
                }
             }
+            /* (after the line's dots: its first dot is what resets the mark) */
+            if (self_shadow && sprite_line)
+               TitanSetSpriteLineShadow(output_y);
+            self_shadow = 0;
             output_y++;
             continue;
          }
@@ -7552,7 +7584,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                else if (pixel & 0x8000 && colormode)
                {
                   // 16 BPP               
-                  u8 alpha = 0x3F;
+                  u8 alpha = ratio_second ? colorcalctable[0] : 0x3F;
                   if (TestBothWindow(vdp2_regs->WCTLD >> 8, colorcalcwindow, i, i2) && (vdp2_regs->CCCTL & 0x40))
                   {
                      switch (SPCCCS) {
@@ -7597,10 +7629,17 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   spritepixelinfo_struct spi;
                   u8 alpha = 0x3F;
                   u32 dot;
+                  const u16 raw = pixel;
 
                   Vdp1GetSpritePixelInfo(vdp1spritetype, &pixel, &spi);
+                  /* with the ratios the second screen's, the dot carries its own whether or not it
+                     takes part in colour calculation itself */
+                  if (ratio_second)
+                     alpha = colorcalctable[spi.colorcalc];
                   if (spi.normalshadow)
                   {
+                     if (!shadow_any)
+                        continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                      VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                      continue;
@@ -7648,19 +7687,26 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   }
                   if (spi.msbshadow)
                   {
-                     if (sprite_window_enabled) {
+                     /* the top bit is the sprite window's where that is on, and no shadow; alone,
+                        it leaves the dot transparent */
+                     if (sprite_window_enabled)
+                     {
                         spr_window_mask[(y*vdp2width) + x] = 1;
-                        info.titan_shadow_type = TITAN_MSB_SHADOW;
+                        if (!(raw & 0x7FFF))
+                           continue;
+                     }
+                     /* the top bit alone: a transparent shadow, where TPSDSL has those */
+                     else if (!(raw & 0x7FFF))
+                     {
+                        info.titan_shadow_type = TITAN_NORMAL_SHADOW;
+                        if (shadow_tp)
+                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
+                        continue;
                      }
                      else
                      {
                         info.titan_shadow_type = TITAN_MSB_SHADOW;
-                     }
-
-                     if (pixel == 0)
-                     {
-                        VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, 0)), info.linescreen, &info);
-                        continue;
+                        self_shadow = 1;
                      }
                   }
 
@@ -7688,8 +7734,14 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   u32 dot;
 
                   Vdp1GetSpritePixelInfo(vdp1spritetype, &pixel, &spi);
+                  /* with the ratios the second screen's, the dot carries its own whether or not it
+                     takes part in colour calculation itself */
+                  if (ratio_second)
+                     alpha = colorcalctable[spi.colorcalc];
                   if (spi.normalshadow)
                   {
+                     if (!shadow_any)
+                        continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                      VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                      continue;
@@ -7741,6 +7793,9 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
             }
          }
 
+         if (self_shadow && sprite_line)
+            TitanSetSpriteLineShadow(output_y);
+         self_shadow = 0;
          output_y++;
       }
    }

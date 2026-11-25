@@ -866,7 +866,7 @@ struct SpriteReuseKey
    u32 vdp1_gen;
    int disptoggle, colormode;
    u16 tvmr, fbcr;
-   u16 regs[31];
+   u16 regs[32];
 };
 static int sprreuse_mode = -1;            /* YAB_SPRREUSE: 0 off, 1 on, 2 check */
 static int sprreuse_log;
@@ -906,7 +906,9 @@ static void Vdp2SpriteLayerDecide(void)
       the old value kept (Virtua Cop's mission line stayed hidden) */
    const Vdp2 *r = &vidsoft_render_regs;
    int i, n = 0, same;
-   const int clof = r->CLOFEN & 0x40;
+   extern int vidsoft_ofs_late;
+   /* (a layer whose colour offset the compositor adds holds none of it) */
+   const int clof = !vidsoft_ofs_late && (r->CLOFEN & 0x40);
 
    vdp2_sprite_kept = 0;
    sprreuse_decided = 0;
@@ -934,9 +936,15 @@ static void Vdp2SpriteLayerDecide(void)
    k.regs[n++] = r->LNCLEN & 0x20; k.regs[n++] = r->CCCTL & 0x340;
    k.regs[n++] = r->PRISA; k.regs[n++] = r->PRISB; k.regs[n++] = r->PRISC; k.regs[n++] = r->PRISD;
    k.regs[n++] = r->CCRSA; k.regs[n++] = r->CCRSB; k.regs[n++] = r->CCRSC; k.regs[n++] = r->CCRSD;
-   k.regs[n++] = r->CLOFEN & 0x40; k.regs[n++] = r->CLOFSL & 0x40;
-   k.regs[n++] = r->COAR; k.regs[n++] = r->COAG; k.regs[n++] = r->COAB;
-   k.regs[n++] = r->COBR; k.regs[n++] = r->COBG; k.regs[n++] = r->COBB;
+   k.regs[n++] = vidsoft_ofs_late;
+   if (clof)
+   {
+      k.regs[n++] = r->CLOFEN & 0x40; k.regs[n++] = r->CLOFSL & 0x40;
+      k.regs[n++] = r->COAR; k.regs[n++] = r->COAG; k.regs[n++] = r->COAB;
+      k.regs[n++] = r->COBR; k.regs[n++] = r->COBG; k.regs[n++] = r->COBB;
+   }
+   else
+      n += 8;
    k.regs[n++] = r->WCTLC >> 8; k.regs[n++] = r->WCTLD >> 8;
    k.regs[n++] = r->WPSX0; k.regs[n++] = r->WPSY0; k.regs[n++] = r->WPEX0; k.regs[n++] = r->WPEY0;
    k.regs[n++] = r->WPSX1; k.regs[n++] = r->WPSY1; k.regs[n++] = r->WPEX1; k.regs[n++] = r->WPEY1;
