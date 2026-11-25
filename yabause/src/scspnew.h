@@ -98,7 +98,7 @@ struct SlotState
    u32 envelope_steps_taken;
    s32 waveform_phase_value;
    s32 sample_offset;
-   u32 address_pointer;
+   u32 read_addr;        /* the waveform address of the last sample read (16 bits; the monitor's CA) */
    u32 lfo_counter;
    u32 lfo_pos;          // doubles as the 8-bit LFOCounter for the scsp3-style LFO
 

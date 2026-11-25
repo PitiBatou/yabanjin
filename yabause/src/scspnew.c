@@ -168,8 +168,37 @@ s32 new_scsp_outbuf_l[900] = { 0 };
 s32 new_scsp_outbuf_r[900] = { 0 };
 int new_scsp_cycles = 0;
 
-// 17-bit Galois LFSR shared by all slots for noise source and noise LFO (scsp3 RunSample).
-static u32 new_scsp_lfsr = 1;
+/* The noise generator the slots share (noise source, noise LFOs): 17 bits, stepped once for each
+   slot of each sample, sounding or not. Its 131,071 steps are kept as a row of bits, the state
+   after n steps being the 17 bits from bit n on, and read where the sample's count stands: a slot
+   at rest, left out of the pipeline, takes no step away. */
+#define NOISE_PERIOD 131071
+static u8 new_scsp_noise_bits[NOISE_PERIOD / 8 + 9];
+static u32 new_scsp_noise_base;   /* the steps before this sample's slot 0, below the period */
+
+static void new_scsp_noise_init(void)
+{
+   u32 lfsr = 1, i;
+
+   if (new_scsp_noise_bits[0])
+      return;
+   for (i = 0; i < sizeof(new_scsp_noise_bits) * 8; i++)
+   {
+      new_scsp_noise_bits[i >> 3] |= (lfsr & 1) << (i & 7);
+      lfsr = (lfsr >> 1) | (((lfsr >> 5) ^ lfsr) & 1) << 16;
+   }
+}
+
+/* The generator after n steps, n below two periods */
+static INLINE u32 new_scsp_noise(u32 n)
+{
+   const u8 *b;
+
+   if (n >= NOISE_PERIOD)
+      n -= NOISE_PERIOD;
+   b = new_scsp_noise_bits + (n >> 3);
+   return ((b[0] | (b[1] << 8) | ((u32)b[2] << 16) | ((u32)b[3] << 24)) >> (n & 7)) & 0x1FFFF;
+}
 
 //samples per step through a 256 entry lfo table
 const int lfo_step_table[0x20] = {
@@ -311,7 +340,7 @@ void fill_alfo_tables()
 
 // Pitch LFO: waveform derived directly from the 8-bit LFOCounter, scaled relative to
 // the slot frequency (scsp3 GetPLFO).
-static int new_scsp_get_plfo(struct Slot * slot)
+static int new_scsp_get_plfo(struct Slot * slot, u32 noise_at)
 {
    u8 c = (u8)slot->state.lfo_pos;
    int ret;
@@ -329,7 +358,7 @@ static int new_scsp_get_plfo(struct Slot * slot)
       ret = (s8)(((c & 0x3F) ^ ((c & 0x40) ? 0x3F : 0x00) ^ ((c & 0x80) ? 0x7F : 0x00)) << 1);
       break;
    case 3: // noise
-      ret = (s8)(new_scsp_lfsr & ~1);
+      ret = (s8)(new_scsp_noise(noise_at) & ~1);
       break;
    }
 
@@ -342,7 +371,7 @@ static int new_scsp_get_plfo(struct Slot * slot)
 }
 
 // Amplitude LFO: returns an attenuation increment (scsp3 GetALFO).
-static u8 new_scsp_get_alfo(struct Slot * slot)
+static u8 new_scsp_get_alfo(struct Slot * slot, u32 noise_at)
 {
    u8 c = (u8)slot->state.lfo_pos;
    u8 ret;
@@ -360,7 +389,7 @@ static u8 new_scsp_get_alfo(struct Slot * slot)
       ret = (u8)((unsigned)(c ^ ((s8)c >> 7)) << 1);
       break;
    case 3: // noise
-      ret = new_scsp_lfsr & ~1;
+      ret = new_scsp_noise(noise_at) & ~1;
       break;
    }
 
@@ -387,7 +416,7 @@ static void new_scsp_run_lfo(struct Slot * slot)
 }
 
 //pg, plfo
-static void op1(struct Slot * slot)
+static void op1(struct Slot * slot, u32 noise_at)
 {
    u32 oct = slot->regs.oct ^ 8;
    s32 base;
@@ -397,7 +426,7 @@ static void op1(struct Slot * slot)
 
    // Frequency increment with pitch LFO folded in (scsp3 RunSample). The new pipeline keeps
    // 18 fractional bits, which already absorbs scsp3's trailing >>4 on its 14-bit phase.
-   base = (s32)(0x400 ^ slot->regs.fns) + new_scsp_get_plfo(slot);
+   base = (s32)(0x400 ^ slot->regs.fns) + new_scsp_get_plfo(slot, noise_at);
 
    slot->state.waveform_phase_value &= (1 << 18) - 1;//18 fractional bits
    // Capture the pre-increment phase fraction for op2's interpolation (scsp3 reads before incrementing).
@@ -448,12 +477,62 @@ static void op2(struct Slot * slot, struct Scsp * s)
 {
    s32 md_out = 0;
    s32 sample_delta = slot->state.waveform_phase_value >> 18;
+   u16 read_addr;
 
    if (slot->state.attenuation >= 0x3bf)
       return;
 
+   /* The address, 16 bits, as the last sample's step left it, against the loop: first the loop
+      start (the slot is "in the loop" from the sample after the address passes it), from then
+      on the loop end. A reverse loop (2) turns round at the loop start and runs backwards from
+      the end for good; an alternating one (3) turns at each end. Backwards, the address counts
+      up still and is read inverted, the interpolation fraction with it. Without loop the
+      waveform ends where the loop end is passed. */
+   {
+      u16 a = (u16)slot->state.sample_offset;
+      const u16 lsa = slot->regs.lsa, lea = slot->regs.lea;
+
+      if (!slot->state.in_loop)
+      {
+         if ((u16)(a + 1) > lsa)
+         {
+            if (slot->regs.lpctl == 2)
+            {
+               a = (u16)(a - (lsa + lea));
+               slot->state.backwards = 1;
+            }
+            slot->state.in_loop = 1;
+         }
+      }
+      else
+      {
+         const u16 ca = (u16)(1 + (slot->state.backwards ? ~a : a));
+         const u16 comp = (slot->state.backwards && (slot->regs.lpctl & 2)) ? lsa : lea;
+
+         if (slot->state.backwards ^ (ca > comp))
+         {
+            /* (the waveform's end; the noise source has none and plays on) */
+            if (slot->regs.lpctl == 0 && slot->regs.ssctl == 0)
+               slot->state.attenuation = 0x3ff;
+            if (slot->regs.lpctl == 3)
+            {
+               slot->state.backwards = !slot->state.backwards;
+               a = slot->state.backwards ? (u16)(a - (lea << 1)) : (u16)(a + (lsa << 1));
+            }
+            else if (slot->state.backwards && !(slot->regs.lpctl & 2))
+               a = (u16)(a + lea - lsa);
+            else
+               a = (u16)(a + lsa - lea);
+         }
+      }
+
+      /* the waveform is read at this address, then the address moves on */
+      read_addr = slot->state.backwards ? (u16)~a : a;
+      slot->state.sample_offset = (u16)(a + sample_delta);
+   }
+
    // Use the pre-increment phase fraction (captured in op1) for interpolation, matching scsp3.
-   slot->state.sample_frac = slot->state.read_phase_frac;
+   slot->state.sample_frac = slot->state.backwards ? (slot->state.read_phase_frac ^ 0x3F) & 0x3F : slot->state.read_phase_frac;
 
    if (slot->regs.mdl)
    {
@@ -480,98 +559,15 @@ static void op2(struct Slot * slot, struct Scsp * s)
 
    }
 
-   //address pointer
+   slot->state.wave_index = read_addr + md_out;
 
-   // scsp3 reads the waveform at the CURRENT address, then advances; the new pipeline advanced the
-   // address before reading, leaving every voice one sample ahead of scsp3. Capture the pre-advance
-   // address here and use it for wave_index below.
-   s32 read_offset = slot->state.sample_offset;
-
-   if (slot->regs.lpctl == 0)//no loop
-   {
-      slot->state.sample_offset += sample_delta;
-
-      if (slot->state.sample_offset >= slot->regs.lea)
-         slot->state.attenuation = 0x3ff;
-   }
-   else if (slot->regs.lpctl == 1)//normal loop
-   {
-      slot->state.sample_offset += sample_delta;
-
-      // scsp3 wraps by subtracting the loop length (CurrentAddr += LoopStart - LoopEnd), preserving
-      // the overshoot past LoopEnd, rather than snapping back to LoopStart and losing it.
-      if (slot->state.sample_offset >= slot->regs.lea)
-         slot->state.sample_offset -= (s32)(slot->regs.lea - slot->regs.lsa);
-   }
-   else if (slot->regs.lpctl == 2)//reverse
-   {
-      if (!slot->state.backwards)
-         slot->state.sample_offset += sample_delta;
-      else
-         slot->state.sample_offset -= sample_delta;
-
-      if (!slot->state.backwards)
-      {
-         if (slot->state.sample_offset >= slot->regs.lea)
-         {
-            slot->state.sample_offset = slot->regs.lea;
-            slot->state.backwards = 1;
-         }
-      }
-      else
-      {
-         //backwards
-         if (slot->state.sample_offset <= slot->regs.lsa)
-            slot->state.sample_offset = slot->regs.lea;
-      }
-   }
-   else if (slot->regs.lpctl == 3)//ping pong
-   {
-      if(!slot->state.backwards)
-         slot->state.sample_offset += sample_delta;
-      else
-         slot->state.sample_offset -= sample_delta;
-
-      if (!slot->state.backwards)
-      {
-         if (slot->state.sample_offset >= slot->regs.lea)
-         {
-            slot->state.sample_offset = slot->regs.lea;
-            slot->state.backwards = 1;
-         }
-      }
-      else
-      {
-         if (slot->state.sample_offset <= slot->regs.lsa)
-         {
-            slot->state.sample_offset = slot->regs.lsa;
-            slot->state.backwards = 0;
-         }
-      }
-   }
-
-   // Track loop-start crossing for the LPSLNK attack->decay link (scsp3 InLoop).
-   if (slot->state.sample_offset >= (s32)slot->regs.lsa)
-      slot->state.in_loop = 1;
-
-   // Raw sample index; op3 applies the ShortWaveMask and computes the interpolation pair.
-   // Use the pre-advance address (scsp3 reads before incrementing CurrentAddr).
-   slot->state.wave_index = read_offset + md_out;
-
-   {
-      u32 mask = new_scsp_shortwave_mask(slot);
-      u32 i0 = ((u32)slot->state.wave_index) & mask;
-
-      if (!slot->regs.pcm8b)
-         slot->state.address_pointer = (s32)slot->regs.sa + i0 * 2;
-      else
-         slot->state.address_pointer = (s32)slot->regs.sa + i0;
-   }
+   /* the address this sample is read at, for the slot monitor (CA) */
+   slot->state.read_addr = read_addr;
 }
 
 
 //waveform dram read
-static void op3(struct Slot * slot)
+static void op3(struct Slot * slot, u32 noise_at)
 {
    // SBCTL XOR masks: 0=none, 1=invert lower 15 bits, 2=invert sign, 3=invert all (scsp3 SB_XOR_Table).
    static const u16 sb_xor_table[4] = { 0x0000, 0x7FFF, 0x8000, 0xFFFF };
@@ -612,18 +608,13 @@ static void op3(struct Slot * slot)
       else
       {
          // Source select 1 = LFSR noise, 2/3 = zero. SBXOR applies after.
-         u16 raw = (slot->regs.ssctl == 1) ? (u16)(new_scsp_lfsr << 8) : 0;
+         u16 raw = (slot->regs.ssctl == 1) ? (u16)(new_scsp_noise(noise_at) << 8) : 0;
          sample = (s16)(raw ^ sbxor);
          slot->state.wave = (u16)sample;
       }
 
       slot->state.output = (s16)sample;
    }
-
-   // Clock the 17-bit LFSR ONCE per slot, unconditionally, exactly like scsp3 (which clocks it
-   // every slot regardless of activity). Gating it behind the active-slot early return slowed the
-   // LFSR and changed the noise-source timbre.
-   new_scsp_lfsr = (new_scsp_lfsr >> 1) | (((new_scsp_lfsr >> 5) ^ new_scsp_lfsr) & 1) << 16;
 }
 
 void change_envelope_state(struct Slot * slot, enum EnvelopeStates new_state)
@@ -787,10 +778,17 @@ static void op4(struct Slot * slot)
    }
    else if (slot->state.envelope == ATTACK)
    {
-      // LPSLNK holds attack at full volume until the loop start is reached; otherwise the
-      // attack ends when the level reaches maximum volume (EnvLevelCache == 0).
-      if ((slot->regs.ls && slot->state.in_loop) ||
-          (!slot->regs.ls && env_level_cache == 0))
+      /* LPSLNK holds the attack until the loop start is reached: the envelope sees it the sample
+         after the address stage does (in_loop 1 in that sample, 2 from the next). Otherwise the
+         attack ends when the level reaches full volume. */
+      if (slot->regs.ls)
+      {
+         if (slot->state.in_loop == 2)
+            change_envelope_state(slot, DECAY1);
+         else if (slot->state.in_loop)
+            slot->state.in_loop = 2;
+      }
+      else if (env_level_cache == 0)
          change_envelope_state(slot, DECAY1);
    }
 }
@@ -811,7 +809,7 @@ s16 apply_volume(u16 tl, u16 slot_att, const s16 s)
 }
 
 //level 1
-static void op5(struct Slot * slot)
+static void op5(struct Slot * slot, u32 noise_at)
 {
    if (slot->state.attenuation >= 0x3bf)
    {
@@ -829,7 +827,7 @@ static void op5(struct Slot * slot)
         // EGHOLD: during attack the slot is held at full volume (scsp3 AttackHold).
         u16 eff_att = (slot->state.envelope == ATTACK && slot->regs.hold) ? 0 : slot->state.attenuation;
         // Amplitude LFO adds to the envelope attenuation (scsp3 GetALFO).
-        sample = apply_volume(slot->regs.tl, eff_att + new_scsp_get_alfo(slot), slot->state.output);
+        sample = apply_volume(slot->regs.tl, eff_att + new_scsp_get_alfo(slot, noise_at), slot->state.output);
       }
       slot->state.output = sample;
    }
@@ -985,6 +983,7 @@ void keyon(struct Slot * slot)
       slot->state.lfo_pos = 0;
       slot->state.lfo_time_counter = 1; // non-zero so the first decrement triggers a reload
       slot->state.in_loop = 0;
+      slot->state.backwards = 0;
       slot->state.eg_keyon_skip = 1; // scsp3 runs RunEG before key-on: no attack step this sample
 
       {
@@ -1567,6 +1566,8 @@ void new_scsp_reset(struct Scsp* s)
    int backDebug = s->debug_mode;
    memset(s, 0, sizeof(struct Scsp));
    s->debug_mode = backDebug;
+   new_scsp_noise_init();
+   new_scsp_noise_base = 0;
 
    for (slot_num = 0; slot_num < 32; slot_num++)
    {
@@ -1615,17 +1616,20 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       struct Slot *last = &s->slots[(step_num - 6) & 0x1f];
       const int s1 = (step_num - 1) & 0x1f, s2 = (step_num - 2) & 0x1f, s3 = (step_num - 3) & 0x1f;
       const int s4 = (step_num - 4) & 0x1f;
+      /* The noise generator's steps: a slot reads its pitch LFO and its waveform at its own
+         number, its amplitude LFO a step on. The stages below run 2 and 4 slots behind */
+      const u32 noise_at = new_scsp_noise_base + step_num;
 
       if (live & (1u << step_num))
-         op1(&s->slots[step_num]);               /* phase, pitch LFO */
+         op1(&s->slots[step_num], noise_at);     /* phase, pitch LFO */
       if (live & (1u << s1))
          op2(&s->slots[s1], s);                  /* address, modulation read */
       if (live & (1u << s2))
-         op3(&s->slots[s2]);                     /* waveform read */
+         op3(&s->slots[s2], noise_at + NOISE_PERIOD - 2);   /* waveform read */
       if (live & (1u << s3))
          op4(&s->slots[s3]);                     /* interpolation, envelope, amplitude LFO */
       if (live & (1u << s4))
-         op5(&s->slots[s4]);                     /* level 1 */
+         op5(&s->slots[s4], noise_at + NOISE_PERIOD - 3);   /* level 1, amplitude LFO */
       else
          s->slots[s4].state.output = 0;
       op6(&s->slots[(step_num - 5) & 0x1f]);     /* level 2 */
@@ -1641,6 +1645,10 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       if (last->regs.imxl)
          dsp_inf.set_mixs(last->regs.isel, (u32)(s32)(last->state.output >> (7 - last->regs.imxl)));
    }
+
+   new_scsp_noise_base += 32;
+   if (new_scsp_noise_base >= NOISE_PERIOD)
+      new_scsp_noise_base -= NOISE_PERIOD;
 
    for (i = 0; i < 18; i++)   /* 16 and 17: the CD's inputs */
    {

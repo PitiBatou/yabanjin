@@ -797,7 +797,9 @@ scsp_take_cdda (u32 len, u32 *start)
 void
 scsp_update_monitor(void)
 {
-   scsp.ca = new_scsp.slots[scsp.mslc].state.sample_offset >> 5;
+   /* the address the slot's last sample was read at (after the loop's turn, before the step
+      to the next) */
+   scsp.ca = new_scsp.slots[scsp.mslc].state.read_addr >> 5;
    scsp.sgc = new_scsp.slots[scsp.mslc].state.envelope;
    scsp.eg = new_scsp.slots[scsp.mslc].state.attenuation >> 5;
 }
