@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004-2005, 2013 Theo Berkau
 
@@ -29,30 +30,22 @@
 #include "debug.h"
 #include "memory.h"
 #include "yabause.h"
-#include "sh7034.h"
 #include "cs0.h"
 #include "cs1.h"
 #include "cs2.h"
 #include "scsp.h"
 #include "vdp1.h"
 #include "vdp2.h"
-#include "ygr.h"
 #include "assert.h"
 #include "smpc.h"
 #include "scu.h"
-
-// SH1/SH2 differences
-// SH1's mac.w operates at a smaller precision. 16x16+42 instead of 16x16+64
-// SH1 is missing the following instructions: bf/s, braf, bsrf, bt/s, dmuls.l, dmulu.l, dt, mac.l, mul.l
 
 #if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
 
-SH2_struct *SH1=NULL;
 SH2_struct *MSH2=NULL;
 SH2_struct *SSH2=NULL;
-SH2Interface_struct *SH1Core=NULL;
 SH2Interface_struct *SH2Core=NULL;
 extern SH2Interface_struct *SH2CoreList[];
 
@@ -61,57 +54,6 @@ void FRTExec(SH2_struct *sh, u32 cycles);
 void WDTExec(SH2_struct *sh, u32 cycles);
 u8 SCIReceiveByte(void);
 void SCITransmitByte(u8);
-
-//////////////////////////////////////////////////////////////////////////////
-
-int SH1Init(int coreid)
-{
-   int i;
-
-   if ((SH1 = (SH2_struct *)calloc(1, sizeof(SH2_struct))) == NULL)
-      return -1;
-
-   if (SH2TrackInfLoopInit(SH1) != 0)
-      return -1;
-
-   SH1->onchip.BCR1 = 0x0000;
-   SH1->isslave = 0;
-   SH1->model = SHMT_SH1;
-
-   SH1->MappedMemoryReadByte = Sh1MemoryReadByte;
-   SH1->MappedMemoryReadWord = Sh1MemoryReadWord;
-   SH1->MappedMemoryReadLong = Sh1MemoryReadLong;
-   SH1->MappedMemoryWriteByte = Sh1MemoryWriteByte;
-   SH1->MappedMemoryWriteWord = Sh1MemoryWriteWord;
-   SH1->MappedMemoryWriteLong = Sh1MemoryWriteLong;
-
-   // So which core do we want?
-   if (coreid == SH2CORE_DEFAULT)
-      coreid = 0; // Assume we want the first one
-
-   // Go through core list and find the id
-   for (i = 0; SH2CoreList[i] != NULL; i++)
-   {
-      if (SH2CoreList[i]->id == coreid)
-      {
-         // Set to current core
-         SH1Core = SH2CoreList[i];
-         break;
-      }
-   }
-
-   if ((SH1Core == NULL) || (SH1Core->Init(SHMT_SH1, SH1, NULL) != 0)) {
-      free(SH1);
-      SH1 = NULL;
-      return -1;
-   }
-
-   SH1->core = SH1Core;
-
-   sh1_init_func();
-
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -195,22 +137,6 @@ int SH2Init(int coreid)
 
    MSH2->core = SSH2->core = SH2Core;
    return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void SH1DeInit()
-{
-   if (SH1Core)
-      SH1Core->DeInit();
-   SH1Core = NULL;
-
-   if (SH1)
-   {
-      SH2TrackInfLoopDeInit(SH1);
-      free(SH1);
-   }
-   SH1 = NULL;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -305,9 +231,6 @@ void FASTCALL SH2Exec(SH2_struct *context, u32 cycles)
 {
    context->core->Exec(context, cycles);
 
-   if(context->model == SHMT_SH1)
-      sh1_onchip_run_cycles(cycles);
-   else
       FRTExec(context, cycles);
 
    WDTExec(context, cycles);
@@ -1679,7 +1602,7 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
             sh->onchip.DVCR |= 1;
 
             if (sh->onchip.DVCR & 0x2)
-               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (MSH2->onchip.IPRA >> 12) & 0xF);
+               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (sh->onchip.IPRA >> 12) & 0xF);
          }
          else
          {
@@ -1726,7 +1649,7 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
             sh->onchip.DVCR |= 1;
 
             if (sh->onchip.DVCR & 0x2)
-               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (MSH2->onchip.IPRA >> 12) & 0xF);
+               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (sh->onchip.IPRA >> 12) & 0xF);
          }
          else
          {
@@ -1740,7 +1663,7 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
             sh->onchip.DVDNTH = nh;
 
             if (overflow && (sh->onchip.DVCR & 0x2))
-               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (MSH2->onchip.IPRA >> 12) & 0xF);
+               SH2SendInterrupt(sh, sh->onchip.VCRDIV & 0x7F, (sh->onchip.IPRA >> 12) & 0xF);
 
             sh->onchip.DVDNTUL = sh->onchip.DVDNTL;
             sh->onchip.DVDNTUH = sh->onchip.DVDNTH;
@@ -2296,29 +2219,6 @@ u32 sh2_dma_access(u32 addr, u32 data, int is_read, int size)
    else if (addr >= 0x5800000 && addr <= 0x58fffff)
    {
       //cs2
-      if (yabsys.use_cd_block_lle)
-      {
-         if (is_read)
-         {
-            if (size == 0)
-               return Cs2ReadByte(MSH2, addr);
-            else if (size == 1)
-               return ygr_a_bus_read_word(addr);
-            else
-               return ygr_a_bus_read_long(addr);
-         }
-         else
-         {
-            if (size == 0)
-               Cs2WriteByte(MSH2, addr, data);
-            else if (size == 1)
-               ygr_a_bus_write_word(addr, data);
-            else
-               ygr_a_bus_write_long(addr, data);
-            return 0;
-         }
-      }
-      else
       {
          if (is_read)
          {
@@ -2893,20 +2793,13 @@ int SH2SaveState(SH2_struct *context, void ** stream)
    int offset;
    sh2regs_struct regs;
 
-	if (context->model == SHMT_SH1)
+	// Write header
+	if (context->isslave == 0)
+		offset = MemStateWriteHeader(stream, "MSH2", 1);
+	else
 	{
-		offset = MemStateWriteHeader(stream, "SH1 ", 1);
-	}
-	else if (context->model == SHMT_SH2)
-	{
-		// Write header
-		if (context->isslave == 0)
-			offset = MemStateWriteHeader(stream, "MSH2", 1);
-		else
-		{
-			offset = MemStateWriteHeader(stream, "SSH2", 1);
-			MemStateWrite((void *)&yabsys.IsSSH2Running, 1, 1, stream);
-		}
+		offset = MemStateWriteHeader(stream, "SSH2", 1);
+		MemStateWrite((void *)&yabsys.IsSSH2Running, 1, 1, stream);
 	}
 
    // Write registers

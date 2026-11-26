@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  *   Yabause - assem_arm64.c                                               *
  *   AArch64 code generator for the SH2 recompiler, after assem_arm.c      *
@@ -22,7 +23,7 @@
 /* Layout of dynarec_local (linkage_arm64.s); x28 points to it in generated
    code:
      0    scratch: the caller-save registers around calls (x0-x3), 32 and 40
-          temporaries of the stubs
+          temporaries of the stubs, 48 and 52 marks of the stress modes
      64   master_reg[22], master_cc, master_pc, master_ip (8 bytes)
      168  slave_reg[22], slave_cc, slave_pc, slave_ip
      272  timing words of the frame loop
@@ -31,6 +32,7 @@
      1840 memory_map[1048576] (64-bit entries) */
 #define DL_STUBTEMP1 32
 #define DL_STUBTEMP2 40
+#define DL_STUBPASS 48 // two words, master and slave (YAB_DRC_STUBS, do_ccstub)
 
 extern u8 dynarec_local[];
 extern u64 memory_map[1048576];
@@ -809,6 +811,37 @@ static u32 genjmp(pointer addr)
   return (((s64)addr-(s64)(pointer)out)>>2)&0x3FFFFFF;
 }
 
+/* Stress modes (sh2_dynarec.c, drc_junk): junk in registers a return from C,
+   a slice's end or a block's entry leaves undefined, so compiled code that
+   reads one without loading it computes with junk at once and not by chance.
+   The value's halves are all non-zero: 0xFFFFFFFFDEAnFFFF, n the allocator's
+   number (0xDEBn the code generator's scratch registers x9-x17). */
+static void emit_junk(u32 hostregs,int scratch)
+{
+  int hr;
+  for(hr=0;hr<HOST_REGS;hr++)
+    if(((hostregs>>hr)&1)&&hr!=HOST_CCREG&&hr!=EXCLUDE_REG)
+      output_w32(0x92A00000|((~(0xDEA0|hr)&0xFFFF)<<5)|HR(hr)); // movn x,#imm,lsl #16
+  if(scratch) {
+    for(hr=9;hr<=17;hr++)
+      output_w32(0x92A00000|((~(0xDEB0|(hr-9))&0xFFFF)<<5)|hr);
+    output_w32(0xD51B4200|P_IMM); // msr nzcv,x17
+  }
+}
+// The host registers a call into C or the linkage's helpers leaves undefined
+// (allocator numbers), by callee: the results and what a helper keeps stay.
+static u32 junk_after_call(pointer a)
+{
+  if(a==(pointer)DynarecReadByte||a==(pointer)DynarecReadWord||a==(pointer)DynarecReadLong||
+     a==(pointer)DynarecMasterRteInterrupts||a==(pointer)DynarecSlaveRteInterrupts||
+     a==(pointer)idle_call_is_empty||a==(pointer)idle_counter_skip) return 0xE; // x0 is the result
+  if(a==(pointer)WriteInvalidateLong||a==(pointer)WriteInvalidateWord||a==(pointer)WriteInvalidateByte||
+     a==(pointer)WriteInvalidateByteSwapped||a==(pointer)master_handle_bios||a==(pointer)slave_handle_bios) return 0xF;
+  if(a==(pointer)div1) return 0x8; // Rn in w0, Rm kept in w1, SR in w2
+  if(a==(pointer)macl||a==(pointer)macw) return 0xC; // MACL in w0, MACH in w1
+  return 0;
+}
+
 void emit_call(pointer a)
 {
   assem_debug("bl %lx\n",a);
@@ -816,6 +849,10 @@ void emit_call(pointer a)
   else {
     a_movimm64(P_TMP,a);
     output_w32(0xD63F0000|(P_TMP<<5)); // blr
+  }
+  if(drc_junk&1) {
+    u32 regs=junk_after_call(a);
+    if(regs) emit_junk(regs,1);
   }
 }
 void emit_jmp(pointer a)
@@ -1792,6 +1829,43 @@ static void emit_kick_yield(void)
 }
 #endif
 
+/* A store the inline path sends here (its page holds compiled code) of the
+   value already in memory changes nothing, so the stub compares and goes
+   straight back, without the call: games keep variables beside their code
+   and rewrite them unchanged thousands of times a frame. Not for an unmapped
+   page (bit 63: the address is no host memory), nor for a game with a cache
+   fix, whose stores DynarecCacheWrite also watches. The map register is the
+   one the inline path tested, in the tst just before the branch here. */
+static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer retaddr)
+{
+  u32 tst=*(u32 *)(branch-4),enc;
+  u32 *tbnz;
+  pointer bne;
+  int map;
+  enc_logimm64(0x4000000000000000ULL,&enc);
+  if((tst&~(31u<<5))!=(SF|0x72000000|enc|ZR)||cachefix_get()) return;
+  map=(tst>>5)&31;
+  tbnz=(u32 *)out;
+  output_w32(0xB7F80000|map);                    // tbnz xmap,#63,slow
+  a_addsub(SF|0x0B000000,P_T,HR(rs),map,0,2);    // add x15,xaddr,xmap,lsl #2
+  if(type==STOREL_STUB) {
+    a_ldst(LS_LDRW,P_T2,P_T,0);
+    a_extr(P_T,HR(rt),HR(rt),16);                // the word as stored, halves swapped
+    a_addsub(0x6B000000,ZR,P_T2,P_T,0,0);        // cmp w14,w15
+  } else if(type==STOREW_STUB) {
+    a_ldst(LS_LDRH,P_T2,P_T,0);
+    output_w32(0x6B202000|(HR(rt)<<16)|(P_T2<<5)|ZR); // cmp w14,wt,uxth
+  } else {
+    a_ldst(LS_LDRB,P_T2,P_T,0);
+    output_w32(0x6B200000|(HR(rt)<<16)|(P_T2<<5)|ZR); // cmp w14,wt,uxtb
+  }
+  bne=(pointer)out;
+  output_w32(0x54000000|C_NE);                   // b.ne slow
+  emit_jmp(retaddr);
+  set_jump_target(bne,(pointer)out);
+  *tbnz|=((((pointer)out-(pointer)tbnz)>>2)&0x3FFF)<<5;
+}
+
 void do_writestub(int n)
 {
   assem_debug("do_writestub %x\n",start+(int)stubs[n][3]*2);
@@ -1808,6 +1882,7 @@ void do_writestub(int n)
   assert(rt>=0);
   if(addr<0) addr=get_reg(i_regmap,-1);
   assert(addr>=0);
+  do_writestub_same(type,stubs[n][1],rs,rt,stubs[n][2]);
   save_regs(reglist);
   // address in w0, data in w1
   if(rs!=0) {
@@ -1946,6 +2021,8 @@ pointer do_dirty_stub(int i)
   stub[6]=0x14000000|(((clean-(pointer)(stub+6))>>2)&0x3FFFFFF);    // b clean
   assert(in_range26((pointer)verify_code));
   entry=(pointer)out;
+  // Another block's registers mean nothing here
+  if(drc_junk&4) emit_junk(0x17FF,1);
   load_regs_entry(i);
   if(entry==(pointer)out) entry=instr_addr[i];
   emit_jmp(instr_addr[i]);

@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2006 Guillaume Duhamel
     Copyright 2005-2006 Theo Berkau
     Copyright 2015 Shinya Miyamoto(devmiyax)
@@ -36,11 +37,9 @@
 #include "scsp.h"
 #include "vdp1.h"
 #include "vdp2.h"
-#include "ygr.h"
 #include "assert.h"
 #include "error.h"
 #include <stdarg.h>
-#include "scu_dsp_jit.h"
 #include "scu_dsp_a64.h"
 
 #ifdef OPTIMIZED_DMA
@@ -55,6 +54,9 @@ scudspregs_struct * ScuDsp;
 scubp_struct * ScuBP;
 volatile ScuDmaNow_struct ScuDmaNow;
 /* Bit i set: CT[i] steps after the current bus moves (MC0-MC3 reads) */
+/* AC, P and the ALU are 48 bits kept sign-extended in 64 */
+#define DSP_SEXT48(v) ((s64)((u64)(v) << 16) >> 16)
+
 static u32 incMask = 0;
 
 /* Immediate DMA ends still to come, per level (see ScuDmaEndLater) */
@@ -100,14 +102,7 @@ int ScuInit(void) {
    ScuBP->BreakpointCallBack=NULL;
    ScuBP->inbreakpoint=0;
 
-#ifdef HAVE_PLAY_JIT
-   if (yabsys.use_scu_dsp_jit)
-      scu_dsp_jit_init();
-   else
-      scu_dsp_init();
-#else
    scu_dsp_init();
-#endif
    
    return 0;
 }
@@ -227,6 +222,27 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
                   u32 TransferSize)
 {
 	LOG("DoDMA src=%08X,dst=%08X,size=%d\n", ReadAddress, WriteAddress, TransferSize);
+   /* The SCU's addresses are 27 bits: the bits above (an indirect table's garbage, Creature
+      Shock's 0x5F05E2EF) select nothing, where the memory map below would read them */
+   ReadAddress &= 0x07FFFFFF;
+   WriteAddress &= 0x07FFFFFF;
+   {
+      /* A copy whose addresses or size are off the write bus's unit (16 bits on the B-bus, 32
+         elsewhere) moves byte by byte, as the SCU's byte lanes do: the word paths below would
+         shift the data or write past the end (YabauseUT's misaligned and indirect DMA tests;
+         Creature Shock reads from an odd address). Only contiguous transfers take this path. */
+      const u32 wa = WriteAddress & 0x1FFFFFFF;
+      const unsigned unit = (wa >= 0x5A00000 && wa < 0x5FF0000) ? 2 : 4;
+      if (ReadAdd == 4 && WriteAdd == unit && ((ReadAddress | WriteAddress | TransferSize) & (unit - 1)))
+      {
+         u32 i;
+         for (i = 0; i < TransferSize; i++)
+            MappedMemoryWriteByteNocache(MSH2, WriteAddress + i, MappedMemoryReadByteNocache(MSH2, ReadAddress + i));
+         if (unit == 4)
+            SH2WriteNotify(WriteAddress, TransferSize);
+         return;
+      }
+   }
    if (ReadAdd == 0) {
       // DMA fill
 
@@ -270,9 +286,11 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
             while (counter < TransferSize) {
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)(val >> 16));
                WriteAddress += WriteAdd;
+               if ((counter += 2) >= TransferSize)
+                  break;
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)val);
                WriteAddress += WriteAdd;
-               counter += 4;
+               counter += 2;
             }
          } else {
             u32 counter = 0;
@@ -280,10 +298,12 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
                u32 tmp = MappedMemoryReadLongNocache(MSH2, ReadAddress);
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)(tmp >> 16));
                WriteAddress += WriteAdd;
+               ReadAddress += ReadAdd;
+               if ((counter += 2) >= TransferSize)
+                  break;
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)tmp);
                WriteAddress += WriteAdd;
-               ReadAddress += ReadAdd;
-               counter += 4;
+               counter += 2;
             }
          }
       }
@@ -293,20 +313,29 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
          if (constant_source) {
             u32 val = MappedMemoryReadLongNocache(MSH2, ReadAddress);
             u32 counter = 0;
-            while (counter < TransferSize) {
+            while (counter + 4 <= TransferSize) {
                MappedMemoryWriteLongNocache(MSH2, WriteAddress, val);
                ReadAddress += ReadAdd;
                WriteAddress += WriteAdd;
                counter += 4;
             }
+            for (; counter < TransferSize; counter++, WriteAddress++)
+               MappedMemoryWriteByteNocache(MSH2, WriteAddress, (u8)(val >> (24 - 8 * (counter & 3))));
          } else {
+            /* the source is read 32 bits at a time to the end (the CD block's data port included:
+               Astra Superstars reads 2,034 bytes); only the size is written */
             u32 counter = 0;
-            while (counter < TransferSize) {
+            while (counter + 4 <= TransferSize) {
                MappedMemoryWriteLongNocache(MSH2, WriteAddress,
                                      MappedMemoryReadLongNocache(MSH2, ReadAddress));
                ReadAddress += ReadAdd;
                WriteAddress += WriteAdd;
                counter += 4;
+            }
+            if (counter < TransferSize) {
+               u32 val = MappedMemoryReadLongNocache(MSH2, ReadAddress);
+               for (; counter < TransferSize; counter++, WriteAddress++)
+                  MappedMemoryWriteByteNocache(MSH2, WriteAddress, (u8)(val >> (24 - 8 * (counter & 3))));
             }
          }
          // Inform the SH-2 core in case it was a write to main RAM.
@@ -1584,6 +1613,31 @@ void ScuDecilineTick(u32 cycles)
    ScuDmaEndTick(cycles);
 }
 
+/* The SCU's three buses: A (cartridge, CD block), B (VDP1, VDP2, SCSP) and C
+   (high work RAM). A transfer reads one bus and writes another; any other
+   address (the BIOS ROM, low work RAM) or a same-bus transfer is refused, as
+   in Mednafen's StartDMATransfer. Deep Fear flushes its sprite queue once
+   before setting it up, a copy from address 0 to VDP1's first command: copied,
+   the BIOS's reset vectors became a call into an empty list, and its movie
+   never showed. */
+static int ScuDmaBus(u32 addr)
+{
+   addr &= 0x07FFFFFF;
+   if (addr >= 0x02000000 && addr <= 0x058FFFFF)
+      return 0;
+   if (addr >= 0x05A00000 && addr <= 0x05FBFFFF)
+      return 1;
+   if (addr >= 0x06000000)
+      return 2;
+   return -1;
+}
+
+static int ScuDmaLegal(u32 read, u32 write)
+{
+   int rb = ScuDmaBus(read), wb = ScuDmaBus(write);
+   return rb >= 0 && wb >= 0 && rb != wb;
+}
+
 static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
    u8 ReadAdd, WriteAdd;
 
@@ -1638,6 +1692,15 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
    if (dmainfo->ModeAddressUpdate & 0x1000000) {
       // Indirect DMA
       u32 bytes = 0, table = dmainfo->WriteAddress;
+      int started = 0;
+
+      /* A table off the buses runs nothing; an illegal first entry stops the
+         list before it starts (no end interrupt); a later one is skipped. */
+      if (ScuDmaBus(table) < 0)
+      {
+         ScuDmaNow.active = 0;
+         return;
+      }
 
       for (;;) {
          u32 ThisTransferSize = MappedMemoryReadLongNocache(MSH2,dmainfo->WriteAddress);
@@ -1667,8 +1730,18 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
          ScuDmaNow.entries++;
 
          //LOG("SCU Indirect DMA: src %08x, dst %08x, size = %08x\n", ThisReadAddress, ThisWriteAddress, ThisTransferSize);
-         DoDMA(ThisReadAddress & 0x7FFFFFFF, ReadAdd, ThisWriteAddress,
-               WriteAdd, ThisTransferSize);
+         if (ScuDmaLegal(ThisReadAddress, ThisWriteAddress))
+         {
+            DoDMA(ThisReadAddress & 0x7FFFFFFF, ReadAdd, ThisWriteAddress,
+                  WriteAdd, ThisTransferSize);
+            started = 1;
+         }
+         else
+         {
+            bytes -= ThisTransferSize;
+            if (!started)
+               break;
+         }
 
          if (ThisReadAddress & 0x80000000)
             break;
@@ -1679,7 +1752,8 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
       ScuDmaTestMax(ScuDmaNow.entries, bytes);
 #endif
 
-      ScuDmaEndLater(dmainfo->mode, bytes);
+      if (started)
+         ScuDmaEndLater(dmainfo->mode, bytes);
    }
    else {
       // Direct DMA
@@ -1700,6 +1774,13 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
       ScuDmaNow.read = dmainfo->ReadAddress;
       ScuDmaNow.write = dmainfo->WriteAddress;
       ScuDmaNow.count = dmainfo->TransferNumber;
+      if (!ScuDmaLegal(dmainfo->ReadAddress, dmainfo->WriteAddress))
+      {
+         /* Refused: nothing copied, no end interrupt, the illegal-DMA one */
+         ScuDmaNow.active = 0;
+         ScuSendDMAIllegal();
+         return;
+      }
       DoDMA(dmainfo->ReadAddress, ReadAdd, dmainfo->WriteAddress, WriteAdd,
             dmainfo->TransferNumber);
 
@@ -1817,22 +1898,22 @@ static INLINE void writed1busdest(u8 num, u32 val)
           ScuDsp->WA0 = val;
           return;
       case 0xA:
-          ScuDsp->LOP = (u16)val;
+          ScuDsp->LOP = (u16)val & 0xFFF;
           return;
       case 0xB:
           ScuDsp->TOP = (u8)val;
           return;
       case 0xC:
-          ScuDsp->CT[0] = (u8)val;
+          ScuDsp->CT[0] = (u8)val & 0x3F;
           return;
       case 0xD:
-          ScuDsp->CT[1] = (u8)val;
+          ScuDsp->CT[1] = (u8)val & 0x3F;
           return;
       case 0xE:
-          ScuDsp->CT[2] = (u8)val;
+          ScuDsp->CT[2] = (u8)val & 0x3F;
           return;
       case 0xF:
-          ScuDsp->CT[3] = (u8)val;
+          ScuDsp->CT[3] = (u8)val & 0x3F;
           return;
       default: break;
    }
@@ -1867,7 +1948,7 @@ static INLINE void writeloadimdest(u8 num, u32 val)
           ScuDsp->RX = val;
           return;
       case 0x5: // PL
-          ScuDsp->P.all = (s64)val;
+          ScuDsp->P.all = (s64)(s32)val;
           return;
       case 0x6: // RA0
           val = (val & 0x1FFFFFF);
@@ -1878,7 +1959,7 @@ static INLINE void writeloadimdest(u8 num, u32 val)
           ScuDsp->WA0 = val;
           return;
       case 0xA: // LOP
-          ScuDsp->LOP = (u16)val;
+          ScuDsp->LOP = (u16)val & 0xFFF;
           return;
       case 0xC: // PC->TOP, PC
           ScuDsp->TOP = ScuDsp->PC+1;
@@ -2443,7 +2524,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
           dsp->ProgramRam[(u8)(dsp->PC + 2)] == 0 &&
           !(real_timing && scu_dma_queue[0].status == DMA_ACTIVE))
       {
-         dsp->ALU.all = dsp->AC.part.L;
+         dsp->ALU.all = dsp->AC.all;
          break;
       }
 
@@ -2460,11 +2541,11 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
       {
          case 0x0: // NOP
             //AC is moved as-is to the ALU
-            dsp->ALU.all = dsp->AC.part.L;
+            dsp->ALU.all = dsp->AC.all;
             break;
          case 0x1: // AND
             //the upper 16 bits of AC are not modified for and, or, add, sub, rr and rl8
-            dsp->ALU.all = (s64)(dsp->AC.part.L & dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(dsp->AC.part.L & dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2473,7 +2554,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             dsp->ProgControlPort.part.C = 0;
             break;
          case 0x2: // OR
-            dsp->ALU.all = (s64)(dsp->AC.part.L | ((u32)dsp->P.part.L)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(dsp->AC.part.L | ((u32)dsp->P.part.L))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2482,7 +2563,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             dsp->ProgControlPort.part.C = 0;
             break;
          case 0x3: // XOR
-            dsp->ALU.all = (s64)(dsp->AC.part.L ^ (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(dsp->AC.part.L ^ (u32)dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2491,7 +2572,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             dsp->ProgControlPort.part.C = 0;
             break;
          case 0x4: // ADD
-            dsp->ALU.all = (u64)((u32)dsp->AC.part.L + (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((u64)((u32)dsp->AC.part.L + (u32)dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2506,7 +2587,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             //   dsp->ProgControlPort.part.V = 0;
             break;
          case 0x5: // SUB
-            dsp->ALU.all = (s64)((s32)dsp->AC.part.L - (u32)dsp->P.part.L) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((s32)dsp->AC.part.L - (u32)dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2540,9 +2621,9 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
          case 0x8: // SR
             dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
 
-            dsp->ALU.all = (s64)((dsp->AC.part.L & 0x80000000) | (dsp->AC.part.L >> 1)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((dsp->AC.part.L & 0x80000000) | (dsp->AC.part.L >> 1))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
             dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
 
@@ -2553,9 +2634,9 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
          case 0x9: // RR
             dsp->ProgControlPort.part.C = dsp->AC.part.L & 0x1;
 
-            dsp->ALU.all = (s64)((dsp->ProgControlPort.part.C << 31) | ((u32)dsp->AC.part.L >> 1) | (dsp->AC.part.L & 0xffff00000000));
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((dsp->ProgControlPort.part.C << 31) | ((u32)dsp->AC.part.L >> 1)) | ((u64)dsp->AC.all & 0xffff00000000ull));
             
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
             //rotating 0x00000001 right will produce 0x80000000 and set 
             //the sign bit.
@@ -2565,7 +2646,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
          case 0xA: // SL
             dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
 
-            dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 1)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((u32)(dsp->AC.part.L << 1))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
@@ -2576,18 +2657,18 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
 
             dsp->ProgControlPort.part.C = dsp->AC.part.L >> 31;
 
-            dsp->ALU.all = (s64)(((u32)dsp->AC.part.L << 1) | dsp->ProgControlPort.part.C) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(((u32)dsp->AC.part.L << 1) | dsp->ProgControlPort.part.C)) | ((u64)dsp->AC.all & 0xffff00000000ull));
             
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 			   
             dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
             
             break;
          case 0xF: // RL8
 
-            dsp->ALU.all = (s64)((u32)(dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF)) | (dsp->AC.part.L & 0xffff00000000);
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((u32)(dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
-            dsp->ProgControlPort.part.Z = (dsp->ALU.all == 0) ? 1 : 0;
+            dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 
             //rotating 0x00ffffff left 8 will produce 0xffffff00 and
             //set the sign bit
@@ -2678,7 +2759,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
                         writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
                      break;
                   case 0x03: // MVI Imm,[d]NZS
-                     if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
+                     if (!dsp->ProgControlPort.part.Z && !dsp->ProgControlPort.part.S)
                         writeloadimdest((instruction >> 26) & 0xF, (instruction & 0x7FFFF) | ((instruction & 0x40000) ? 0xFFF80000 : 0x00000000));
                      break;
                   case 0x04: // MVI Imm,[d]NC
@@ -2783,7 +2864,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
                         LOG("scu\t: JMP NS: S = %d, jmpaddr = %08X\n", (unsigned int)dsp->ProgControlPort.part.S, (unsigned int)dsp->jmpaddr);
                         break;
                      case 0x43: // JMP NZS, Imm
-                        if (!dsp->ProgControlPort.part.Z || !dsp->ProgControlPort.part.S)
+                        if (!dsp->ProgControlPort.part.Z && !dsp->ProgControlPort.part.S)
                         {
                            dsp->jmpaddr = instruction & 0xFF;
                            dsp->delayed = 0; 
@@ -2957,14 +3038,6 @@ void ScuExec(u32 cycles) {
       scu_fine_ticks = 1;
    ScuDmaEndTick(cycles > scu_line_ticked ? cycles - scu_line_ticked : 0);
    scu_line_ticked = 0;
-
-#ifdef HAVE_PLAY_JIT
-   if (yabsys.use_scu_dsp_jit)
-   {
-      scu_dsp_jit_exec(cycles);
-      return;
-   }
-#endif
 
    // is dsp executing?
    if (ScuDsp->ProgControlPort.part.EX) {

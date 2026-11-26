@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2015 Theo Berkau
 
     This file is part of Yabause.
@@ -175,6 +176,7 @@ struct ScspDsp
    u16 write_data;
 };
 extern struct ScspDsp scsp_dsp;
+void scsp_dsp_program_changed(void);
 
 /* One step of the program as dsp_decode unpacks it (scspdsp.c) */
 enum

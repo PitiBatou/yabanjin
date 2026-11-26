@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  This file is part of Yabause.
 
     Yabause is free software; you can redistribute it and/or modify
@@ -17,9 +18,15 @@
 
 /* The SCSP DSP recompiler (scsp_dsp_a64.h). Each step is dsp_fast_exec's, expression for
    expression, in the same order. What dsp_fast_exec keeps in locals lives in x19-x28 for the
-   whole sample; B, X, Y and MUL_OUT are only stored by the last step, as every step sets them.
-   The memory hand-over (the access a step started, done in the next) is known from the step
-   before, except in the first step, which reads the flags the last sample left. */
+   whole sample, and TEMP's address in x17; B, X, Y and MUL_OUT are only stored by the last step,
+   as every step sets them. The memory hand-over (the access a step started, done in the next) is
+   known from the step before, except in the first step, which reads the flags the last sample
+   left.
+   The sign extensions take one SBFX each, on the registers' widths, which every write keeps and a
+   state load restores (scsp.c): COEF and FRC 13 bits, TEMP and MEMS 24, INPUTS a 24-bit value
+   sign-extended or not (MEMS, MIXS, EXTS). Y's 13 bits are a 13-bit field of COEF, FRC or YREG;
+   X's 24 a 24-bit TEMP or INPUTS; B's bits above the 26-bit accumulator don't reach it (the last
+   step, whose B is stored, extends it as dsp_fast_exec). */
 
 #include "scsp_dsp_a64.h"
 
@@ -53,6 +60,7 @@ static INLINE u32 ASRV(int rd, int rn, int rm) { return 0x1AC02800u | (rm << 16)
 static INLINE u32 NEG(int rd, int rm) { return 0x4B000000u | (rm << 16) | (A64_ZR << 5) | rd; }
 static INLINE u32 MVN(int rd, int rm) { return 0x2A200000u | (rm << 16) | (A64_ZR << 5) | rd; }
 static INLINE u32 SXTH(int rd, int rn) { return SBFM(0, rd, rn, 0, 15); }
+static INLINE u32 CLZW(int rd, int rn) { return 0x5AC01000u | (rn << 5) | rd; }
 /* Register-offset halfword and word accesses: [xn, wm, uxtw #size] */
 static INLINE u32 LDRHX(int rt, int rn, int rm) { return 0x78605800u | (rm << 16) | (rn << 5) | rt; }
 static INLINE u32 STRHX(int rt, int rn, int rm) { return 0x78205800u | (rm << 16) | (rn << 5) | rt; }
@@ -136,48 +144,28 @@ static void FloatToInt(Emit *e)
    LogicI(e, ANDI, R_MRD, 5, 0xffffff);
 }
 
-/* w1 = int_to_float(w13) */
+/* w1 = int_to_float(w13): the 23-bit magnitude (~value when negative) normalised by its leading
+   zeros, at most 11 shifts and an exponent of at most 12 (int_to_float's chain of tests), the sign
+   flipping the mantissa and setting bit 15 */
 static void IntToFloat(Emit *e)
 {
-   int k;
-   emit(e, MOVR(0, 1, 13));
-   emit(e, UBFX(0, 2, 13, 23, 1));              /* sign */
-   emit(e, MVN(3, 1));
-   LogicI(e, ANDI, 3, 3, 0x7fffff);
-   emit(e, CMPI(0, 2, 0));
-   emit(e, CSEL(1, 3, 1, NE));
-   /* i <= 0x1FFFF: i *= 64, exponent 0x3000 */
-   MovImm(e, 5, 0x1ffff);
-   emit(e, CMPR(0, 1, 5));
-   emit(e, LSLI(0, 6, 1, 6));
-   emit(e, CSEL(1, 6, 1, LS));
-   emit(e, MOVZ(0, 7, 0x3000, 0));
-   emit(e, CSEL(4, 7, A64_ZR, LS));
-   /* i <= 0xFFFFF: i *= 8, exponent + 0x1800 */
-   MovImm(e, 5, 0xfffff);
-   emit(e, CMPR(0, 1, 5));
-   emit(e, LSLI(0, 6, 1, 3));
-   emit(e, CSEL(1, 6, 1, LS));
-   emit(e, MOVZ(0, 8, 0x1800, 0));
-   emit(e, ADDR(0, 7, 4, 8));
-   emit(e, CSEL(4, 7, 4, LS));
-   /* i <= 0x3FFFFF, twice: i *= 2, exponent + 0x800; a third time the exponent only */
-   MovImm(e, 5, 0x3fffff);
-   for (k = 0; k < 3; k++) {
-      emit(e, CMPR(0, 1, 5));
-      if (k < 2) {
-         emit(e, LSLI(0, 6, 1, 1));
-         emit(e, CSEL(1, 6, 1, LS));
-      }
-      emit(e, ADDI(0, 7, 4, 0x800));
-      emit(e, CSEL(4, 7, 4, LS));
-   }
-   emit(e, UBFX(0, 1, 1, 11, 11));
-   emit(e, LOG(ORR_, 0, 1, 1, 4, 0));
-   MovImm(e, 5, 0x87ff);
-   emit(e, LOG(EOR_, 0, 6, 1, 5, 0));
-   emit(e, CMPI(0, 2, 0));
-   emit(e, CSEL(1, 6, 1, NE));
+   emit(e, SBFX(0, 2, 13, 0, 24));              /* the 24-bit value */
+   emit(e, ASRI(0, 3, 2, 31));                  /* 0, or -1 when negative */
+   emit(e, LOG(EOR_, 0, 4, 2, 3, 0));           /* the magnitude, 23 bits */
+   emit(e, CLZW(5, 4));
+   emit(e, SUBI(0, 5, 5, 9));                   /* leading zeros in 23 bits */
+   emit(e, MOVZ(0, 6, 11, 0));
+   emit(e, CMPI(0, 5, 11));
+   emit(e, CSEL(6, 6, 5, HI));                  /* the shift */
+   emit(e, MOVZ(0, 7, 12, 0));
+   emit(e, CMPI(0, 5, 12));
+   emit(e, CSEL(7, 7, 5, HI));                  /* the exponent */
+   emit(e, LSLV(8, 4, 6));
+   emit(e, UBFX(0, 8, 8, 11, 11));
+   emit(e, LOG(ORR_, 0, 1, 8, 7, 11));
+   emit(e, MOVZ(0, 5, 0x87ff, 0));
+   emit(e, LOG(AND_, 0, 3, 3, 5, 0));
+   emit(e, LOG(EOR_, 0, 1, 1, 3, 0));
 }
 
 /* The read started the step before: w26 from sound RAM at w27 (0 past 0x3ffff words) */
@@ -205,15 +193,14 @@ static void HandOverWrite(Emit *e)
    PatchHere(e, skip);
 }
 
-/* w13 = saturate_24(w) */
+/* w13 = saturate_24(w): w when it fits in 24 bits, else 0x7fffff or -0x800000 by its sign */
 static void Saturate(Emit *e, int w)
 {
-   MovImm(e, 0, 0x7fffff);
-   emit(e, CMPR(0, w, 0));
-   emit(e, CSEL(13, 0, w, GT));
-   MovImm(e, 0, 0xff800000u);
-   emit(e, CMPR(0, 13, 0));
-   emit(e, CSEL(13, 0, 13, LT));
+   emit(e, SBFX(0, 1, w, 0, 24));
+   emit(e, CMPR(0, 1, w));
+   emit(e, ASRI(0, 0, w, 31));
+   LogicI(e, EORI, 0, 0, 0x7fffff);
+   emit(e, CSEL(13, 1, 0, EQ));
 }
 
 /* need_read, need_nofl and need_write as the steps leave them: unknown before the first step's
@@ -235,9 +222,14 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    case 0: emit(e, LDRW(R_IN, R_DSP, OFF(mems) + st->ira_idx * 4)); break;
    case 1:
       emit(e, LDRW(R_IN, R_DSP, OFF(mixs) + st->ira_idx * 4));
+      emit(e, SBFX(0, R_IN, R_IN, 0, 20));   /* MIXS wraps at 20 bits */
       emit(e, LSLI(0, R_IN, R_IN, 4));
       break;
-   case 2: emit(e, LDRSH(R_IN, R_DSP, OFF(exts) + st->ira_idx * 2)); break;
+   case 2:
+      /* the CD's 16-bit samples into the 24-bit inputs: EXTS << 8, as Mednafen */
+      emit(e, LDRSH(R_IN, R_DSP, OFF(exts) + st->ira_idx * 2));
+      emit(e, LSLI(0, R_IN, R_IN, 8));
+      break;
    default: break;
    }
    if (f & DSP_IWT)
@@ -247,7 +239,6 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    if (need_t) {
       emit(e, ADDI(0, 9, R_MDEC, st->tra));
       LogicI(e, ANDI, 9, 9, 0x7f);
-      emit(e, ADDI(1, 17, R_DSP, OFF(temp)));
       emit(e, LDRWX(11, 17, 9));
    }
 
@@ -257,50 +248,62 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    else {
       if (f & DSP_BSEL)
          emit(e, MOVR(0, 12, R_ACC));
-      else {
+      else if (last) {
          LogicI(e, ORRI, 0, 11, 0x3000000);
          TSTI(e, 11, 0x800000);
          emit(e, CSEL(12, 0, 11, NE));
       }
+      else
+         emit(e, SBFX(0, 12, 11, 0, 24));
       if (f & DSP_NEGB)
          emit(e, NEG(12, 12));
    }
 
-   /* w14 = X */
-   emit(e, MOVR(0, 14, (f & DSP_XSEL) ? R_IN : 11));
+   /* w9 = X extended from 24 bits (w14 = X, stored by the last step) */
+   emit(e, SBFX(0, 9, (f & DSP_XSEL) ? R_IN : 11, 0, 24));
+   if (last)
+      emit(e, MOVR(0, 14, (f & DSP_XSEL) ? R_IN : 11));
 
-   /* w15 = Y (as an s16), w16 = its extension */
+   /* w16 = Y extended from 13 bits (w15 = Y, stored by the last step) */
    switch (st->ysel) {
-   case 0: emit(e, SXTH(15, R_FRC)); break;
+   case 0:
+      emit(e, SBFX(0, 16, R_FRC, 0, 13));
+      if (last)
+         emit(e, MOVR(0, 15, R_FRC));
+      break;
    case 1:
       emit(e, LDRH(15, R_DSP, OFF(coef) + st->coef * 2));
-      LogicI(e, ORRI, 0, 15, 0xE000);
-      TSTI(e, 15, 0x8000);
-      emit(e, CSEL(15, 0, 15, NE));
-      emit(e, SXTH(15, 15));
+      emit(e, SBFX(0, 16, 15, 0, 13));
       break;
-   case 2: emit(e, UBFX(0, 15, R_YREG, 11, 13)); break;
-   default: emit(e, UBFX(0, 15, R_YREG, 4, 12)); break;
+   case 2:
+      emit(e, SBFX(0, 16, R_YREG, 11, 13));
+      if (last)
+         emit(e, UBFX(0, 15, R_YREG, 11, 13));
+      break;
+   default:
+      emit(e, UBFX(0, 16, R_YREG, 4, 12));   /* 12 bits: the 13th is 0 */
+      if (last)
+         emit(e, MOVR(0, 15, 16));
+      break;
    }
-   LogicI(e, ORRI, 0, 15, 0xffffe000u);
-   TSTI(e, 15, 0x1000);
-   emit(e, CSEL(16, 0, 15, NE));
 
    if (f & DSP_YRL)
       emit(e, MOVR(0, R_YREG, R_IN));
 
-   /* w13 = SHIFTED */
-   switch (st->shift) {
-   case 0: Saturate(e, R_ACC); break;
-   case 1:
-      emit(e, LSLI(0, 13, R_ACC, 1));
-      Saturate(e, 13);
-      break;
-   case 2:
-      emit(e, LSLI(0, 13, R_ACC, 1));
-      LogicI(e, ANDI, 13, 13, 0xffffff);
-      break;
-   default: LogicI(e, ANDI, 13, R_ACC, 0xffffff); break;
+   /* w13 = SHIFTED, for a step that writes it somewhere (TEMP, EFREG, FRC, memory, ADRS) */
+   if ((f & (DSP_TWT | DSP_EWT | DSP_FRCL | DSP_MWT)) || ((f & DSP_ADRL) && st->shift == 3)) {
+      switch (st->shift) {
+      case 0: Saturate(e, R_ACC); break;
+      case 1:
+         emit(e, LSLI(0, 13, R_ACC, 1));
+         Saturate(e, 13);
+         break;
+      case 2:
+         emit(e, LSLI(0, 13, R_ACC, 1));
+         LogicI(e, ANDI, 13, 13, 0xffffff);
+         break;
+      default: LogicI(e, ANDI, 13, R_ACC, 0xffffff); break;
+      }
    }
 
    if (f & DSP_EWT) {
@@ -309,13 +312,10 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    }
 
    /* the product, MUL_OUT (w10) and ACC */
-   LogicI(e, ORRI, 0, 14, 0xff000000u);
-   TSTI(e, 14, 0x800000);
-   emit(e, CSEL(9, 0, 14, NE));
    emit(e, SMULL(10, 9, 16));
    emit(e, LSRI(1, 10, 10, 12));
    emit(e, ADDR(0, R_ACC, 10, 12));
-   emit(e, SBFX(0, R_ACC, R_ACC, 0, 24));
+   emit(e, SBFX(0, R_ACC, R_ACC, 0, 26));   /* the 26-bit accumulator */
    if (last) {
       emit(e, STRW(12, R_DSP, OFF(b)));
       emit(e, STRW(14, R_DSP, OFF(x)));
@@ -326,7 +326,6 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    if (f & DSP_TWT) {
       emit(e, ADDI(0, 9, R_MDEC, st->twa));
       LogicI(e, ANDI, 9, 9, 0x7f);
-      emit(e, ADDI(1, 17, R_DSP, OFF(temp)));
       LogicI(e, ANDI, 0, 13, 0xffffff);
       emit(e, STRWX(0, 17, 9));
    }
@@ -380,7 +379,7 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
       if (!(f & DSP_TABLE))
          emit(e, ADDR(0, 0, 0, R_MDEC));
       if (f & DSP_ADREB) {
-         LogicI(e, ANDI, 1, R_ADRS, 0xfff);
+         emit(e, SBFX(0, 1, R_ADRS, 0, 12));   /* a signed 12-bit offset */
          emit(e, ADDR(0, 0, 0, 1));
       }
       if (f & DSP_NXADR)
@@ -413,8 +412,10 @@ static void EmitStep(Emit *e, const struct DspStep *st, Track *tr, int first, in
    if (f & DSP_ADRL) {
       if (st->shift == 3)
          emit(e, UBFX(0, R_ADRS, 13, 12, 12));
-      else
-         emit(e, UBFX(0, R_ADRS, R_IN, 16, 16));
+      else {
+         emit(e, SBFX(0, R_ADRS, R_IN, 16, 8));   /* INPUTS sign-extended from 24 bits */
+         LogicI(e, ANDI, R_ADRS, R_ADRS, 0xfff);
+      }
    }
 
 }
@@ -450,6 +451,7 @@ static ScspDspJitFn Compile(const struct DspStep *steps, int n)
    emit(e, LDRW(R_MRD, R_DSP, OFF(mrd_value)));
    emit(e, LDRW(R_IO, R_DSP, OFF(io_addr)));
    emit(e, LDRW(R_MDEC, R_DSP, OFF(mdec_ct)));
+   emit(e, ADDI(1, 17, R_DSP, OFF(temp)));
    /* (0x2000 << (rbl & 3)) - 1 and (rbp << 11) * 2 */
    emit(e, LDRW(0, R_DSP, OFF(rbl)));
    LogicI(e, ANDI, 0, 0, 3);

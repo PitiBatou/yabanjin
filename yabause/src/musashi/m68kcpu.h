@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* ======================================================================== */
 /* ========================= LICENSING & COPYRIGHT ======================== */
 /* ======================================================================== */
@@ -992,6 +993,47 @@ char* m68ki_disassemble_quick(unsigned int pc, unsigned int cpu_type);
 /* Handles all immediate reads, does address error check, function code setting,
  * and prefetching if they are enabled in m68kconf.h
  */
+/* The 68000's decimal sum of two bytes and the X flag, as the chip gives it for any bytes
+ * (digits above 9 included): the binary sum, 6 added where the low digits carry, 0x60 where
+ * the byte then passes 0x9f. C and X: that last carry. V: the adjustment turned bit 7 on.
+ * Z is only cleared, by a result that is not zero. */
+INLINE uint m68ki_abcd(uint src, uint dst)
+{
+	uint sum = dst + src + XFLAG_AS_1();
+	uint res = sum;
+
+	if(LOW_NIBBLE(dst) + LOW_NIBBLE(src) + XFLAG_AS_1() > 9)
+		res += 6;
+	FLAG_X = FLAG_C = (res > 0x9f) << 8;
+	if(FLAG_C)
+		res += 0x60;
+	FLAG_V = ~sum & res;
+	FLAG_N = NFLAG_8(res);
+	res = MASK_OUT_ABOVE_8(res);
+	FLAG_Z |= res;
+	return res;
+}
+
+/* The same for dst - src - X: 6 taken where the low digits borrow, 0x60 where the binary
+ * difference is negative. C and X: a borrow after the first adjustment. V: the adjustment
+ * turned bit 7 off. */
+INLINE uint m68ki_sbcd(uint src, uint dst)
+{
+	sint diff = (sint)dst - (sint)src - (sint)XFLAG_AS_1();
+	sint res = diff;
+
+	if((sint)LOW_NIBBLE(dst) - (sint)LOW_NIBBLE(src) - (sint)XFLAG_AS_1() < 0)
+		res -= 6;
+	FLAG_X = FLAG_C = (res < 0) << 8;
+	if(diff < 0)
+		res -= 0x60;
+	FLAG_V = diff & ~res;
+	FLAG_N = NFLAG_8(res);
+	res = MASK_OUT_ABOVE_8(res);
+	FLAG_Z |= res;
+	return res;
+}
+
 INLINE uint m68ki_read_imm_16(void)
 {
 	m68ki_set_fc(FLAG_S | FUNCTION_CODE_USER_PROGRAM); /* auto-disable (see m68kcpu.h) */

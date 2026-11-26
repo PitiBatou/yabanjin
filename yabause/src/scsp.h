@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2004 Stephane Dallongeville
     Copyright 2004-2006 Theo Berkau
 
@@ -19,9 +20,6 @@
 */
 
 // Quick hack so nobody else needs to know we're using a different header file
-#ifdef USE_SCSP2
-#include "scsp2.h"  // defines SCSP_H
-#endif
 
 #ifndef SCSP_H
 #define SCSP_H
@@ -85,7 +83,6 @@ typedef struct
 extern SoundInterface_struct SNDDummy;
 extern SoundInterface_struct SNDWave;
 extern u8 *SoundRam;
-extern int use_new_scsp;
 
 u8 FASTCALL SoundRamReadByte(u32 addr);
 u16 FASTCALL SoundRamReadWord(u32 addr);
@@ -118,15 +115,11 @@ void ScspReceiveCDDA(const u8 *sector);
 void ScspReceiveMpeg (const u8 *samples, int len);
 int SoundSaveState(void ** stream);
 int SoundLoadState(const void * stream, int version, int size);
-void ScspSlotDebugStats(u8 slotnum, char *outstring);
-void ScspCommonControlRegisterDebugStats(char *outstring);
-int ScspSlotDebugSaveRegisters(u8 slotnum, const char *filename);
-u32 ScspSlotDebugAudio (u32 *workbuf, s16 *buf, u32 len);
-void ScspSlotResetDebug(u8 slotnum);
-int ScspSlotDebugAudioSaveWav(u8 slotnum, const char *filename);
 void ScspMuteAudio(int flags);
 void ScspUnMuteAudio(int flags);
 void ScspSetVolume(int volume);
+/* the slot the monitor (CA/SGC/EG at 0x408) shows: MSLC */
+u32 ScspMonitorSlot(void);
 
 
 u8 FASTCALL ScspReadByte(u32 addr);
@@ -177,9 +170,5 @@ void scsp_debug_instrument_set_mute(u32 sa, int mute);
 void scsp_debug_instrument_clear();
 void scsp_debug_get_envelope(int chan, int * env, int * state);
 void scsp_debug_set_mode(int mode);
-void scsp_set_use_new(int which);
-void new_scsp_exec(s32 cycles);
 int ScspStallInfo(char *buf, int size);
-
-extern int use_new_scsp;
 #endif

@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004-2006 Theo Berkau
     Copyright 2006      Anders Montonen
@@ -44,36 +45,17 @@
 #include "scu.h"
 #include "sh2core.h"
 #include "smpc.h"
+#include "stv.h"
 #include "vidsoft.h"
 #include "vdp2.h"
 #include "yui.h"
 #include "bios.h"
 #include "movie.h"
 #include "osdcore.h"
-#ifdef HAVE_LIBSDL
-#if defined(__APPLE__) || defined(GEKKO)
- #ifdef HAVE_LIBSDL2
-  #include <SDL2/SDL.h>
- #else
-  #include <SDL/SDL.h>
- #endif
-#else
- #include "SDL.h"
-#endif
-#endif
 #if defined(_MSC_VER) || !defined(HAVE_SYS_TIME_H)
 #include <time.h>
 #else
 #include <sys/time.h>
-#endif
-#ifdef _arch_dreamcast
-#include <arch/timer.h>
-#endif
-#ifdef GEKKO
-#include <ogc/lwp_watchdog.h>
-#endif
-#ifdef PSP
-#include "psp/common.h"
 #endif
 
 #ifdef SYS_PROFILE_H
@@ -87,34 +69,20 @@
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
 
-#if HAVE_GDBSTUB
-    #include "gdb/stub.h"
-#endif
 
-#ifdef YAB_WANT_SSF
-#include "aosdk/ssf.h"
-#endif
 
-#include "sh7034.h"
-#include "cd_drive.h"
-#ifdef ENABLE_TSUNAMI
-#include "tsunami/yab_tsunami.h"
-#endif
-#include "mpeg_card.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
 yabsys_struct yabsys;
 const char *bupfilename = NULL;
 u64 tickfreq;
-char ssf_track_name[256] = { 0 };
-char ssf_artist[256] = { 0 };
 
 #define SCSP_FRACTIONAL_BITS 20
 u32 saved_scsp_cycles = 0;//fixed point
 u32 saved_m68k_cycles = 0;//fixed point
-u32 saved_sh1_cycles = 0;
-u32 saved_cdd_cycles = 0;
+/* The x86 and x86-64 recompilers' frame loops keep their 68K remainder here (linkage_x*.s) */
+int saved_centicycles;
 //////////////////////////////////////////////////////////////////////////////
 
 #ifndef NO_CLI
@@ -161,26 +129,13 @@ void YabauseChangeTiming(int freqtype) {
 
 int YabauseInit(yabauseinit_struct *init)
 {
-#ifdef ENABLE_TSUNAMI
-   tsunami_init();
-#endif
 
    // Need to set this first, so init routines see it
    yabsys.UseThreads = init->usethreads;
    yabsys.NumThreads = init->numthreads;
-   yabsys.use_cd_block_lle = init->use_cd_block_lle;
-   if (yabsys.use_cd_block_lle)
-   {
-      yabsys.use_sh2_dma_timing = 1;
-      yabsys.use_scu_dma_timing = 1;
-      yabsys.sh2_cache_enabled = 1;
-   }
-   else
-   {
-      yabsys.use_sh2_dma_timing = init->use_sh2_dma_timing;
-      yabsys.use_scu_dma_timing = init->use_scu_dma_timing;
-      yabsys.sh2_cache_enabled = init->sh2_cache_enabled;
-   }
+   yabsys.use_sh2_dma_timing = init->use_sh2_dma_timing;
+   yabsys.use_scu_dma_timing = init->use_scu_dma_timing;
+   yabsys.sh2_cache_enabled = init->sh2_cache_enabled;
 
    // Initialize both cpu's
    if (SH2Init(init->sh2coretype) != 0)
@@ -227,65 +182,12 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   if ((SH1Rom = T2MemoryInit(0x10000)) == NULL)
-      return -1;
-
-   if ((SH1Dram = T2MemoryInit(0x80000)) == NULL)
-      return -1;
-
-   if ((SH1MpegRom = T2MemoryInit(0x80000)) == NULL)
-      return -1;
-
-   // Initialize CD Block 
-   if (init->use_cd_block_lle)
-   {
-#if defined(SH2_DYNAREC)
-      if (init->sh1coretype == SH2CORE_DYNAREC)
-      {
-         YabSetError(YAB_ERR_CANNOTINIT, _("SH1. Dynarec core not supported for SH1 emulation."));
-         return -1;
-      }
-#endif
-
-      if (SH1Init(init->sh1coretype) != 0)
-      {
-         YabSetError(YAB_ERR_CANNOTINIT, _("SH1"));
-         return -1;
-      }
-      else
-      {
-         if (init->sh1rompath != NULL && strlen(init->sh1rompath))
-         {
-            if (LoadSH1Rom(init->sh1rompath) != 0)
-            {
-               YabSetError(YAB_ERR_FILENOTFOUND, (void *)init->sh1rompath);
-               return -2;
-            }
-         }
-         else
-         {
-            YabSetError(YAB_ERR_CANNOTINIT, _("CD Block. It needs a SH1 ROM Defined."));
-            return -1;
-         }
-
-         if (init->mpegpath != NULL && strlen(init->mpegpath))
-         {
-            if (LoadMpegRom(init->mpegpath) != 0)
-            {
-               YabSetError(YAB_ERR_FILENOTFOUND, (void *)init->mpegpath);
-               return -2;
-            }
-         }
-      }
-   }
-
    if (Cs2Init(init->carttype, init->cdcoretype, init->cdpath, init->mpegpath, init->modemip, init->modemport) != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("CS2"));
       return -1;
    }
 
-   yabsys.use_scu_dsp_jit = init->use_scu_dsp_jit;
 
    if (ScuInit() != 0)
    {
@@ -329,7 +231,7 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   MappedMemoryInit(MSH2, SSH2, SH1);
+   MappedMemoryInit(MSH2, SSH2);
    YabauseSetVideoFormat(init->videoformattype);
    YabauseChangeTiming(CLKTYPE_26MHZ);
    yabsys.DecilineMode = 1;
@@ -364,12 +266,6 @@ int YabauseInit(yabauseinit_struct *init)
    else
       yabsys.emulatebios = 1;
 
-   if (yabsys.emulatebios && yabsys.use_cd_block_lle)
-   {
-      YabSetError(YAB_ERR_CANNOTINIT, _("CD Block. A real bios must be defined and enabled for CD Block LLE. Emulated bios not supported."));
-      return -1;
-   }
-
    yabsys.usequickload = 0;
 
    #if defined(SH2_DYNAREC)
@@ -380,30 +276,6 @@ int YabauseInit(yabauseinit_struct *init)
 
    YabauseResetNoLoad();
 
-#ifdef YAB_WANT_SSF
-
-   if (init->play_ssf && init->ssfpath != NULL && strlen(init->ssfpath))
-   {
-      if (!load_ssf((char*)init->ssfpath, init->m68kcoretype, init->sndcoretype))
-      {
-         YabSetError(YAB_ERR_FILENOTFOUND, (void *)init->ssfpath);
-
-         yabsys.playing_ssf = 0;
-
-         return -2;
-      }
-
-      yabsys.playing_ssf = 1;
-
-      get_ssf_info(1, ssf_track_name);
-      get_ssf_info(3, ssf_artist);
-
-      return 0;
-   }
-   else
-      yabsys.playing_ssf = 0;
-
-#endif
 
    if (init->skip_load)
    {
@@ -424,9 +296,6 @@ int YabauseInit(yabauseinit_struct *init)
       }
    }
 
-#ifdef HAVE_GDBSTUB
-   GdbStubInit(MSH2, 43434);
-#endif
 
    if (yabsys.UseThreads)
    {
@@ -442,9 +311,6 @@ int YabauseInit(yabauseinit_struct *init)
       VIDSoftSetNumPriorityThreads(0);
    }
 
-   yabsys.use_scsp_dsp_jit = init->use_scsp_dsp_dynarec;
-
-   scsp_set_use_new(init->use_new_scsp);
 
    return 0;
 }
@@ -489,17 +355,6 @@ void YabauseDeInit(void) {
    }
    BupRam = NULL;
 
-   /* The CD block's SH-1 memory, allocated by every YabauseInit */
-   if (SH1Rom)
-      T2MemoryDeInit(SH1Rom);
-   SH1Rom = NULL;
-   if (SH1Dram)
-      T2MemoryDeInit(SH1Dram);
-   SH1Dram = NULL;
-   if (SH1MpegRom)
-      T2MemoryDeInit(SH1MpegRom);
-   SH1MpegRom = NULL;
-
    CartDeInit();
    Cs2DeInit();
    ScuDeInit();
@@ -531,8 +386,6 @@ void YabauseResetNoLoad(void) {
 
    // Reset CS0 area here
    // Reset CS1 area here
-   if (yabsys.use_cd_block_lle)
-      SH2Reset(SH1);
    Cs2Reset();
    ScuReset();
    ScspReset();
@@ -541,19 +394,29 @@ void YabauseResetNoLoad(void) {
    SmpcReset();
 
    SH2PowerOn(MSH2);
-   if (yabsys.use_cd_block_lle)
-   {
-      sh1_init_func();
-      SH2PowerOn(SH1);
-   }
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+/* The SMPC's SYSRES: as YabauseResetNoLoad, the work RAMs kept */
+static void YabauseSystemReset(void) {
+   SH2Reset(MSH2);
+   YabauseStopSlave();
+   Cs2Reset();
+   ScuReset();
+   ScspReset();
+   Vdp1Reset();
+   Vdp2Reset();
+   SmpcReset();
+   SmpcSysresDone();
+   if (stv_game)
+      StvReset();
+   SH2PowerOn(MSH2);
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 void YabauseReset(void) {
-
-   if (yabsys.playing_ssf)
-      yabsys.playing_ssf = 0;
 
    YabauseResetNoLoad();
 
@@ -610,9 +473,6 @@ int YabauseExec(void) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-#ifndef USE_SCSP2
-int saved_centicycles;
-#endif
 
 static INLINE u32 get_cycles_per_line_division(u32 clock, int frames, int lines, int divisions_per_line)
 {
@@ -634,15 +494,13 @@ int YabauseEmulate(void) {
       yabsys.DecilineMode ? yabsys.DecilineStop : yabsys.DecilineStop * 10;
    const u32 usecinc =
       yabsys.DecilineMode ? yabsys.DecilineUsec : yabsys.DecilineUsec * 10;
-#ifndef USE_SCSP2
-   unsigned int m68kcycles;       // Integral M68k cycles per call
-   unsigned int m68kcenticycles;  // 1/100 M68k cycles per call
-	u32 m68k_cycles_per_deciline, scsp_cycles_per_deciline, sh1_cycles_per_deciline, cdd_cycles_per_deciline;
+	u32 m68k_cycles_per_deciline;
 	int lines, frames = 0;
 
+   if (SmpcTakeSysres())
+      YabauseSystemReset();
+
    m68k_cycles_per_deciline = 0;
-   scsp_cycles_per_deciline = 0;
-   sh1_cycles_per_deciline = 0;
 
    lines = 0;
    frames = 0;
@@ -658,32 +516,7 @@ int YabauseEmulate(void) {
       frames = 60;
    }
 
-   if (yabsys.use_cd_block_lle)
-   {
-      sh1_cycles_per_deciline = get_cycles_per_line_division(20 * 1000000, frames, lines, 10);//20mhz
-      cdd_cycles_per_deciline = get_cycles_per_line_division(1000000, frames, lines, 10);//timing is now in usec
-   }
-   if(use_new_scsp)
-   {
-      scsp_cycles_per_deciline = get_cycles_per_line_division(44100 * 512, frames, lines, 10);
-      m68k_cycles_per_deciline = get_cycles_per_line_division(44100 * 256, frames, lines, 10);
-   }
-   else
-   {
-      if (yabsys.IsPal)
-      {
-         /* 11.2896MHz / 50Hz / 313 lines / 10 calls/line = 72.20 cycles/call */
-         m68kcycles = yabsys.DecilineMode ? 72 : 722;
-         m68kcenticycles = yabsys.DecilineMode ? 20 : 0;
-      }
-      else
-      {
-         /* 11.2896MHz / 60Hz / 263 lines / 10 calls/line = 71.62 cycles/call */
-         m68kcycles = yabsys.DecilineMode ? 71 : 716;
-         m68kcenticycles = yabsys.DecilineMode ? 62 : 20;
-      }
-   }
-#endif
+   m68k_cycles_per_deciline = get_cycles_per_line_division(44100 * 256, frames, lines, 10);
    
    DoMovie();
 
@@ -713,23 +546,15 @@ int YabauseEmulate(void) {
          sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
          yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
 
-         if (!yabsys.playing_ssf)
-         {
-            PROFILE_START("MSH2");
-            SH2Exec(MSH2, sh2cycles);
-            PROFILE_STOP("MSH2");
+         PROFILE_START("MSH2");
+         SH2Exec(MSH2, sh2cycles);
+         PROFILE_STOP("MSH2");
 
-            PROFILE_START("SSH2");
-            if (yabsys.IsSSH2Running)
-               SH2Exec(SSH2, sh2cycles);
-            PROFILE_STOP("SSH2");
-         }
+         PROFILE_START("SSH2");
+         if (yabsys.IsSSH2Running)
+            SH2Exec(SSH2, sh2cycles);
+         PROFILE_STOP("SSH2");
 
-#ifdef USE_SCSP2
-         PROFILE_START("SCSP");
-         ScspExec(1);
-         PROFILE_STOP("SCSP");
-#endif
 
          yabsys.DecilineCount++;
          if(yabsys.DecilineCount == 9)
@@ -751,37 +576,26 @@ int YabauseEmulate(void) {
          yabsys.SH2CycleFrac += cyclesinc;
          sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
          yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
-         if (!yabsys.playing_ssf)
-         {
-            PROFILE_START("MSH2");
-            SH2Exec(MSH2, sh2cycles - decilinecycles);
-            PROFILE_STOP("MSH2");
-            PROFILE_START("SSH2");
-            if (yabsys.IsSSH2Running)
-               SH2Exec(SSH2, sh2cycles - decilinecycles);
-            PROFILE_STOP("SSH2");
-         }
+         PROFILE_START("MSH2");
+         SH2Exec(MSH2, sh2cycles - decilinecycles);
+         PROFILE_STOP("MSH2");
+         PROFILE_START("SSH2");
+         if (yabsys.IsSSH2Running)
+            SH2Exec(SSH2, sh2cycles - decilinecycles);
+         PROFILE_STOP("SSH2");
 
          PROFILE_START("hblankin");
          Vdp2HBlankIN();
          PROFILE_STOP("hblankin");
 
-         if (!yabsys.playing_ssf)
-         {
-            PROFILE_START("MSH2");
-            SH2Exec(MSH2, decilinecycles);
-            PROFILE_STOP("MSH2");
-            PROFILE_START("SSH2");
-            if (yabsys.IsSSH2Running)
-               SH2Exec(SSH2, decilinecycles);
-            PROFILE_STOP("SSH2");
-         }
+         PROFILE_START("MSH2");
+         SH2Exec(MSH2, decilinecycles);
+         PROFILE_STOP("MSH2");
+         PROFILE_START("SSH2");
+         if (yabsys.IsSSH2Running)
+            SH2Exec(SSH2, decilinecycles);
+         PROFILE_STOP("SSH2");
 
-#ifdef USE_SCSP2
-         PROFILE_START("SCSP");
-         ScspExec(10);
-         PROFILE_STOP("SCSP");
-#endif
 
          PROFILE_START("SCU");
          ScuExec(sh2cycles);
@@ -789,11 +603,9 @@ int YabauseEmulate(void) {
 
       }  // if (yabsys.DecilineMode)
 
-#ifndef USE_SCSP2
       PROFILE_START("68K");
       M68KSync();  // Wait for the previous iteration to finish
       PROFILE_STOP("68K");
-#endif
 
       if (!yabsys.DecilineMode || yabsys.DecilineCount == 10)
       {
@@ -801,11 +613,9 @@ int YabauseEmulate(void) {
          PROFILE_START("hblankout");
          Vdp2HBlankOUT();
          PROFILE_STOP("hblankout");
-#ifndef USE_SCSP2
          PROFILE_START("SCSP");
          ScspExec();
          PROFILE_STOP("SCSP");
-#endif
          yabsys.DecilineCount = 0;
          yabsys.LineCount++;
          if (yabsys.LineCount == yabsys.VBlankLineCount)
@@ -822,7 +632,6 @@ int YabauseEmulate(void) {
             // VBlankOUT
             PROFILE_START("VDP1/VDP2");
             Vdp2VBlankOUT();
-            set_mpeg_video_irq();//guessing: set video irq once per frame
             yabsys.LineCount = 0;
             oneframeexec = 1;
             PROFILE_STOP("VDP1/VDP2");
@@ -838,73 +647,23 @@ int YabauseEmulate(void) {
       PROFILE_STOP("CDB");
       yabsys.UsecFrac &= YABSYS_TIMING_MASK;
       
-#ifndef USE_SCSP2
-      if(!use_new_scsp)
       {
-         int cycles;
-
-         PROFILE_START("68K");
-         cycles = m68kcycles;
-	 saved_centicycles += m68kcenticycles;
-         if (saved_centicycles >= 100) {
-            cycles++;
-            saved_centicycles -= 100;
-         }
-         M68KExec(cycles);
-         PROFILE_STOP("68K");
-      }
-      else
-      {
-         u32 m68k_integer_part = 0, scsp_integer_part = 0;
+         /* the 68K's share of the line; the SCSP's samples are made a line at a
+            time (ScspExec) */
+         u32 m68k_integer_part;
          saved_m68k_cycles += m68k_cycles_per_deciline;
          m68k_integer_part = saved_m68k_cycles >> SCSP_FRACTIONAL_BITS;
          M68KExec(m68k_integer_part);
          saved_m68k_cycles -= m68k_integer_part << SCSP_FRACTIONAL_BITS;
-
-         saved_scsp_cycles += scsp_cycles_per_deciline;
-         scsp_integer_part = saved_scsp_cycles >> SCSP_FRACTIONAL_BITS;
-         new_scsp_exec(scsp_integer_part);
-         saved_scsp_cycles -= scsp_integer_part << SCSP_FRACTIONAL_BITS;
-      }
-#endif
-      if(yabsys.use_cd_block_lle)
-      {
-         u32 sh1_integer_part = 0;
-         u32 cdd_integer_part = 0;
-         saved_sh1_cycles += sh1_cycles_per_deciline;
-         sh1_integer_part = saved_sh1_cycles >> SCSP_FRACTIONAL_BITS;
-         //sh1_exec(&sh1_cxt, sh1_integer_part);
-         SH2Exec(SH1, sh1_integer_part);
-         saved_sh1_cycles -= sh1_integer_part << SCSP_FRACTIONAL_BITS;
-         
-         saved_cdd_cycles += cdd_cycles_per_deciline;
-         cdd_integer_part = saved_cdd_cycles >> SCSP_FRACTIONAL_BITS;
-         cd_drive_exec(&cdd_cxt, cdd_integer_part);
-         saved_cdd_cycles -= cdd_integer_part << SCSP_FRACTIONAL_BITS;
       }
 
       PROFILE_STOP("Total Emulation");
    }
 
-#ifndef USE_SCSP2
    M68KSync();
    ScspFrameEnd();
-#endif
 
-#ifdef YAB_WANT_SSF
 
-   if (yabsys.playing_ssf)
-   {
-      OSDPushMessage(OSDMSG_FPS, 1, "NAME %s", ssf_track_name);
-      OSDPushMessage(OSDMSG_STATUS, 1, "ARTIST %s", ssf_artist);
-   }
-
-#endif
-
-#ifdef ENABLE_TSUNAMI
-   //flush tsunami output once per frame
-   tsunami_flush();
-#endif
 
    return 0;
 }
@@ -960,18 +719,10 @@ u64 YabauseGetTicks(void) {
    u64 ticks;
    QueryPerformanceCounter((LARGE_INTEGER *)&ticks);
    return ticks;
-#elif defined(_arch_dreamcast)
-   return (u64) timer_ms_gettime64();
-#elif defined(GEKKO)  
-   return gettime();
-#elif defined(PSP)
-   return sceKernelGetSystemTimeWide();
 #elif defined(HAVE_GETTIMEOFDAY)
    struct timeval tv;
    gettimeofday(&tv, NULL);
    return (u64)tv.tv_sec * 1000000 + tv.tv_usec;
-#elif defined(HAVE_LIBSDL)
-   return (u64)SDL_GetTicks();
 #endif
 }
 
@@ -982,20 +733,14 @@ void YabauseSetVideoFormat(int type) {
    yabsys.MaxLineCount = type ? 313 : 263;
 #ifdef WIN32
    QueryPerformanceFrequency((LARGE_INTEGER *)&yabsys.tickfreq);
-#elif defined(_arch_dreamcast)
-   yabsys.tickfreq = 1000;
-#elif defined(GEKKO)
-   yabsys.tickfreq = secs_to_ticks(1);
-#elif defined(PSP)
-   yabsys.tickfreq = 1000000;
 #elif defined(HAVE_GETTIMEOFDAY)
    yabsys.tickfreq = 1000000;
-#elif defined(HAVE_LIBSDL)
-   yabsys.tickfreq = 1000;
 #endif
    yabsys.OneFrameTime =
       type ? (yabsys.tickfreq / 50) : (yabsys.tickfreq * 1001 / 60000);
    Vdp2Regs->TVSTAT = (Vdp2Regs->TVSTAT & ~0x1) | (type & 0x1);
+   /* the lines a TVMD displays follow the standard */
+   yabsys.VBlankLineCount = Vdp2DisplayLines(Vdp2Regs->TVMD) + 1;
    ScspChangeVideoFormat(type);
    YabauseChangeTiming(yabsys.CurSH2FreqType);
    lastticks = YabauseGetTicks();
@@ -1621,6 +1366,7 @@ static const char *yab_prof_names[PROF_COUNT] = {
       "frame (YabauseEmulate)", "SH2Exec (interpreter)", "SCU", "68K", "SCSP", "SMPC", "CD block",
       "HBlank IN/OUT", "VBlank-OUT", "  VDP2 DrawScreens", "  Vdp1Draw", "VBlank-IN",
       "  wait for layer threads", "  Titan compositing", "wait for VDP1 thread", "video output", "VDP2 state/VRAM snapshot", "VDP1 RAM snapshot", "VDP1 erase", "VDP1 list pre-scan",
+      "VDP1 timing: walk", "VDP1 timing: list end", "VDP1 timing: writes journaled",
       "SH2 block compile", "SH2 invalidations", "SH2 get_addr lookups",
       "[thread CPU] VDP1", "[thread CPU] VDP2 layers", "[thread CPU] sprite layer", "[thread CPU] compositing", "[layer CPU] NBG0", "[layer CPU] NBG1", "[layer CPU] NBG2", "[layer CPU] NBG3", "[layer CPU] RBG0",
       "[main CPU] sound queue drains", "[any CPU] queued sound work",

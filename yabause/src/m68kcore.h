@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2007 Guillaume Duhamel
 
     This file is part of Yabause.
@@ -24,8 +25,6 @@
 
 #define M68KCORE_DEFAULT -1
 #define M68KCORE_DUMMY    0
-#define M68KCORE_C68K     1
-#define M68KCORE_Q68      2
 #define M68KCORE_MUSASHI  3
 
 typedef u32 FASTCALL M68K_READ(const u32 adr);
@@ -80,8 +79,6 @@ extern M68K_struct * M68K;
 int M68KInit(int coreid);
 
 extern M68K_struct M68KDummy;
-extern M68K_struct M68KC68K;
-extern M68K_struct M68KQ68;
 extern M68K_struct M68KMusashi;
 
 #endif

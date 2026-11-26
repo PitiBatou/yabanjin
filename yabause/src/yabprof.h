@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Lightweight per-subsystem profiler (compiled in only with -DYAB_PROFILE).
 
     Each YAB_PROF_BEGIN/END pair adds the elapsed time to a counter; the
@@ -37,6 +38,9 @@ enum {
    PROF_VDP1_SNAPSHOT, // copying VDP1 RAM for the VDP1 thread
    PROF_VDP1_ERASE,  // VDP1 framebuffer erase at draw start
    PROF_VDP1_SCAN,   // pre-scan of the command list (split decision)
+   PROF_VDP1T_WALK,  // VDP1 draw-end timing: walking a list and indexing its reads
+   PROF_VDP1T_FINISH, //  a list's end: the journal checked, the list drawn
+   PROF_VDP1T_WRITE, //  VDP1 RAM writes journaled while a list draws
    PROF_SH2_COMPILE,  // dynarec: sh2_recompile_block()
    PROF_SH2_INVAL,    // dynarec: invalidations (count only)
    PROF_SH2_GETADDR,  // dynarec: get_addr() lookups of unlinked targets (count only)

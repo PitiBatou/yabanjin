@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2015 Theo Berkau
 
     This file is part of Yabause.
@@ -57,9 +58,9 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
    if (instruction.part.ira <= 0x1f)
       dsp->inputs = dsp->mems[instruction.part.ira & 0x1f];
    else if (instruction.part.ira >= 0x20 && instruction.part.ira <= 0x2f)
-      dsp->inputs = dsp->mixs[instruction.part.ira - 0x20] << 4;
+      dsp->inputs = ((s32)((u32)dsp->mixs[instruction.part.ira - 0x20] << 12)) >> 8;   /* MIXS wraps at 20 bits */
    else if (instruction.part.ira == 0x30 || instruction.part.ira == 0x31)
-      dsp->inputs = dsp->exts[(instruction.part.ira - 0x30) & 1];
+      dsp->inputs = dsp->exts[(instruction.part.ira - 0x30) & 1] * 256;   /* 16 bits into the 24-bit inputs (Mednafen: EXTS << 8) */
 
    if (instruction.part.iwt)
       dsp->mems[instruction.part.iwa] = dsp->mrd_value;
@@ -132,10 +133,11 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
    dsp->acc = (mul_temp >> 12) + dsp->b;
    dsp->mul_out = (mul_temp >> 12);
 
-   dsp->acc &= 0xffffff;
+   /* the accumulator is 26 bits; the shifter saturates it to 24 (Mednafen, Ymir) */
+   dsp->acc &= 0x3ffffff;
 
-   if (dsp->acc & 0x800000)
-      dsp->acc |= 0xff000000;
+   if (dsp->acc & 0x2000000)
+      dsp->acc |= 0xfc000000;
 
    if (instruction.part.twt)
       dsp->temp[(instruction.part.twa + dsp->mdec_ct) & 0x7f] = shift_temp & 0xffffff;
@@ -156,7 +158,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
       address += dsp->mdec_ct;
 
    if (instruction.part.adreb)
-      address += dsp->adrs_reg & 0xfff;
+      address += (u32)((s32)(dsp->adrs_reg << 20) >> 20);   /* ADRS is a signed 12-bit offset */
 
    if (instruction.part.nxadr)
       address += 1;
@@ -220,7 +222,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
       if (instruction.part.shift == 3)
          dsp->adrs_reg = (shift_temp >> 12) & 0xFFF;
       else
-         dsp->adrs_reg = dsp->inputs >> 16;
+         dsp->adrs_reg = (u32)((s32)((u32)dsp->inputs << 8) >> 24) & 0xFFF;   /* INPUTS sign-extended from 24 bits */
    }
 }
 
@@ -383,8 +385,8 @@ static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
       switch (st->ira_kind)
       {
          case 0: inputs = dsp->mems[st->ira_idx]; break;
-         case 1: inputs = dsp->mixs[st->ira_idx] << 4; break;
-         case 2: inputs = dsp->exts[st->ira_idx]; break;
+         case 1: inputs = ((s32)((u32)dsp->mixs[st->ira_idx] << 12)) >> 8; break;
+         case 2: inputs = dsp->exts[st->ira_idx] * 256; break;   /* EXTS << 8, as Mednafen */
          default: break;
       }
 
@@ -445,9 +447,9 @@ static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
       mul = (s64)(s32)xt * (s64)ye;
       mul_out = (s32)(u32)((u64)mul >> 12);
       acc = (s32)((u32)((u64)mul >> 12) + (u32)b);
-      acc &= 0xffffff;
-      if (acc & 0x800000)
-         acc |= 0xff000000;
+      acc &= 0x3ffffff;
+      if (acc & 0x2000000)
+         acc |= 0xfc000000;
 
       if (f & DSP_TWT)
          dsp->temp[(st->twa + mdec) & 0x7f] = shift_temp & 0xffffff;
@@ -476,7 +478,7 @@ static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
          if (!(f & DSP_TABLE))
             address += mdec;
          if (f & DSP_ADREB)
-            address += adrs & 0xfff;
+            address += (u32)((s32)(adrs << 20) >> 20);
          if (f & DSP_NXADR)
             address += 1;
          address &= (f & DSP_TABLE) ? 0xffff : rbl_mask;
@@ -495,7 +497,7 @@ static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
       }
 
       if (f & DSP_ADRL)
-         adrs = (st->shift == 3) ? (u32)((shift_temp >> 12) & 0xFFF) : (u16)(inputs >> 16);
+         adrs = (st->shift == 3) ? (u32)((shift_temp >> 12) & 0xFFF) : (u32)((s32)((u32)inputs << 8) >> 24) & 0xFFF;
    }
 
    dsp->inputs = inputs; dsp->acc = acc; dsp->y_reg = y_reg; dsp->b = b; dsp->x = x; dsp->y = y;
@@ -508,6 +510,13 @@ static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
 void int_set_mpro(u64 input, u32 addr)
 {
    scsp_dsp.mpro[addr] = input;
+   dsp_dirty = 1;
+}
+
+/* The program in scsp_dsp changed as a whole (a state loaded): decoded and
+   recompiled again before the next sample */
+void scsp_dsp_program_changed(void)
+{
    dsp_dirty = 1;
 }
 

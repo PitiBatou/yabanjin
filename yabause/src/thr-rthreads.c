@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  src/thr-rthreads.c: Thread functions for Libretro
     Copyright 2019 barbudreadmon
 
@@ -41,6 +42,7 @@
 struct thd_s {
 	int running;
 	int wake_pending; // protected by mutex
+	volatile int quit; // set by YabThreadStop, under mutex
 	sthread_t *thd;
 	slock_t *mutex;
 	scond_t *cond;
@@ -158,6 +160,16 @@ void YabThreadSetWorkerNice(int nice)
 #endif
 }
 
+int YabThreadCpuCount(void)
+{
+#ifdef __linux__
+	long n = sysconf(_SC_NPROCESSORS_ONLN);
+	return n > 0 ? (int)n : 0;
+#else
+	return 0;
+#endif
+}
+
 int YabThreadStart(unsigned int id, void (*func)(void *), void *arg)
 {
 	if (!flag_lock)
@@ -172,6 +184,7 @@ int YabThreadStart(unsigned int id, void (*func)(void *), void *arg)
 
 	thread_handle[id].mutex = slock_new();
 	thread_handle[id].wake_pending = 0;
+	thread_handle[id].quit = 0;
 
 	if ((thread_handle[id].cond = scond_new()) == NULL)
 	{
@@ -272,6 +285,31 @@ void YabThreadSleep(void)
 
 void YabThreadRemoteSleep(unsigned int id)
 {
+}
+
+/* A worker's loop runs while this is 0; YabThreadStop sets it */
+int YabThreadQuitting(void)
+{
+	int id = yab_self_id;
+	return id >= 0 && id < YAB_NUM_THREADS && thread_handle[id].quit;
+}
+
+/* Asks a worker to leave its loop, wakes it and waits for it to end: a
+   frontend that unloads the core leaves no thread behind */
+void YabThreadStop(unsigned int id)
+{
+	if (thread_handle[id].running != 1)
+		return;
+	slock_lock(thread_handle[id].mutex);
+	thread_handle[id].quit = 1;
+	thread_handle[id].wake_pending = 1;
+	scond_signal(thread_handle[id].cond);
+	slock_unlock(thread_handle[id].mutex);
+	YabThreadWait(id);
+	scond_free(thread_handle[id].cond);
+	slock_free(thread_handle[id].mutex);
+	thread_handle[id].cond = NULL;
+	thread_handle[id].mutex = NULL;
 }
 
 void YabThreadWake(unsigned int id)

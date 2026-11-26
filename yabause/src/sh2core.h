@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004-2006, 2013 Theo Berkau
 
@@ -356,8 +357,6 @@ typedef struct
 
 typedef struct SH2Interface_struct SH2Interface_struct;
 
-#include "sh2_jit.h"
-
 struct SH2_struct
 {
    struct SH2Interface_struct *core;
@@ -384,8 +383,6 @@ struct SH2_struct
 
    sh2regs_struct regs;
    Onchip_struct onchip;
-
-   struct Sh2JitContext jit;
 
    struct
    {
@@ -475,15 +472,12 @@ struct SH2Interface_struct
    void (*WriteNotify)(u32 start, u32 length);
 };
 
-extern SH2_struct *SH1;
 extern SH2_struct *MSH2;
 extern SH2_struct *SSH2;
 extern int sh2_dmac_active;
 extern SH2Interface_struct *SH2Core;
 
-int SH1Init(int coreid);
 int SH2Init(int coreid);
-void SH1DeInit(void);
 void SH2DeInit(void);
 void SH2Reset(SH2_struct *context);
 void SH2PowerOn(SH2_struct *context);

@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2004 Guillaume Duhamel
     Copyright 2004-2008 Theo Berkau
     Copyright 2006 Fabien Coulon
@@ -27,23 +28,19 @@
 #include "vidsoft.h"
 #include "vidsoftquad.h"
 #include "yabprof.h"
-#include "ygl.h"
 #include "vidshared.h"
 #include "debug.h"
 #include "vdp2.h"
 #include "titan/titan.h"
 #include "vidsoftkeep.h"
 
-#ifdef HAVE_LIBGL
-#define USE_OPENGL
-#endif
+extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see VIDSoftVdp2DrawStart */
 
-#ifdef USE_OPENGL
-#include "ygl.h"
-#endif
+
 
 #include "yui.h"
 #include "threads.h"
+#include "yabause.h"
 #include <limits.h>
 #include <time.h>
 
@@ -99,6 +96,7 @@ void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
 int VIDSoftVdp2Reset(void);
 void VIDSoftVdp2DrawStart(void);
 void VIDSoftVdp2DrawEnd(void);
+void VIDSoftCompositeFinish(void);
 void VIDSoftVdp2DrawScreens(void);
 void VIDSoftVdp2SetResolution(u16 TVMD);
 void VIDSoftGetGlSize(int *width, int *height);
@@ -164,16 +162,6 @@ int vdp2width;
 int rbg0width = 0;
 int vdp2height;
 
-#ifdef USE_OPENGL
-static int outputwidth;
-static int outputheight;
-GLuint vao = 0;
-GLuint vbo = 0;
-GLuint vshader = 0;
-GLuint fshader = 0;
-GLuint gl_shader_prog = 0;
-GLuint gl_texture_id = 0;
-#endif
 extern int VideoUseGL;
 int vdp2_x_hires = 0;
 int vdp2_interlace = 0;
@@ -648,9 +636,13 @@ static INLINE u32 FASTCALL DoColorOffset(void *info, u32 pixel)
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* The picture's colour offsets are added after colour calculation, by the compositor: the layers
+   leave their dots without them (TitanOffsetAfterCalc). */
+int vidsoft_ofs_late;
+
 static INLINE void ReadVdp2ColorOffset(Vdp2 * regs, vdp2draw_struct *info, int clofmask, int ccmask)
 {
-   if (regs->CLOFEN & clofmask)
+   if ((regs->CLOFEN & clofmask) && !vidsoft_ofs_late)
    {
       // color offset enable
       if (regs->CLOFSL & clofmask)
@@ -718,7 +710,8 @@ static INLINE int Vdp2FetchPixelCN(int colornumber, int colormode, vdp2draw_stru
          }
       case 2: // 16 BPP(palette)
          *dot = T1ReadWord(ram, ((charaddr + ((y * info->cellw) + x) * 2) & 0x7FFFF));
-         if ((*dot == 0) && info->transparencyenable) return 0;
+         /* the 11 bits that index the palette decide: the word's others are not read */
+         if (!(*dot & 0x7FF) && info->transparencyenable) return 0;
          else
          {
             *color = Vdp2ColorRamGetColorCM(colormode, info->coloroffset + *dot, vdp2_color_ram);
@@ -920,7 +913,13 @@ static const u8 *VidsoftWinTable(int wctl, clipping_struct *clip, int y, int wid
 /* Their buffers, one pair per Titan layer (a layer is drawn by one thread
  * at a time). Not on the stack: 2 KB more locals in the big drawing
  * functions are best avoided. */
-static u8 vidsoft_win_buf[6][2][1024];
+/* The drawing slot of this thread: 0 for the emulation thread and the layer
+   threads (each draws layers of its own), 1-3 for the band workers, which
+   draw a layer on several threads at once. Per-layer scratch buffers are per
+   slot (large thread-local arrays would not fit the static TLS block a
+   dlopened core's initial-exec variables need). */
+static VDP1_TLS int vidsoft_slot;
+static u8 vidsoft_win_buf[4][6][2][1024];
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -937,8 +936,11 @@ static INLINE void GeneratePlaneAddrTable(vdp2draw_struct *info, u32 *planetbl, 
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
-                                 screeninfo_struct *sinfo, Vdp2* regs, u8 * ram, int bad_cycle)
+/* Not inlined: its callers reach it once a cell at most, and this file is at the compiler's
+   limit of inlining, where a copy more of it takes the per-dot window test out of a rotation
+   line's loop */
+static __attribute__((noinline)) void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
+                                 screeninfo_struct *sinfo, Vdp2* regs, u8 * ram)
 {
    int planenum;
    int flipfunction;
@@ -947,8 +949,9 @@ static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
    //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
-   if(check != sinfo->oldcellcheck)
+   if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
+      info->tilesrc = sinfo;
       sinfo->oldcellx = x[0] >> cellwh;
       sinfo->oldcelly = y[0] >> cellwh;
 	  sinfo->oldcellcheck = (sinfo->oldcelly << 16) | sinfo->oldcellx;
@@ -968,23 +971,9 @@ static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
                      ((x[0] & sinfo->pagepixelwh_mask) >> cellwh)) << (info->patterndatasize_bits+1);
 
       Vdp2PatternAddr(info, regs, ram); // Heh, this could be optimized
-
-      //pipeline the tiles so that they shift over by 1
-      info->pipe[0] = info->pipe[1];
-
-      info->pipe[1].paladdr = info->paladdr;
-      info->pipe[1].charaddr = info->charaddr;
-      info->pipe[1].flipfunction = info->flipfunction;
    }
 
-   if (bad_cycle)
-   {
-      flipfunction = info->pipe[0].flipfunction;
-   }
-   else
-   {
-      flipfunction = info->flipfunction;
-   }
+   flipfunction = info->flipfunction;
 
    // Figure out which pixel in the tile we want
    if (info->patternwh == 1)
@@ -1053,9 +1042,7 @@ static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
 }
 
 /* Vdp2MapCalcXY() for the fast path of Vdp2DrawScroll(), inlined into its
- * per-format line loops. That path is only taken without bad cycle
- * emulation, so the tile pipeline (info->pipe), which only bad cycle
- * emulation reads, is not maintained. */
+ * per-format line loops. */
 static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_struct *info, int *x, int *y,
                                  screeninfo_struct *sinfo, Vdp2* regs, u8 * ram)
 {
@@ -1066,8 +1053,9 @@ static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_str
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
    //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
-   if(check != sinfo->oldcellcheck)
+   if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
+      info->tilesrc = sinfo;
       sinfo->oldcellx = x[0] >> cellwh;
       sinfo->oldcelly = y[0] >> cellwh;
 	  sinfo->oldcellcheck = (sinfo->oldcelly << 16) | sinfo->oldcellx;
@@ -1158,6 +1146,52 @@ static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_str
    }
 }
 
+/* Screen-over mode 1, a dot outside the display area: the cell the screen-over pattern name
+   register names, repeated. Its pattern name is decoded as the tile lookup's current cell,
+   under a key no cell of the map has, and x and y are left inside it: the lookup that
+   follows takes the dot from it and looks no cell up. */
+static __attribute__((noinline)) void Vdp2RotOverCell(vdp2draw_struct *info, const vdp2rotationparameterfp_struct *p,
+                                                      screeninfo_struct *sinfo, Vdp2 *regs, int *x, int *y)
+{
+   const int cellwh = 2 + info->patternwh;
+   if (sinfo->oldcellcheck != 0x40000000 || info->tilesrc != sinfo)
+   {
+      u8 pn[4] = { (u8)(p->overpn >> 8), (u8)p->overpn, 0, 0 };
+      info->addr = 0;
+      Vdp2PatternAddr(info, regs, pn);
+      sinfo->oldcellcheck = 0x40000000;
+      info->tilesrc = sinfo;
+   }
+   *x &= (1 << cellwh) - 1;
+   *y = (*y & ((1 << cellwh) - 1)) | (0x4000 << cellwh);
+}
+
+/* A rotation screen's dot at (x, y) against its display area, by the screen-over mode:
+   0 the area repeats; 1 outside it one cell repeats (Vdp2RotOverCell; a bitmap repeats);
+   2 nothing outside it; 3 nothing outside 512x512. Returns 0 where there is no dot. */
+static INLINE int Vdp2RotArea(vdp2draw_struct *info, const vdp2rotationparameterfp_struct *p,
+                              screeninfo_struct *sinfo, Vdp2 *regs, int *x, int *y)
+{
+   switch (p->screenover)
+   {
+      case 1:
+         if (!info->isbitmap && ((*x > sinfo->xmask) || (*y > sinfo->ymask)))
+         {
+            Vdp2RotOverCell(info, p, sinfo, regs, x, y);
+            return 1;
+         }
+         /* fall through */
+      case 0:
+         *x &= sinfo->xmask;
+         *y &= sinfo->ymask;
+         return 1;
+      case 2:
+         return !((*x > sinfo->xmask) || (*y > sinfo->ymask));
+      default:
+         return !((*x > 511) || (*y > 511));
+   }
+}
+
 //////////////////////////////////////////////////////////////////////////////
 
 static INLINE void SetupScreenVars(vdp2draw_struct *info, screeninfo_struct *sinfo, void FASTCALL (* PlaneAddr)(void *, int, Vdp2*), Vdp2* regs)
@@ -1181,6 +1215,7 @@ static INLINE void SetupScreenVars(vdp2draw_struct *info, screeninfo_struct *sin
       sinfo->oldcellx=-1;
       sinfo->oldcelly=-1;
       sinfo->oldcellcheck=-1;
+      info->tilesrc = NULL;
       sinfo->xmask = sinfo->screenwidth-1;
       sinfo->ymask = sinfo->screenheight-1;
       GeneratePlaneAddrTable(info, sinfo->planetbl, PlaneAddr, regs);
@@ -1204,6 +1239,35 @@ static INLINE void SetupScreenVars(vdp2draw_struct *info, screeninfo_struct *sin
       sinfo->xmask = info->cellw-1;
       sinfo->ymask = info->cellh-1;
    }
+}
+
+/* Does a rotation screen that is not turned stay inside its display area (512x512 in
+   screen-over mode 3) over the whole picture? Its edge is never seen then and the
+   screen-over mode makes no difference. */
+static int Vdp2RotStaysInside(vdp2draw_struct *info, const vdp2rotationparameterfp_struct *p,
+                              screeninfo_struct *sinfo, Vdp2 *regs)
+{
+   const s64 xs = (((s64)p->kx * (p->Xst - p->Px)) >> FP_SIZE) + p->Px + p->Mx;
+   const s64 ys = (((s64)p->ky * (p->Yst - p->Py)) >> FP_SIZE) + p->Py + p->My;
+   const s64 xe = xs + (s64)p->kx * (rbg0width - 1), ye = ys + (s64)p->ky * (vdp2height - 1);
+   s64 w, h;
+
+   SetupScreenVars(info, sinfo, info->PlaneAddr, regs);
+   w = (s64)(p->screenover == 3 ? 512 : sinfo->xmask + 1) << FP_SIZE;
+   h = (s64)(p->screenover == 3 ? 512 : sinfo->ymask + 1) << FP_SIZE;
+   return xs >= 0 && xe >= 0 && xs < w && xe < w && ys >= 0 && ye >= 0 && ys < h && ye < h;
+}
+
+/* The same for one line of a turned screen with coefficients of 1, from the line's start
+   (Xs, Ys): both its ends inside, so every dot of it */
+static INLINE int Vdp2RotLineInside(const vdp2rotationparameterfp_struct *p, const screeninfo_struct *sinfo,
+                                    fixed32 Xs, fixed32 Ys)
+{
+   const s64 x0 = (s64)Xs + p->Xp, y0 = (s64)Ys + p->Yp;
+   const s64 x1 = x0 + (s64)p->dX * (rbg0width - 1), y1 = y0 + (s64)p->dY * (rbg0width - 1);
+   const s64 w = (s64)(p->screenover == 3 ? 512 : sinfo->xmask + 1) << FP_SIZE;
+   const s64 h = (s64)(p->screenover == 3 ? 512 : sinfo->ymask + 1) << FP_SIZE;
+   return x0 >= 0 && x1 >= 0 && x0 < w && x1 < w && y0 >= 0 && y1 >= 0 && y0 < h && y1 < h;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1439,9 +1503,9 @@ struct PalRun
 };
 #define PALRUN_DRAW 1
 #define PALRUN_CLEAR 2
-/* one buffer per Titan layer (a layer is drawn by one thread at a time); a
- * line has at most 704 pixels: 704 / 8 + 1 runs, +1 where x wraps */
-static struct PalRun vidsoft_palruns[6][96];
+/* one buffer per Titan layer and drawing slot (vidsoft_slot); a line has at
+ * most 704 pixels: 704 / 8 + 1 runs, +1 where x wraps */
+static struct PalRun vidsoft_palruns[4][6][96];
 
 /* Vdp2DrawScrollRun() out of line, for the runs pass 1 leaves to it (colour
  * calc window fixed for the line) */
@@ -1480,7 +1544,7 @@ static INLINE __attribute__((always_inline)) int Vdp2PalLineRuns(const int color
 
       x = base;
       if (linescrollx)
-         x = (x + linescrollx) & 0x3FF;
+         x = (x + linescrollx) & xmask;
 
       run = 8 - (x & 7);
       if (run > xmask + 1 - base)
@@ -1614,7 +1678,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollLinePal(const in
    struct PixelData *titan_line, int linescrollx, int Y, int j, int fresh, u32 meta_base, int post_calc,
    int cc_win_pass, int start, int end)
 {
-   struct PalRun *r = vidsoft_palruns[info->titan_which_layer];
+   struct PalRun *r = vidsoft_palruns[vidsoft_slot][info->titan_which_layer];
    const int flags = (info->transparencyenable ? 1 : 0) | (fresh ? 2 : 0);
    const int n = Vdp2PalLineRuns(colornumber, r, info, sinfo, regs, ram, color_ram, colormode, titan_line, linescrollx, Y, j, fresh, meta_base, post_calc, cc_win_pass, start, end);
    u32 ofs_pos = 0, ofs_neg = 0;
@@ -1656,7 +1720,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollLineFast(const i
 
       x = base;
       if (linescrollx)
-         x = (x + linescrollx) & 0x3FF;
+         x = (x + linescrollx) & sinfo->xmask;
 
       run = 8 - (x & 7);
       if (run > sinfo->xmask + 1 - base)
@@ -1685,14 +1749,21 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollLineZoom(const i
    const int *mosaic_x)
 {
    int i, block = -1, x0 = 0, xf0 = 0, yf = 0, dir = 1;
+   /* NBG0 and NBG1 count in 1/256 dot, the line's fraction and the dots' steps summed as the chip
+      sums them; an unrotated RBG0 the same in 1/65536 dot, its step being a coefficient of 16
+      bits of fraction (the sum wraps at 2^32, where the screen's width has long wrapped) */
+   const int fixed = info->titan_which_layer != TITAN_RBG0;
+   const int inc8 = (int)(info->coordincx * 256.0f), frac8 = info->linexfrac;
+   const u32 inc16 = (u32)(int)(info->coordincx * 65536.0f);
    for (i = start; i < end; i++)
    {
-      int x = info->x + mosaic_x[i]*info->coordincx;
+      int x = fixed ? info->x + ((frac8 + mosaic_x[i] * inc8) >> 8) :
+                      info->x + (int)(((u32)frac8 + (u32)mosaic_x[i] * inc16) >> 16);
       x &= sinfo->xmask;
       if (linescrollx)
       {
          x += linescrollx;
-         x &= 0x3FF;
+         x &= sinfo->xmask;
       }
       if ((x >> 3) != block)
       {
@@ -1810,7 +1881,89 @@ static void VidsoftCellScrollColumns(const Vdp2 *regs, const u8 *ram, int n, int
    }
 }
 
-static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+/* YAB_BAND_TEST=N: every scroll and rotation screen drawn in bands of N lines, one after another
+   (each must draw what the whole frame at once does) */
+static int vidsoft_band_test = -1;
+/* YAB_BAND_TEST=N (tests): every layer drawn in bands of N lines, one band after another */
+int VidsoftBandTest(void)
+{
+   if (vidsoft_band_test < 0)
+      vidsoft_band_test = getenv("YAB_BAND_TEST") ? atoi(getenv("YAB_BAND_TEST")) : 0;
+   return vidsoft_band_test;
+}
+
+/* With YAB_BAND_MAJOR=1 too (tests): band after band, every layer of the band
+   is drawn and the band composited (VIDSoftVdp2DrawScreens), on this thread.
+   Band workers: N threads (YAB_BAND_WORKERS=N, 0-3; by default 3 where four
+   or more CPUs are online and the Number of Threads option is 4 or more) each draw every layer of a run of lines and
+   composite it, while the emulation goes on, in place of the layer threads'
+   whole layers and the compositing at VBlank-IN. This thread's
+   band, [vidsoft_band_y0, vidsoft_band_y1), is set while a band's layers are
+   drawn, vidsoft_band_y0 -1 otherwise (each layer then draws all its bands) */
+static int vidsoft_band_major = -1, vidsoft_band_workers = -1;
+static VDP1_TLS int vidsoft_band_y0 = -1, vidsoft_band_y1;
+static int vidsoft_band_major_frame;   /* this frame was composited band by band */
+static int VidsoftBandMajor(void)
+{
+   if (vidsoft_band_major < 0)
+      vidsoft_band_major = getenv("YAB_BAND_MAJOR") && getenv("YAB_BAND_MAJOR")[0] == '1' && VidsoftBandTest() > 0;
+   return vidsoft_band_major;
+}
+static int VidsoftBandWorkers(void)
+{
+   if (vidsoft_band_workers < 0)
+   {
+      /* three workers measured best on the ARC-S's four cores (2026-11-24,
+         twelve games at 1.104 GHz, against no workers: -4.3 % in all; Panzer
+         Dragoon Saga -22 %, Radiant Silvergun +2.6 %) */
+      const char *e = getenv("YAB_BAND_WORKERS");
+      vidsoft_band_workers = e ? atoi(e) : YabThreadCpuCount() >= 4 && yabsys.NumThreads >= 4 ? 3 : 0;
+      if (vidsoft_band_workers > 3)
+         vidsoft_band_workers = 3;
+      if (vidsoft_band_workers < 0)
+         vidsoft_band_workers = 0;
+   }
+   return vidsoft_band_workers;
+}
+
+/* The bands a layer h lines high draws now, one per call: [*y0, *y1), and
+   whether it is its last; *y0 starts at -1, 0 is returned after the last.
+   This thread's band alone if set (none if the layer ends above it), else
+   the frame in YAB_BAND_TEST bands, or whole. */
+int VidsoftNextBand(int h, int *y0, int *y1, int *last)
+{
+   const int n = VidsoftBandTest();
+   if (vidsoft_band_y0 >= 0)
+   {
+      if (*y0 >= 0 || vidsoft_band_y0 >= h)
+         return 0;
+      *y0 = vidsoft_band_y0;
+      *y1 = vidsoft_band_y1;
+   }
+   else if (n <= 0)
+   {
+      if (*y0 >= 0)
+         return 0;
+      *y0 = 0;
+      *y1 = h;
+   }
+   else
+   {
+      *y0 = *y0 < 0 ? 0 : *y0 + n;
+      if (*y0 >= h)
+         return 0;
+      *y1 = *y0 + n;
+   }
+   *last = *y1 >= h;
+   return 1;
+}
+
+/* Draws the display lines [band_y0, band_y1) of a scroll screen; the lines before band_y0 are
+   walked for what they carry to the next (line scroll tables, line window addresses, the Titan row
+   of each enabled line) and not drawn. info is the frame's: each band starts from a copy of it.
+   The layer-line reuse ends its frame with the last band (last) */
+static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
+                                         int band_y0, int band_y1, int last)
 {
    int i, j;
    int x, y;
@@ -1822,9 +1975,9 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
    int *mosaic_y, *mosaic_x;
    clipping_struct colorcalcwindow[2];
    int start_line = 0, line_increment = 0;
-   int bad_cycle = bad_cycle_setting[info->titan_which_layer];
    int charaddr, paladdr;
    int output_y = 0;
+   const u8 *keep_ends;
    u32 linescrollx_table[512] = { 0 };
    u32 linescrolly_table[512] = { 0 };
    /* a bitmap with vertical cell scroll: each line's Y with its fraction
@@ -1861,67 +2014,70 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
    if (bm_vcs)
       VidsoftCellScrollColumns(regs, ram, info->titan_which_layer == TITAN_NBG1, 704 / 8 + 2, vcs_cell);
 
-   //pre-generate line scroll tables: display line j reads entry j, the odd
-   //field of a double-density screen too
-   for (j = 0; j < vdp2height; j++)
+   /* The line scroll table: an entry holds the X, Y and zoom values that are on, in that order,
+      and is read every lineinc lines; display line j takes entry j / lineinc (the odd field of a
+      double-density screen too). info->linescrolltbl is left past the last entry read. */
+   if (info->islinescroll)
    {
-      if (info->islinescroll)
+      const u32 tbl = info->linescrolltbl;
+      const int has_x = info->islinescroll & 0x1, has_y = (info->islinescroll >> 1) & 0x1;
+      const int entry = (has_x + has_y + ((info->islinescroll >> 2) & 0x1)) * 4;
+      for (j = 0; j < vdp2height; j++)
       {
-         //line scroll interval bit
-         /* line 0 reads the table's first entry and moves on, like every line */
-         int need_increment = (((j + 1) % info->lineinc) == 0);
+         const u32 at = tbl + (j / info->lineinc) * entry;
 
-         //horizontal line scroll
-         if (info->islinescroll & 0x1)
-         {
-            linescrollx_table[j] = (T1ReadLong(ram, info->linescrolltbl) >> 16) & 0x7FF;
-            if (need_increment)
-               info->linescrolltbl += 4;
-         }
+         //horizontal line scroll, with its fraction
+         if (has_x)
+            linescrollx_table[j] = (T1ReadLong(ram, at & 0x7FFFC) >> 8) & 0x7FFFF;
 
          //vertical line scroll
-         if (info->islinescroll & 0x2)
+         if (has_y)
          {
-            linescrolly_table[j] = ((T1ReadWord(ram, info->linescrolltbl) & 0x7FF)) + scrolly;
-            linescrolly_fix[j] = ((T1ReadLong(ram, info->linescrolltbl) >> 8) & 0x7FFFF) + (scrolly << 8);
-            if (need_increment)
-               info->linescrolltbl += 4;
+            const u32 v = T1ReadLong(ram, (at + has_x * 4) & 0x7FFFC);
+            linescrolly_table[j] = ((v >> 16) & 0x7FF) + scrolly;
+            linescrolly_fix[j] = ((v >> 8) & 0x7FFFF) + (scrolly << 8);
             y = info->y;
          }
 
          //line zoom
          if (info->islinescroll & 0x4)
-         {
-            lineszoom_table[j] = (T1ReadLong(ram, info->linescrolltbl) & 0x7FF00) / (float)65536.0;
-            if (need_increment)
-               info->linescrolltbl += 4;
-         }
+            lineszoom_table[j] = (T1ReadLong(ram, (at + (has_x + has_y) * 4) & 0x7FFFC) & 0x7FF00) / (float)65536.0;
       }
+      info->linescrolltbl = tbl + ((vdp2height + info->lineinc - 1) / info->lineinc) * entry;
    }
 
-   for (j = start_line; j < vdp2height; j += line_increment)
+   for (j = start_line; j < vdp2height && j < band_y1; j += line_increment)
    {
       int Y;
       int linescrollx = 0;
+      /* the line's Y with its fraction (NBG0 and NBG1 in 1/256 dot, an unrotated RBG0 in 1/65536) */
+      const int fixed = info->titan_which_layer != TITAN_RBG0;
+      const int incy8 = (int)(info->coordincy * 256.0f);
+      u32 y8;
+      info->linexfrac = info->xfrac;
       // precalculate the coordinate for the line(it's faster) and do line
       // scroll
       if (info->islinescroll)
       {
-         //horizontal line scroll
+         //horizontal line scroll: its value and the scroll register's fraction, as one sum
          if (info->islinescroll & 0x1)
          {
-            linescrollx = linescrollx_table[j];
+            const int x8 = linescrollx_table[j] + info->xfrac;
+            linescrollx = x8 >> 8;
+            info->linexfrac = x8 & 0xFF;
          }
 
          //vertical line scroll
          if (info->islinescroll & 0x2)
          {
+            /* the table's value, and the vertical steps of the lines since it was read (a
+               double-density field steps two lines at a time, from the even one) */
+            const int since = mosaic_y[j] & (info->lineinc - 1) & (vdp2_interlace ? ~1 : ~0);
             info->y = linescrolly_table[j];
-            y = info->y;
+            y8 = linescrolly_fix[j] + info->yfrac + incy8 * since;
          }
          else
-            //y = info->y+((int)(info->coordincy *(float)(info->mosaicymask > 1 ? (j / info->mosaicymask * info->mosaicymask) : j)));
-			y = info->y + info->coordincy*mosaic_y[j];
+            y8 = (info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
 
          //line zoom
          if (info->islinescroll & 0x4)
@@ -1930,8 +2086,14 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
          }
       }
       else
-         //y = info->y+((int)(info->coordincy *(float)(info->mosaicymask > 1 ? (j / info->mosaicymask * info->mosaicymask) : j)));
-		 y = info->y + info->coordincy*mosaic_y[j];
+         y8 = (info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
+      if (fixed)
+         y = y8 >> 8;
+      else
+      {
+         y = info->y + (int)(((u32)info->yfrac + (u32)mosaic_y[j] * (u32)(int)(info->coordincy * 65536.0f)) >> 16);
+         y8 = (u32)y << 8;
+      }
 
       if (vdp2_interlace)
       {
@@ -1944,7 +2106,7 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
       y &= sinfo.ymask;
 
       if (bm_vcs)
-         linescrolly_fix[j & 511] = (info->islinescroll & 0x2) ? linescrolly_fix[j] : (u32)y << 8;
+         linescrolly_fix[j & 511] = y8;
       else if (info->isverticalscroll && (!vdp2_x_hires))//seems to be ignored in hi res
       {
          // this is *wrong*, vertical scroll use a different value per cell
@@ -1985,10 +2147,19 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
       if (!info->enable)
          continue;
 
+      /* another band's line */
+      if (j < band_y0)
+      {
+         output_y++;
+         continue;
+      }
+
       /* layer-line reuse (vidsoftkeep.c): nothing this line reads changed
        * since the last field drew it, so its Titan row was kept; the cell
-       * cache starts afresh after it */
-      if (VidsoftKeepRow(info, output_y, Y, linescrollx))
+       * cache starts afresh after it. A row kept but for its ends (the layer
+       * moved) has those drawn, as the spans a window lets through. */
+      keep_ends = VidsoftKeepRow(info, output_y, Y, linescrollx);
+      if (keep_ends == NULL)
       {
          sinfo.oldcellcheck = -1;
          output_y++;
@@ -2005,8 +2176,8 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
          const int cc_win_fixed = (cc_wctl & 0x2a) == 0;
          const int cc_win_pass = !(cc_wctl & 0x80);
          /* window tests per line instead of per pixel (where they can be) */
-         const u8 *win_tab = layer_win_fixed ? NULL : VidsoftWinTable(info->wctl, clip, j, vdp2width, vidsoft_win_buf[info->titan_which_layer][0]);
-         const u8 *cc_tab = cc_win_fixed ? NULL : VidsoftWinTable(cc_wctl, colorcalcwindow, j, vdp2width, vidsoft_win_buf[info->titan_which_layer][1]);
+         const u8 *win_tab = layer_win_fixed ? NULL : VidsoftWinTable(info->wctl, clip, j, vdp2width, vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][0]);
+         const u8 *cc_tab = cc_win_fixed ? NULL : VidsoftWinTable(cc_wctl, colorcalcwindow, j, vdp2width, vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][1]);
          const int zoom_x = info->coordincx != 1.0f;
          const int post_calc = info->PostPixelFetchCalc == &DoNothing ? 0 :
                                info->PostPixelFetchCalc == &DoColorOffset ? 1 : 2;
@@ -2016,15 +2187,17 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
          const int skip_line = layer_win_fixed && !layer_win_pass;
          /* A line that is still stale from an earlier frame gets every pixel
           * written (zero where nothing is drawn) instead of being cleared first */
-         const int fresh = skip_line ? 0 : TitanClaimLayerLine(layer, output_y);
-         /* Fast path: without mosaic or bad cycle emulation. Unzoomed, x advances
+         /* (a row kept but for its ends: on the fast path below, and not claimed again) */
+         const int ends = keep_ends != vidsoft_keep_draw;
+         const int fresh = skip_line || ends ? 0 : TitanClaimLayerLine(layer, output_y);
+         /* Fast path: without mosaic. Unzoomed, x advances
           * by one per pixel, so the line splits into runs inside one 8-pixel
           * block (split further where x wraps) that share tile data, row and
           * flip; zoomed, x is computed per pixel and the tile lookup is redone
           * only when x enters a new block. Vdp2MapCalcXY() is still called at
           * the start of each block, keeping its tile state exactly as before. A
           * layer window only selects which spans of the line are drawn. */
-         const int fast = !info->isbitmap && info->mosaicxmask == 1 && !bad_cycle &&
+         const int fast = !info->isbitmap && info->mosaicxmask == 1 &&
                           ((sinfo.xmask & (sinfo.xmask + 1)) == 0);
          /* the cell scroll column a bitmap's pixels are in (bm_vcs) */
          int vcs_x_cell = -1;
@@ -2033,14 +2206,17 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
          if (fast && !skip_line)
          {
             const int colormode = Vdp2Internal.ColorMode;
+            /* the spans to draw: a window's, or a kept row's ends (its window lets every dot
+               through) */
+            const u8 *const span_tab = ends ? keep_ends : win_tab;
             int start = 0, end = vdp2width;
             for (;;)
             {
-               if (!layer_win_fixed)
+               if (!layer_win_fixed || ends)
                {
                   /* the next span the window lets through; pixels it hides
                    * are transparent, as in the per-pixel path */
-                  while (start < vdp2width && !WIN_AT(win_tab, info->wctl, clip, start, j))
+                  while (start < vdp2width && !WIN_AT(span_tab, info->wctl, clip, start, j))
                   {
                      if (fresh)
                      {
@@ -2052,7 +2228,7 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
                   if (start >= vdp2width)
                      break;
                   end = start + 1;
-                  while (end < vdp2width && WIN_AT(win_tab, info->wctl, clip, end, j))
+                  while (end < vdp2width && WIN_AT(span_tab, info->wctl, clip, end, j))
                      end++;
                }
 #define SCROLL_LINE(FN) FN(colormode, info, &sinfo, regs, ram, color_ram, titan_line, linescrollx, Y, j, fresh, meta_base, post_calc, cc_win_fixed, cc_win_pass, cc_wctl, colorcalcwindow, cc_tab, start, end)
@@ -2099,16 +2275,18 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
                goto transparent;
 
             if (zoom_x)
-               x = info->x + mosaic_x[i]*info->coordincx;
+               x = info->titan_which_layer != TITAN_RBG0 ?
+                   info->x + ((info->linexfrac + mosaic_x[i] * (int)(info->coordincx * 256.0f)) >> 8) :
+                   info->x + (int)(((u32)info->linexfrac + (u32)mosaic_x[i] * (u32)(int)(info->coordincx * 65536.0f)) >> 16);
             else
                x = info->x + mosaic_x[i];
             x &= sinfo.xmask;
 
             if (linescrollx) {
                x += linescrollx;
-               /* a bitmap wraps at its own width (Grandia packs its movie's
+               /* at the bitmap's or the map's width (Grandia packs its movie's
                   352-pixel lines into a 512-wide bitmap with line scroll) */
-               x &= info->isbitmap ? sinfo.xmask : 0x3FF;
+               x &= sinfo.xmask;
             }
 
             // Fetch Pixel, if it isn't transparent, continue
@@ -2116,7 +2294,7 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
             {
                // Tile
                y=Y;
-               Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram, bad_cycle);
+               Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram);
             }
             else if (bm_vcs)
             {
@@ -2128,16 +2306,8 @@ static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* re
                y = ((linescrolly_fix[j & 511] + vcs_cur) >> 8) & sinfo.ymask;
             }
 
-            if (!bad_cycle)
-            {
-               charaddr = info->charaddr;
-               paladdr = info->paladdr;
-            }
-            else
-            {
-               charaddr = info->pipe[0].charaddr;
-               paladdr = info->pipe[0].paladdr;
-            }
+            charaddr = info->charaddr;
+            paladdr = info->paladdr;
 
             if (!Vdp2FetchPixel(info, x, y, &color, &dot, ram, charaddr, paladdr,color_ram))
                goto transparent;
@@ -2202,7 +2372,30 @@ transparent:
       }
       output_y++;
    }    
-   VidsoftKeepDrawn(info, ram);
+   if (last)
+   {
+      if (vidsoft_band_y0 >= 0)
+         VidsoftKeepDrawnLater(info, ram);   /* a band worker: once every band is drawn */
+      else
+         VidsoftKeepDrawn(info, ram);
+   }
+}
+
+static void FASTCALL Vdp2DrawScroll(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+{
+   int y0 = -1, y1, last;
+   if (vidsoft_band_y0 < 0 && VidsoftBandTest() <= 0)
+   {
+      Vdp2DrawScrollBand(info, lines, regs, ram, color_ram, cell_data, 0, vdp2height, 1);
+      return;
+   }
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+   {
+      vdp2draw_struct band = *info;
+      Vdp2DrawScrollBand(&band, lines, regs, ram, color_ram, cell_data, y0, y1, last);
+      if (last)
+         *info = band;   /* the state the whole frame leaves */
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2301,7 +2494,7 @@ struct RotCoefLine
 
 /* One line of the coefficient loop of Vdp2DrawRotationFP(), for one colour
  * format (not hi-res). Same steps and results as the generic loop, with the
- * per-line terms hoisted (A*xmul + B*ymul + C, and dX*i kept as a running
+ * per-line terms hoisted (A*xmul + B*ymul + C*zmul, and dX*i kept as a running
  * sum, which is the same value modulo 2^32), the coefficient read, tile
  * lookup and pixel fetch inlined, and the pixel written straight into the
  * Titan line, claimed once, instead of through Rbg0PutPixel(). */
@@ -2364,8 +2557,14 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
             info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
          switch(p2->screenover) {
-            case 0:
             case 1:
+               if (!info->isbitmap && ((x > L->sinfo2->xmask) || (y > L->sinfo2->ymask)))
+               {
+                  Vdp2RotOverCell(info, p2, L->sinfo2, L->regs, &x, &y);
+                  break;
+               }
+               /* fall through */
+            case 0:
                x &= L->sinfo2->xmask;
                y &= L->sinfo2->ymask;
                break;
@@ -2373,7 +2572,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
                if ((x > L->sinfo2->xmask) || (y > L->sinfo2->ymask)) continue;
                break;
             case 3:
-               if ((x > 512) || (y > 512)) continue;
+               if ((x > 511) || (y > 511)) continue;
          }
 
          if (!info->isbitmap)
@@ -2388,8 +2587,14 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
             info->charaddr = info->bmcharaddr[info->rotatenum];
 
          switch(p->screenover) {
-            case 0:
             case 1:
+               if (!info->isbitmap && ((x > L->sinfo->xmask) || (y > L->sinfo->ymask)))
+               {
+                  Vdp2RotOverCell(info, p, L->sinfo, L->regs, &x, &y);
+                  break;
+               }
+               /* fall through */
+            case 0:
                x &= L->sinfo->xmask;
                y &= L->sinfo->ymask;
                break;
@@ -2397,7 +2602,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
                if ((x > L->sinfo->xmask) || (y > L->sinfo->ymask)) continue;
                break;
             case 3:
-               if ((x > 512) || (y > 512)) continue;
+               if ((x > 511) || (y > 511)) continue;
          }
 
          if (!info->isbitmap)
@@ -2506,7 +2711,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
 
       x = touint(mulfixed(kx, (fixed32)cx) + Xp);
       y = touint(mulfixed(ky, (fixed32)cy) + Yp);
-      if (over <= 1)
+      if (over == 0)
       {
          x &= xmask;
          y &= ymask;
@@ -2515,8 +2720,17 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
       {
          if ((x > xmask) || (y > ymask)) continue;
       }
-      else if ((x > 512) || (y > 512))
-         continue;
+      else if (over == 3)
+      {
+         if ((x > 511) || (y > 511)) continue;
+      }
+      else if (!BM && ((x > xmask) || (y > ymask)))
+         Vdp2RotOverCell(info, q, qs, regs, &x, &y);
+      else
+      {
+         x &= xmask;
+         y &= ymask;
+      }
 
       if (!BM)
          Vdp2MapCalcXYFast(info, &x, &y, qs, regs, ram);
@@ -2539,7 +2753,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
          else if (CN == 2)
          {
             dot = T1ReadWord(ram, ((charaddr + ((y * cellw) + x) * 2) & 0x7FFFF));
-            if ((dot == 0) && transparent) continue;
+            if (!(dot & 0x7FF) && transparent) continue;
             color = Vdp2ColorRamGetColorCMI(colormode, coloroffset + dot, color_ram);
          }
          else if (CN == 3)
@@ -2695,7 +2909,8 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    int claimed = 0;
    struct RotLeanTile t;
    u32 ax = (u32)Xs + (u32)p->Xp, ay = (u32)Ys + (u32)p->Yp;
-   int old = sinfo->oldcellcheck;
+   /* the tile values in info are this cache's last lookup's, or none are */
+   int old = info->tilesrc == sinfo ? sinfo->oldcellcheck : -1;
    int i = 0;
 
    Vdp2RotLeanTileVals(info, ram, &t);
@@ -2755,10 +2970,15 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    }
 }
 
-static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+/* Draws the display lines [band_y0, band_y1) of a rotation screen, the earlier lines walked for
+   what they carry (the start coordinates, the coefficient table row, the line colour table
+   address, the line window addresses) and not drawn; as Vdp2DrawScrollBand. parameter is
+   rewritten as coefficients are read: each band starts from a copy of the frame's */
+static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
+                                            int band_y0, int band_y1, int last)
 {
    int i, j;
-   u8 *const winbuf = vidsoft_win_buf[info->titan_which_layer][0], *const rpbuf = vidsoft_win_buf[info->titan_which_layer][1];
+   u8 *const winbuf = vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][0], *const rpbuf = vidsoft_win_buf[vidsoft_slot][info->titan_which_layer][1];
    const u8 *wintab = NULL, *rptab = NULL;
    int x, y;
    screeninfo_struct sinfo;
@@ -2777,45 +2997,61 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
    if (!p->coefenab)
    {
-      fixed32 xmul, ymul, C, F;
+      fixed32 xmul, ymul, zmul;
 
       // Since coefficients aren't being used, we can simplify the drawing process
-      if (IsScreenRotatedFP(p))
+      // (as a scroll screen, which repeats: only where the display area does, or is never left)
+      if (IsScreenRotatedFP(p) && (p->screenover == 0 || Vdp2RotStaysInside(info, p, &sinfo, regs)))
       {
-         // No rotation
-         info->x = touint(mulfixed(p->kx, (p->Xst - p->Px)) + p->Px + p->Mx);
-         info->y = touint(mulfixed(p->ky, (p->Yst - p->Py)) + p->Py + p->My);
+         // No rotation: the start with its fraction, the coefficients the steps
+         const fixed32 xs = mulfixed(p->kx, (p->Xst - p->Px)) + p->Px + p->Mx;
+         const fixed32 ys = mulfixed(p->ky, (p->Yst - p->Py)) + p->Py + p->My;
+         const int fracbits = info->titan_which_layer == TITAN_RBG0 ? 0 : 8;
+         info->x = touint(xs);
+         info->y = touint(ys);
+         info->xfrac = decipart(xs) >> fracbits;
+         info->yfrac = decipart(ys) >> fracbits;
          info->coordincx = tofloat(p->kx);
          info->coordincy = tofloat(p->ky);
       }
       else
       {
-         GenerateRotatedVarFP(p, &xmul, &ymul, &C, &F);
+         GenerateRotatedVarFP(p, &xmul, &ymul, &zmul);
 
          // Do simple rotation
          CalculateRotationValuesFP(p);
 
          SetupScreenVars(info, &sinfo, info->PlaneAddr, regs);
 
-         for (j = 0; j < vdp2height; j++)
+         for (j = 0; j < vdp2height && j < band_y1; j++)
          {
             info->LoadLineParams(info, &sinfo, j, lines);
             ReadLineWindowClip(info->islinewindow, clip, &linewnd0addr, &linewnd1addr, ram, regs);
+            if (j < band_y0)
+            {
+               /* another band's line */
+               xmul += p->deltaXst;
+               ymul += p->deltaYst;
+               continue;
+            }
             wintab = (info->wctl & 0x2a) && rbg0width <= 1024 ? VidsoftWinTable(info->wctl, clip, j, rbg0width, winbuf) : NULL;
 
+            /* (the lean line knows no screen-over mode: for a line that never leaves the area) */
             if (!vdp2_x_hires && !info->isbitmap && info->colornumber == 1 && info->patternwh == 1 && info->cellw == 8 &&
                 p->kx == tofixed(1) && p->ky == tofixed(1) && (info->wctl & 0xaa) == 0 && info->specialcolormode <= 1 &&
-                info->PostPixelFetchCalc == &DoNothing && Vdp2Internal.ColorMode == vidsoft_pal_mode && color_ram == vidsoft_pal_src)
-               Vdp2RotLeanLine(info, p, &sinfo, mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C,
-                  mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F, regs, ram, j);
+                info->PostPixelFetchCalc == &DoNothing && Vdp2Internal.ColorMode == vidsoft_pal_mode && color_ram == vidsoft_pal_src &&
+                (p->screenover == 0 || Vdp2RotLineInside(p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
+                                                         Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul))))
+               Vdp2RotLeanLine(info, p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
+                  Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul), regs, ram, j);
             /* The coefficient loop's per-line loops give the same pixels:
              * their running dX sum is mulfixed(dX, tofixed(i)) modulo 2^32,
-             * and with screen-over 0/1 they mask the position as this loop
-             * does. They take the priority once per line, so not with
+             * and they test the position against the display area as this
+             * loop does. They take the priority once per line, so not with
              * special priority mode 1 (a priority bit per tile). */
-            else if (!vdp2_x_hires && p->screenover <= 1 && info->colornumber <= 4 && info->priority != 0 && info->specialprimode != 1)
+            else if (!vdp2_x_hires && info->colornumber <= 4 && info->priority != 0 && info->specialprimode != 1)
                vdp2_rot_kline[info->isbitmap ? 1 : 0][info->colornumber](info, p, &sinfo,
-                  mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C, mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F,
+                  Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul), Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul),
                   regs, ram, color_ram, wintab, clip, j);
             else
             for (i = 0; i < rbg0width; i++)
@@ -2825,14 +3061,16 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
                if (!WIN_AT(wintab, info->wctl, clip, i, j))
                   continue;
 
-               x = GenerateRotatedXPosFP(p, i, xmul, ymul, C) & sinfo.xmask;
-               y = GenerateRotatedYPosFP(p, i, xmul, ymul, F) & sinfo.ymask;
+               x = GenerateRotatedXPosFP(p, i, xmul, ymul, zmul);
+               y = GenerateRotatedYPosFP(p, i, xmul, ymul, zmul);
+               if (!Vdp2RotArea(info, p, &sinfo, regs, &x, &y))
+                  continue;
 
                // Convert coordinates into graphics
                if (!info->isbitmap)
                {
                   // Tile
-                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram,0);
+                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram);
                }
  
                // Fetch pixel
@@ -2852,13 +3090,13 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
    }
    else
    {
-      fixed32 xmul, ymul, C, F;
+      fixed32 xmul, ymul, zmul;
       u32 coefx, coefy;
       u32 rcoefx, rcoefy;
-      u32 lineAddr, lineColor, lineInc;
+      u32 lineAddr = 0, lineColor, lineInc = 0;   /* set and read only with a line screen */
       u16 lineColorAddr;
 
-      fixed32 xmul2, ymul2, C2, F2;
+      fixed32 xmul2 = 0, ymul2 = 0, zmul2 = 0;   /* set and read only with a second parameter */
       u32 coefx2, coefy2;
       u32 rcoefx2, rcoefy2;
       screeninfo_struct sinfo2;
@@ -2870,7 +3108,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
       int dotlc_en = 0, dotlc_en2 = 0;
       u32 dotlc_word = 0, dotlc_last = 0xFFFFFFFF, dotlc_color = 0;
       int isrplinewindow = 0;
-      u32 rplinewnd0addr, rplinewnd1addr;
+      u32 rplinewnd0addr = 0, rplinewnd1addr = 0;   /* set and read only with a rotation parameter window */
 
       if ((regs->RPMD & 3) == 2)
          p2 = &parameter[1 - info->rotatenum];
@@ -2883,7 +3121,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
          p2 = &parameter[1 - info->rotatenum];
       }
 
-      GenerateRotatedVarFP(p, &xmul, &ymul, &C, &F);
+      GenerateRotatedVarFP(p, &xmul, &ymul, &zmul);
 
       // Rotation using Coefficient Tables(now this stuff just gets wacky. It
       // has to be done in software, no exceptions)
@@ -2891,16 +3129,19 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
       SetupScreenVars(info, &sinfo, p->PlaneAddr, regs);
       coefx = coefy = 0;
-      rcoefx = rcoefy = 0;
+      rcoefx = 0;
+      /* the table's start has a fraction too: the lines' steps add to it */
+      rcoefy = p->coefenab ? decipart(p->KAst) : 0;
 
       if (p2 != NULL)
       {
          Vdp2ReadRotationTableFP(1 - info->rotatenum, p2, regs, ram);
-         GenerateRotatedVarFP(p2, &xmul2, &ymul2, &C2, &F2);
+         GenerateRotatedVarFP(p2, &xmul2, &ymul2, &zmul2);
          CalculateRotationValuesFP(p2);
          SetupScreenVars(info, &sinfo2, p2->PlaneAddr, regs);
          coefx2 = coefy2 = 0;
-         rcoefx2 = rcoefy2 = 0;
+         rcoefx2 = 0;
+         rcoefy2 = p2->coefenab ? decipart(p2->KAst) : 0;
       }
 
       if (Rbg0CheckRam(regs))//sonic r / all star baseball 97
@@ -2946,7 +3187,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
          }
       }
 
-      for (j = 0; j < rbg0height; j++)
+      for (j = 0; j < rbg0height && j < band_y1; j++)
       {
          if (p->deltaKAx == 0)
          {
@@ -2973,7 +3214,8 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             lineColorAddr = (T1ReadWord(ram, lineAddr) & 0x780) | p->linescreen;
             lineColor = Vdp2ColorRamGetColor(lineColorAddr, color_ram);
             lineAddr += lineInc;
-            TitanPutLineHLine(info->linescreen, j, COLSAT2YAB32(0x3F, lineColor));
+            if (j >= band_y0)
+               TitanPutLineHLine(info->linescreen, j, COLSAT2YAB32(0x3F, lineColor));
          }
 
          info->LoadLineParams(info, &sinfo, j, lines);
@@ -2981,6 +3223,10 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
          if (userpwindow)
             ReadLineWindowClip(isrplinewindow, rpwindow, &rplinewnd0addr, &rplinewnd1addr, ram, regs);
+
+         /* another band's line */
+         if (j < band_y0)
+            goto rot_next_line;
 
          wintab = (info->wctl & 0x2a) && rbg0width <= 1024 ? VidsoftWinTable(info->wctl, clip, j, rbg0width, winbuf) : NULL;
          rptab = userpwindow && rbg0width <= 1024 ? VidsoftWinTable(regs->WCTLD, rpwindow, j, rbg0width, rpbuf) : NULL;
@@ -3001,12 +3247,12 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             if (userpwindow ? rptab[0] : !p->msb)
             {
                if (!p->msb)
-                  hr(info, p, &sinfo, mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C,
-                     mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F, regs, ram, color_ram, wintab, clip, j);
+                  hr(info, p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
+                     Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul), regs, ram, color_ram, wintab, clip, j);
             }
             else if (p2 != NULL && !(p2->coefenab && p2->msb))
-               hr(info, p2, &sinfo2, mulfixed(p2->A, xmul2) + mulfixed(p2->B, ymul2) + C2,
-                  mulfixed(p2->D, xmul2) + mulfixed(p2->E, ymul2) + F2, regs, ram, color_ram, wintab, clip, j);
+               hr(info, p2, &sinfo2, Vdp2RotSum(p2->A, xmul2, p2->B, ymul2, p2->C, zmul2),
+                  Vdp2RotSum(p2->D, xmul2, p2->E, ymul2, p2->F, zmul2), regs, ram, color_ram, wintab, clip, j);
          }
          else if (!vdp2_x_hires)
          {
@@ -3015,15 +3261,17 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             L.regs = regs; L.ram = ram; L.color_ram = color_ram;
             L.clip = clip; L.rpwindow = rpwindow; L.userpwindow = userpwindow;
             L.wintab = wintab; L.rptab = rptab;
-            L.Xsp = mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C;
-            L.Ysp = mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F;
+            L.Xsp = Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul);
+            L.Ysp = Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul);
+            L.Xsp2 = L.Ysp2 = 0;
+            L.coefy2 = L.rcoefy2 = 0;
             if (p2 != NULL)
             {
-               L.Xsp2 = mulfixed(p2->A, xmul2) + mulfixed(p2->B, ymul2) + C2;
-               L.Ysp2 = mulfixed(p2->D, xmul2) + mulfixed(p2->E, ymul2) + F2;
+               L.Xsp2 = Vdp2RotSum(p2->A, xmul2, p2->B, ymul2, p2->C, zmul2);
+               L.Ysp2 = Vdp2RotSum(p2->D, xmul2, p2->E, ymul2, p2->F, zmul2);
+               L.coefy2 = coefy2; L.rcoefy2 = rcoefy2;
             }
             L.coefy = coefy; L.rcoefy = rcoefy;
-            if (p2 != NULL) { L.coefy2 = coefy2; L.rcoefy2 = rcoefy2; }
             L.dotlc = dotlc; L.dotlc_en = dotlc_en; L.dotlc_en2 = dotlc_en2;
             L.dotlc_word = dotlc_word; L.dotlc_last = dotlc_last; L.dotlc_color = dotlc_color;
             L.j = j;
@@ -3093,65 +3341,37 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
             {
                if ((p2 == NULL) || (p2->coefenab && p2->msb)) continue;
 
-               x = GenerateRotatedXPosFP(p2, i, xmul2, ymul2, C2);
-               y = GenerateRotatedYPosFP(p2, i, xmul2, ymul2, F2);
+               x = GenerateRotatedXPosFP(p2, i, xmul2, ymul2, zmul2);
+               y = GenerateRotatedYPosFP(p2, i, xmul2, ymul2, zmul2);
                if (info->isbitmap)
                   info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
-               switch(p2->screenover) {
-                  case 0:
-                     x &= sinfo2.xmask;
-                     y &= sinfo2.ymask;
-                     break;
-                  case 1:
-                     VDP2LOG("Screen-over mode 1 not implemented");
-                     x &= sinfo2.xmask;
-                     y &= sinfo2.ymask;
-                     break;
-                  case 2:
-                     if ((x > sinfo2.xmask) || (y > sinfo2.ymask)) continue;
-                     break;
-                  case 3:
-                     if ((x > 512) || (y > 512)) continue;
-               }
+               if (!Vdp2RotArea(info, p2, &sinfo2, regs, &x, &y))
+                  continue;
 
                // Convert coordinates into graphics
                if (!info->isbitmap)
                {
                   // Tile
-                  Vdp2MapCalcXY(info, &x, &y, &sinfo2, regs, ram, 0);
+                  Vdp2MapCalcXY(info, &x, &y, &sinfo2, regs, ram);
                }
             }
             else if (p->msb) continue;
             else
             {
-               x = GenerateRotatedXPosFP(p, i, xmul, ymul, C);
-               y = GenerateRotatedYPosFP(p, i, xmul, ymul, F);
+               x = GenerateRotatedXPosFP(p, i, xmul, ymul, zmul);
+               y = GenerateRotatedYPosFP(p, i, xmul, ymul, zmul);
                if (p2 != NULL && info->isbitmap)
                   info->charaddr = info->bmcharaddr[info->rotatenum];
 
-               switch(p->screenover) {
-                  case 0:
-                     x &= sinfo.xmask;
-                     y &= sinfo.ymask;
-                     break;
-                  case 1:
-                     VDP2LOG("Screen-over mode 1 not implemented");
-                     x &= sinfo.xmask;
-                     y &= sinfo.ymask;
-                     break;
-                  case 2:
-                     if ((x > sinfo.xmask) || (y > sinfo.ymask)) continue;
-                     break;
-                  case 3:
-                     if ((x > 512) || (y > 512)) continue;
-               }
+               if (!Vdp2RotArea(info, p, &sinfo, regs, &x, &y))
+                  continue;
 
                // Convert coordinates into graphics
                if (!info->isbitmap)
                {
                   // Tile
-                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram, 0);
+                  Vdp2MapCalcXY(info, &x, &y, &sinfo, regs, ram);
                }
             }
 
@@ -3181,6 +3401,7 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
 
             Rbg0PutPixel(info, color, dot, i, j);
          }
+      rot_next_line:
          xmul += p->deltaXst;
          ymul += p->deltaYst;
          coefx = 0;
@@ -3204,20 +3425,53 @@ static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparam
       return;
    }
 
-   Vdp2DrawScroll(info, lines, regs, ram, color_ram, cell_data);
+   Vdp2DrawScrollBand(info, lines, regs, ram, color_ram, cell_data, band_y0, band_y1, last);
+}
+
+static void FASTCALL Vdp2DrawRotationFP(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+{
+   int y0 = -1, y1, h, last;
+   if (vidsoft_band_y0 < 0 && VidsoftBandTest() <= 0)
+   {
+      Vdp2DrawRotationFPBand(info, parameter, lines, regs, ram, color_ram, cell_data, 0, INT_MAX, 1);
+      return;
+   }
+   h = vdp2height > rbg0height ? vdp2height : rbg0height;
+   while (VidsoftNextBand(h, &y0, &y1, &last))
+   {
+      vdp2draw_struct band = *info;
+      vdp2rotationparameterfp_struct bandp[2];
+      bandp[0] = parameter[0];
+      bandp[1] = parameter[1];
+      /* interlaced, the layer's lines are a field's (compositing reads row
+         y / 2 for display line y): the band's rows are half its lines */
+      const int r0 = vdp2_interlace ? y0 / 2 : y0;
+      const int r1 = last ? INT_MAX : vdp2_interlace ? y1 / 2 : y1;
+      Vdp2DrawRotationFPBand(&band, bandp, lines, regs, ram, color_ram, cell_data, r0, r1, last);
+      if (last)
+      {
+         /* the state the whole frame leaves (VidsoftKeepRotDrawn and the caller read it) */
+         *info = band;
+         parameter[0] = bandp[0];
+         parameter[1] = bandp[1];
+      }
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void Vdp2DrawBackScreen(void)
+/* The back screen's display lines [y0, y1) */
+static void Vdp2DrawBackScreenBand(int y0, int y1)
 {
    int i, j;
+   if (y1 > vdp2height)
+      y1 = vdp2height;
 
    // Only draw black if TVMD's DISP and BDCLMD bits are cleared
-   if ((Vdp2Regs->TVMD & 0x8000) == 0 && (Vdp2Regs->TVMD & 0x100) == 0)
+   if ((vidsoft_render_regs.TVMD & 0x8000) == 0 && (vidsoft_render_regs.TVMD & 0x100) == 0)
    {
       // Draw Black
-      for (j = 0; j < vdp2height; j++)
+      for (j = y0; j < y1; j++)
          TitanPutBackHLine(j, COLSAT2YAB32(0x3F, 0));
    }
    else
@@ -3226,23 +3480,26 @@ static void Vdp2DrawBackScreen(void)
       u32 scrAddr;
       u16 dot;
       vdp2draw_struct info = { 0 };
+      /* its ratio, for the screen over it when the ratios are the second screen's */
+      const int alpha = (vidsoft_render_regs.CCCTL & 0x200) ? ((~(vidsoft_render_regs.CCRLB >> 8) & 0x1F) << 1) + 1 : 0x3F;
 
-      ReadVdp2ColorOffset(Vdp2Regs, &info, (1 << 5), 0);
+      ReadVdp2ColorOffset(&vidsoft_render_regs, &info, (1 << 5), 0);
 
-      if (Vdp2Regs->VRSIZE & 0x8000)
-         scrAddr = (((Vdp2Regs->BKTAU & 0x7) << 16) | Vdp2Regs->BKTAL) * 2;
+      if (vidsoft_render_regs.VRSIZE & 0x8000)
+         scrAddr = (((vidsoft_render_regs.BKTAU & 0x7) << 16) | vidsoft_render_regs.BKTAL) * 2;
       else
-         scrAddr = (((Vdp2Regs->BKTAU & 0x3) << 16) | Vdp2Regs->BKTAL) * 2;
+         scrAddr = (((vidsoft_render_regs.BKTAU & 0x3) << 16) | vidsoft_render_regs.BKTAL) * 2;
 
-      if (Vdp2Regs->BKTAU & 0x8000)
+      if (vidsoft_render_regs.BKTAU & 0x8000)
       {
          // Per Line
-         for (i = 0; i < vdp2height; i++)
+         scrAddr += 2 * y0;
+         for (i = y0; i < y1; i++)
          {
             dot = T1ReadWord(Vdp2Ram, scrAddr);
             scrAddr += 2;
 
-            TitanPutBackHLine(i, info.PostPixelFetchCalc(&info, COLSAT2YAB16(0x3f, dot)));
+            TitanPutBackHLine(i, info.PostPixelFetchCalc(&info, COLSAT2YAB16(alpha, dot)));
          }
       }
       else
@@ -3250,15 +3507,16 @@ static void Vdp2DrawBackScreen(void)
          // Single Color
          dot = T1ReadWord(Vdp2Ram, scrAddr);
 
-         for (j = 0; j < vdp2height; j++)
-            TitanPutBackHLine(j, info.PostPixelFetchCalc(&info, COLSAT2YAB16(0x3f, dot)));
+         for (j = y0; j < y1; j++)
+            TitanPutBackHLine(j, info.PostPixelFetchCalc(&info, COLSAT2YAB16(alpha, dot)));
       }
    }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void Vdp2DrawLineScreen(void)
+/* The line screen's display lines [y0, y1) */
+static void Vdp2DrawLineScreenBand(int y0, int y1)
 {
    u32 scrAddr;
    u16 color;
@@ -3267,20 +3525,24 @@ static void Vdp2DrawLineScreen(void)
 	int alpha;
 
    /* no need to go further if no screen is using the line screen */
-   if (Vdp2Regs->LNCLEN == 0)
+   if (vidsoft_render_regs.LNCLEN == 0)
       return;
 
-   if (Vdp2Regs->VRSIZE & 0x8000)
-      scrAddr = (Vdp2Regs->LCTA.all & 0x7FFFF) << 1;
+   if (vidsoft_render_regs.VRSIZE & 0x8000)
+      scrAddr = (vidsoft_render_regs.LCTA.all & 0x7FFFF) << 1;
    else
-      scrAddr = (Vdp2Regs->LCTA.all & 0x3FFFF) << 1;
+      scrAddr = (vidsoft_render_regs.LCTA.all & 0x3FFFF) << 1;
 
-   alpha = (Vdp2Regs->CCRLB & 0x1f) << 1;
+   /* its ratio, used when the ratios are the second screen's: stored as a layer's */
+   alpha = ((~vidsoft_render_regs.CCRLB & 0x1f) << 1) + 1;
+   if (y1 > vdp2height)
+      y1 = vdp2height;
 
-   if (Vdp2Regs->LCTA.part.U & 0x8000)
+   if (vidsoft_render_regs.LCTA.part.U & 0x8000)
    {
       /* per line */
-      for (i = 0; i < vdp2height; i++)
+      scrAddr += 2 * y0;
+      for (i = y0; i < y1; i++)
       {
          color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
          dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
@@ -3294,9 +3556,23 @@ static void Vdp2DrawLineScreen(void)
       /* single color, implemented but not tested... */
       color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
       dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
-      for (i = 0; i < vdp2height; i++)
+      for (i = y0; i < y1; i++)
          TitanPutLineHLine(1, i, COLSAT2YAB32(alpha, dot));
    }
+}
+
+static void Vdp2DrawBackScreen(void)
+{
+   int y0 = -1, y1, last;
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      Vdp2DrawBackScreenBand(y0, y1);
+}
+
+static void Vdp2DrawLineScreen(void)
+{
+   int y0 = -1, y1, last;
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      Vdp2DrawLineScreenBand(y0, y1);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -3419,6 +3695,8 @@ static void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
          info.x = regs->SCXIN0 & 0x7FF;
          info.y = regs->SCYIN0 & 0x7FF;
+         info.xfrac = regs->SCXDN0 >> 8;
+         info.yfrac = regs->SCYDN0 >> 8;
 
          info.charaddr = (regs->MPOFN & 0x7) * 0x20000;
          info.paladdr = (regs->BMPNA & 0x7) << 8;
@@ -3435,6 +3713,8 @@ static void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
          info.x = regs->SCXIN0 & 0x7FF;
          info.y = regs->SCYIN0 & 0x7FF;
+         info.xfrac = regs->SCXDN0 >> 8;
+         info.yfrac = regs->SCYDN0 >> 8;
          ReadPatternData(&info, regs->PNCN0, regs->CHCTLA & 0x1);
       }
 
@@ -3540,6 +3820,8 @@ static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
       info.x = regs->SCXIN1 & 0x7FF;
       info.y = regs->SCYIN1 & 0x7FF;
+      info.xfrac = regs->SCXDN1 >> 8;
+      info.yfrac = regs->SCYDN1 >> 8;
 
       info.charaddr = ((regs->MPOFN & 0x70) >> 4) * 0x20000;
       info.paladdr = regs->BMPNA & 0x700;
@@ -3555,6 +3837,8 @@ static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
       info.x = regs->SCXIN1 & 0x7FF;
       info.y = regs->SCYIN1 & 0x7FF;
+      info.xfrac = regs->SCXDN1 >> 8;
+      info.yfrac = regs->SCYDN1 >> 8;
 
       ReadPatternData(&info, regs->PNCN1, regs->CHCTLA & 0x100);
    }
@@ -3648,7 +3932,8 @@ static void Vdp2DrawNBG2(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    info.mapwh = 2;
 
    ReadPlaneSize(&info, regs->PLSZ >> 4);
-   info.x = regs->SCXN2 & 0x7FF;
+   /* shown a cell late (Vdp2CellDelay): the whole layer a cell to the right */
+   info.x = (regs->SCXN2 & 0x7FF) - 8 * bad_cycle_setting[TITAN_NBG2];
    info.y = regs->SCYN2 & 0x7FF;
    ReadPatternData(&info, regs->PNCN2, regs->CHCTLB & 0x1);
     
@@ -3727,7 +4012,7 @@ static void Vdp2DrawNBG3(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    info.mapwh = 2;
 
    ReadPlaneSize(&info, regs->PLSZ >> 6);
-   info.x = regs->SCXN3 & 0x7FF;
+   info.x = (regs->SCXN3 & 0x7FF) - 8 * bad_cycle_setting[TITAN_NBG3];
    info.y = regs->SCYN3 & 0x7FF;
    ReadPatternData(&info, regs->PNCN3, regs->CHCTLB & 0x10);
 
@@ -3891,7 +4176,11 @@ static void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    info.LoadLineParams = (void(*)(void *, void*, int, Vdp2*)) LoadLineParamsRBG0;
 
    Vdp2DrawRotationFP(&info, parameter, lines, regs, ram, color_ram, cell_data);
-   VidsoftKeepRotDrawn(&info, ram);
+   /* in band-major order, once every band is drawn: it records every row */
+   if (vidsoft_band_y0 < 0)
+      VidsoftKeepRotDrawn(&info, ram);
+   else if (vidsoft_band_y1 >= (vdp2height > rbg0height ? vdp2height : rbg0height))
+      VidsoftKeepRotDrawnLater(&info, ram);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -3947,7 +4236,7 @@ struct {
 #define DECLARE_THREAD(NAME, LAYER, FUNC) \
 void NAME(void * data) \
 { \
-   for (;;) \
+   while (!YabThreadQuitting()) \
    { \
       if (YabFlagGet(vidsoft_thread_context.need_draw[LAYER])) \
       { \
@@ -3989,7 +4278,7 @@ static u64 VidsoftThreadCpuNs(void)
 
 void VidsoftVdp1Thread(void* data)
 {
-   for (;;)
+   while (!YabThreadQuitting())
    {
       if (YabFlagGet(vidsoft_vdp1_thread_context.need_draw))
       {
@@ -4011,7 +4300,7 @@ void VidsoftVdp1Thread(void* data)
 
 void VidsoftVdp1SplitThread(void* data)
 {
-   for (;;)
+   while (!YabThreadQuitting())
    {
       if (YabFlagGet(vidsoft_vdp1b_context.need_draw))
       {
@@ -4061,7 +4350,7 @@ void VIDSoftSetVdp1ThreadEnable(int b)
 
 void VidsoftSpriteThread(void * data)
 {
-   for (;;)
+   while (!YabThreadQuitting())
    {
       if (YabFlagGet(vidsoft_thread_context.need_draw[TITAN_SPRITE]))
       {
@@ -4120,11 +4409,6 @@ int VIDSoftInit(void)
    rbg0width = vdp2width = 320;
    vdp2height = 224;
 
-#ifdef USE_OPENGL
-   if (VideoUseGL)
-      if (VIDSoftSetupGL() != 0)
-         return -1;
-#endif
 
    for (i = 0; i < 6; i++)
    {
@@ -4145,6 +4429,15 @@ int VIDSoftInit(void)
    YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG2, VidsoftNbg2Thread, 0);
    YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG3, VidsoftNbg3Thread, 0);
    YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_SPRITE, VidsoftSpriteThread, 0);
+   if (VidsoftBandWorkers() > 0)
+   {
+      void VidsoftBandThread0(void *), VidsoftBandThread1(void *), VidsoftBandThread2(void *);
+      YabThreadStart(YAB_THREAD_VIDSOFT_BAND_0, VidsoftBandThread0, 0);
+      if (VidsoftBandWorkers() > 1)
+         YabThreadStart(YAB_THREAD_VIDSOFT_BAND_1, VidsoftBandThread1, 0);
+      if (VidsoftBandWorkers() > 2)
+         YabThreadStart(YAB_THREAD_VIDSOFT_BAND_2, VidsoftBandThread2, 0);
+   }
 
    return 0;
 }
@@ -4160,112 +4453,6 @@ void VIDSoftSetBilinear(int b)
 
 int VIDSoftSetupGL(void)
 {
-#ifdef USE_OPENGL
-   GLint status;
-   GLint texAttrib;
-   GLint posAttrib;
-
-   // Shader sources
-   const GLchar* vshader_src =
-      "#version 330 core\n"
-      "in vec2 position;"
-      "in vec2 texcoord;"
-      "out vec2 outcoord;"
-      "void main() {"
-      "   outcoord = texcoord;"
-      "   gl_Position = vec4(position, 0.0, 1.0);"
-      "}";
-
-   const GLchar* fshader_src =
-      "#version 330 core\n"
-      "in vec2 outcoord;"
-      "out vec4 fragcolor;"
-      "uniform sampler2D sattex;"
-      "void main() {"
-      "   fragcolor = texture(sattex, outcoord);"
-      "}";
-
-   const float vertices[16] = {
-      -1.0f, -1.0f, // Vertex 1 (X, Y)
-      -1.0f, 1.0f,  // Vertex 2 (X, Y)
-      1.0f, -1.0f,  // Vertex 3 (X, Y)
-      1.0f, 1.0f,   // Vertex 4 (X, Y)
-      0.0, 1.0,     // Texture 1 (X, Y)
-      0.0, 0.0,     // Texture 2 (X, Y)
-      1.0, 1.0,     // Texture 3 (X, Y)
-      1.0, 0.0      // Texture 4 (X, Y)
-   };
-
-   outputwidth = vdp2width;
-   outputheight = vdp2height;
-
-   glewInit();
-
-   glGenVertexArrays(1, &vao);
-   glBindVertexArray(vao);
-
-   glGenBuffers(1, &vbo);
-   glBindBuffer(GL_ARRAY_BUFFER, vbo);
-   glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-
-   vshader = glCreateShader(GL_VERTEX_SHADER);
-   glShaderSource(vshader, 1, &vshader_src, NULL);
-   glCompileShader(vshader);
-
-   glGetShaderiv(vshader, GL_COMPILE_STATUS, &status);
-   if (status == GL_FALSE)
-   {
-      YGLLOG("Failed to compile vertex shader\n");
-      return -1;
-   }
-
-   fshader = glCreateShader(GL_FRAGMENT_SHADER);
-   glShaderSource(fshader, 1, &fshader_src, NULL);
-   glCompileShader(fshader);
-
-   glGetShaderiv(fshader, GL_COMPILE_STATUS, &status);
-   if (status == GL_FALSE)
-   {
-      YGLLOG("Failed to compile fragment shader\n");
-      return -1;
-   }
-	
-   gl_shader_prog = glCreateProgram();
-   glAttachShader(gl_shader_prog, vshader);
-   glAttachShader(gl_shader_prog, fshader);
-
-   glLinkProgram(gl_shader_prog);
-
-   glValidateProgram(gl_shader_prog);
-   glGetProgramiv(gl_shader_prog, GL_LINK_STATUS, &status);
-   if (status == GL_FALSE)
-   {
-      YGLLOG("Failed to link shader program\n");
-      return -1;
-   }
-
-   glUseProgram(gl_shader_prog);
-	
-   posAttrib = glGetAttribLocation(gl_shader_prog, "position");
-   glEnableVertexAttribArray(posAttrib);
-   glVertexAttribPointer(posAttrib, 2, GL_FLOAT, GL_FALSE, 0, 0);
-
-   texAttrib = glGetAttribLocation(gl_shader_prog, "texcoord");
-   glEnableVertexAttribArray(texAttrib);
-   glVertexAttribPointer(texAttrib, 2, GL_FLOAT, GL_FALSE, 0, (void*)(8 * sizeof(GLfloat)));
-
-   glGenTextures(1, &gl_texture_id);
-   glActiveTexture(GL_TEXTURE0);
-   glBindTexture(GL_TEXTURE_2D, gl_texture_id);
-
-   if (bilinear) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); }
-   else { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); }
-   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-
-   glViewport(0, 0, outputwidth, outputheight);
-
-   glUniform1i(glGetUniformLocation(gl_shader_prog, "sattex"), 0);
-#endif
    return 0;
 }
 
@@ -4275,8 +4462,24 @@ void VIDSoftDeInit(void)
 {
    // The render threads may still be drawing the last frame into the
    // buffers freed below (e.g. when content is closed right after a frame)
+   VIDSoftCompositeFinish();
    VidsoftWaitForVdp1Thread();
    VidsoftWaitForLayerThreads();
+
+   /* the render threads end: a frontend that unloads the core (RetroArch)
+      left them asleep in code it unmapped; VIDSoftInit starts them again */
+   YabThreadStop(YAB_THREAD_VIDSOFT_VDP1);
+   YabThreadStop(YAB_THREAD_VIDSOFT_VDP1B);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_RBG0);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG0);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG1);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG2);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG3);
+   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_SPRITE);
+   YabThreadStop(YAB_THREAD_VIDSOFT_BAND_0);
+   YabThreadStop(YAB_THREAD_VIDSOFT_BAND_1);
+   YabThreadStop(YAB_THREAD_VIDSOFT_BAND_2);
+   TitanStopThreads();
 
    if (getenv("YAB_VDP1_STATS"))
    {
@@ -4301,17 +4504,6 @@ void VIDSoftDeInit(void)
    if (vdp1framebuffer[1])
       free(vdp1framebuffer[1]);
    vdp1framebuffer[1] = NULL;
-#ifdef USE_OPENGL
-   if (VideoUseGL)
-   {
-      if (gl_texture_id) { glDeleteTextures(1, &gl_texture_id); }
-      if (gl_shader_prog) { glDeleteProgram(gl_shader_prog); }
-      if (vshader) { glDeleteShader(vshader); }
-      if (fshader) { glDeleteShader(fshader); }
-      if (vao) { glDeleteVertexArrays(1, &vao); }
-      if (vbo) { glDeleteBuffers(1, &vbo); }
-   }
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -4320,16 +4512,6 @@ static int IsFullscreen = 0;
 
 void VIDSoftResize(unsigned int w, unsigned int h, int on)
 {
-#ifdef USE_OPENGL
-   if (VideoUseGL)
-   {
-      IsFullscreen = on;
-      glClear(GL_COLOR_BUFFER_BIT);
-      glViewport(0, 0, w, h);
-      outputwidth = w;
-      outputheight = h;
-   }
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -4433,12 +4615,12 @@ static int Vdp1ListNeedsOneThread(u8 *ram, u32 addr)
          addr += 0x20;
          break;
       case 1:
-         addr = T1ReadWord(ram, addr + 2) * 8;
+         addr = (T1ReadWord(ram, addr + 2) & 0xFFFC) * 8;
          break;
       case 2:
          if (returnAddr == 0xFFFFFFFF)
             returnAddr = addr + 0x20;
-         addr = T1ReadWord(ram, addr + 2) * 8;
+         addr = (T1ReadWord(ram, addr + 2) & 0xFFFC) * 8;
          break;
       case 3:
          if (returnAddr != 0xFFFFFFFF) {
@@ -4449,6 +4631,7 @@ static int Vdp1ListNeedsOneThread(u8 *ram, u32 addr)
             addr += 0x20;
          break;
       }
+      addr &= 0x7FFFF;
       command = T1ReadWord(ram, addr);
       commandCounter++;
    }
@@ -4799,16 +4982,6 @@ static INLINE u16  Vdp1ReadPattern16( u32 base, u32 offset , u8 * ram) {
   return dot;
 }
 
-static INLINE u16  Vdp1ReadPattern64(u32 base, u32 offset, u8 * ram) {
-
-   return T1ReadByte(ram, (base + offset) & 0x7FFFF) & 0x3F;
-}
-
-static INLINE u16  Vdp1ReadPattern128(u32 base, u32 offset, u8 * ram) {
-
-   return T1ReadByte(ram, (base + offset) & 0x7FFFF) & 0x7F;
-}
-
 static INLINE u16  Vdp1ReadPattern256(u32 base, u32 offset, u8 * ram) {
 
    return T1ReadByte(ram, (base + offset) & 0x7FFFF) & 0xFF;
@@ -4861,13 +5034,14 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
 
    characterAddress = cmd->CMDSRCA << 3;
    colorbank = cmd->CMDCOLR;
-	colorlut = (u32)colorbank << 3;
+   /* a colour lookup table sits on a 32-byte boundary: the address's two low bits are not used */
+	colorlut = (u32)(colorbank & 0xFFFC) << 3;
    SPD = ((cmd->CMDPMOD & 0x40) != 0);//show the actual color of transparent pixels if 1 (they won't be drawn transparent)
    endcodesEnabled = ((cmd->CMDPMOD & 0x80) == 0) ? 1 : 0;
    flip = (cmd->CMDCTRL & 0x30) >> 4;
 
-	//4 polygon, 5 polyline or 6 line
-	if(currentShape == 4 || currentShape == 5 || currentShape == 6) {
+	/* 4 polygon, 5 polyline, 6 line, and 7, a polyline too: one colour, no texture */
+	if(currentShape >= 4) {
 		isTextured = 0;
       untexturedColor = cmd->CMDCOLR;
 	}
@@ -4911,30 +5085,23 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
 			currentPixelIsVisible = 0xffff;
 			break;
 		case 0x2://8pp bank (64 color)
-			//is there a hardware bug with endcodes in this color mode?
-			//there are white lines around some characters in scud
-			//using an endcode of 63 eliminates the white lines
-			//but also causes some dropout due to endcodes being triggered that aren't triggered on hardware
-			//the closest thing i can do to match the hardware is make all pixels with color index 63 transparent
-			//this needs more hardware testing
-
-			endcode = 63;
-         currentPixel = Vdp1ReadPattern64(characterAddress + (linenumber*(characterWidth)), currentlineindex, ram);
-			if(isTextured && endcodesEnabled && currentPixel == endcode)
-				currentPixel = 0;
-		//		return 1;
-			if (!((currentPixel == 0) && !SPD)) 
-				currentPixel = (colorbank&0xffc0) | currentPixel;
-			currentPixelIsVisible = 0x3f;
-			break;
 		case 0x3://128 color
-			endcode = 0xff;
-         currentPixel = Vdp1ReadPattern128(characterAddress + (linenumber*characterWidth), currentlineindex, ram);
-			if(isTextured && endcodesEnabled && currentPixel == endcode)
-				return 1;
-			if (!((currentPixel == 0) && !SPD)) 
-				currentPixel = (colorbank&0xff80) | currentPixel;//dead or alive needs colorbank to be masked
-			currentPixelIsVisible = 0x7f;
+			{
+				/* The byte is tested whole: 0 is transparent and 0xFF the end code. The colour is
+				   its low 6 or 7 bits under the colour bank's high bits, so 0x40, 0x80 and 0xC0
+				   are colour 0, drawn, and 0x3F, 0x7F and 0xBF colour 63, not end codes. */
+				const int mask = ((cmd->CMDPMOD >> 3) & 0x7) == 2 ? 0x3f : 0x7f;
+				endcode = 0xff;
+				currentPixel = Vdp1ReadPattern256(characterAddress + (linenumber*characterWidth), currentlineindex, ram);
+				if(isTextured && endcodesEnabled && currentPixel == endcode)
+					return 1;
+				currentPixelIsVisible = mask;
+				if (currentPixel != 0 || SPD)
+				{
+					currentPixel = (colorbank & ~mask) | (currentPixel & mask);//dead or alive needs colorbank to be masked
+					currentPixelIsVisible = 0xffff;
+				}
+			}
 			break;
 		case 0x4://256 color
 			endcode = 0xff;
@@ -4948,7 +5115,7 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
 		case 0x5://16bpp bank
 		case 0x6://prohibited, used by (at least) Beach de Reach and seems to behave like 0x5
 			endcode = 0x7fff;
-         currentPixel = Vdp1ReadPattern64k(characterAddress + (linenumber*characterWidth * 2), currentlineindex, ram);
+         currentPixel = Vdp1ReadPattern64k((characterAddress & ~0xFu) + (linenumber*characterWidth * 2), currentlineindex, ram);
 			if(isTextured && endcodesEnabled && currentPixel == endcode)
 				return 1;
 
@@ -5158,7 +5325,24 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
 				(int)leftColumnColor.b)
 				);
 			break;
-		default:
+		case 6: // gouraud, then half luminance
+		case 7: // gouraud, then half transparent
+			{
+				/* the dot is shaded first; mode 6 halves it, mode 7 averages it with the
+				   framebuffer's dot where that is an RGB one (as modes 2 and 3 do unshaded) */
+				const u16 shaded = COLOR(
+					gouraudAdjust(currentPixel&0x001F, (int)leftColumnColor.r),
+					gouraudAdjust((currentPixel&0x03e0) >> 5, (int)leftColumnColor.g),
+					gouraudAdjust((currentPixel&0x7c00) >> 10, (int)leftColumnColor.b));
+				if ((cmd->CMDPMOD & 0x7) == 6)
+					VDP1W(*(iPix)) = ((shaded & ~0x8421) >> 1) | (1 << 15);
+				else if (*(iPix) & (1 << 15))
+					VDP1W(*(iPix)) = (((*iPix & shaded & 0x7FFF) + (((*iPix ^ shaded) & 0x7BDE) >> 1))) | 0x8000;
+				else
+					VDP1W(*(iPix)) = shaded;
+			}
+			break;
+		default: // 5: gouraud with shadow
 			VDP1W(*(iPix)) = alphablend16( COLOR((int)leftColumnColor.r,(int)leftColumnColor.g, (int)leftColumnColor.b), currentPixel, (1 << 7) ) | (1 << 15);
 			break;
 		}
@@ -5180,15 +5364,21 @@ static int iterateOverLine(int x1, int y1, int x2, int y2, int greedy, void *dat
 	if(abs(dx) > 999 || abs(dy) > 999)
 		return INT_MAX;
 
-	if (abs(dx) > abs(dy)) {
-		if (ax != ay) dx = -dx;
+	/* The chip's line: the minor axis steps where the line's middle passes, the error term
+	   starting half a step in, not after a whole run (kept doubled, less twice the major
+	   length: the step is where it reaches 0). A line of 45 degrees is x major. Without the
+	   filling points (greedy 0) a line drawn towards lower values of its major axis steps a
+	   hair earlier. */
+	if (abs(dx) >= abs(dy)) {
+		const int inc = 2 * abs(dy), adj = 2 * abs(dx);
+		a = -abs(dx) - 1 + ((!greedy && ax < 0) ? 1 : 0);
 
 		for (; x1 != x2; x1 += ax, i++) {
          if (line_callback && line_callback(x1, y1, i, data, regs, cmd, ram, back_framebuffer) != 0) return i + 1;
 
-			a += dy;
-			if (abs(a) >= abs(dx)) {
-				a -= dx;
+			a += inc;
+			if (a >= 0) {
+				a -= adj;
 				y1 += ay;
 
 				// Make sure we 'fill holes' the same as the Saturn
@@ -5213,14 +5403,15 @@ static int iterateOverLine(int x1, int y1, int x2, int y2, int greedy, void *dat
 			i ++;
 		}
 	} else {
-		if (ax != ay) dy = -dy;
+		const int inc = 2 * abs(dx), adj = 2 * abs(dy);
+		a = -abs(dy) - 1 + ((!greedy && ay < 0) ? 1 : 0);
 
 		for (; y1 != y2; y1 += ay, i++) {
          if (line_callback && line_callback(x1, y1, i, data, regs, cmd, ram, back_framebuffer) != 0) return i + 1;
 
-			a += dx;
-			if (abs(a) >= abs(dy)) {
-				a -= dy;
+			a += inc;
+			if (a >= 0) {
+				a -= adj;
 				x1 += ax;
 
 				if (greedy) {
@@ -5249,7 +5440,7 @@ static int iterateOverLine(int x1, int y1, int x2, int y2, int greedy, void *dat
 
 typedef struct {
 	double linenumber;
-	double texturestep;
+	const u16 *tix;   /* each point's place in the texture row (QuadWalkTex), or NULL */
 	double xredstep;
 	double xgreenstep;
 	double xbluestep;
@@ -5266,7 +5457,7 @@ static int DrawLineCallback(int x, int y, int i, void *data, Vdp1* regs, vdp1cmd
 	leftColumnColor.g += linedata->xgreenstep;
 	leftColumnColor.b += linedata->xbluestep;
 
-	currentStep = (int)i * linedata->texturestep;
+	currentStep = linedata->tix ? linedata->tix[i] : 0;
 	if (getpixel(linedata->linenumber, currentStep, cmd, ram)) {
 		if (currentStep != linedata->previousStep) {
 			linedata->previousStep = currentStep;
@@ -5284,12 +5475,12 @@ static int DrawLineCallback(int x, int y, int i, void *data, Vdp1* regs, vdp1cmd
 }
 
 /* not inlined: drawQuad() only falls back to it for rare modes */
-static __attribute__((noinline)) int DrawLine(int x1, int y1, int x2, int y2, int greedy, double linenumber, double texturestep, double xredstep, double xgreenstep, double xbluestep, Vdp1* regs, vdp1cmd_struct *cmd, u8 * ram, u8* back_framebuffer)
+static __attribute__((noinline)) int DrawLine(int x1, int y1, int x2, int y2, int greedy, double linenumber, const u16 *tix, double xredstep, double xgreenstep, double xbluestep, Vdp1* regs, vdp1cmd_struct *cmd, u8 * ram, u8* back_framebuffer)
 {
 	DrawLineData data;
 
 	data.linenumber = linenumber;
-	data.texturestep = texturestep;
+	data.tix = tix;
 	data.xredstep = xredstep;
 	data.xgreenstep = xgreenstep;
 	data.xbluestep = xbluestep;
@@ -5325,6 +5516,7 @@ typedef struct {
    int user_clip;    /* user clipping: 0 off, 1 inside, 2 outside */
    int fb8;          /* 8-bit framebuffer (putpixel8() instead of putpixel()) */
    int rev;          /* drawn last line first (vidsoftquad.c) */
+   int hss;          /* high speed shrink: the texels it reads, even (0) or odd (1), or -1 without it */
 } Vdp1QuadState;
 
 static int Vdp1QuadSetup(Vdp1QuadState *st, Vdp1 *regs, vdp1cmd_struct *cmd)
@@ -5336,12 +5528,17 @@ static int Vdp1QuadSetup(Vdp1QuadState *st, Vdp1 *regs, vdp1cmd_struct *cmd)
       return 0;
    st->fb8 = vdp1pixelsize != 2;
    st->characterAddress = cmd->CMDSRCA << 3;
+   /* a 16-bit pattern starts on a 16-byte boundary, a colour lookup table on a 32-byte one: the
+      addresses' low bits are not used */
+   if (st->colormode >= 5)
+      st->characterAddress &= ~0xFu;
    st->colorbank = cmd->CMDCOLR;
-   st->colorlut = (u32)st->colorbank << 3;
+   st->colorlut = (u32)(st->colorbank & 0xFFFC) << 3;
    st->SPD = ((cmd->CMDPMOD & 0x40) != 0);
    st->endcodesEnabled = ((cmd->CMDPMOD & 0x80) == 0) ? 1 : 0;
    st->flip = (cmd->CMDCTRL & 0x30) >> 4;
-   st->isTextured = !(shape == 4 || shape == 5 || shape == 6);
+   st->isTextured = shape < 4;
+   st->hss = (st->isTextured && (cmd->CMDPMOD & 0x1000)) ? (regs->FBCR >> 4) & 1 : -1;
    st->untexturedColor = st->isTextured ? 0 : cmd->CMDCOLR;
    st->mesh = cmd->CMDPMOD & 0x0100;
    st->drawmode = cmd->CMDPMOD & 0x7;
@@ -5391,7 +5588,21 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
                     gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                     gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
       break;
-   default:
+   case 6: // gouraud, then half luminance
+   case 7: // gouraud, then half transparent (as putpixel())
+      {
+         const u16 shaded = COLOR(gouraudAdjust(cp & 0x001F, (int)lr),
+                                  gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
+                                  gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
+         if (drawmode == 6)
+            VDP1W(*iPix) = ((shaded & ~0x8421) >> 1) | (1 << 15);
+         else if (*iPix & (1 << 15))
+            VDP1W(*iPix) = (((*iPix & shaded & 0x7FFF) + (((*iPix ^ shaded) & 0x7BDE) >> 1))) | 0x8000;
+         else
+            VDP1W(*iPix) = shaded;
+      }
+      break;
+   default: // 5: gouraud with shadow
       VDP1W(*iPix) = alphablend16(COLOR((int)lr, (int)lg, (int)lb), cp, (1 << 7)) | (1 << 15);
       break;
    }
@@ -5401,6 +5612,11 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
 /* points of the line being drawn, in iterateOverLine() order, packed as
  * (u16)x | y << 16 (both stay within +-2000; QuadWalk() in vidsoftquad.c) */
 static u32 quad_pt_buf[2][2048];
+/* and, of a textured line, each point's place in the texture row (QuadWalkTex()) */
+static u16 quad_tx_buf[2][2048];
+/* the quad's lines' texture steps: worked out again when a line's length differs from the
+   last one's (drawQuad() empties it for each quad) */
+static QuadTexStep quad_tex_step[2];
 
 /* QuadLine and QuadPen: vidsoftquad.h */
 
@@ -5414,7 +5630,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
    int k, cp = pen.cp, vis = pen.vis;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
    int endcodesdetected = 0, previousStep = 123456789;
-   int quot = 0, rem = 0;
 
    for (k = 0; k < L.n; k++)
    {
@@ -5423,18 +5638,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
       u32 idx;
 
       lr += L.xredstep; lg += L.xgreenstep; lb += L.xbluestep;
-      /* currentStep = (int)k * texturestep, see DrawLineQuad() */
-      if (rem == 0 && L.step_r != 0)
-         currentStep = (int)k * L.texturestep;
-      else
-         currentStep = quot;
-      quot += L.step_q;
-      rem += L.step_r;
-      if (rem >= L.linelength)
-      {
-         rem -= L.linelength;
-         quot++;
-      }
+      currentStep = L.tix[k];
       idx = (L.flip & 1) ? (u32)(L.cw - currentStep - 1) : (u32)currentStep;
 
       /* Without end codes the texel only matters if the point is plotted,
@@ -5479,16 +5683,19 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
          vis = 0xffff;
          break;
       case 2:
-         cp = Vdp1ReadPattern64(L.rowaddr, idx, L.ram);
-         if (L.endcodes && cp == 63) cp = 0;
-         if (!((cp == 0) && !L.SPD)) cp = (L.colorbank & 0xffc0) | cp;
-         vis = 0x3f;
-         break;
       case 3:
-         cp = Vdp1ReadPattern128(L.rowaddr, idx, L.ram);
-         if (L.endcodes && cp == 0xff) { endcode = 1; break; }
-         if (!((cp == 0) && !L.SPD)) cp = (L.colorbank & 0xff80) | cp;
-         vis = 0x7f;
+         {
+            /* as getpixel(): the whole byte for transparency and the end code */
+            const int mask = colormode == 2 ? 0x3f : 0x7f;
+            cp = Vdp1ReadPattern256(L.rowaddr, idx, L.ram);
+            if (L.endcodes && cp == 0xff) { endcode = 1; break; }
+            vis = mask;
+            if (cp != 0 || L.SPD)
+            {
+               cp = (L.colorbank & ~mask) | (cp & mask);
+               vis = 0xffff;
+            }
+         }
          break;
       case 4:
          cp = Vdp1ReadPattern256(L.rowaddr, idx, L.ram);
@@ -5571,11 +5778,11 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut;
    const int SPD = Lp->SPD, width = Lp->width, row_lo = Lp->row_lo, row_hi = Lp->row_hi;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength, n = Lp->n;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
+   const int n = Lp->n;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, quot = 0, rem = 0;
+   int cp = pen.cp, k;
 
    for (k = 0; k < n; k++)
    {
@@ -5585,18 +5792,7 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
       u32 idx, dots;
 
       lr += rs; lg += gs; lb += bs;
-      /* currentStep = (int)k * texturestep, see DrawLineQuad() */
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (py < row_lo || py >= row_hi || pos >= 0x20000)
          continue;
@@ -5659,7 +5855,7 @@ static INLINE __attribute__((always_inline)) void QuadLeanRun(const QuadLine *Lp
 /* Replace mode (and CM1 Gouraud) without end codes, mesh, MSB-on, double
  * interlace or user clipping "outside", on lines that may cross the clip
  * window: the points to plot are one run [k0, k1] (QuadLeanRun): only those points
- * are plotted, with the texture step at k0 computed directly. Gives exactly what
+ * are plotted. Gives exactly what
  * QuadPlotPoints() gives; Panzer Dragoon's large 256-colour walls are
  * mostly such lines. */
 static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int CM, const int DM, const QuadLine *Lp, QuadPen pen)
@@ -5670,17 +5866,12 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut, colorbank = Lp->colorbank;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, k0, k1, quot, rem, read = 0;
+   int cp = pen.cp, k, k0, k1, read = 0;
 
    QuadLeanRun(Lp, &k0, &k1);   /* none: k1 < k0; the colours still advance */
-
-   /* the texture step at k0, as the full loop would have counted it */
-   quot = k0 * step_q + (k0 * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (k0 * step_r) % (linelength > 0 ? linelength : 1);
 
    /* Replace mode has no Gouraud steps (they are 0, the colours stay as
     * they are). With Gouraud the colours are summed in one loop over every
@@ -5703,17 +5894,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
       pt = pts[k];
       px = (s16)pt;
       py = (s32)pt >> 16;
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (pos >= 0x20000)
          continue;
@@ -5781,13 +5962,6 @@ static INLINE __attribute__((always_inline)) int QuadGouraud5(int color, int tab
 #endif
 }
 
-/* the texture step where the quotient/remainder count has a remainder of 0:
- * the double product, as DrawLine() takes it (see DrawLineQuad()) */
-static __attribute__((noinline)) int QuadStepExact(int k, double texturestep)
-{
-   return (int)k * texturestep;
-}
-
 /* The lean loop for RGB textures (colour mode 5) without end codes, replace
  * or Gouraud; no mesh, MSB-on, double interlace or user clipping "outside".
  * As QuadPlotLeanBody(): only the run [k0, k1] (QuadLeanRun) is read and
@@ -5802,11 +5976,10 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
    const u32 rowaddr = Lp->rowaddr;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast, quot, rem;
+   int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast;
    int endcodes = 0, previousStep = 123456789;
 
    QuadLeanRun(Lp, &k0, &k1);
@@ -5814,8 +5987,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
     * is read; with Gouraud the colours still advance on every point */
    kfirst = ENDC || DM == 4 ? 0 : k0;
    klast = ENDC || DM == 4 ? n - 1 : k1;
-   quot = kfirst * step_q + (kfirst * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (kfirst * step_r) % (linelength > 0 ? linelength : 1);
 
    for (k = kfirst; k <= klast; k++)
    {
@@ -5829,17 +6000,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
       {
          lr += rs; lg += gs; lb += bs;
       }
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (!ENDC && (!inside || pos >= 0x20000))
          continue;
@@ -5899,28 +6060,17 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
    const int SPD = Lp->SPD, width = Lp->width;
    /* cwm1 - cs, or cs: (cs ^ fmask) + fadd */
    const u32 fmask = 0u - (u32)(Lp->flip & 1), fadd = fmask & (u32)Lp->cw;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, k0, k1, quot, rem;
+   int cp = pen.cp, k, k0, k1;
 
    QuadLeanRun(Lp, &k0, &k1);
    if (k1 < k0)
       return pen;   /* nothing is plotted */
 
 #define QUAD_RGB_TEXEL(K) \
-      if (__builtin_expect(rem == 0 && step_r != 0, 0)) \
-         cs = QuadStepExact((K), texturestep); \
-      else \
-         cs = quot; \
-      quot += step_q; \
-      rem += step_r; \
-      if (rem >= linelength) \
-      { \
-         rem -= linelength; \
-         quot++; \
-      } \
+      cs = tix[(K)]; \
       idx = ((u32)cs ^ fmask) + fadd; \
       cp = QuadRam16(ram, (rowaddr + 2 * idx) & 0x7FFFF);
 
@@ -5934,8 +6084,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
 
    int endcodes = 0, previousStep = 123456789;
 
-   quot = 0;
-   rem = 0;
    /* the points before the run only read and count the end codes */
    for (k = 0; k <= k1; k++)
    {
@@ -6036,12 +6184,11 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut, colorbank = Lp->colorbank;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const int il = Lp->interlace == 2, dil = Lp->dil_skip;
    const int xhi = Lp->regs->systemclipX2, yhi = Lp->regs->systemclipY2;
    const int rlo = Lp->row_lo, rhi = Lp->row_hi;
-   int cp = pen.cp, k, k0 = 0, k1 = n - 1, quot, rem, read = 0;
+   int cp = pen.cp, k, k0 = 0, k1 = n - 1, read = 0;
 
 #define LEAN8_IN(pt) ((s16)(pt) >= 0 && (s16)(pt) <= xhi && ((s32)(pt) >> 16) >= 0 && ((s32)(pt) >> 16) <= yhi && \
                       (il ? ((s32)(pt) >> 17) : ((s32)(pt) >> 16)) >= rlo && (il ? ((s32)(pt) >> 17) : ((s32)(pt) >> 16)) < rhi)
@@ -6051,10 +6198,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
       k1--;
 #undef LEAN8_IN
 
-   /* the texture step at k0, as the full loop would have counted it */
-   quot = k0 * step_q + (k0 * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (k0 * step_r) % (linelength > 0 ? linelength : 1);
-
    for (k = k0; k <= k1; k++)
    {
       const u32 pt = pts[k];
@@ -6062,17 +6205,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
       int cs, pos, yy;
       u32 idx, t;
 
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       if ((py & 1) == dil)
          continue;
       yy = il ? py >> 1 : py;   /* py >= 0 inside [k0, k1] */
@@ -6175,31 +6308,29 @@ static __attribute__((noinline)) QuadPen QuadPlotOther8CM0(const QuadLine *Lp, Q
    return QuadPlotPoints(0, -1, 1, *Lp, pen);
 }
 
-static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2, double linenumber, double texturestep,
-   int linelength, double xredstep, double xgreenstep, double xbluestep, Vdp1 *regs, vdp1cmd_struct *cmd, u8 *ram, u8 *back_framebuffer)
+static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2, double linenumber,
+   double xredstep, double xgreenstep, double xbluestep, Vdp1 *regs, vdp1cmd_struct *cmd, u8 *ram, u8 *back_framebuffer)
 {
    /* Everything used per pixel is a local: the texture reads go through a
     * u8 pointer, after which the compiler would otherwise have to reload
     * every global and struct field */
    u16 *const fb = (u16 *)back_framebuffer;
    u32 *const quad_pt = quad_pt_buf[vdp1_tid];
+   u16 *const quad_tx = quad_tx_buf[vdp1_tid];
    const int colormode = st->colormode, flip = st->flip, SPD = st->SPD;
-   const int endcodes = st->isTextured && st->endcodesEnabled;
    const int isTextured = st->isTextured, untexturedColor = st->untexturedColor;
    const int mesh = st->mesh, msbon = st->msbon, dil_skip = st->dil_skip;
    const u32 colorbank = st->colorbank, colorlut = st->colorlut;
    const int cw = characterWidth, interlace = vdp1interlace, width = vdp1width;
+   /* High speed shrink acts on a line with fewer dots than its texture row has texels to step
+      over; such a line has no end codes. */
+   const int major = abs(x2 - x1) > abs(y2 - y1) ? abs(x2 - x1) : abs(y2 - y1);
+   const int eos = major < cw - 1 ? st->hss : -1;
+   const int endcodes = isTextured && st->endcodesEnabled && eos < 0;
    int line = (int)linenumber;
    u32 rowaddr;
    int n;
    int noclip;
-   /* currentStep = (int)k * texturestep without floating point: when
-    * texturestep is cw / linelength, k * cw / linelength is tracked as
-    * quotient and remainder. The double product can only land on the other
-    * side of an integer when the exact value is one (remainder 0), so only
-    * then is it computed as before. */
-   const int int_step = linelength > 0 && texturestep == (double)cw / linelength;
-   const int step_q = int_step ? cw / linelength : 0, step_r = int_step ? cw % linelength : 0;
 
    if (flip & 2)
       line = characterHeight - line - 1;
@@ -6228,16 +6359,21 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       VDP1RLOG_L999();
       return;
    }
-   n = QuadWalk(quad_pt, x1, y1, x2, y2);
-   /* where the walk left the pen, as the fallbacks below have always had it */
-   x1 = x2;
-   y1 = y2;
+   if (!isTextured)
+      n = QuadWalk(quad_pt, x1, y1, x2, y2);
+   else
+   {
+      QuadTexStep *const ts = &quad_tex_step[vdp1_tid];
+      if (ts->major != major)
+         QuadTexStepSet(ts, major, cw, flip & 1, eos);
+      /* (end codes are counted from the line's first point, clipped or not) */
+      n = QuadWalkTex(quad_pt, quad_tx, x1, y1, x2, y2, ts, noclip || endcodes ? -1 : regs->systemclipX2, regs->systemclipY2);
+   }
 
    if (st->rev)
    {
       /* drawn last line first (vidsoftquad.c) */
-      QuadRevLine(vdp1_tid, n, rowaddr, noclip, int_step, step_q, step_r, linelength, x1, y1, x2, y2,
-                  texturestep, xredstep, xgreenstep, xbluestep);
+      QuadRevLine(vdp1_tid, n, rowaddr, noclip, xredstep, xgreenstep, xbluestep);
       return;
    }
 
@@ -6246,23 +6382,16 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       QuadPen pen;
       int lean;
 
-      L.pts = quad_pt; L.fb = fb; L.fb8 = back_framebuffer; L.ram = ram; L.regs = regs; L.cmd = cmd;
+      L.pts = quad_pt; L.tix = quad_tx; L.fb = fb; L.fb8 = back_framebuffer; L.ram = ram; L.regs = regs; L.cmd = cmd;
       L.rowaddr = rowaddr; L.colorbank = colorbank; L.colorlut = colorlut;
       L.colormode = colormode; L.drawmode = st->drawmode; L.flip = flip; L.SPD = SPD;
       L.endcodes = endcodes; L.isTextured = isTextured; L.untexturedColor = untexturedColor;
       L.mesh = mesh; L.msbon = msbon; L.dil_skip = dil_skip; L.cw = cw;
       L.interlace = interlace; L.width = width; L.noclip = noclip; L.n = n; L.user_clip = st->user_clip;
-      L.step_q = step_q; L.step_r = step_r; L.linelength = linelength;
       L.row_lo = vdp1_row_lo; L.row_hi = vdp1_row_hi;
-      L.texturestep = texturestep; L.xredstep = xredstep; L.xgreenstep = xgreenstep; L.xbluestep = xbluestep;
+      L.xredstep = xredstep; L.xgreenstep = xgreenstep; L.xbluestep = xbluestep;
       pen.cp = currentPixel; pen.vis = currentPixelIsVisible;
       pen.lr = leftColumnColor.r; pen.lg = leftColumnColor.g; pen.lb = leftColumnColor.b;
-      if (!int_step)
-      {
-         DrawLine(x1, y1, x2, y2, 1, linenumber, texturestep, xredstep, xgreenstep, xbluestep, regs, cmd, ram, back_framebuffer);
-         return;
-      }
-
       if (st->fb8)
       {
          /* 8-bit framebuffer: MSB-on and the drawing mode don't apply
@@ -6274,6 +6403,7 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
          {
          case 0: pen = lean8 ? QuadPlotLean8CM0(&L, pen) : QuadPlotOther8CM0(&L, pen); break;
          case 1: pen = lean8 ? QuadPlotLean8CM1(&L, pen) : QuadPlotPoints(1, -1, 1, L, pen); break;
+         case 2: pen = QuadPlotPoints(2, -1, 1, L, pen); break;
          case 3: pen = lean8 ? QuadPlotLean8CM3(&L, pen) : QuadPlotPoints(3, -1, 1, L, pen); break;
          case 4: pen = lean8 ? QuadPlotLean8CM4(&L, pen) : QuadPlotPoints(4, -1, 1, L, pen); break;
          default: pen = QuadPlotPoints(-1, -1, 1, L, pen); break;
@@ -6328,6 +6458,10 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
          else
             pen = QuadPlotPoints(1, 4, 0, L, pen);
          break;
+      /* (64 and 128 colours: Virtua Racing's and Gokujou Parodius's sprites; in the copy
+         for any mode below they cost a tenth more) */
+      case 2 * 8 + 0: pen = QuadPlotPoints(2, 0, 0, L, pen); break;
+      case 3 * 8 + 0: pen = QuadPlotPoints(3, 0, 0, L, pen); break;
       case 4 * 8 + 0:
          pen = lean ? QuadPlotLeanCM4(&L, pen) : QuadPlotPoints(4, 0, 0, L, pen);
          break;
@@ -6341,6 +6475,48 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       leftColumnColor.r = pen.lr;
       leftColumnColor.g = pen.lg;
       leftColumnColor.b = pen.lb;
+   }
+}
+
+/* 1 / (2 n) for a line's major length n (0 for n = 0: one dot), so that a shaded line divides
+   nothing: filled by the first quad that shades */
+static double vdp1_half_inv[1024];
+
+/* The chip's shading from level a to level b (5 bits) over `length` dots, as the start and
+   step of a sum cut down to whole levels: dot k has (int)(*start + k * *step). The chip counts
+   with whole numbers: where the levels are fewer than the dots it puts both ends on their
+   levels and changes level at the half-way points (the lower level at a tie); where they are
+   as many or more, it spreads the levels over the dots like a shrunk pattern. A hair is added
+   so that the sum, in doubles, never falls short of a whole level it should reach. */
+static INLINE void Vdp1GouraudRamp(int a, int b, int length, double inv, double *start, double *step)
+{
+   /* inv: 1 / (2 (length - 1)), shared by a line's three channels (0 for one dot) */
+   const int adg = abs(b - a), neg = b < a;
+   double slope, off, last;
+
+   if (length <= adg)
+   {
+      const double i2 = 1.0 / (2.0 * length);
+      slope = 2.0 * (adg + 1) * i2;
+      off = (adg + 1 - neg) * i2;
+      last = 1.0 - i2;
+   }
+   else
+   {
+      slope = 2.0 * adg * inv;
+      off = (length - 2 + neg) * inv;
+      last = 1.0 - inv;
+   }
+   if (!neg)
+   {
+      *start = a + off + 1e-7;
+      *step = slope;
+   }
+   else
+   {
+      /* a - floor(x) as a floor: x is a whole number of the fractions above */
+      *start = a - off + last + 1e-7;
+      *step = -slope;
    }
 }
 
@@ -6458,17 +6634,18 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 	int *const xright = xright_buf[vdp1_tid], *const yright = yright_buf[vdp1_tid];
 
 	COLOR_PARAMS topLeftToBottomLeftColorStep = {0,0,0}, topRightToBottomRightColorStep = {0,0,0};
+	COLOR_PARAMS leftColumnStart = {0,0,0}, rightColumnStart = {0,0,0};
 		
 	//how quickly we step through the line arrays
-	double leftLineStep = 1;
-	double rightLineStep = 1; 
+	int leftneg = 0, rightneg = 0, li, ri;
 
 	//a lookup table for the gouraud colors
-	COLOR colors[4];
+	COLOR colors[4] = { { 0 } };   /* set and read only for gouraud shading */
 
 	Vdp1QuadState quad_state;
 	int quad_fast;
 	int miny, maxy, ii;
+	int rowa, rowb, rowd;
 
    if (is_pre_clipped(tl_x, tl_y, bl_x, bl_y, tr_x, tr_y, br_x, br_y, regs))
    {
@@ -6527,27 +6704,29 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 
 		{ colors[0] = gouraudA; colors[1] = gouraudD; colors[2] = gouraudB; colors[3] = gouraudC; }
 
-		topLeftToBottomLeftColorStep.r = interpolate(colors[0].r,colors[1].r,total);
-		topLeftToBottomLeftColorStep.g = interpolate(colors[0].g,colors[1].g,total);
-		topLeftToBottomLeftColorStep.b = interpolate(colors[0].b,colors[1].b,total);
+		if (vdp1_half_inv[1] == 0)
+		{
+			int n;
+			for (n = 1023; n > 0; n--)
+				vdp1_half_inv[n] = 0.5 / n;
+		}
+		/* each side shades over its own points */
+		const double leftinv = totalleft > 1 ? 1.0 / (2.0 * (totalleft - 1)) : 0;
+		const double rightinv = totalright > 1 ? 1.0 / (2.0 * (totalright - 1)) : 0;
+		Vdp1GouraudRamp(colors[0].r, colors[1].r, totalleft, leftinv, &leftColumnStart.r, &topLeftToBottomLeftColorStep.r);
+		Vdp1GouraudRamp(colors[0].g, colors[1].g, totalleft, leftinv, &leftColumnStart.g, &topLeftToBottomLeftColorStep.g);
+		Vdp1GouraudRamp(colors[0].b, colors[1].b, totalleft, leftinv, &leftColumnStart.b, &topLeftToBottomLeftColorStep.b);
 
-		topRightToBottomRightColorStep.r = interpolate(colors[2].r,colors[3].r,total);
-		topRightToBottomRightColorStep.g = interpolate(colors[2].g,colors[3].g,total);
-		topRightToBottomRightColorStep.b = interpolate(colors[2].b,colors[3].b,total);
+		Vdp1GouraudRamp(colors[2].r, colors[3].r, totalright, rightinv, &rightColumnStart.r, &topRightToBottomRightColorStep.r);
+		Vdp1GouraudRamp(colors[2].g, colors[3].g, totalright, rightinv, &rightColumnStart.g, &topRightToBottomRightColorStep.g);
+		Vdp1GouraudRamp(colors[2].b, colors[3].b, totalright, rightinv, &rightColumnStart.b, &topRightToBottomRightColorStep.b);
 	}
 
-	//we have to step the equivalent of less than one pixel on the shorter side
-	//to make sure textures stretch properly and the shape is correct
-	if(total == totalleft && totalleft != totalright) {
-		//left side is larger
-		leftLineStep = 1;
-		rightLineStep = (double)totalright / totalleft;
-	}
-	else if(totalleft != totalright){
-		//right side is larger
-		rightLineStep = 1;
-		leftLineStep = (double)totalleft / totalright;
-	}
+	/* The two sides are stepped together, one line for each point of the longer; the shorter
+	   moves on where its own middle passes (the chip's rule, as for its lines), a hair earlier
+	   when it runs towards lower values of its major axis. */
+	leftneg = (abs(bl_y - tl_y) > abs(bl_x - tl_x) ? bl_y - tl_y : bl_x - tl_x) < 0;
+	rightneg = (abs(br_y - tr_y) > abs(br_x - tr_x) ? br_y - tr_y : br_x - tr_x) < 0;
 
    /* a quad whose mode never reads the framebuffer is drawn last line first,
     * skipping the points a later line wrote (vidsoftquad.c) */
@@ -6555,24 +6734,34 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
    if (quad_fast)
       quad_state.rev = QuadRevStart(vdp1_tid, cmd, regs, ram, back_framebuffer, quad_state.fb8, quad_state.dil_skip,
                                     characterWidth, vdp1interlace, vdp1width, vdp1_row_lo, vdp1_row_hi,
-                                    VDP1_ROW(miny), VDP1_ROW(maxy), quad_pt_buf[vdp1_tid]);
+                                    VDP1_ROW(miny), VDP1_ROW(maxy), quad_pt_buf[vdp1_tid], quad_tx_buf[vdp1_tid]);
 #endif
+
+   /* the texture's rows over the quad's lines, as the chip steps through them (a flipped
+      texture's from its last row: the lines' own code turns the count round) */
+   Vdp1TexelRule(total, characterHeight > 0 ? characterHeight - 1 : 0, (cmd->CMDCTRL & 0x20) != 0, &rowa, &rowb, &rowd);
+   quad_tex_step[vdp1_tid].major = -1;
 
 	for(ii = 0; ii < total; ii++) {
 
-		int xlinelength;
+		int xlinelength, ldx, ldy;
 
-		double xtexturestep;
-		double ytexturestep;
 
-		COLOR_PARAMS rightColumnColor;
 
 		COLOR_PARAMS leftToRightStep = {0,0,0};
 
 		i = quad_state.rev ? total - 1 - ii : ii;
+		li = ri = i;
+		if (totalleft != totalright)
+		{
+			if (totalleft != total)
+				li = (2 * (totalleft - 1) * i + total - 2 + leftneg) / (2 * (total - 1));
+			else
+				ri = (2 * (totalright - 1) * i + total - 2 + rightneg) / (2 * (total - 1));
+		}
 		{
 			/* skip lines that are all in rows another thread draws */
-			int ya = yleft[(int)(i*leftLineStep)], yb = yright[(int)(i*rightLineStep)];
+			int ya = yleft[li], yb = yright[ri];
 			int miny = ya < yb ? ya : yb, maxy = ya < yb ? yb : ya;
 			if (VDP1_ROW(maxy) < vdp1_row_lo || VDP1_ROW(miny) >= vdp1_row_hi)
 				continue;
@@ -6582,7 +6771,7 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 			 * computes carries over to the next one there */
 			if (quad_fast)
 			{
-				int xa = xleft[(int)(i*leftLineStep)], xb = xright[(int)(i*rightLineStep)];
+				int xa = xleft[li], xb = xright[ri];
 				int minx = xa < xb ? xa : xb, maxx = xa < xb ? xb : xa;
 				if (maxx < 0 || minx > regs->systemclipX2 || maxy < 0 || miny > regs->systemclipY2)
 					continue;
@@ -6592,17 +6781,9 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 		/* the length of the line: the number of points iterateOverLine()
 		 * visits with greedy set, which is |dx| + |dy| + 1 (it steps along
 		 * the major axis and adds a point for every minor step) */
-		{
-			int ldx = abs(xright[(int)(i*rightLineStep)] - xleft[(int)(i*leftLineStep)]);
-			int ldy = abs(yright[(int)(i*rightLineStep)] - yleft[(int)(i*leftLineStep)]);
-			xlinelength = (ldx > 999 || ldy > 999) ? INT_MAX : ldx + ldy + 1;
-		}
-
-		//so from 0 to the width of the texture / the length of the line is how far we need to step
-		xtexturestep=interpolate(0,characterWidth,xlinelength);
-
-		//now we need to interpolate the y texture coordinate across multiple lines
-		ytexturestep=interpolate(0,characterHeight,total);
+		ldx = abs(xright[ri] - xleft[li]);
+		ldy = abs(yright[ri] - yleft[li]);
+		xlinelength = (ldx > 999 || ldy > 999) ? INT_MAX : ldx + ldy + 1;
 
 		//gouraud interpolation
 		if(cmd->CMDPMOD & (1 << 2)) {
@@ -6611,42 +6792,73 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 			//and add the orignal color + the number of steps taken times the step value to the bottom of the shape
 			//to get the current colors to use to interpolate across the line
 
-			leftColumnColor.r = colors[0].r +(topLeftToBottomLeftColorStep.r*i);
-			leftColumnColor.g = colors[0].g +(topLeftToBottomLeftColorStep.g*i);
-			leftColumnColor.b = colors[0].b +(topLeftToBottomLeftColorStep.b*i);
+			/* the two sides' levels on this line, whole, then the line's own shading between
+			   them: over its major length as the chip counts it; the line's loops add a step
+			   before each point (the filling points of a slanted line among them, which share
+			   out the same span) */
+			{
+				const int lr = (int)(leftColumnStart.r + topLeftToBottomLeftColorStep.r * li);
+				const int lg = (int)(leftColumnStart.g + topLeftToBottomLeftColorStep.g * li);
+				const int lb = (int)(leftColumnStart.b + topLeftToBottomLeftColorStep.b * li);
+				const int rr = (int)(rightColumnStart.r + topRightToBottomRightColorStep.r * ri);
+				const int rg = (int)(rightColumnStart.g + topRightToBottomRightColorStep.g * ri);
+				const int rb = (int)(rightColumnStart.b + topRightToBottomRightColorStep.b * ri);
+				const int major = ldx > ldy ? ldx : ldy;
+				const int len = major + 1, dr = rr - lr, dg = rg - lg, db = rb - lb;
+				const double inv = vdp1_half_inv[major < 1024 ? major : 0];
 
-			rightColumnColor.r = colors[2].r +(topRightToBottomRightColorStep.r*i);
-			rightColumnColor.g = colors[2].g +(topRightToBottomRightColorStep.g*i);
-			rightColumnColor.b = colors[2].b +(topRightToBottomRightColorStep.b*i);
-
-			//interpolate colors across to get the right step values
-			leftToRightStep.r = interpolate(leftColumnColor.r,rightColumnColor.r,xlinelength);
-			leftToRightStep.g = interpolate(leftColumnColor.g,rightColumnColor.g,xlinelength);
-			leftToRightStep.b = interpolate(leftColumnColor.b,rightColumnColor.b,xlinelength);
+				if (len > 31 || (abs(dr) < len && abs(dg) < len && abs(db) < len))
+				{
+					/* Vdp1GouraudRamp() where the levels are fewer than the dots, the three
+					   channels together: the step is the levels over the major length, the start
+					   half a step short of the next level (rising) or just under it (falling) */
+					const double inv2 = inv + inv, up = (len - 2) * inv + 1e-7, down = 1.0 - len * inv + 1e-7;
+					leftToRightStep.r = dr * inv2; leftColumnColor.r = lr + (dr < 0 ? down : up);
+					leftToRightStep.g = dg * inv2; leftColumnColor.g = lg + (dg < 0 ? down : up);
+					leftToRightStep.b = db * inv2; leftColumnColor.b = lb + (db < 0 ? down : up);
+				}
+				else
+				{
+					Vdp1GouraudRamp(lr, rr, len, inv, &leftColumnColor.r, &leftToRightStep.r);
+					Vdp1GouraudRamp(lg, rg, len, inv, &leftColumnColor.g, &leftToRightStep.g);
+					Vdp1GouraudRamp(lb, rb, len, inv, &leftColumnColor.b, &leftToRightStep.b);
+				}
+				if (ldx && ldy && xlinelength != INT_MAX)
+				{
+					/* a slanted line: each point's share of a major step */
+					const double share = (double)major / (xlinelength - 1);
+					leftToRightStep.r *= share; leftToRightStep.g *= share; leftToRightStep.b *= share;
+				}
+				leftColumnColor.r -= leftToRightStep.r;
+				leftColumnColor.g -= leftToRightStep.g;
+				leftColumnColor.b -= leftToRightStep.b;
+			}
 		}
 
 		if (quad_fast)
 			DrawLineQuad(&quad_state,
-				xleft[(int)(i*leftLineStep)],
-				yleft[(int)(i*leftLineStep)],
-				xright[(int)(i*rightLineStep)],
-				yright[(int)(i*rightLineStep)],
-				ytexturestep*i,
-				xtexturestep,
-				xlinelength,
+				xleft[li],
+				yleft[li],
+				xright[ri],
+				yright[ri],
+				(rowa * i + rowb) / rowd,
 				leftToRightStep.r,
 				leftToRightStep.g,
 				leftToRightStep.b,
 				regs, cmd, ram, back_framebuffer);
 		else
 		DrawLine(
-			xleft[(int)(i*leftLineStep)],
-			yleft[(int)(i*leftLineStep)],
-			xright[(int)(i*rightLineStep)],
-			yright[(int)(i*rightLineStep)],
+			xleft[li],
+			yleft[li],
+			xright[ri],
+			yright[ri],
 			1,
-			ytexturestep*i, 
-			xtexturestep,
+			(rowa * i + rowb) / rowd,
+			/* (colour mode 7's lines, drawn point by point: no high speed shrink) */
+			xlinelength != INT_MAX && (cmd->CMDCTRL & 0x7) < 4 ?
+				(QuadTexStepSet(&quad_tex_step[vdp1_tid], ldx > ldy ? ldx : ldy, characterWidth, (cmd->CMDCTRL >> 4) & 1, -1),
+				 QuadWalkTex(quad_pt_buf[vdp1_tid], quad_tx_buf[vdp1_tid], xleft[li], yleft[li], xright[ri], yright[ri],
+				             &quad_tex_step[vdp1_tid], -1, 0), quad_tx_buf[vdp1_tid]) : NULL,
 			leftToRightStep.r,
 			leftToRightStep.g,
 			leftToRightStep.b,
@@ -6690,90 +6902,57 @@ void VIDSoftVdp1ScaledSpriteDraw(u8* ram, Vdp1*regs, u8 * back_framebuffer){
 	x0 = cmd.CMDXA + regs->localX;
 	y0 = cmd.CMDYA + regs->localY;
 
-	switch ((cmd.CMDCTRL >> 8) & 0xF)
+	/* The zoom point, two bits for each axis: 0 the far side is point C's (two corners), 1 point
+	   A is the near side and the size (point B) runs from it, 2 A is the middle, 3 the far
+	   side. The halves of an odd or negative size are the chip's: size >> 1 before A, the rest
+	   after. The values the manual leaves out (1 to 4, 8, 12) mix the two-corner rule on one
+	   axis with a zoom point on the other. */
+	switch ((cmd.CMDCTRL >> 8) & 0x3)
 	{
-	case 0x0: // Only two coordinates
+	case 0:
+		x1 = cmd.CMDXC + regs->localX;
+		break;
+	case 1:
+		x1 = x0 + cmd.CMDXB;
+		break;
+	case 2:
+		x1 = x0 + ((cmd.CMDXB + 1) >> 1);
+		x0 -= cmd.CMDXB >> 1;
+		break;
 	default:
-		x1 = ((int)cmd.CMDXC) - x0 + regs->localX + 1;
-		y1 = ((int)cmd.CMDYC) - y0 + regs->localY + 1;
+		x1 = x0;
+		x0 -= cmd.CMDXB;
 		break;
-	case 0x5: // Upper-left
-		x1 = ((int)cmd.CMDXB) + 1;
-		y1 = ((int)cmd.CMDYB) + 1;
+	}
+	switch ((cmd.CMDCTRL >> 10) & 0x3)
+	{
+	case 0:
+		y1 = cmd.CMDYC + regs->localY;
 		break;
-	case 0x6: // Upper-Center
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1/2;
-		x1++;
-		y1++;
+	case 1:
+		y1 = y0 + cmd.CMDYB;
 		break;
-	case 0x7: // Upper-Right
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1;
-		x1++;
-		y1++;
+	case 2:
+		y1 = y0 + ((cmd.CMDYB + 1) >> 1);
+		y0 -= cmd.CMDYB >> 1;
 		break;
-	case 0x9: // Center-left
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		y0 = y0 - y1/2;
-		x1++;
-		y1++;
-		break;
-	case 0xA: // Center-center
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1/2;
-		y0 = y0 - y1/2;
-		x1++;
-		y1++;
-		break;
-	case 0xB: // Center-right
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1;
-		y0 = y0 - y1/2;
-		x1++;
-		y1++;
-		break;
-	case 0xD: // Lower-left
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		y0 = y0 - y1;
-		x1++;
-		y1++;
-		break;
-	case 0xE: // Lower-center
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1/2;
-		y0 = y0 - y1;
-		x1++;
-		y1++;
-		break;
-	case 0xF: // Lower-right
-		x1 = ((int)cmd.CMDXB);
-		y1 = ((int)cmd.CMDYB);
-		x0 = x0 - x1;
-		y0 = y0 - y1;
-		x1++;
-		y1++;
+	default:
+		y1 = y0;
+		y0 -= cmd.CMDYB;
 		break;
 	}
 
 	topLeftx = x0;
 	topLefty = y0;
 
-	topRightx = x1+x0 - 1;
+	topRightx = x1;
 	topRighty = topLefty;
 
-	bottomRightx = x1+x0 - 1;
-	bottomRighty = y1+y0 - 1;
+	bottomRightx = x1;
+	bottomRighty = y1;
 
 	bottomLeftx = topLeftx;
-	bottomLefty = y1+y0 - 1;
+	bottomLefty = y1;
 
    drawQuad(topLeftx, topLefty, bottomLeftx, bottomLefty, topRightx, topRighty, bottomRightx, bottomRighty, ram, regs, &cmd, back_framebuffer);
 }
@@ -6823,14 +7002,14 @@ void VIDSoftVdp1PolylineDraw(u8* ram, Vdp1*regs, u8 * back_framebuffer)
 
    Vdp1ReadCommand(&cmd, regs->addr, ram);
 
-	X[0] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x0C));
-	Y[0] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x0E));
-	X[1] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x10));
-	Y[1] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x12));
-	X[2] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x14));
-	Y[2] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x16));
-	X[3] = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x18));
-	Y[3] = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x1A));
+	X[0] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0C));
+	Y[0] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0E));
+	X[1] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x10));
+	Y[1] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x12));
+	X[2] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x14));
+	Y[2] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x16));
+	X[3] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x18));
+	Y[3] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x1A));
 
    length = iterateOverLine(X[0], Y[0], X[1], Y[1], 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
    gouraudLineSetup(&redstep, &greenstep, &bluestep, length, gouraudA, gouraudB, ram, regs, &cmd, back_framebuffer);
@@ -6858,10 +7037,10 @@ void VIDSoftVdp1LineDraw(u8* ram, Vdp1*regs, u8* back_framebuffer)
 
    Vdp1ReadCommand(&cmd, regs->addr, ram);
 
-	x1 = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x0C));
-	y1 = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x0E));
-	x2 = (int)regs->localX + (int)((s16)T1ReadWord(ram, regs->addr + 0x10));
-	y2 = (int)regs->localY + (int)((s16)T1ReadWord(ram, regs->addr + 0x12));
+	x1 = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0C));
+	y1 = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0E));
+	x2 = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x10));
+	y2 = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x12));
 
    length = iterateOverLine(x1, y1, x2, y2, 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
    gouraudLineSetup(&redstep, &bluestep, &greenstep, length, gouraudA, gouraudB, ram, regs, &cmd, back_framebuffer);
@@ -6872,10 +7051,11 @@ void VIDSoftVdp1LineDraw(u8* ram, Vdp1*regs, u8* back_framebuffer)
 
 void VIDSoftVdp1UserClipping(u8* ram, Vdp1*regs)
 {
-   regs->userclipX1 = T1ReadWord(ram, regs->addr + 0xC);
-   regs->userclipY1 = T1ReadWord(ram, regs->addr + 0xE);
-   regs->userclipX2 = T1ReadWord(ram, regs->addr + 0x14);
-   regs->userclipY2 = T1ReadWord(ram, regs->addr + 0x16);
+   /* clipping coordinates are 13 bits, unsigned; local ones 11, signed */
+   regs->userclipX1 = T1ReadWord(ram, regs->addr + 0xC) & 0x1FFF;
+   regs->userclipY1 = T1ReadWord(ram, regs->addr + 0xE) & 0x1FFF;
+   regs->userclipX2 = T1ReadWord(ram, regs->addr + 0x14) & 0x1FFF;
+   regs->userclipY2 = T1ReadWord(ram, regs->addr + 0x16) & 0x1FFF;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -6884,16 +7064,16 @@ void VIDSoftVdp1SystemClipping(u8* ram, Vdp1*regs)
 {
    regs->systemclipX1 = 0;
    regs->systemclipY1 = 0;
-   regs->systemclipX2 = T1ReadWord(ram, regs->addr + 0x14);
-   regs->systemclipY2 = T1ReadWord(ram, regs->addr + 0x16);
+   regs->systemclipX2 = T1ReadWord(ram, regs->addr + 0x14) & 0x1FFF;
+   regs->systemclipY2 = T1ReadWord(ram, regs->addr + 0x16) & 0x1FFF;
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 void VIDSoftVdp1LocalCoordinate(u8* ram, Vdp1*regs)
 {
-   regs->localX = T1ReadWord(ram, regs->addr + 0xC);
-   regs->localY = T1ReadWord(ram, regs->addr + 0xE);
+   regs->localX = (s16)(T1ReadWord(ram, regs->addr + 0xC) << 5) >> 5;
+   regs->localY = (s16)(T1ReadWord(ram, regs->addr + 0xE) << 5) >> 5;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -6901,16 +7081,6 @@ void VIDSoftVdp1LocalCoordinate(u8* ram, Vdp1*regs)
 void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out)
 {
    u32 val;
-
-   /* 32-bit reads return 0 (see case 2): no need to draw the pending VDP1
-    * job and wait for it. Burning Rangers DMAs a 176x112 picture out of the
-    * framebuffer this way every third frame, and waiting made the emulation
-    * idle for the whole draw. */
-   if (type == 2)
-   {
-      *(u32*)out = 0;
-      return;
-   }
 
    VidsoftVdp1RunJob(VidsoftFbIndex(vdp1backframebuffer));
    VidsoftWaitForVdp1Thread();
@@ -6933,16 +7103,21 @@ void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out)
       *(u16*)out = val;
       break;
    case 2:
-#if 0 //enable when burning rangers is fixed
-      val = T1ReadLong(vdp1backframebuffer, addr);
+      /* two words, as case 1 reads them: Burning Rangers DMAs its fires out
+         of the framebuffer this way (a 176x112 picture drawn at half size,
+         shown zoomed on NBG1 and added to the scene) */
+      val = T1ReadWord(vdp1backframebuffer, addr);
 #ifndef WORDS_BIGENDIAN
-      val = BSWAP32(val);
+      val = BSWAP16L(val);
 #endif
-      val = (val & 0xffff) << 16 | (val & 0xffff0000) >> 16;
+      {
+         u32 lo = T1ReadWord(vdp1backframebuffer, (addr + 2) & 0x3FFFF);
+#ifndef WORDS_BIGENDIAN
+         lo = BSWAP16L(lo);
+#endif
+         val = (val << 16) | (lo & 0xFFFF);
+      }
       *(u32*)out = val;
-#else
-      *(u32*)out = 0;
-#endif
       break;
    default:
       break;
@@ -7002,7 +7177,7 @@ int VIDSoftVdp2Reset(void)
    display is not drawn per line. */
 static u16 VidsoftCheckColorCalcLines(void)
 {
-   const int n = 224 + (Vdp2Regs->TVMD & 0x30) < 270 ? 224 + (Vdp2Regs->TVMD & 0x30) : 270;
+   const int n = Vdp2DisplayLines(Vdp2Regs->TVMD);
    const Vdp2 *l = Vdp2Lines;
    u16 ctl_or = 0, ctl_and = 0xFFFF, diff = 0;
    int i;
@@ -7018,15 +7193,73 @@ static u16 VidsoftCheckColorCalcLines(void)
    TitanSetLineColorCalc(vidsoft_cc_lines ? ctl_or : 0);
    if (vidsoft_cc_lines && (ctl_or & 0x300) == (ctl_and & 0x300))
       return ctl_or;
-   return Vdp2Regs->CCCTL;
+   return vidsoft_render_regs.CCCTL;
+}
+
+/* The registers a picture is drawn with: those of the display it shows, line 0 of the line copies
+   the layers are drawn from (Vdp2Lines, a frame behind as VDP1's pictures are), so that frame-wide
+   values (priorities, colour calculation, the layers' setup) and per-line ones come from the same
+   frame. The live registers at VBlank-OUT already hold the next frame's: a game changing its whole
+   setup for one frame (X-Men vs. SF's and Marvel vs. SF's flashes) got one frame's maps and scroll
+   under the next frame's priorities. TVMD stays live (the resolution sizes the buffers). */
+Vdp2 vidsoft_render_regs;
+
+/* Does NBG2 or NBG3 show each cell's pattern one cell late? It does when the VRAM cycle
+   pattern reads the character patterns before the pattern name read of their cell can serve
+   them, so that the read uses the name of the cell before:
+   - in the normal modes, a character pattern read less than three timings after the pattern
+     name read. The cell's reads are those of T4 to T7 and of T0 to T3 of the next cycle;
+     table 3.4 of the manual allows the fourth timing after the name's and later. The third
+     is not known and counts as in time.
+   - in the hi-res modes, a read before the pattern name read in the cycle.
+   Only where every character pattern read of the layer is one of these, and for cells of
+   1x1: the mixed cases and the 2x2 cells are not known either. */
+static int Vdp2CellDelay(const Vdp2 *regs, int nbg)
+{
+   const int hires = (regs->TVMD & 6) != 0;
+   const int slots = hires ? 4 : 8;
+   /* a bank not divided in two follows its first half's pattern */
+   const u32 bank[4] = {
+      ((u32)regs->CYCA0L << 16) | regs->CYCA0U,
+      (regs->RAMCTL & 0x100) ? ((u32)regs->CYCA1L << 16) | regs->CYCA1U : 0xFFFFFFFF,
+      ((u32)regs->CYCB0L << 16) | regs->CYCB0U,
+      (regs->RAMCTL & 0x200) ? ((u32)regs->CYCB1L << 16) | regs->CYCB1U : 0xFFFFFFFF,
+   };
+   int pn = 0, cg = 0, first, b, t;
+
+   if (!(regs->BGON & (1 << nbg)) || (regs->CHCTLB & (nbg == 2 ? 0x01 : 0x10)))
+      return 0;
+   for (b = 0; b < 4; b++)
+      for (t = 0; t < slots; t++)
+      {
+         const int access = (bank[b] >> (28 - 4 * t)) & 0xF;
+         if (access == nbg)
+            pn |= 1 << t;
+         else if (access == nbg + 4)
+            cg |= 1 << t;
+      }
+   if (!pn || !cg)
+      return 0;
+   first = __builtin_ctz(pn);
+   for (t = 0; t < slots; t++)
+      if (cg & (1 << t))
+      {
+         if (hires ? t >= first : (t >= 4 ? t : t + 8) - first > 2)
+            return 0;
+      }
+   return 1;
 }
 
 void VIDSoftVdp2DrawStart(void)
 {
    int titanblendmode = TITAN_BLEND_TOP;
    u16 ccctl;
+   memcpy(&vidsoft_render_regs, &Vdp2Lines[0], sizeof(Vdp2));
+   vidsoft_render_regs.TVMD = Vdp2Regs->TVMD;
+   TitanSetRenderRegs(&vidsoft_render_regs);
    if (vdp2_skip_draw) return;
    ccctl = VidsoftCheckColorCalcLines();
+   vidsoft_ofs_late = TitanOffsetAfterCalc(Vdp2Lines, Vdp2DisplayLines(Vdp2Regs->TVMD));
    if (ccctl & 0x100) titanblendmode = TITAN_BLEND_ADD;
    else if (ccctl & 0x200) titanblendmode = TITAN_BLEND_BOTTOM;
    TitanSetBlendingMode(titanblendmode);
@@ -7034,20 +7267,8 @@ void VIDSoftVdp2DrawStart(void)
    Vdp2DrawBackScreen();
    Vdp2DrawLineScreen();
 
-   //dracula x bad cycle setting
-   if (Vdp2Regs->CYCA0L == 0x5566 &&
-      Vdp2Regs->CYCA0U == 0x47ff &&
-      Vdp2Regs->CYCA1L == 0xffff &&
-      Vdp2Regs->CYCA1U == 0xffff &&
-      Vdp2Regs->CYCB0L == 0x12ff &&
-      Vdp2Regs->CYCB0U == 0x03ff &&
-      Vdp2Regs->CYCB1L == 0xffff &&
-      Vdp2Regs->CYCB1U == 0xffff)
-   {
-      bad_cycle_setting[TITAN_NBG3] = 1;
-   }
-   else
-      bad_cycle_setting[TITAN_NBG3] = 0;
+   bad_cycle_setting[TITAN_NBG2] = Vdp2CellDelay(&vidsoft_render_regs, 2);
+   bad_cycle_setting[TITAN_NBG3] = Vdp2CellDelay(&vidsoft_render_regs, 3);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -7071,7 +7292,14 @@ static INLINE void VidsoftSpritePut(struct PixelData **line, int priority, s32 x
    (*line)[x].meta = TitanPackMeta(priority, linescreen, info->titan_shadow_type, info->titan_shadow_enabled);
 }
 
-void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram)
+/* The sprite layer's display lines [band_y0, band_y1); the earlier lines are
+ * walked for what they carry (the line window addresses, the line's colour
+ * offset, which a line without registers of its own keeps from the line
+ * before, the framebuffer row in interlace and the Titan row). The sprite
+ * window mask is cleared by the caller: it is indexed by framebuffer
+ * position, any row of which a rotated framebuffer can reach from any line. */
+static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram,
+                                  int band_y0, int band_y1)
 {
    int i, i2;
    u16 pixel;
@@ -7093,20 +7321,23 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
    u8 winline[704], ccwin[704], ccline[704];
 #define SPRITE_POST(v) (post_calc == 0 ? (v) : post_calc == 1 ? DoColorOffset(&info, (v)) : info.PostPixelFetchCalc(&info, (v)))
 
-   if (sprite_window_enabled)
-   {
-      memset(spr_window_mask, 0, 704 * 512);
-   }
-
    // Figure out whether to draw vdp1 framebuffer or vdp2 framebuffer pixels
    // based on priority
    if (Vdp1External.disptoggle && (vdp2_regs->TVMD & 0x8000))
    {
       int SPCCCS = (vdp2_regs->SPCTL >> 12) & 0x3;
       int SPCCN = (vdp2_regs->SPCTL >> 8) & 0x7;
+      /* A shadow dot darkens the screens SDCTL enables it on. With none enabled it shows nothing,
+         and a transparent dot with its top bit set is a shadow only when TPSDSL says so. */
+      const int shadow_any = (vdp2_regs->SDCTL & 0x3F) != 0;
+      const int shadow_tp = shadow_any && (vdp2_regs->SDCTL & 0x100);
+      /* the line being drawn holds a dot that shadows itself (TitanSetSpriteLineShadow) */
+      int self_shadow = 0;
       u8 colorcalctable[8];
       vdp2rotationparameterfp_struct p;
       int x, y;
+      /* the ratios are the second screen's (CCRTMD): every dot carries its own */
+      const int ratio_second = (vdp2_regs->CCCTL & 0x200) != 0;
       int output_y = 0;
 
       VidsoftSpriteTables(vdp2_regs, prioritytable, colorcalctable);
@@ -7117,7 +7348,7 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
       ReadVdp2ColorOffset(vdp2_regs, &info, 0x40, 0x40);
       /* the offset is on for the frame if enabled now; its value can change
        * per line (LoadLineParamsSprite), so a zero is skipped line by line */
-      clof_on = (vdp2_regs->CLOFEN & 0x40) != 0;
+      clof_on = !vidsoft_ofs_late && (vdp2_regs->CLOFEN & 0x40) != 0;
 
       wctl = vdp2_regs->WCTLC >> 8;
       clip[0].xstart = clip[0].ystart = clip[0].xend = clip[0].yend = 0;
@@ -7161,7 +7392,7 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
          VidsoftWindowLine(vdp2_regs->WCTLD >> 8, colorcalcwindow, 0, vdp2width, ccwin);
       }
 
-      for (i2 = start_line; i2 < vdp2height; i2 += line_increment)
+      for (i2 = start_line; i2 < vdp2height && i2 < band_y1; i2 += line_increment)
       {
          float framebuffer_readout_pos = 0;
          struct PixelData *sprite_line = NULL; // claimed on the first pixel written
@@ -7182,6 +7413,13 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
          else
          {
             y = i2;
+         }
+
+         /* another band's line */
+         if (i2 < band_y0)
+         {
+            output_y++;
+            continue;
          }
 
          if (fast)
@@ -7212,7 +7450,7 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
                info.titan_shadow_type = 0;
                if (pixel & 0x8000 && colormode)
                {
-                  u8 alpha = 0x3F;
+                  u8 alpha = ratio_second ? colorcalctable[0] : 0x3F;
                   if (cc[i] && ccwin_on)
                   {
                      switch (SPCCCS) {
@@ -7231,10 +7469,17 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
                   spritepixelinfo_struct spi;
                   u8 alpha = 0x3F;
                   u32 dot;
+                  const u16 raw = pixel;
 
                   Vdp1GetSpritePixelInfo(vdp1spritetype, &pixel, &spi);
+                  /* with the ratios the second screen's, the dot carries its own whether or not it
+                     takes part in colour calculation itself */
+                  if (ratio_second)
+                     alpha = colorcalctable[spi.colorcalc];
                   if (spi.normalshadow)
                   {
+                     if (!shadow_any)
+                        continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                      VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                      continue;
@@ -7260,16 +7505,24 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
                   }
                   if (spi.msbshadow)
                   {
-                     info.titan_shadow_type = TITAN_MSB_SHADOW;
-                     if (pixel == 0)
+                     /* the top bit alone: a transparent shadow, where TPSDSL has those */
+                     if (!(raw & 0x7FFF))
                      {
-                        VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, 0)), info.linescreen, &info);
+                        info.titan_shadow_type = TITAN_NORMAL_SHADOW;
+                        if (shadow_tp)
+                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                         continue;
                      }
+                     info.titan_shadow_type = TITAN_MSB_SHADOW;
+                     self_shadow = 1;
                   }
                   VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info);
                }
             }
+            /* (after the line's dots: its first dot is what resets the mark) */
+            if (self_shadow && sprite_line)
+               TitanSetSpriteLineShadow(output_y);
+            self_shadow = 0;
             output_y++;
             continue;
          }
@@ -7329,7 +7582,7 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
                else if (pixel & 0x8000 && colormode)
                {
                   // 16 BPP               
-                  u8 alpha = 0x3F;
+                  u8 alpha = ratio_second ? colorcalctable[0] : 0x3F;
                   if (TestBothWindow(vdp2_regs->WCTLD >> 8, colorcalcwindow, i, i2) && (vdp2_regs->CCCTL & 0x40))
                   {
                      switch (SPCCCS) {
@@ -7374,10 +7627,17 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
                   spritepixelinfo_struct spi;
                   u8 alpha = 0x3F;
                   u32 dot;
+                  const u16 raw = pixel;
 
                   Vdp1GetSpritePixelInfo(vdp1spritetype, &pixel, &spi);
+                  /* with the ratios the second screen's, the dot carries its own whether or not it
+                     takes part in colour calculation itself */
+                  if (ratio_second)
+                     alpha = colorcalctable[spi.colorcalc];
                   if (spi.normalshadow)
                   {
+                     if (!shadow_any)
+                        continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                      VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                      continue;
@@ -7425,19 +7685,26 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
                   }
                   if (spi.msbshadow)
                   {
-                     if (sprite_window_enabled) {
+                     /* the top bit is the sprite window's where that is on, and no shadow; alone,
+                        it leaves the dot transparent */
+                     if (sprite_window_enabled)
+                     {
                         spr_window_mask[(y*vdp2width) + x] = 1;
-                        info.titan_shadow_type = TITAN_MSB_SHADOW;
+                        if (!(raw & 0x7FFF))
+                           continue;
+                     }
+                     /* the top bit alone: a transparent shadow, where TPSDSL has those */
+                     else if (!(raw & 0x7FFF))
+                     {
+                        info.titan_shadow_type = TITAN_NORMAL_SHADOW;
+                        if (shadow_tp)
+                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
+                        continue;
                      }
                      else
                      {
                         info.titan_shadow_type = TITAN_MSB_SHADOW;
-                     }
-
-                     if (pixel == 0)
-                     {
-                        VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, 0)), info.linescreen, &info);
-                        continue;
+                        self_shadow = 1;
                      }
                   }
 
@@ -7465,8 +7732,14 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
                   u32 dot;
 
                   Vdp1GetSpritePixelInfo(vdp1spritetype, &pixel, &spi);
+                  /* with the ratios the second screen's, the dot carries its own whether or not it
+                     takes part in colour calculation itself */
+                  if (ratio_second)
+                     alpha = colorcalctable[spi.colorcalc];
                   if (spi.normalshadow)
                   {
+                     if (!shadow_any)
+                        continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                      VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
                      continue;
@@ -7518,16 +7791,50 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
             }
          }
 
+         if (self_shadow && sprite_line)
+            TitanSetSpriteLineShadow(output_y);
+         self_shadow = 0;
          output_y++;
       }
    }
 }
 #undef SPRITE_POST
 
+void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram)
+{
+   int y0 = -1, y1, last;
+   /* in band order, once a frame before the bands */
+   if ((vdp2_regs->SPCTL & 0x10) && vidsoft_band_y0 < 0)
+      memset(spr_window_mask, 0, 704 * 512);
+   if (vidsoft_band_y0 < 0 && VidsoftBandTest() <= 0)
+   {
+      VidsoftDrawSpriteBand(vdp2_regs, spr_window_mask, vdp1_front_framebuffer, vdp2_ram, vdp1_regs, vdp2_lines, color_ram, 0, INT_MAX);
+      return;
+   }
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      VidsoftDrawSpriteBand(vdp2_regs, spr_window_mask, vdp1_front_framebuffer, vdp2_ram, vdp1_regs, vdp2_lines, color_ram, y0, y1);
+}
+
+
+/* The band workers' runs of lines (YAB_BAND_WORKERS) */
+static struct
+{
+   volatile int need[3], done[3];
+   int y0[3], y1[3];
+} vidsoft_bands;
+static int vidsoft_bands_pending;
 
 static void VidsoftWaitForLayerThreads(void)
 {
    YAB_PROF_BEGIN(PROF_WAIT_LAYERS);
+   if (vidsoft_bands_pending)
+   {
+      int k;
+      for (k = 0; k < vidsoft_bands_pending; k++)
+         YabFlagWait(&vidsoft_bands.done[k]);
+      vidsoft_bands_pending = 0;
+   }
+   VidsoftKeepDrawnPending();   /* the band workers' rows, recorded now */
    if (vidsoft_num_layer_threads > 0)
    {
       int layer;
@@ -7537,18 +7844,23 @@ static void VidsoftWaitForLayerThreads(void)
    YAB_PROF_END(PROF_WAIT_LAYERS);
 }
 
-void VIDSoftVdp2DrawEnd(void)
+/* With YAB_ASYNC_COMPOSITE=1 the picture is composited on the priority threads from VBlank-IN on,
+   while the main thread emulates the VBlank's lines, and handed to the frontend at VBlank-OUT
+   (VIDSoftCompositeFinish), before the next frame's layers are drawn into the buffers it reads.
+   Compositing reads the layers' buffers, the registers the picture is drawn with
+   (vidsoft_render_regs) and its line tables, none of which change before VBlank-OUT; a resolution
+   change finishes it first. By default it is finished at VBlank-IN: in play, a scene over its
+   budget (Marvel vs. SF with its sound on the main thread) dropped three times the audio with it */
+static int vidsoft_composite_pending;
+static int vidsoft_composite_repeat_field;   /* the interlace repeat below, decided at VBlank-IN */
+static int vidsoft_composite_async = -1;
+
+void VIDSoftCompositeFinish(void)
 {
-   if (vdp2_skip_draw)
-   {
-      // frameskip: VDP1 still ran this frame, only publish its framebuffer
-      VIDSoftVdp1SwapFrameBuffer();
+   if (!vidsoft_composite_pending)
       return;
-   }
-
-   VidsoftWaitForLayerThreads();
-
-   TitanRender(dispbuffer);
+   vidsoft_composite_pending = 0;
+   TitanRenderWait();
 
    /* An interlaced frame only draws its own field's lines; the other field
     * keeps the previous frame's. When frameskip skipped that frame, those
@@ -7556,7 +7868,7 @@ void VIDSoftVdp2DrawEnd(void)
     * again: half the picture was frozen or black). Repeat this field's
     * lines over them instead. */
    {
-      if (vdp2_interlace && vdp2_frame_number - vdp2_picture_frame != 1)
+      if (vidsoft_composite_repeat_field)
       {
          int start_line, line_increment, y;
          Vdp2GetInterlaceInfo(&start_line, &line_increment);
@@ -7570,25 +7882,41 @@ void VIDSoftVdp2DrawEnd(void)
       }
    }
 
-   VIDSoftVdp1SwapFrameBuffer();
-
    if (OSDUseBuffer())
       OSDDisplayMessages(dispbuffer, vdp2width, vdp2height);
 
-#ifdef USE_OPENGL	
-   if (VideoUseGL)
-   {
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, vdp2width, vdp2height, 0, GL_RGBA, GL_UNSIGNED_BYTE, dispbuffer);
-      glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-      glClear(GL_COLOR_BUFFER_BIT);
-      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-
-      if (! OSDUseBuffer())
-         OSDDisplayMessages(NULL, -1, -1);
-   }
-#endif
 
    YuiSwapBuffers();
+}
+
+void VIDSoftVdp2DrawEnd(void)
+{
+   if (vdp2_skip_draw)
+   {
+      // frameskip: VDP1 still ran this frame, only publish its framebuffer
+      VIDSoftVdp1SwapFrameBuffer();
+      return;
+   }
+
+   if (vidsoft_composite_async < 0)
+      vidsoft_composite_async = getenv("YAB_ASYNC_COMPOSITE") && getenv("YAB_ASYNC_COMPOSITE")[0] == '1';
+
+   VidsoftWaitForLayerThreads();
+
+   vidsoft_composite_repeat_field = vdp2_interlace && vdp2_frame_number - vdp2_picture_frame != 1;
+   if (vidsoft_band_major_frame)
+      vidsoft_band_major_frame = 0;   /* composited band by band (VIDSoftVdp2DrawScreens) */
+   else if (vidsoft_composite_async)
+      TitanRenderStart(dispbuffer);
+   else
+      TitanRender(dispbuffer);
+   vidsoft_composite_pending = 1;
+
+   /* compositing reads the sprite layer, drawn at VBlank-OUT, not VDP1's framebuffers */
+   VIDSoftVdp1SwapFrameBuffer();
+
+   if (!vidsoft_composite_async)
+      VIDSoftCompositeFinish();
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -7608,7 +7936,7 @@ void VidsoftStartLayerThread(int * layer_priority, int * draw_priority_0, int * 
       {
         /* the colour RAM snapshot was just taken from Vdp2ColorRam (same
            bytes); drawing from it lets the layer use vidsoft_pal */
-        (*layer_func) (Vdp2Lines, Vdp2Regs, Vdp2Ram, vidsoft_thread_context.color_ram, cell_scroll_data);
+        (*layer_func) (Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, vidsoft_thread_context.color_ram, cell_scroll_data);
       }
    }
 }
@@ -7627,14 +7955,14 @@ int IsSpriteWindowEnabled(u16 wtcl)
 int CanUseSpriteThread()
 {
    //check if sprite window is enabled
-   if ((Vdp2Regs->SPCTL & (1 << 4)) == 0)
+   if ((vidsoft_render_regs.SPCTL & (1 << 4)) == 0)
       return 1;
 
    //check if any layers are using it
-   if (IsSpriteWindowEnabled(Vdp2Regs->WCTLA) ||
-      IsSpriteWindowEnabled(Vdp2Regs->WCTLB) ||
-      IsSpriteWindowEnabled(Vdp2Regs->WCTLC) ||
-      IsSpriteWindowEnabled(Vdp2Regs->WCTLD))
+   if (IsSpriteWindowEnabled(vidsoft_render_regs.WCTLA) ||
+      IsSpriteWindowEnabled(vidsoft_render_regs.WCTLB) ||
+      IsSpriteWindowEnabled(vidsoft_render_regs.WCTLC) ||
+      IsSpriteWindowEnabled(vidsoft_render_regs.WCTLD))
    {
       //thread cannot be used
       return 0;
@@ -7642,6 +7970,57 @@ int CanUseSpriteThread()
    
    return 1;
 }
+
+/* The layers' inputs for the bands of this frame (VIDSoftVdp2DrawScreens) */
+struct VidsoftBandInputs
+{
+   Vdp2 *lines, *regs;
+   u8 *ram, *cram;
+   struct CellScrollData *cells;
+   Vdp1 *vdp1regs;
+   int sprite_first;   /* the sprite layer was drawn whole first */
+};
+static struct VidsoftBandInputs vidsoft_band_in;
+
+/* Every layer of display lines [y0, y1), then the lines composited */
+static void VidsoftDrawBand(int y0, int y1)
+{
+   const struct VidsoftBandInputs *in = &vidsoft_band_in;
+   vidsoft_band_y0 = y0;
+   vidsoft_band_y1 = y1;
+   if (!vdp2_sprite_kept && !in->sprite_first &&
+       !(vdp1pixelsize == 1 && VidsoftDrawSprite8(in->regs, vdp1frontframebuffer, in->vdp1regs, in->lines, in->cram, vdp1width)))
+      VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
+   Vdp2DrawNBG0(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawNBG1(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawNBG2(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawNBG3(in->lines, in->regs, in->ram, in->cram, in->cells);
+   Vdp2DrawRBG0(in->lines, in->regs, in->ram, in->cram, in->cells);
+   TitanRenderBand(dispbuffer, y0, y1);
+   vidsoft_band_y0 = -1;
+}
+
+#define DECLARE_BAND_THREAD(NAME, W) \
+void NAME(void * data) \
+{ \
+   vidsoft_slot = W + 1; \
+   while (!YabThreadQuitting()) \
+   { \
+      if (YabFlagGet(vidsoft_bands.need[W])) \
+      { \
+         vidsoft_bands.need[W] = 0; \
+         YAB_PROF_TBEGIN(PROF_T_LAYERS); \
+         VidsoftDrawBand(vidsoft_bands.y0[W], vidsoft_bands.y1[W]); \
+         YAB_PROF_TEND(PROF_T_LAYERS); \
+         YabFlagSet(vidsoft_bands.done[W], 1); \
+         YabFlagNotify(); \
+      } \
+      YabThreadSleep(); \
+   } \
+}
+DECLARE_BAND_THREAD(VidsoftBandThread0, 0)
+DECLARE_BAND_THREAD(VidsoftBandThread1, 1)
+DECLARE_BAND_THREAD(VidsoftBandThread2, 2)
 
 #ifdef YAB_PROFILE
 void VIDSoftVdp2DrawScreensBody(void);
@@ -7659,12 +8038,24 @@ void VIDSoftVdp2DrawScreens(void)
 
    if (vdp2_skip_draw) return;
 
-   VIDSoftVdp2SetResolution(Vdp2Regs->TVMD);
-   layer_priority[TITAN_NBG0] = Vdp2Regs->PRINA & 0x7;
-   layer_priority[TITAN_NBG1] = ((Vdp2Regs->PRINA >> 8) & 0x7);
-   layer_priority[TITAN_NBG2] = (Vdp2Regs->PRINB & 0x7);
-   layer_priority[TITAN_NBG3] = ((Vdp2Regs->PRINB >> 8) & 0x7);
-   layer_priority[TITAN_RBG0] = (Vdp2Regs->PRIR & 0x7);
+   {
+      /* The draw start drew the back and line screens before the picture's size is set here:
+         in the frame where the size changes they are drawn again, at the new one. The size is
+         set here alone, with the display on: while it is off the renderer keeps the last
+         picture's size and interlace, on which skipping unchanged fields depends. */
+      const int width = vdp2width, height = vdp2height;
+      VIDSoftVdp2SetResolution(Vdp2Regs->TVMD);
+      if (vdp2width != width || vdp2height != height)
+      {
+         Vdp2DrawBackScreen();
+         Vdp2DrawLineScreen();
+      }
+   }
+   layer_priority[TITAN_NBG0] = vidsoft_render_regs.PRINA & 0x7;
+   layer_priority[TITAN_NBG1] = ((vidsoft_render_regs.PRINA >> 8) & 0x7);
+   layer_priority[TITAN_NBG2] = (vidsoft_render_regs.PRINB & 0x7);
+   layer_priority[TITAN_NBG3] = ((vidsoft_render_regs.PRINB >> 8) & 0x7);
+   layer_priority[TITAN_RBG0] = (vidsoft_render_regs.PRIR & 0x7);
    /* a layer is drawn when any displayed line gives it a priority (the lines
       take their own, LoadLinePriority) */
    {
@@ -7702,20 +8093,20 @@ void VIDSoftVdp2DrawScreens(void)
       TitanSetLinePriorities(prio, vary);
    }
 
-   if (Vdp2Regs->SFPRMD & 0x3FF)
+   if (vidsoft_render_regs.SFPRMD & 0x3FF)
    {
-      draw_priority_0[TITAN_NBG0] = (Vdp2Regs->SFPRMD >> 0) & 0x3;
-      draw_priority_0[TITAN_NBG1] = (Vdp2Regs->SFPRMD >> 2) & 0x3;
-      draw_priority_0[TITAN_NBG2] = (Vdp2Regs->SFPRMD >> 4) & 0x3;
-      draw_priority_0[TITAN_NBG3] = (Vdp2Regs->SFPRMD >> 6) & 0x3;
-      draw_priority_0[TITAN_RBG0] = (Vdp2Regs->SFPRMD >> 8) & 0x3;
+      draw_priority_0[TITAN_NBG0] = (vidsoft_render_regs.SFPRMD >> 0) & 0x3;
+      draw_priority_0[TITAN_NBG1] = (vidsoft_render_regs.SFPRMD >> 2) & 0x3;
+      draw_priority_0[TITAN_NBG2] = (vidsoft_render_regs.SFPRMD >> 4) & 0x3;
+      draw_priority_0[TITAN_NBG3] = (vidsoft_render_regs.SFPRMD >> 6) & 0x3;
+      draw_priority_0[TITAN_RBG0] = (vidsoft_render_regs.SFPRMD >> 8) & 0x3;
    }
 
    if (vidsoft_num_layer_threads > 0)
    {
       YAB_PROF_BEGIN(PROF_SNAPSHOT);
       memcpy(vidsoft_thread_context.lines, Vdp2Lines, sizeof(Vdp2) * 270);
-      memcpy(&vidsoft_thread_context.regs, Vdp2Regs, sizeof(Vdp2));
+      memcpy(&vidsoft_thread_context.regs, &vidsoft_render_regs, sizeof(Vdp2));
       VidsoftSyncRamCopy(vidsoft_thread_context.ram, Vdp2Ram, Vdp2RamDirty, "VDP2");
       memcpy(vidsoft_thread_context.color_ram, Vdp2ColorRam, 0x1000);
       memcpy(vidsoft_thread_context.cell_scroll_data, cell_scroll_data, sizeof(struct CellScrollData) * 270);
@@ -7724,6 +8115,61 @@ void VIDSoftVdp2DrawScreens(void)
    }
    else
       VidsoftBuildPalette(Vdp2ColorRam);
+
+   if (VidsoftBandMajor() || (VidsoftBandWorkers() > 0 && vidsoft_num_layer_threads > 0))
+   {
+      const int h = vdp2height > rbg0height ? vdp2height : rbg0height;
+      struct VidsoftBandInputs *in = &vidsoft_band_in;
+      /* the inputs the layer threads would draw from (the snapshot, whose
+         colour RAM the frame's palette is built from), or the live ones */
+      const int snap = vidsoft_num_layer_threads > 0;
+      in->lines = snap ? vidsoft_thread_context.lines : Vdp2Lines;
+      in->regs = snap ? &vidsoft_thread_context.regs : &vidsoft_render_regs;
+      in->ram = snap ? vidsoft_thread_context.ram : Vdp2Ram;
+      in->cram = snap ? vidsoft_thread_context.color_ram : Vdp2ColorRam;
+      in->cells = snap ? vidsoft_thread_context.cell_scroll_data : cell_scroll_data;
+      if (snap)
+         vidsoft_thread_context.vdp1regs = *Vdp1Regs;
+      in->vdp1regs = snap ? &vidsoft_thread_context.vdp1regs : Vdp1Regs;
+      /* a layer whose window uses the sprite window can read its mask at any
+         row (a rotated framebuffer reaches any): then the sprite layer is drawn
+         first, whole; otherwise each band draws its own rows (the condition
+         under which the renderer without bands uses its sprite thread) */
+      in->sprite_first = !CanUseSpriteThread();
+      if (!vdp2_sprite_kept && in->sprite_first)
+         VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
+      if (vdp2_sprite_kept)
+      {
+         void Vdp2SpriteLayerKeepRows(void);
+         Vdp2SpriteLayerKeepRows();
+      }
+      TitanRenderBandsBegin();
+      vidsoft_band_major_frame = 1;
+      if (!VidsoftBandMajor())
+      {
+         /* runs of lines a multiple of 16 high (even: an interlaced frame's
+            two fields), one per worker */
+         const int w = VidsoftBandWorkers(), run = ((h + w - 1) / w + 15) & ~15;
+         int k;
+         for (k = 0; k < w; k++)
+         {
+            vidsoft_bands.y0[k] = k * run;
+            vidsoft_bands.y1[k] = (k + 1) * run;
+            vidsoft_bands.done[k] = 0;
+            YabFlagSet(vidsoft_bands.need[k], 1);
+            YabThreadWake(YAB_THREAD_VIDSOFT_BAND_0 + k);
+         }
+         vidsoft_bands_pending = w;
+      }
+      else
+      {
+         const int n = VidsoftBandTest();
+         int y0;
+         for (y0 = 0; y0 < h; y0 += n)
+            VidsoftDrawBand(y0, y0 + n);
+      }
+      return;
+   }
 
    //draw vdp2 sprite layer on a thread if sprite window is not enabled
    if (vdp2_sprite_kept)
@@ -7737,9 +8183,9 @@ void VIDSoftVdp2DrawScreens(void)
       num_threads_dispatched++;
    }
    /* the common 8-bit framebuffer case has a lean loop (same output) */
-   else if (!(vdp1pixelsize == 1 && VidsoftDrawSprite8(Vdp2Regs, vdp1frontframebuffer, Vdp1Regs, Vdp2Lines, Vdp2ColorRam, vdp1width)))
+   else if (!(vdp1pixelsize == 1 && VidsoftDrawSprite8(&vidsoft_render_regs, vdp1frontframebuffer, Vdp1Regs, Vdp2Lines, Vdp2ColorRam, vdp1width)))
    {
-      VidsoftDrawSprite(Vdp2Regs, sprite_window_mask, vdp1frontframebuffer, Vdp2Ram, Vdp1Regs, Vdp2Lines, Vdp2ColorRam);
+      VidsoftDrawSprite(&vidsoft_render_regs, sprite_window_mask, vdp1frontframebuffer, Vdp2Ram, Vdp1Regs, Vdp2Lines, Vdp2ColorRam);
    }
 
    if (vidsoft_num_layer_threads > 0)
@@ -7752,11 +8198,11 @@ void VIDSoftVdp2DrawScreens(void)
    }
    else
    {
-      Vdp2DrawNBG0(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG1(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG2(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG3(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawRBG0(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG1(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG2(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawNBG3(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+      Vdp2DrawRBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
    }
 }
 
@@ -7792,6 +8238,10 @@ void VIDSoftVdp2DrawScreen(int screen)
 
 void VIDSoftVdp2SetResolution(u16 TVMD)
 {
+   if (vidsoft_bands_pending)   /* the band workers draw at the old one */
+      VidsoftWaitForLayerThreads();
+   /* the picture being composited is the old size's */
+   VIDSoftCompositeFinish();
    // This needs some work
 
    // Horizontal Resolution
@@ -7833,19 +8283,7 @@ void VIDSoftVdp2SetResolution(u16 TVMD)
       vdp2_x_hires = 0;
 
    // Vertical Resolution
-   switch ((TVMD >> 4) & 0x3)
-   {
-      case 0:
-         rbg0height = vdp2height = 224;
-         break;
-      case 1:
-         rbg0height = vdp2height = 240;
-         break;
-      case 2:
-         rbg0height = vdp2height = 256;
-         break;
-      default: break;
-   }
+   rbg0height = vdp2height = Vdp2DisplayLines(TVMD);
 
    // Check for interlace
    switch ((TVMD >> 6) & 0x3)
@@ -7942,19 +8380,6 @@ static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer)
 
 void VIDSoftGetGlSize(int *width, int *height)
 {
-#ifdef USE_OPENGL
-   int usegl = 0;
-
-   if (VideoUseGL)
-      usegl = 1;
-
-   if (usegl)
-   {
-      *width = outputwidth;
-      *height = outputheight;
-   }
-   else
-#endif
    {
       *width = vdp2width;
       *height = vdp2height;

@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  *   Yabause - sh2_dynarec.c                                               *
  *   Copyright (C) 2009-2011 Ari64                                         *
@@ -265,6 +266,7 @@ struct ll_entry
   u32 reg32;
   void *addr;
   struct ll_entry *next;
+  pointer bstart,bend; // a jump_dirty entry: the source range its stub checks (get_bounds)
 };
 
   u32 start;
@@ -364,6 +366,11 @@ struct ll_entry
 #define MGEN1 32 // Maptable address generation temporary register
 #define MGEN2 33 // Maptable address generation temporary register
 
+// SR's defined bits (M, Q, I3-I0, S, T): what LDC and RTE write to it, as the interpreter does.
+// Unmasked, Virtua Fighter 2's slave set its interrupt mask with LDC from -16 and carried
+// 0xFFFFFFF0, M and Q set, into the SR its MAC.L calls read.
+#define SR_MASK 0x3F3
+
   /* instruction types */
 #define NOP 0     // No operation
 #define LOAD 1    // Load
@@ -421,15 +428,35 @@ struct ll_entry
 int sh2_recompile_block(int addr);
 void *get_addr_ht(u32 vaddr);
 void get_bounds(pointer addr,pointer *start,pointer *end);
+static INLINE void dirty_bounds(const struct ll_entry *e,pointer *start,pointer *end);
 void invalidate_addr(u32 addr);
 void remove_hash(int vaddr);
 void dyna_linker();
 void verify_code();
 u32 DynarecMasterRteInterrupts(u32 pc);
 u32 DynarecSlaveRteInterrupts(u32 pc);
+void DynarecMasterRtePop(void);
+void DynarecSlaveRtePop(void);
 void cc_interrupt();
 void cc_interrupt_master();
 void slave_entry();
+void cc_interrupt_tiny();
+void slave_entry_tiny();
+int idle_call_is_empty(u32 desc,u32 addr);
+int idle_counter_skip(int cc,u32 desc,u32 iter);
+
+/* Stress modes for testing the recompiler, read from the environment when it
+   starts; all off, the code compiled is the usual code.
+   YAB_DRC_JUNK: junk in host registers where they are undefined (the sum of
+     1 after a call into C or the linkage's helpers, 2 after a slice's end,
+     4 at a block's entry from outside).
+   YAB_DRC_STUBS=1: every cycle check takes its stub (registers written back
+     and loaded again), which comes straight back when the slice has not
+     ended. The timing is unchanged.
+   YAB_DRC_TINY=1: the two CPUs take turns at every cycle check that is not
+     a call or return (linkage_arm64.s, slave_entry_tiny), within the same
+     tenth of a line. Changes how the CPUs interleave, so pictures too. */
+static int drc_junk,drc_stubs,drc_tiny;
 void div1();
 void macl();
 void macw();
@@ -509,7 +536,7 @@ void *get_addr(u32 vaddr)
         memory_map[(vaddr^0x20000000)>>12]|=0x40000000;
         #endif
         restore_candidate[page>>3]|=1<<(page&7);
-        get_bounds((pointer)head->addr,&start,&end);
+        dirty_bounds(head,&start,&end);
         if(start-(pointer)HighWram<0x100000) {
           u32 vstart=start-(pointer)HighWram+0x6000000;
           u32 vend=end-(pointer)HighWram+0x6000000;
@@ -1041,7 +1068,34 @@ void ll_add(struct ll_entry **head,int vaddr,void *addr)
   new_entry->reg32=0;
   new_entry->addr=addr;
   new_entry->next=*head;
+  new_entry->bstart=new_entry->bend=0;
   *head=new_entry;
+}
+
+// A jump_dirty entry with the source range its dirty stub will check: the
+// walks over jump_dirty read it here instead of decoding the stub
+// (get_bounds), which Burning Rangers' writes into its code pages made
+// tens of thousands of times a frame
+static void ll_add_dirty(struct ll_entry **head,int vaddr,void *addr,pointer bstart,pointer bend)
+{
+  ll_add(head,vaddr,addr);
+  (*head)->bstart=bstart;
+  (*head)->bend=bend;
+}
+
+// The source range of a jump_dirty entry, as get_bounds decodes it from
+// the entry's stub
+static INLINE void dirty_bounds(const struct ll_entry *e,pointer *start,pointer *end)
+{
+  *start=e->bstart;
+  *end=e->bend;
+#ifndef NDEBUG
+  {
+    pointer s,t;
+    get_bounds((pointer)e->addr,&s,&t);
+    assert(s==*start&&t==*end);
+  }
+#endif
 }
 
 // Add to linked list only if there is not an existing record
@@ -1058,6 +1112,17 @@ void ll_add_nodup(struct ll_entry **head,int vaddr,void *addr)
   ll_add(head,vaddr,addr);
 }
 
+// ll_add_nodup for a clean entry point, with the source range of its block
+static void ll_add_nodup_bounds(struct ll_entry **head,int vaddr,void *addr,pointer bstart,pointer bend)
+{
+  struct ll_entry *ptr;
+  for(ptr=*head;ptr!=NULL;ptr=ptr->next)
+    if(ptr->vaddr==vaddr) return;
+  ll_add(head,vaddr,addr);
+  (*head)->bstart=bstart;
+  (*head)->bend=bend;
+}
+
 // Check if an address is already compiled
 // but don't return addresses which are about to expire from the cache
 void *check_addr(u32 vaddr)
@@ -1065,12 +1130,17 @@ void *check_addr(u32 vaddr)
   struct ll_entry *head;
   u32 page;
   pointer *ht_bin=hash_table[ht_index(vaddr)];
+  // Not a block the expiry is about to free (within three eighths of the
+  // buffer ahead of the code being written): the distance is taken in 32
+  // bits, as in the other lookups, where the shift drops everything above
+  // the buffer's size. No branch is linked to a block whose incoming links
+  // are already cut.
   if(ht_bin[0]==vaddr) {
-    if(((ht_bin[1]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
+    if((((u32)ht_bin[1]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
       if(isclean(ht_bin[1])) return (void *)ht_bin[1];
   }
   if(ht_bin[2]==vaddr) {
-    if(((ht_bin[3]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
+    if((((u32)ht_bin[3]-MAX_OUTPUT_BLOCK_SIZE-(u32)(pointer)out)<<(32-TARGET_SIZE_2))>0x60000000+(MAX_OUTPUT_BLOCK_SIZE<<(32-TARGET_SIZE_2)))
       if(isclean(ht_bin[3])) return (void *)ht_bin[3];
   }
   page=(vaddr&0xDFFFFFFF)>>12;
@@ -1240,7 +1310,7 @@ void invalidate_blocks(u32 firstblock,u32 lastblock)
     while(head!=NULL) {
       pointer start,end;
       if((head->vaddr>>12)==block) { // Ignore vaddr hash collision
-        get_bounds((pointer)head->addr,&start,&end);
+        dirty_bounds(head,&start,&end);
         if(start>=(pointer)LowWram&&end<(pointer)LowWram+1048576) {
           u32 s=512+(((start-(pointer)LowWram)>>12)&255), e=512+(((end-1-(pointer)LowWram)>>12)&255);
           if(s<=tlast&&e>=tfirst) {
@@ -1302,11 +1372,105 @@ void invalidate_blocks(u32 firstblock,u32 lastblock)
   memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
   #endif
 }
+// A store changed a word of compiled code (Burning Rangers rewrites single
+// instructions of its 3D routines, neg and nop, bt and bf, about 30 times a
+// frame): only the blocks whose source holds the word are taken out, their
+// clean entry points, hash entries and the links into them. The page stays
+// protected and its other blocks clean; invalidating it whole left every
+// block of the page entered through its source check until it was cleaned
+// again. Returns 0 (nothing done) when an entry point lacks its range.
+static int invalidate_word(u32 addr)
+{
+  u32 a=addr&0xDFFFFFFF, wp=a>>12, b, removed[64];
+  pointer host;
+  int nremoved=0, k;
+  if(a>=0x6000000&&a<0x8000000) host=(pointer)HighWram+(a&0xFFFFF);
+  else if(a>=0x200000&&a<0x300000) host=(pointer)LowWram+(a&0xFFFFF);
+  else return 0;
+  // a block starts at most two pages before the word (MAXBLOCK, invalidate_blocks)
+  for(b=wp>=2?wp-2:0;b<=wp;b++) {
+    struct ll_entry *e;
+    u32 pg=b&0xDFFFF;
+    if(pg>1024) pg=1024+(pg&1023);
+    for(e=jump_in[pg];e!=NULL;e=e->next)
+      if(!e->bend) return 0;
+  }
+  for(b=wp>=2?wp-2:0;b<=wp;b++) {
+    struct ll_entry **pp;
+    u32 pg=b&0xDFFFF;
+    if(pg>1024) pg=1024+(pg&1023);
+    pp=&jump_in[pg];
+    while(*pp) {
+      struct ll_entry *e=*pp;
+      if(host>=e->bstart&&host<e->bend) {
+        if(nremoved==64) return -1; // too many to track: the caller takes the pages whole
+        removed[nremoved++]=e->vaddr;
+        remove_hash(e->vaddr);
+        *pp=e->next;
+        free(e);
+      }
+      else pp=&e->next;
+    }
+  }
+  // the links made into the entry points taken out
+  for(k=0;k<nremoved;k++) {
+    struct ll_entry **pp;
+    u32 pg=(removed[k]&0xDFFFFFFF)>>12;
+    if(pg>1024) pg=1024+(pg&1023);
+    pp=&jump_out[pg];
+    while(*pp) {
+      struct ll_entry *e=*pp;
+      if(e->vaddr==removed[k]) {
+        pointer host_addr=(pointer)kill_pointer(e->addr);
+        #if defined(__arm__) || defined(__aarch64__)
+          needs_clear_cache[(host_addr-(pointer)BASE_ADDR)>>17]|=1<<(((host_addr-(pointer)BASE_ADDR)>>12)&31);
+        #endif
+        *pp=e->next;
+        free(e);
+      }
+      else pp=&e->next;
+    }
+  }
+  if(!nremoved) {
+    // No clean block holds the word (its blocks are dirty, entered through
+    // their source check): it is unmarked, and its next writes count as data.
+    // A block restored later (get_addr, clean_blocks) marks its words again.
+    // Without this, a game writing a variable in a block's constant pool
+    // (X-Men vs. SF) searched these lists on every write.
+    u32 index=a;
+    if(index>4194304) index=(a|0x400000)&0x7fffff;
+    cached_code_words[index>>5]&=~(1<<((index>>2)&7));
+    return 1;
+  }
+  #if defined(__arm__) || defined(__aarch64__)
+    do_clear_cache();
+  #endif
+  #ifdef USE_MINI_HT
+  memset(mini_ht_master,-1,sizeof(mini_ht_master));
+  memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
+  #endif
+  return 1;
+}
+
 // Writes a frame to the data words of a page holding code that are let
 // through, trapped, before the page is invalidated
 #define INVALIDATE_PAGE_WRITES 1024
 u32 invalidate_frame;
 static u32 invalidate_page_frame[2048], invalidate_page_count[2048];
+
+// Code words a frame a page may take out block by block (Burning Rangers'
+// rewrites: up to about 36), past which the page is taken whole
+#define INVALIDATE_WORD_LIMIT 64
+static u32 invalidate_word_frame[2048], invalidate_word_count[2048];
+static int invalidate_word_quota(u32 index)
+{
+  u32 page=(index>>12)&2047;
+  if(invalidate_word_frame[page]!=invalidate_frame) {
+    invalidate_word_frame[page]=invalidate_frame;
+    invalidate_word_count[page]=0;
+  }
+  return invalidate_word_count[page]++<INVALIDATE_WORD_LIMIT;
+}
 
 void invalidate_addr(u32 addr)
 {
@@ -1332,8 +1496,14 @@ void invalidate_addr(u32 addr)
   //printf("invalidate_count: %d\n",invalidate_count);
   //printf("invalidate_addr(%x)\n",addr);
   //invalidate_block(addr>>12);
-  invalidate_blocks(addr>>12,addr>>12);
-  assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));
+  // A changed code word takes out only the blocks holding it (it stays marked:
+  // other blocks may hold it too), up to INVALIDATE_WORD_LIMIT times a frame in
+  // a page; a data word past its page's limit, a page past that one, or a page
+  // with an entry lacking its range, takes the pages whole
+  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)||!invalidate_word_quota(index)||invalidate_word(addr)<=0) {
+    invalidate_blocks(addr>>12,addr>>12);
+    assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));
+  }
   
   // Keep track of recent writes that invalidated the cache, so we don't
   // attempt constant propagation in areas that are frequently written
@@ -1398,7 +1568,7 @@ void clean_blocks(u32 page)
           //printf("Possibly Restore %x (%x)\n",head->vaddr, (int)head->addr);
           u32 i;
           u32 inv=0;
-          get_bounds((pointer)head->addr,&start,&end);
+          dirty_bounds(head,&start,&end);
           if(start-(pointer)HighWram<0x100000) {
             vstart=start-(pointer)HighWram+0x6000000;
             vend=end-(pointer)HighWram+0x6000000;
@@ -1429,7 +1599,7 @@ void clean_blocks(u32 page)
               inv_debug("INV: Restored %x (%x/%x)\n",head->vaddr, (int)(pointer)head->addr, (int)(pointer)clean_addr);
               //printf("page=%x, addr=%x\n",page,head->vaddr);
               //assert(head->vaddr>>12==(page|0x80000));
-              ll_add_nodup(jump_in+page,head->vaddr,clean_addr);
+              ll_add_nodup_bounds(jump_in+page,head->vaddr,clean_addr,start,end);
               ht_bin=hash_table[ht_index(head->vaddr)];
               if(ht_bin[0]==head->vaddr) {
                 ht_bin[1]=(pointer)clean_addr; // Replace existing entry
@@ -1458,9 +1628,29 @@ void clean_blocks(u32 page)
 // slot of BRA/BSR, where PC reads as the branch target+2 (SH-2 manual,
 // Beetle; Mortal Kombat Trilogy's sprite colour modes, U44), as if the slot
 // sat at target-2. The interpreter does the same (sh2int.c SH2delay).
+// A PC-relative instruction (MOV.W and MOV.L @(disp,PC), MOVA) in the delay
+// slot of a taken branch addresses from the branch's target: PC reads as
+// target+2, as if the slot sat two bytes before the target. pcrel_pc() is
+// the address the instruction counts from.
+//  - BRA, BSR and a register jump whose register is a known constant: the
+//    target is known here.
+//  - BT/S and BF/S: the target when taken, the slot's own address when not.
+//    The slot is assembled once for each (slot_taken says which).
+//  - a register jump to an address known only when it runs: pcrel_fixed()
+//    is 0, and pcrel_assemble works the address out from the target that
+//    rjump_assemble leaves in master_pc.
+static int slot_taken; // assembling the taken path's copy of a BT/S or BF/S delay slot
+static int pcrel_fixed(int i)
+{
+  if(i>0&&itype[i-1]==SJUMP) return 0;
+  if(i>0&&itype[i-1]==RJUMP&&ba[i-1]==(u32)-1) return 0;
+  return 1;
+}
 static u32 pcrel_pc(int i)
 {
   if(i>0&&itype[i-1]==UJUMP) return ba[i-1]-2;
+  if(i>0&&itype[i-1]==RJUMP&&ba[i-1]!=(u32)-1) return ba[i-1]-2;
+  if(i>0&&itype[i-1]==SJUMP&&slot_taken) return ba[i-1]-2;
   return start+i*2;
 }
 
@@ -1483,6 +1673,8 @@ void do_consts(int i,u32 *isconst,u32 *constmap)
     case RMW:
       break;
     case PCREL:
+      if(!pcrel_fixed(i)) sh2_clear_const(isconst,constmap,rt1[i]);
+      else
       if(opcode[i]==12) sh2_set_const(isconst,constmap,rt1[i],((pcrel_pc(i)+4)&~3)+imm[i]); // MOVA
       else { // PC-relative load (constant pool)
         u32 addr=((pcrel_pc(i)+4)&~3)+imm[i];
@@ -1892,6 +2084,10 @@ void pcrel_alloc(struct regstat *current,int i)
   u32 addr;
   alloc_reg(current,i,rt1[i]);
   addr=((pcrel_pc(i)+4)&~3)+imm[i];
+  if(!pcrel_fixed(i)) {
+    // The address depends on the branch before: worked out by pcrel_assemble
+    clear_const(current,rt1[i]);
+  }else
   if(opcode[i]==12) { // MOVA, address generation only
     set_const(current,rt1[i],addr);
   }else if((unsigned)((addr-start)>>1)<slen) {
@@ -2603,7 +2799,7 @@ void load_assemble(int i,struct regstat *i_regs)
       //}else
       // if((i_regs->isconst>>rs1[i])&1)
       //  assert(constaddr==i_regs->constmap[rs1[i]]+offset);
-      if(addrmode[i]==POSTINC) constaddr-=1<<size;
+      if(addrmode[i]==POSTINC&&rt1[i]!=rt2[i]) constaddr-=1<<size; // as address_generation
       //printf("constaddr=%x offset=%x\n",constaddr,offset);
       memtarget=can_direct_read(constaddr);
     }
@@ -2719,6 +2915,7 @@ void load_assemble(int i,struct regstat *i_regs)
     }
     else
       inline_readstub(LOADL_STUB,i,constaddr,i_regs->regmap,rt1[i],ccadj[i],reglist);
+    if(rt1[i]==SR&&!dummy) emit_andimm(t,SR_MASK,t); // LDC.L @Rm+,SR, after the stub's return too
   }
   if(addrmode[i]==POSTINC) {
     if(!((i_regs->wasdoingcp>>s)&1)) {
@@ -2875,7 +3072,10 @@ void store_assemble(int i,struct regstat *i_regs)
   }
   if(addrmode[i]==PREDEC) {
     assert(s>=0);
-    if(!((i_regs->wasdoingcp>>s)&1)&&rt1[i]==rs1[i]) emit_addimm(s,-(1<<size),s); // Old value is written, so this "pre-decrement" is really post-decrement
+    // Old value is written, so this "pre-decrement" is really post-decrement.
+    // With the register a known constant too: it stops being one here
+    // (store_alloc), so its host register has to end with the new value.
+    if(rt1[i]==rs1[i]) emit_addimm(s,-(1<<size),s);
   }
   //if(opcode[i]==0x2B || opcode[i]==0x3F)
   //if(opcode[i]==0x2B || opcode[i]==0x28)
@@ -2956,7 +3156,15 @@ void rmw_assemble(int i,struct regstat *i_regs)
   if(opcode2[i]==13) type=RMWA_STUB; // AND.B
   if(opcode2[i]==14) type=RMWX_STUB; // XOR.B
   if(opcode2[i]==15) type=RMWO_STUB; // OR.B
-  if(!c||memtarget) {
+  if(c&&map<0) {
+    // A constant address that is not work RAM: no page to work on in
+    // place, the stub does it through the handlers. It takes the address
+    // as the code above leaves a register's, with work RAM's byte swap.
+    emit_movimm(constaddr^1,addr);
+    jaddr=(pointer)out;
+    emit_jmp(0);
+  }
+  else if(!c||memtarget) {
     if(opcode2[i]==11) { // TAS.B
       signed char sr;
       sr=get_reg(i_regs->regmap,SR);
@@ -2991,14 +3199,36 @@ void pcrel_assemble(int i,struct regstat *i_regs)
     if(!((i_regs->isdoingcp>>t)&1)) {
       pointer jaddr=0;
       // This is to handle the exceptional case where we can not do constant propagation
-      assert(opcode[i]!=12); // MOVA should always be able to do constant propagation
+      reglist&=~(1<<t);
+      if(is_delayslot&&i>0&&itype[i-1]==RJUMP&&ba[i-1]==(u32)-1) {
+        // The delay slot of a jump to a register's address: from the target
+        // rjump_assemble left in master_pc, through the handlers
+        save_regs(reglist);
+        emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,0);
+        emit_addimm(0,2,0);
+        if(opcode[i]!=9) emit_andimm(0,~3,0);
+        emit_addimm(0,imm[i],0);
+        if(opcode[i]==9) {
+          emit_call((pointer)DynarecReadWord);
+          emit_movswl_reg(0,t);
+        }
+        else {
+          if(opcode[i]!=12) emit_call((pointer)DynarecReadLong);
+          if(t!=0) emit_mov(0,t);
+        }
+        restore_regs(reglist);
+        return;
+      }
       constaddr=((pcrel_pc(i)+4)&~3)+imm[i];
       if(opcode[i]==9) constaddr=(pcrel_pc(i)+4)+imm[i]; // MOV.W
+      if(opcode[i]==12) { // MOVA in a BT/S or BF/S delay slot
+        emit_movimm(constaddr,t);
+        return;
+      }
       assem_debug("Can't do constant propagation, doing PC-relatve load\n");
       //int map=get_reg(i_regs->regmap,MOREG);
       //int cache=get_reg(i_regs->regmap,MMREG);
       //assert(map>=0);
-      reglist&=~(1<<t);
       //reglist&=~(1<<map);
       if(!can_direct_read(constaddr)) {
         // Code in VDP1/VDP2 RAM: the literal is read through the handlers
@@ -3123,6 +3353,13 @@ void multdiv_assemble(int i,struct regstat *i_regs)
       if(opcode2[i]==5) emit_mul(s2); // DMULU.L
       if(opcode2[i]==13) emit_imul(s2); // DMULS.L
       #else
+      // MACL can be without a register where MACH has one (the pass that
+      // drops unneeded registers takes it from the copy of a delay slot
+      // that a branch lands on): the low word then goes to the scratch
+      // register, not to whichever register number -1 names
+      #ifdef HOST_TEMPREG
+      if(tl<0) tl=HOST_TEMPREG;
+      #endif
       if(opcode2[i]==5) emit_umull(s1,s2,th,tl); // DMULU.L
       if(opcode2[i]==13) emit_smull(s1,s2,th,tl); // DMULS.L
       #endif
@@ -3152,6 +3389,7 @@ void mov_assemble(int i,struct regstat *i_regs)
     s=get_reg(i_regs->regmap,rs1[i]);
     if(s>=0) {if(s!=t) emit_mov(s,t);}
     else emit_loadreg(rs1[i],t);
+    if(rt1[i]==SR) emit_andimm(t,SR_MASK,t); // LDC Rm,SR
   }
 }
 
@@ -3319,16 +3557,32 @@ static int keep_as_code(u32 addr)
   return 0;
 }
 
+/* TRAPA (an invalid opcode too, compiled as TRAPA #4) outside a delay slot
+   is the block's last instruction, as a write to SR is: the handler returns
+   by RTE, which enters the instruction after it as a block of its own.
+   Decoding on ran into what follows a TRAPA that never returns, or returns
+   past words it reads: Marvel Super Heroes vs. Street Fighter's TRAPA #0x3F,
+   a task switch, is followed by a constant pool, then variables (0x060771E8)
+   the game writes every few frames, each store throwing the block away. The
+   block stops there, without the constant pool skip that follows a jump:
+   after a TRAPA the register allocator's passes keep no data words (the
+   block's constants past its end are loaded when it runs, not folded). */
+static int trapa_ends_block(int i)
+{
+  return itype[i]==SYSTEM&&opcode[i]==12&&
+         !(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP));
+}
+
 int internal_branch(int addr)
 {
   if(addr&1) return 0; // Indirect (register) jump
   if(addr>=start && addr<start+slen*2-2)
   {
     int t=(addr-start)>>1;
-    // Entered directly, a PC-relative instruction in a BRA/BSR delay slot
-    // addresses from itself, not from the branch target (pcrel_pc): run it
-    // as the start of its own block
-    if(t>0&&itype[t]==PCREL&&itype[t-1]==UJUMP) return 0;
+    // Entered directly, a PC-relative instruction in a delay slot addresses
+    // from itself, not from the branch target (pcrel_pc): run it as the
+    // start of its own block
+    if(t>0&&itype[t]==PCREL&&(itype[t-1]==UJUMP||itype[t-1]==RJUMP||itype[t-1]==SJUMP)) return 0;
     return 1;
   }
   return 0;
@@ -3509,7 +3763,10 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       }else{
         c=(i_regs->wasdoingcp>>rs)&1;
         constaddr=cpmap[i][rs]+offset;
-        if(addrmode[i]==POSTINC) constaddr-=1<<((opcode[i]==4)?2:(opcode2[i]&3));
+        // A constant address register has had its increment already
+        // (load_alloc), except when it is also the register loaded
+        // (MOV @Rm+,Rm: the constant ends there and was left as it was)
+        if(addrmode[i]==POSTINC&&!(itype[i]==LOAD&&rt1[i]==rt2[i])) constaddr-=1<<((opcode[i]==4)?2:(opcode2[i]&3));
       }
       if(addrmode[i]==PREDEC&&!c) {
         if(rt1[i]!=rs1[i]) emit_addimm(rs,-(1<<((opcode[i]==4)?2:(opcode2[i]&3))),rs);
@@ -3603,7 +3860,7 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       }else{
         c=(regs[i+1].wasdoingcp>>rs)&1;
         constaddr=cpmap[i+1][rs]+offset;
-        if(addrmode[i+1]==POSTINC) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
+        if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
       if(c) {
@@ -3641,7 +3898,7 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       }else{
         c=(regs[i+1].wasdoingcp>>rs)&1;
         constaddr=cpmap[i+1][rs]+offset;
-        if(addrmode[i+1]==POSTINC) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
+        if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
       if(c&&(rs1[i+1]!=rt1[i+1]||itype[i+1]!=LOAD||addrmode[i+1]==DUALIND||addrmode[i+1]==GBRIND)) {
@@ -3962,7 +4219,10 @@ int match_bt(signed char i_regmap[],u32 i_dirty,int addr)
   return 1;
 }
 
-// Used when a branch jumps into the delay slot of another branch
+// Used when a branch jumps into the delay slot of another branch. i is the
+// jumping branch and t the slot instruction; every case assembles t (Assault
+// Suit Leynos 2's "may the mech move" test returns its answer in the T bit
+// through a CLRT reached this way).
 void ds_assemble_entry(int i)
 {
   int t=(ba[i]-start)>>1;
@@ -3972,8 +4232,12 @@ void ds_assemble_entry(int i)
   if(regs[t].regmap_entry[HOST_CCREG]==CCREG&&regs[t].regmap[HOST_CCREG]!=CCREG)
     wb_register(CCREG,regs[t].regmap_entry,regs[t].wasdirty);
   load_regs(regs[t].regmap_entry,regs[t].regmap,rs1[t],rs2[t],rs3[t]);
+  // As the main loop loads them: SR for an instruction that writes T (T goes
+  // into SR's register, which held anything when SR was not live here), and
+  // the memory map for TAS.B and the other read-modify-writes too
+  if(rt1[t]==TBIT||rt2[t]==TBIT) load_regs(regs[t].regmap_entry,regs[t].regmap,SR,SR,SR);
   address_generation(t,&regs[t],regs[t].regmap_entry);
-  if(itype[t]==LOAD||itype[t]==STORE)
+  if(itype[t]==LOAD||itype[t]==STORE||itype[t]==RMW)
     load_regs(regs[t].regmap_entry,regs[t].regmap,MMREG,MMREG,MMREG);
   is_delayslot=0;
   switch(itype[t]) {
@@ -3996,11 +4260,11 @@ void ds_assemble_entry(int i)
     case MOV:
       mov_assemble(t,&regs[t]);break;
     case EXT:
-      ext_assemble(i,&regs[t]);break;
+      ext_assemble(t,&regs[t]);break;
     case FLAGS:
-      flags_assemble(i,&regs[t]);break;
+      flags_assemble(t,&regs[t]);break;
     case COMPLEX:
-      complex_assemble(i,&regs[t]);break;
+      complex_assemble(t,&regs[t]);break;
     case SYSTEM:
     case SYSCALL:
     case UJUMP:
@@ -4094,13 +4358,66 @@ void do_cc(int i,signed char i_regmap[],int *adj,int addr,int taken,int invert)
   add_stub(CC_STUB,jaddr,idle?idle:(pointer)out,(*adj==0||invert||idle)?0:count,i,addr,taken,0);
 }
 
+// The slice ends: to the frame loop, which comes back here when this CPU
+// runs again. Everything in host registers but the cycle count is lost.
+static void emit_slice_end(void)
+{
+  if(slave) {
+    emit_load_return_address(SLAVERA_REG);
+    emit_jmp(drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+  }
+  else {
+    emit_call(drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+  }
+#ifdef __aarch64__
+  if(drc_junk&2) emit_junk(0x17FF,1);
+#endif
+}
+
 void do_ccstub(int n)
 {
   int i;
+  int target=-1; // the host register a register jump's address is in
+#ifdef __aarch64__
+  int every=0; // YAB_DRC_STUBS: 1 the check was "cycle count >= 0", 2 ">= YAB_CALLCAP"
+  int limit=0; // the cycle count that ends the slice
+  int again=0; // this stub goes back to before its check
+  pointer passed=(pointer)dynarec_local+DL_STUBPASS+4*slave;
+#endif
   literal_pool(256);
   assem_debug("do_ccstub %x\n",start+stubs[n][4]*2);
-  set_jump_target(stubs[n][1],(pointer)out);
   i=stubs[n][4];
+#ifdef __aarch64__
+  if(drc_stubs) {
+    // The check's conditional branch becomes a plain one; the test is made
+    // again below, around the slice's end
+    u32 *check=(u32 *)stubs[n][1];
+    if(*check==(0x54000000|C_PL)) every=1;
+    if(*check==(0x54000000|C_GE)) every=2;
+    if(every) *check=0x14000000;
+#ifdef YAB_CALLCAP
+    if(every==2) limit=CLOCK_DIVIDER*YAB_CALLCAP;
+#endif
+    again=every&&stubs[n][6]==NODS&&(bt[i]||i==0);
+  }
+#endif
+  set_jump_target(stubs[n][1],(pointer)out);
+#ifdef __aarch64__
+  if(again) {
+    // Back from this stub the check runs again and would come here for
+    // ever: the second time (the stub left a mark) the check is made here
+    pointer first;
+    emit_readword(passed,HOST_TEMPREG);
+    emit_test(HOST_TEMPREG,HOST_TEMPREG);
+    first=(pointer)out;
+    emit_jeq(0);
+    emit_zeroreg(HOST_TEMPREG);
+    emit_writeword(HOST_TEMPREG,passed);
+    emit_cmpimm(HOST_CCREG,limit-CLOCK_DIVIDER*(int)stubs[n][3]);
+    emit_jl(stubs[n][2]);
+    set_jump_target(first,(pointer)out);
+  }
+#endif
   if(stubs[n][6]==NODS) {
     if(itype[i+1]==LOAD&&rs1[i+1]==rt1[i+1]&&addrmode[i+1]!=DUALIND&&addrmode[i+1]!=GBRIND) {
       int hr=get_reg(regs[i].regmap,rs1[i+1]);
@@ -4140,6 +4457,7 @@ void do_ccstub(int n)
         r=get_reg(branch_regs[i].regmap,RTEMP);
       }
       emit_writeword(r,slave?(pointer)&slave_pc:(pointer)&master_pc);
+      target=r;
     }
     else {printf("Unknown branch type in do_ccstub\n");exit(1);}
   }
@@ -4147,22 +4465,47 @@ void do_ccstub(int n)
   if(stubs[n][6]==NODS) assert(regs[i].regmap[HOST_CCREG]==CCREG||regs[i].regmap[HOST_CCREG]==-1);
   else assert(branch_regs[i].regmap[HOST_CCREG]==CCREG||branch_regs[i].regmap[HOST_CCREG]==-1);
   if(stubs[n][3]) emit_addimm(HOST_CCREG,CLOCK_DIVIDER*stubs[n][3],HOST_CCREG);
-  if(slave) {
-    emit_load_return_address(SLAVERA_REG);
-    emit_jmp((pointer)cc_interrupt);
+#ifdef __aarch64__
+  if(every) {
+    // With cycles left the stub goes on at once; with YAB_DRC_TINY a check
+    // that is not a call or return swaps the CPUs instead (the linkage sees
+    // the count's sign)
+    pointer ended,skip=0;
+    emit_cmpimm(HOST_CCREG,limit);
+    ended=(pointer)out;
+    emit_jge(0);
+    if(again) {
+      emit_movimm(1,HOST_TEMPREG);
+      emit_writeword(HOST_TEMPREG,passed);
+    }
+    if(!(drc_tiny&&every==1)) {
+      skip=(pointer)out;
+      emit_jmp(0);
+    }
+    set_jump_target(ended,(pointer)out);
+    if(slave) {
+      emit_load_return_address(SLAVERA_REG);
+      emit_jmp(drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+    }
+    else {
+      emit_call(drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+    }
+    if(skip) set_jump_target(skip,(pointer)out);
+    if(drc_junk&2) emit_junk(0x17FF,1);
   }
-  else {
-    emit_call((pointer)slave_entry);
-  }
+  else
+#endif
+  emit_slice_end();
   if(stubs[n][3]&&stubs[n][6]!=NODS) emit_addimm(HOST_CCREG,-CLOCK_DIVIDER*stubs[n][3],HOST_CCREG);
   if(stubs[n][6]==TAKEN) {
     if(internal_branch(ba[i]))
       load_needed_regs(branch_regs[i].regmap,regs[(ba[i]-start)>>1].regmap_entry);
-    else if(itype[i]==RJUMP) {
-      if(get_reg(branch_regs[i].regmap,RTEMP)>=0)
-        emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,get_reg(branch_regs[i].regmap,RTEMP));
-      else
-        emit_loadreg(rs1[i],get_reg(branch_regs[i].regmap,rs1[i]));
+    else if(itype[i]==RJUMP&&target>=0) {
+      // The address comes back in the register it was saved from, the one
+      // the jump after this stub reads (not RTEMP's, which an earlier BRAF,
+      // BSRF or RTE of the block can leave mapped). A jump to a constant
+      // address needs no register.
+      emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,target);
     }
   }else if(stubs[n][6]==NOTTAKEN) {
     if(i<slen-2) load_needed_regs(branch_regs[i].regmap,regmap_pre[i+2]);
@@ -4232,7 +4575,6 @@ void ujump_assemble(int i,struct regstat *i_regs)
   int cc,adj;
   signed char *i_regmap=i_regs->regmap;
   if(i==(ba[i]-start)>>1) assem_debug("idle loop\n");
-  address_generation(i+1,i_regs,regs[i].regmap_entry);
   #ifdef REG_PREFETCH
   int temp=get_reg(branch_regs[i].regmap,PTEMP);
   if(rt1[i]==PR&&temp>=0) 
@@ -4261,6 +4603,9 @@ void ujump_assemble(int i,struct regstat *i_regs)
       }
     }
   }
+  // The slot's address after PR is set: a load into PR from a constant
+  // address (LDS.L @Rm+,PR) keeps the address in PR's register
+  address_generation(i+1,i_regs,regs[i].regmap_entry);
   ds_assemble(i+1,i_regs);
   bc_unneeded=regs[i].u;
   bc_unneeded|=1LL<<rt1[i];
@@ -4334,8 +4679,29 @@ void rjump_assemble(int i,struct regstat *i_regs)
   int target_saved=0;
   int rs,cc,adj,rh,ht;
   u64 bc_unneeded;
+  int rte=(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==2);
   rs=get_reg(branch_regs[i].regmap,rs1[i]);
   assert(rs>=0);
+  if(rte) {
+    // RTE pops PC and SR before its delay slot runs (SH-1/SH-2 software
+    // manual, RTE: the two reads, then Delay_Slot): the slot sees the new SR
+    // and stack pointer, and what it writes to them stays. The pop is a call
+    // (DynarecMasterRtePop), which works on the registers in memory and
+    // leaves PC in master_pc until the jump below. The stack pointer goes to
+    // memory for it; it and SR are read back where the slot has them.
+    u32 reglist=0;
+    int hr;
+    for(hr=0;hr<HOST_REGS;hr++) {
+      if(hr==EXCLUDE_REG||i_regmap[hr]<0) continue;
+      reglist|=1<<hr;
+      if(i_regmap[hr]==15) emit_storereg(15,hr);
+    }
+    save_regs(reglist);
+    emit_call(slave?(pointer)DynarecSlaveRtePop:(pointer)DynarecMasterRtePop);
+    restore_regs(reglist);
+    for(hr=0;hr<HOST_REGS;hr++)
+      if(hr!=EXCLUDE_REG&&(i_regmap[hr]==15||i_regmap[hr]==SR)) emit_loadreg(i_regmap[hr],hr);
+  }
   if(!((i_regs->wasdoingcp>>rs)&1)) {
     if(opcode[i]==0&&opcode2[i]==3) {
       // PC-relative branch, put PC in a temporary register
@@ -4344,7 +4710,7 @@ void rjump_assemble(int i,struct regstat *i_regs)
       if(regs[i].regmap[temp]==RTEMP)
         emit_movimm(start+i*2+4,temp);
     }
-    if(rs1[i]==rt1[i+1]||rs1[i]==rt2[i+1]) {
+    if(!rte&&(rs1[i]==rt1[i+1]||rs1[i]==rt2[i+1])) {
       // Delay slot abuse, make a copy of the branch address register
       temp=get_reg(branch_regs[i].regmap,RTEMP);
       assert(temp>=0);
@@ -4362,7 +4728,16 @@ void rjump_assemble(int i,struct regstat *i_regs)
       }
     }
   }
-  address_generation(i+1,i_regs,regs[i].regmap_entry);
+  if(itype[i+1]==PCREL&&ba[i]==(u32)-1&&!rte) {
+    // A PC-relative slot addresses from the jump's target (pcrel_pc):
+    // pcrel_assemble finds it in master_pc (RTE's is there since its pop)
+    int s=get_reg(i_regmap,rs1[i]);
+    if(s>=0&&((i_regs->wasdoingcp>>s)&1)) emit_movimm(cpmap[i][s],HOST_TEMPREG); // a constant not in its register yet
+    else if(s>=0) emit_mov(s,HOST_TEMPREG);
+    else emit_loadreg(rs1[i],HOST_TEMPREG);
+    if(opcode[i]==0&&opcode2[i]==3) emit_addimm(HOST_TEMPREG,start+i*2+4,HOST_TEMPREG); // BRAF, BSRF
+    emit_writeword(HOST_TEMPREG,slave?(pointer)&slave_pc:(pointer)&master_pc);
+  }
   #ifdef REG_PREFETCH
   if(rt1[i]==PR) 
   {
@@ -4398,13 +4773,17 @@ void rjump_assemble(int i,struct regstat *i_regs)
       }
     }
   }
+  // The slot's address after PR is set, as in ujump_assemble
+  address_generation(i+1,i_regs,regs[i].regmap_entry);
   ds_assemble(i+1,i_regs);
   bc_unneeded=regs[i].u;
   bc_unneeded|=1LL<<rt1[i];
   bc_unneeded&=~(1LL<<rs1[i]);
+  // RTE's SR is the popped one with what the slot did to it
+  if(rte) bc_unneeded&=~(1LL<<SR);
   wb_invalidate_moved(regs[i].regmap,branch_regs[i].regmap,regs[i].dirty,branch_regs[i].dirty,
                 bc_unneeded);
-  load_regs_moved(regs[i].regmap,branch_regs[i].regmap,rs1[i],CCREG,CCREG);
+  load_regs_moved(regs[i].regmap,branch_regs[i].regmap,rs1[i],rte?SR:CCREG,CCREG);
   if(target_saved) emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,rs);
   if(rt1[i]==PR) {
     int rt,return_address;
@@ -4435,38 +4814,11 @@ void rjump_assemble(int i,struct regstat *i_regs)
     do_rhash(rs,rh);
   }
   #endif
-  if(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==2) {
-    // Return From Exception (RTE) - pop PC and SR from stack
-    //printf("RTE\n");
-    int map=get_reg(branch_regs[i].regmap,MOREG);
-    int cache=get_reg(branch_regs[i].regmap,MMREG);
-    int sp=get_reg(branch_regs[i].regmap,15);
-    int sr=get_reg(branch_regs[i].regmap,SR);
-    pointer jaddr=0;
-    unsigned int hr;
-    u32 reglist=0;
+  if(rte) {
+    // Return From Exception: PC and SR were popped before the slot
     temp=get_reg(branch_regs[i].regmap,RTEMP);
-    for(hr=0;hr<HOST_REGS;hr++) {
-      if(i_regs->regmap[hr]>=0) reglist|=1<<hr;
-    }
-    assert(sp>=0);
-    assert(sr>=0);
     assert(temp>=0);
-    assert(map>=0);
-    reglist&=~(1<<sr);
-    reglist&=~(1<<temp);
-    reglist&=~(1<<map);
-    map=do_map_r(sp,-1,map,cache,0,-1,-1,0,0);
-    do_map_r_branch(map,0,0,&jaddr);
-    // direct load
-    emit_readword_indexed_map(0,sp,map,temp);
-    emit_addimm(sp,4,sp);
-    emit_rorimm(temp,16,temp);
-    emit_readword_indexed_map(0,sp,map,sr);
-    emit_addimm(sp,4,sp);
-    emit_rorimm(sr,16,sr);
-    assert(jaddr);
-    add_stub(LOADS_STUB,jaddr,(pointer)out,i,sp,(pointer)(&branch_regs[i]),ccadj[i],reglist);
+    emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,temp);
     store_regs_bt(branch_regs[i].regmap,branch_regs[i].dirty,-1);
     // Take a pending interrupt the handler masked now (as the interpreter does)
     if(temp!=0) emit_mov(temp,0);
@@ -4846,13 +5198,7 @@ static void idle_yield(int i,int idle,signed char i_regmap[],u32 i_dirty)
   emit_movimm(ba[i],0);
   emit_writeword(0,slave?(pointer)&slave_pc:(pointer)&master_pc);
   if(idle!=3) emit_andimm(HOST_CCREG,3,HOST_CCREG);
-  if(slave) {
-    emit_load_return_address(SLAVERA_REG);
-    emit_jmp((pointer)cc_interrupt);
-  }
-  else {
-    emit_call((pointer)slave_entry);
-  }
+  emit_slice_end();
   if(nonidle) set_jump_target(nonidle,(pointer)out);
   add_to_linker((pointer)out,ba[i],0);
   emit_jmp(0);
@@ -5159,7 +5505,9 @@ void sjump_assemble(int i,struct regstat *i_regs)
         }
       }
       load_regs_moved(regs[i].regmap,branch_regs[i].regmap,CCREG,CCREG,CCREG);
+      slot_taken=1;
       ds_assemble(i+1,&branch_regs[i]);
+      slot_taken=0;
       cc=get_reg(branch_regs[i].regmap,CCREG);
       if(cc==-1) {
         emit_loadreg(CCREG,cc=HOST_CCREG);
@@ -5234,6 +5582,10 @@ void system_assemble(int i,struct regstat *i_regs)
     unsigned int hr;
     u32 reglist=0;
     assert(opcode[i]==12); // TRAPA
+    // The cycle count is none of TRAPA's rs1-rs3 (SR, VBR and R15): the loads
+    // before this leave it out, and after a DIV1 or MAC, which free every
+    // register, its host register holds something else until read back here.
+    if(i_regs->regmap_entry[HOST_CCREG]!=CCREG) emit_loadreg(CCREG,HOST_CCREG);
     t=get_reg(i_regs->regmap,-1);
     b=get_reg(i_regs->regmap,VBR);
     sr=get_reg(i_regs->regmap,SR);
@@ -5264,7 +5616,9 @@ void system_assemble(int i,struct regstat *i_regs)
     // r15 is lowered by this instruction, so the dirty set before it may not
     // list it: the handler would start with the old stack pointer.
     emit_storereg(15,st);
-    emit_movimm(start+i*2+2,sr);
+    // TRAPA saves the address of the next instruction, an invalid opcode its
+    // own (SH7604 hardware manual, 4.5.4)
+    emit_movimm(start+i*2+((source[i]&0xFF00)==0xC300?2:0),sr);
     emit_addimm(b,imm[i]<<2,b);
     map=do_map_w(st,st,map,cache,0,0,0);
     do_map_w_branch(map,0,0,&jaddr);
@@ -5296,12 +5650,7 @@ void system_assemble(int i,struct regstat *i_regs)
       emit_jmp(jump_vaddr_reg[slave][t]);
       set_jump_target(slow,(pointer)out);
       emit_writeword(t,slave?(pointer)&slave_pc:(pointer)&master_pc);
-      if(slave) {
-        emit_load_return_address(SLAVERA_REG);
-        emit_jmp((pointer)cc_interrupt);
-      }
-      else
-        emit_call((pointer)slave_entry);
+      emit_slice_end();
       emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,t);
     }
     emit_jmp(jump_vaddr_reg[slave][t]);
@@ -5349,6 +5698,22 @@ static u64 unneeded_step(u64 u,int i)
   if(rs3[i]>=0) u&=~(1LL<<rs3[i]);
   u=unneeded_mac(u,i);
   u=unneeded_sr_t(u,i);
+  return u;
+}
+
+// A delay slot allocated on its own (after its branch's test, or as the
+// place another branch lands on): what it reads is needed, and so is SR when
+// it reads or writes T, as for any instruction (sh2_recompile_block, pass 3),
+// even with SR dead after the slot (an RTE or LDC follows): NEGC, ADDC, SUBC,
+// the rotates through T and the compares need SR in a register.
+static u64 slot_needs(u64 u,int i)
+{
+  if(rs1[i]>=0) u&=~(1LL<<rs1[i]);
+  if(rs2[i]>=0) u&=~(1LL<<rs2[i]);
+  if(rs3[i]>=0) u&=~(1LL<<rs3[i]);
+  u=unneeded_mac(u,i);
+  if(rs1[i]==TBIT||rs2[i]==TBIT||rs3[i]==TBIT) u&=~(1LL<<SR);
+  if(rt1[i]==TBIT||rt2[i]==TBIT) u&=~(1LL<<SR);
   return u;
 }
 
@@ -5488,6 +5853,15 @@ void unneeded_registers(int istart,int iend,int r)
 
 // Write back dirty registers as soon as we will no longer modify them,
 // so that we don't end up with lots of writes at the branches.
+// A MAC.L or MAC.W in a delay slot writes MACH and MACL too, which are not
+// its rt1 and rt2 (those are the two address registers): counted here, the
+// registers holding them stay dirty past the branch and the sum is written
+// back
+static int mac_slot_target(int i,int reg)
+{
+  return (reg==MACH||reg==MACL)&&itype[i+1]==COMPLEX&&(opcode[i+1]|4)==4&&opcode2[i+1]==15;
+}
+
 void clean_registers(int istart,int iend,int wr)
 {
   int i;
@@ -5521,6 +5895,7 @@ void clean_registers(int istart,int iend,int wr)
               if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+              if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
               if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
               if(branch_regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
               if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
@@ -5528,6 +5903,7 @@ void clean_registers(int istart,int iend,int wr)
               if((regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
               if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
               if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+              if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
               if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
               if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
               if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
@@ -5552,12 +5928,14 @@ void clean_registers(int istart,int iend,int wr)
                 if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
                 if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
                 if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+                if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
                 if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
                 if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
                 //if((regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
                 //if((regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
                 if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
                 if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+                if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
                 if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
                 if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
                 if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
@@ -5576,11 +5954,13 @@ void clean_registers(int istart,int iend,int wr)
             if((regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
             if((regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
             if((regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
+            if(mac_slot_target(i,regs[i].regmap[r])) wont_dirty_i|=1<<r;
             if(regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
             if((branch_regs[i].regmap[r]&63)==rt1[i]) wont_dirty_i|=1<<r;
             if((branch_regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
             if((branch_regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
             if((branch_regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
+            if(mac_slot_target(i,branch_regs[i].regmap[r])) wont_dirty_i|=1<<r;
             if(branch_regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
             if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
               if(regs[i].regmap[r]==SR) wont_dirty_i|=1<<r;
@@ -5624,6 +6004,7 @@ void clean_registers(int istart,int iend,int wr)
                 if((branch_regs[i].regmap[r]&63)==rt2[i]) temp_will_dirty|=1<<r;
                 if((branch_regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
                 if((branch_regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
+                if(mac_slot_target(i,branch_regs[i].regmap[r])) temp_will_dirty|=1<<r;
                 if((branch_regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
                 if(branch_regs[i].regmap[r]<0) temp_will_dirty&=~(1<<r);
                 if(branch_regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
@@ -5631,6 +6012,7 @@ void clean_registers(int istart,int iend,int wr)
                 if((regs[i].regmap[r]&63)==rt2[i]) temp_will_dirty|=1<<r;
                 if((regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
                 if((regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
+                if(mac_slot_target(i,regs[i].regmap[r])) temp_will_dirty|=1<<r;
                 if((regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
                 if(regs[i].regmap[r]<0) temp_will_dirty&=~(1<<r);
                 if(regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
@@ -5653,12 +6035,14 @@ void clean_registers(int istart,int iend,int wr)
                   if((branch_regs[i].regmap[r]&63)==rt2[i]) temp_will_dirty|=1<<r;
                   if((branch_regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
                   if((branch_regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
+                  if(mac_slot_target(i,branch_regs[i].regmap[r])) temp_will_dirty|=1<<r;
                   if((branch_regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
                   if(branch_regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
                   //if((regs[i].regmap[r]&63)==rt1[i]) temp_will_dirty|=1<<r;
                   //if((regs[i].regmap[r]&63)==rt2[i]) temp_will_dirty|=1<<r;
                   if((regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
                   if((regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
+                  if(mac_slot_target(i,regs[i].regmap[r])) temp_will_dirty|=1<<r;
                   if((regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
                   if(regs[i].regmap[r]<0) temp_will_dirty&=~(1<<r);
                   if(regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
@@ -5677,11 +6061,13 @@ void clean_registers(int istart,int iend,int wr)
               if((regs[i].regmap[r]&63)==rt2[i]) temp_wont_dirty|=1<<r;
               if((regs[i].regmap[r]&63)==rt1[i+1]) temp_wont_dirty|=1<<r;
               if((regs[i].regmap[r]&63)==rt2[i+1]) temp_wont_dirty|=1<<r;
+              if(mac_slot_target(i,regs[i].regmap[r])) temp_wont_dirty|=1<<r;
               if(regs[i].regmap[r]==CCREG) temp_wont_dirty|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt1[i]) temp_wont_dirty|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt2[i]) temp_wont_dirty|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt1[i+1]) temp_wont_dirty|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt2[i+1]) temp_wont_dirty|=1<<r;
+              if(mac_slot_target(i,branch_regs[i].regmap[r])) temp_wont_dirty|=1<<r;
               if(branch_regs[i].regmap[r]==CCREG) temp_wont_dirty|=1<<r;
               if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
                 if(regs[i].regmap[r]==SR) temp_wont_dirty|=1<<r;
@@ -5746,6 +6132,7 @@ void clean_registers(int istart,int iend,int wr)
                 if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
                 if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
                 if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+                if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
                 if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
                 if(branch_regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
                 if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
@@ -5753,6 +6140,7 @@ void clean_registers(int istart,int iend,int wr)
                 if((regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
                 if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
                 if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+                if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
                 if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
                 if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
                 if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
@@ -5790,6 +6178,7 @@ void clean_registers(int istart,int iend,int wr)
                   if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
                   if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
                   if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+                  if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
                   if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
                   if(branch_regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
                   if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
@@ -5797,6 +6186,7 @@ void clean_registers(int istart,int iend,int wr)
                   //if((regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
                   if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
                   if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
+                  if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
                   if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
                   if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
                   if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
@@ -5815,11 +6205,13 @@ void clean_registers(int istart,int iend,int wr)
               if((regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
               if((regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
               if((regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
+              if(mac_slot_target(i,regs[i].regmap[r])) wont_dirty_i|=1<<r;
               if(regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt1[i]) wont_dirty_i|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
               if((branch_regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
+              if(mac_slot_target(i,branch_regs[i].regmap[r])) wont_dirty_i|=1<<r;
               if(branch_regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
               if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
                 if(regs[i].regmap[r]==SR) wont_dirty_i|=1<<r;
@@ -6113,6 +6505,12 @@ void disassemble_inst(int i)
 void sh2_dynarec_init()
 {
   idle_skip_off = getenv("YAB_DYNAREC_IDLE") && !atoi(getenv("YAB_DYNAREC_IDLE"));
+  drc_junk = getenv("YAB_DRC_JUNK") ? atoi(getenv("YAB_DRC_JUNK")) : 0;
+  drc_tiny = getenv("YAB_DRC_TINY") ? atoi(getenv("YAB_DRC_TINY")) : 0;
+  drc_stubs = drc_tiny || (getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS")));
+#ifndef __aarch64__
+  drc_junk = drc_stubs = drc_tiny = 0;
+#endif
   int n;
   //printf("Init new dynarec\n");
   out=(u8 *)BASE_ADDR;
@@ -7438,6 +7836,7 @@ int sh2_recompile_block(int addr)
     // A write to SR ends the block, whose exit then takes an interrupt the
     // new mask allows (sr_write_exit)
     if(writes_sr(source[i])&&!(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP))) done=1;
+    if(trapa_ends_block(i)) done=1;
     if(yabsys.emulatebios) {
       if(start+i*2>=0x200&&start+i*2<0x600) {
         strcpy(insn[i],"(BIOS)");
@@ -7548,6 +7947,12 @@ int sh2_recompile_block(int addr)
           //  if(!bt[(constaddr-start)>>1]) printf("oops: %x\n",constaddr);
           //assert(bt[(constaddr-start)>>1]);
         }
+        // The first pass keeps its constants across a skipped constant pool
+        // and across branch targets. Where this pass finds none, the jump is
+        // assembled as one to an unknown address, and the liveness passes do
+        // not go by the first pass's target either: what a subroutine writes
+        // would count as dead.
+        else ba[i]=-1;
       }
     }
     // No stack-based addressing modes in the delay slot,
@@ -7624,7 +8029,11 @@ int sh2_recompile_block(int addr)
         if(rs1[i]==TBIT||rs2[i]==TBIT) current.u&=~(1LL<<SR);
         if(rt1[i]==TBIT||rt2[i]==TBIT) current.u&=~(1LL<<SR);
       } else {
+        // The block's last instruction: what runs next is unknown, so every
+        // register is needed after it. regs[] is reused from block to block,
+        // so regs[i].u is set here as well, not left from another block.
         current.u=0;
+        regs[i].u=0;
       }
     }
     is_ds[i]=ds;
@@ -7637,8 +8046,7 @@ int sh2_recompile_block(int addr)
       }else{
         current.u=branch_unneeded_reg[i-1];
       }
-      current.u&=~((1LL<<rs1[i])|(1LL<<rs2[i]));
-      current.u=unneeded_mac(current.u,i);
+      current.u=slot_needs(current.u,i);
       memcpy(&temp,&current,sizeof(current));
       temp.wasdirty=temp.dirty;
       // TODO: Take into account unconditional branches, as below
@@ -7711,10 +8119,13 @@ int sh2_recompile_block(int addr)
             dirty_reg(&current,15);
             alloc_reg(&current,i,SR); // SR will be loaded from stack
             dirty_reg(&current,SR);
-            assert(rt1[i+1]!=15&&rt2[i+1]!=15);
-            assert(rt1[i+1]!=SR&&rt2[i+1]!=SR);
-            assert(rt1[i+1]!=TBIT&&rt2[i+1]!=TBIT);
+            // The pop changes the stack pointer before the slot: no constant
+            // of before holds in it
+            current.isdoingcp=0;
+            current.wasdoingcp=0;
+            regs[i].wasdoingcp=0;
             delayslot_alloc(&current,i+1);
+            current.isdoingcp=0;
           }
           else
           if(rs1[i]!=rt1[i+1]&&rs1[i]!=rt2[i+1]) {
@@ -7743,6 +8154,17 @@ int sh2_recompile_block(int addr)
             current.isdoingcp=0;
             current.wasdoingcp=0;
             regs[i].wasdoingcp=0;
+            if(rt1[i]==PR) {
+              // JSR and BSRF set PR before the slot runs: a slot that reads
+              // it ("jsr @r0" with "sts pr,r0") finds it in this register
+              // (rjump_assemble).
+              alloc_reg(&current,i,PR);
+              dirty_reg(&current,PR);
+            }
+            // RTEMP before the slot, as on the other path, so that it does not
+            // take the free register a load in the slot needs for its map; and
+            // after it again, as DIV1 and MAC free every register.
+            alloc_reg(&current,i,RTEMP);
             delayslot_alloc(&current,i+1);
             current.isdoingcp=0;
             alloc_reg(&current,i,RTEMP);
@@ -7783,10 +8205,12 @@ int sh2_recompile_block(int addr)
             regs[i].wasdoingcp=0;
           }
           else
-          if(itype[i+1]==COMPLEX) {
+          if(itype[i+1]==COMPLEX||itype[i+1]==PCREL) {
             // The MAC and DIV instructions make function calls which
             // do not save registers.  Do the branch and update the
-            // cycle count first.
+            // cycle count first. A PC-relative slot addresses from the
+            // target when the branch is taken (pcrel_pc): each path
+            // gets its own copy.
             current.isdoingcp=0;
             current.wasdoingcp=0;
             regs[i].wasdoingcp=0;
@@ -7938,10 +8362,10 @@ int sh2_recompile_block(int addr)
         case SJUMP:
           alloc_cc(&current,i-1);
           dirty_reg(&current,CCREG);
-          if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i]==SR||rt2[i]==SR||itype[i]==COMPLEX) {
+          if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i]==SR||rt2[i]==SR||itype[i]==COMPLEX||itype[i]==PCREL) {
             // The delay slot overwrote the branch condition
             // Delay slot goes after the test (in order)
-            current.u=branch_unneeded_reg[i-1]&~((1LL<<rs1[i])|(1LL<<rs2[i]));
+            current.u=slot_needs(branch_unneeded_reg[i-1],i);
             delayslot_alloc(&current,i);
             current.isdoingcp=0;
           }
@@ -8973,6 +9397,14 @@ int sh2_recompile_block(int addr)
       if(rt1[i]==TBIT||rt2[i]==TBIT)
         if(!srloaded&&rt1[i]!=SR&&rt2[i]!=SR)
           {srloaded=1;load_regs(regs[i].regmap_entry,regs[i].regmap,SR,SR,SR);}
+      // A delayed conditional branch runs a MAC.L or MAC.W in its delay slot after the test, with
+      // MACL and MACH where the branch's map puts them (load_regs_moved finds them there and loads
+      // nothing). The MAC reads them without naming them as sources, so they are loaded here as
+      // complex_assemble loads them. Every way in passes here: the fall-through, a branch to the
+      // branch, and the return from its cycle-count stub, after which the host registers hold
+      // what the C code left.
+      if(itype[i]==SJUMP&&itype[i+1]==COMPLEX&&(opcode[i+1]|4)==4&&opcode2[i+1]==15)
+        load_regs(regs[i].regmap_entry,regs[i].regmap,MACL,MACH,MACH);
       address_generation(i,&regs[i],regs[i].regmap_entry);
       load_consts(regmap_pre[i],regs[i].regmap,i);
       if(itype[i]==RJUMP||itype[i]==UJUMP||itype[i]==SJUMP)
@@ -9182,9 +9614,10 @@ int sh2_recompile_block(int addr)
         literal_pool(256);
         assem_debug("%8x (%d) <- %8x\n",instr_addr[i],i,start+i*2);
         assem_debug("jump_in: %x\n",start+i*2);
-        ll_add(jump_dirty+page,vaddr,(void *)out);
+        // the range do_dirty_stub's stub checks: the source's words, whole
+        ll_add_dirty(jump_dirty+page,vaddr,(void *)out,(pointer)source&~3,((pointer)source+slen*2+2)&~3);
         entry_point=do_dirty_stub(i);
-        ll_add_nodup(jump_in+page,vaddr,(void *)entry_point);
+        ll_add_nodup_bounds(jump_in+page,vaddr,(void *)entry_point,(pointer)source&~3,((pointer)source+slen*2+2)&~3);
         if((itype[i]==CJUMP||itype[i]==SJUMP)&&ccstub_return[i]) set_jump_target(ccstub_return[i],entry_point);
 
         // If there was an existing entry in the hash table,
@@ -9327,6 +9760,18 @@ static u32 rte_interrupts(SH2_struct *sh, int *reg, u32 pc)
   }
   return pc;
 }
+
+// RTE's two pops, before its delay slot (rjump_assemble): SR and the stack
+// pointer change in memory, PC is returned
+static u32 rte_pop(SH2_struct *sh, int *reg)
+{
+  u32 pc = MappedMemoryReadLongNocache(sh, reg[15]);
+  reg[SR] = MappedMemoryReadLongNocache(sh, reg[15] + 4) & SR_MASK;
+  reg[15] += 8;
+  return pc;
+}
+void DynarecMasterRtePop(void) { master_pc = rte_pop(MSH2, master_reg); }
+void DynarecSlaveRtePop(void) { slave_pc = rte_pop(SSH2, slave_reg); }
 
 u32 DynarecMasterRteInterrupts(u32 pc) { return rte_interrupts(MSH2, master_reg, pc); }
 u32 DynarecSlaveRteInterrupts(u32 pc) { return rte_interrupts(SSH2, slave_reg, pc); }

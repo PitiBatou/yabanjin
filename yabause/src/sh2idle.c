@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2005-2006 Fabien Coulon
 
     This file is part of Yabause.
@@ -490,7 +491,7 @@ void FASTCALL SH2idleCheck(SH2_struct *context, u32 cycles) {
 	  }
 	  loopEnd = context->regs.PC;
 	  disp = (s32)(s8)context->instruction;
-	  loopBegin = context->regs.PC = context->regs.PC+(disp<<1)+4;
+	  loopBegin = context->regs.PC = context->regs.PC+(disp * 2)+4;
 	  context->cycles += 3;
 	  goto branching_reached;
 	  break;
@@ -504,7 +505,7 @@ void FASTCALL SH2idleCheck(SH2_struct *context, u32 cycles) {
 	  }
 	  loopEnd = context->regs.PC;
 	  disp = (s32)(s8)context->instruction;
-	  loopBegin = context->regs.PC = context->regs.PC+(disp<<1)+4;
+	  loopBegin = context->regs.PC = context->regs.PC+(disp * 2)+4;
 	  context->cycles += 3;
 	  goto branching_reached;
 	  break;

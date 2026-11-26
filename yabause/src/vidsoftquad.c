@@ -28,9 +28,9 @@
     draw such a quad's lines last first and skip every point whose pixel a
     later line already wrote (stamp[pos] == gen): the same framebuffer, without
     the texel reads, colour lookups and Gouraud maths of the hidden points.
-    Each line still walks all its points in their order (the texture step and
-    the Gouraud sums are counted along the line, as before); the points of one
-    line are distinct pixels.
+    Each line still walks all its points in their order (the Gouraud sums are
+    counted along the line, as before); the points of one line are distinct
+    pixels.
 
     The loops here are the lean loops of vidsoft.c (QuadPlotCM1Gouraud(),
     QuadPlotLeanBody(), QuadPlotLeanRGBPlain()) with the
@@ -61,9 +61,8 @@ static INLINE int QuadRevGouraud(int color, int tableValue)
    return color;
 }
 
-/* Which quads can be drawn last line first: every line of them, once its
- * texture step is exact (int_step in DrawLineQuad()), goes to one of the loops
- * below, and none reads the framebuffer: the lean loops of vidsoft.c on the
+/* Which quads can be drawn last line first: every line of them goes to one of
+ * the loops below, and none reads the framebuffer: the lean loops of vidsoft.c on the
  * 16-bit framebuffer (replace or Gouraud, textured, no end codes, mesh,
  * MSB-on, double interlace or user clipping "outside"). Untextured quads stay
  * as they are: their points cost no more than a stamp. Not the 8-bit
@@ -119,12 +118,13 @@ static int quad_rev_inbuf[2];   /* 16-bit: every point inside the clip area and 
  * (QuadLine, as DrawLineQuad() fills it) is kept for QuadRevLine(). The mode
  * as Vdp1QuadSetup() reads it. YAB_QUADREV=0: never (for comparisons). */
 int QuadRevStart(int tid, const vdp1cmd_struct *cmd, Vdp1 *regs, u8 *ram, u8 *fb, int fb8, int dil_skip, int cw,
-                 int interlace, int width, int row_lo, int row_hi, int miny, int maxy, const u32 *pts)
+                 int interlace, int width, int row_lo, int row_hi, int miny, int maxy, const u32 *pts,
+                 const u16 *tix)
 {
    static int on = -1;
    QuadLine *L = &quad_rev_line[tid];
    const int pmod = cmd->CMDPMOD, shape = cmd->CMDCTRL & 0x7;
-   const int isTextured = !(shape == 4 || shape == 5 || shape == 6);
+   const int isTextured = shape < 4;
    const int user_clip = (pmod & 0x0400) ? ((((pmod >> 9) & 0x3) == 0x3) ? 2 : 1) : 0;
 
    if (on < 0)
@@ -135,8 +135,8 @@ int QuadRevStart(int tid, const vdp1cmd_struct *cmd, Vdp1 *regs, u8 *ram, u8 *fb
    if (!on || !QuadRevMode(fb8, (pmod >> 3) & 0x7, pmod & 0x7, isTextured, isTextured && !(pmod & 0x80),
                            pmod & 0x0100, pmod & 0x8000, dil_skip, user_clip))
       return 0;
-   L->pts = pts; L->fb = (u16 *)fb; L->fb8 = fb; L->ram = ram; L->regs = regs; L->cmd = (vdp1cmd_struct *)cmd;
-   L->colorbank = cmd->CMDCOLR; L->colorlut = (u32)cmd->CMDCOLR << 3;
+   L->pts = pts; L->tix = tix; L->fb = (u16 *)fb; L->fb8 = fb; L->ram = ram; L->regs = regs; L->cmd = (vdp1cmd_struct *)cmd;
+   L->colorbank = cmd->CMDCOLR; L->colorlut = (u32)(cmd->CMDCOLR & 0xFFFC) << 3;
    L->colormode = (pmod >> 3) & 0x7; L->drawmode = pmod & 0x7; L->flip = (cmd->CMDCTRL & 0x30) >> 4;
    L->SPD = (pmod & 0x40) != 0; L->endcodes = isTextured && !(pmod & 0x80); L->isTextured = isTextured;
    L->untexturedColor = 0; L->mesh = 0; L->msbon = 0; L->dil_skip = dil_skip; L->cw = cw;
@@ -154,20 +154,22 @@ int QuadRevStart(int tid, const vdp1cmd_struct *cmd, Vdp1 *regs, u8 *ram, u8 *fb
 /* drawQuad()'s line walk (iterateOverLine() with greedy set), see QuadWalk().
  * x major: a point per x step and, for every y step, one more at (x + ax, old
  * y) when the line goes the same way on both axes ("same"), else at (x, new
- * y). The error term of the original (a += dy against dx, with dx negated
- * when ax != ay) always has the sign of the minor step or is 0, so it is kept
- * here as a non-negative b against the absolute deltas. */
+ * y). The error term of the original (doubled, a += 2 dy against 2 dx, from
+ * half a step in, with dx negated when ax != ay) always has the sign of the
+ * minor step or is 0, so it is kept here as b against the absolute deltas,
+ * less 2 adx (2 ady when y is major): the step is where b reaches 0. */
 static INLINE __attribute__((always_inline)) void QuadWalkX(const int same, u32 *p, int x, u32 Y, int ax, u32 ystep,
                                                             int adx, int ady)
 {
-   int b = 0, i;
+   const int ady2 = 2 * ady, adx2 = 2 * adx;
+   int b = -adx - 1, i;
    for (i = adx; i != 0; i--, x += ax)
    {
       *p++ = ((u32)x & 0xFFFF) | Y;
-      b += ady;
-      if (b >= adx)
+      b += ady2;
+      if (b >= 0)
       {
-         b -= adx;
+         b -= adx2;
          if (same)
          {
             *p++ = ((u32)(x + ax) & 0xFFFF) | Y;
@@ -187,14 +189,15 @@ static INLINE __attribute__((always_inline)) void QuadWalkX(const int same, u32 
 static INLINE __attribute__((always_inline)) void QuadWalkY(const int same, u32 *p, int x, u32 Y, int ax, u32 ystep,
                                                             int adx, int ady)
 {
-   int b = 0, i;
+   const int ady2 = 2 * ady, adx2 = 2 * adx;
+   int b = -ady - 1, i;
    for (i = ady; i != 0; i--, Y += ystep)
    {
       *p++ = ((u32)x & 0xFFFF) | Y;
-      b += adx;
-      if (b >= ady)
+      b += adx2;
+      if (b >= 0)
       {
-         b -= ady;
+         b -= ady2;
          if (same)
          {
             x += ax;
@@ -222,7 +225,7 @@ int QuadWalk(u32 *pts, int x1, int y1, int x2, int y2)
    const u32 ystep = (u32)ay << 16, Y = (u32)y1 << 16;
 
    pts[n - 1] = ((u32)x2 & 0xFFFF) | ((u32)y2 << 16);
-   if (adx > ady)
+   if (adx >= ady)
    {
       if (ax == ay)
          QuadWalkX(1, pts, x1, Y, ax, ystep, adx, ady);
@@ -233,6 +236,229 @@ int QuadWalk(u32 *pts, int x1, int y1, int x2, int y2)
       QuadWalkY(1, pts, x1, Y, ax, ystep, adx, ady);
    else
       QuadWalkY(0, pts, x1, Y, ax, ystep, adx, ady);
+   return n;
+}
+
+/* A stretch of QuadWalkX(): `count` steps along x from where the walk stands (*kp points written,
+ * at *xp, *Yp, with the error term *bp). tex: each point's count of texels passed as well (t).
+ * The chip moves on in the texture once for each step along the major axis, and the dot it adds
+ * at a step along the minor axis has the texel of the step it is added in: the next point's.
+ * The count is the whole part of a sum that grows by `step` a step (QuadTexStepSet()). */
+static INLINE __attribute__((always_inline)) void QuadWalkXPart(const int same, const int tex, u32 *p, u16 *t, int count,
+   int *kp, int *xp, u32 *Yp, int *bp, int ax, u32 ystep, int adx, int ady, u64 *accp, u64 step)
+{
+   const int ady2 = 2 * ady, adx2 = 2 * adx;
+   int k = *kp, x = *xp, b = *bp, i;
+   u32 Y = *Yp;
+   u64 acc = *accp;
+   for (i = count; i > 0; i--, x += ax)
+   {
+      p[k] = ((u32)x & 0xFFFF) | Y;
+      if (tex)
+      {
+         t[k] = (u16)(acc >> 32);
+         acc += step;
+      }
+      k++;
+      b += ady2;
+      if (b >= 0)
+      {
+         b -= adx2;
+         if (same)
+         {
+            p[k] = ((u32)(x + ax) & 0xFFFF) | Y;
+            Y += ystep;
+         }
+         else
+         {
+            Y += ystep;
+            p[k] = ((u32)x & 0xFFFF) | Y;
+         }
+         if (tex)
+            t[k] = (u16)(acc >> 32);
+         k++;
+      }
+   }
+   *kp = k; *xp = x; *Yp = Y; *bp = b; *accp = acc;
+}
+
+/* A stretch of QuadWalkY() the same way */
+static INLINE __attribute__((always_inline)) void QuadWalkYPart(const int same, const int tex, u32 *p, u16 *t, int count,
+   int *kp, int *xp, u32 *Yp, int *bp, int ax, u32 ystep, int adx, int ady, u64 *accp, u64 step)
+{
+   const int ady2 = 2 * ady, adx2 = 2 * adx;
+   int k = *kp, x = *xp, b = *bp, i;
+   u32 Y = *Yp;
+   u64 acc = *accp;
+   for (i = count; i > 0; i--, Y += ystep)
+   {
+      p[k] = ((u32)x & 0xFFFF) | Y;
+      if (tex)
+      {
+         t[k] = (u16)(acc >> 32);
+         acc += step;
+      }
+      k++;
+      b += adx2;
+      if (b >= 0)
+      {
+         b -= ady2;
+         if (same)
+         {
+            x += ax;
+            p[k] = ((u32)x & 0xFFFF) | Y;
+         }
+         else
+         {
+            p[k] = ((u32)x & 0xFFFF) | (Y + ystep);
+            x += ax;
+         }
+         if (tex)
+            t[k] = (u16)(acc >> 32);
+         k++;
+      }
+   }
+   *kp = k; *xp = x; *Yp = Y; *bp = b; *accp = acc;
+}
+
+/* 2^32 / n, rounded up past it, for a line's dots n (up to 1,000): filled by the first
+ * textured line */
+static u64 quad_recip[1001];
+
+/* How a line of `major` steps along its major axis counts its way through a texture row cw
+ * texels wide, for QuadWalkTex(). By step j the chip has passed (a j + b) / d texels, whole
+ * (Vdp1TexelRule): with more texels than dots, j cw / len + (cw - rev) / (2 len); with fewer,
+ * j last / (len - 1) + (len - 2 + rev) / (2 (len - 1)), for len dots and the last texel `last`.
+ * Counted as the whole part of a sum in 32.32 that starts at the second term and grows by the
+ * first's factor, both worked out with quad_recip and so a little over: by at most cw units of
+ * 2^-32 a step, 2^-13 over a whole line (cw up to 504, 1,000 steps), less than the 1 / d (d up
+ * to 2,000) that separates a value from the next whole number above it; and never under.
+ * flip: the texture is read from the row's far end. eos >= 0: a line drawn by high speed
+ * shrink, which reads every other texel, the even ones (eos 0) or the odd ones (1) of the row
+ * as stored; the loops read a flipped row as cw - 1 - place, so the odd texels are then the
+ * even places. */
+void QuadTexStepSet(QuadTexStep *s, int major, int cw, int flip, int eos)
+{
+   const int len = major + 1;
+   int last = cw > 0 ? cw - 1 : 0;
+   int rev;
+
+   if (!quad_recip[1])
+   {
+      int n;
+      for (n = 1000; n > 0; n--)
+         quad_recip[n] = (((u64)1 << 32) / (u32)n) + 1;
+   }
+   if (eos >= 0)
+      last >>= 1;
+   rev = flip && last > 0;
+   s->major = major;
+   s->bit = eos < 0 ? -1 : flip ? eos ^ 1 : eos;
+   if (len <= last)
+   {
+      const u64 r = quad_recip[len];
+      s->step = (u64)(last + 1) * r;
+      s->start = ((u64)(last + 1 - rev) * r + 1) >> 1;
+   }
+   else if (len > 1)
+   {
+      const u64 r = quad_recip[len - 1];
+      s->step = (u64)last * r;
+      s->start = ((u64)(len - 2 + rev) * r + 1) >> 1;
+   }
+   else
+      s->step = s->start = 0;
+}
+
+/* QuadWalk() for a textured line: tix[k] is point k's place in the texture row as the plot
+ * loops count it (s: QuadTexStepSet() for this line's steps).
+ * clipx >= 0: the places are wanted only of the points inside 0..clipx, 0..clipy (the system
+ * clipping area: a line without end codes reads no texel outside it). They are then counted
+ * only over the steps of the major axis that lie inside, with one step more before them, whose
+ * added dot can lie inside: a long line that leaves the screen costs what it did untextured. */
+int QuadWalkTex(u32 *pts, u16 *tix, int x1, int y1, int x2, int y2, const QuadTexStep *s, int clipx, int clipy)
+{
+   const int dx = x2 - x1, dy = y2 - y1;
+   const int ax = dx >= 0 ? 1 : -1, ay = dy >= 0 ? 1 : -1;
+   const int adx = abs(dx), ady = abs(dy), n = adx + ady + 1;
+   const int xmajor = adx >= ady, major = xmajor ? adx : ady;
+   const u32 ystep = (u32)ay << 16;
+   const u64 step = s->step;
+   int i0 = 0, i1 = major;   /* the steps (their points' major coordinates) to count for */
+   int k = 0, x = x1, w = -major - 1, none = 0, kfirst = 0, klast = -1;
+   u32 Y = (u32)y1 << 16;
+   u64 acc = s->start;
+
+   pts[n - 1] = ((u32)x2 & 0xFFFF) | ((u32)y2 << 16);
+   if (clipx < 0 && s->bit < 0)
+   {
+      /* every point's place, and no high speed shrink: most lines */
+      if (xmajor)
+      {
+         if (ax == ay)
+            QuadWalkXPart(1, 1, pts, tix, major, &k, &x, &Y, &w, ax, ystep, adx, ady, &acc, step);
+         else
+            QuadWalkXPart(0, 1, pts, tix, major, &k, &x, &Y, &w, ax, ystep, adx, ady, &acc, step);
+      }
+      else if (ax == ay)
+         QuadWalkYPart(1, 1, pts, tix, major, &k, &x, &Y, &w, ax, ystep, adx, ady, &acc, step);
+      else
+         QuadWalkYPart(0, 1, pts, tix, major, &k, &x, &Y, &w, ax, ystep, adx, ady, &acc, step);
+      tix[n - 1] = (u16)(acc >> 32);
+      return n;
+   }
+   if (clipx >= 0)
+   {
+      /* step i stands at c0 + i or c0 - i on the major axis */
+      const int c0 = xmajor ? x1 : y1, up = xmajor ? ax > 0 : ay > 0, clip = xmajor ? clipx : clipy;
+      i0 = up ? -c0 : c0 - clip;
+      i1 = up ? clip - c0 : c0;
+      i0 = i0 > 0 ? i0 - 1 : 0;
+      if (i1 > major)
+         i1 = major;
+      if (i0 > i1)
+      {
+         /* no step inside */
+         i0 = major;
+         none = 1;
+      }
+   }
+#define QUAD_WALK_PARTS(PART, SAME) \
+   do { \
+      if (i0 > 0) \
+         PART(SAME, 0, pts, tix, i0, &k, &x, &Y, &w, ax, ystep, adx, ady, &acc, step); \
+      if (!none) \
+      { \
+         const int part = (i1 < major ? i1 + 1 : major) - i0; \
+         acc += step * (u32)i0; \
+         kfirst = k; \
+         PART(SAME, 1, pts, tix, part, &k, &x, &Y, &w, ax, ystep, adx, ady, &acc, step); \
+         klast = k - 1; \
+         if (i0 + part < major) \
+            PART(SAME, 0, pts, tix, major - i0 - part, &k, &x, &Y, &w, ax, ystep, adx, ady, &acc, step); \
+         else \
+            tix[klast = n - 1] = (u16)(acc >> 32); \
+      } \
+   } while (0)
+   if (xmajor)
+   {
+      if (ax == ay)
+         QUAD_WALK_PARTS(QuadWalkXPart, 1);
+      else
+         QUAD_WALK_PARTS(QuadWalkXPart, 0);
+   }
+   else if (ax == ay)
+      QUAD_WALK_PARTS(QuadWalkYPart, 1);
+   else
+      QUAD_WALK_PARTS(QuadWalkYPart, 0);
+#undef QUAD_WALK_PARTS
+   if (s->bit >= 0)
+   {
+      /* high speed shrink: the count was of every other texel */
+      const int bit = s->bit;
+      for (k = kfirst; k <= klast; k++)
+         tix[k] = (tix[k] << 1) | bit;
+   }
    return n;
 }
 
@@ -279,11 +505,11 @@ static __attribute__((noinline)) QuadPen QuadRevCM1Gouraud(const QuadLine *Lp, Q
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut;
    const int SPD = Lp->SPD, width = Lp->width, row_lo = Lp->row_lo, row_hi = Lp->row_hi;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength, n = Lp->n;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
+   const int n = Lp->n;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, quot = 0, rem = 0;
+   int cp = pen.cp, k;
 
    for (k = 0; k < n; k++)
    {
@@ -293,17 +519,7 @@ static __attribute__((noinline)) QuadPen QuadRevCM1Gouraud(const QuadLine *Lp, Q
       u32 idx, dots;
 
       lr += rs; lg += gs; lb += bs;
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (py < row_lo || py >= row_hi || pos >= 0x20000)
          continue;
@@ -343,16 +559,13 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevLeanBody(const int C
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut, colorbank = Lp->colorbank;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, k0, k1, quot, rem, read = 0;
+   int cp = pen.cp, k, k0, k1, read = 0;
 
    QuadRevRun(Lp, &k0, &k1);
 
-   quot = k0 * step_q + (k0 * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (k0 * step_r) % (linelength > 0 ? linelength : 1);
 
    for (k = DM == 4 ? 0 : k0; k <= (DM == 4 ? n - 1 : k1); k++)
    {
@@ -370,17 +583,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevLeanBody(const int C
       pt = pts[k];
       px = (s16)pt;
       py = (s32)pt >> 16;
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (pos >= 0x20000)
          continue;
@@ -443,17 +646,14 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevRGBBody(const int DM
    const u32 rowaddr = Lp->rowaddr;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast, quot, rem;
+   int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast;
 
    QuadRevRun(Lp, &k0, &k1);
    kfirst = DM == 4 ? 0 : k0;
    klast = DM == 4 ? n - 1 : k1;
-   quot = kfirst * step_q + (kfirst * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (kfirst * step_r) % (linelength > 0 ? linelength : 1);
 
    for (k = kfirst; k <= klast; k++)
    {
@@ -467,17 +667,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevRGBBody(const int DM
       {
          lr += rs; lg += gs; lb += bs;
       }
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (!inside || pos >= 0x20000)
          continue;
@@ -510,21 +700,13 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevRGBBody(const int DM
 static __attribute__((noinline)) QuadPen QuadRevRGB(const QuadLine *Lp, QuadPen pen) { return QuadRevRGBBody(0, Lp, pen); }
 static __attribute__((noinline)) QuadPen QuadRevRGBG(const QuadLine *Lp, QuadPen pen) { return QuadRevRGBBody(4, Lp, pen); }
 
-/* the texture step where the quotient/remainder count has a remainder of 0:
- * the double product (vidsoft.c's QuadStepExact()) */
-static __attribute__((noinline)) int QuadRevStepExact(int k, double texturestep)
-{
-   return (int)k * texturestep;
-}
-
 /* QuadRevLeanBody(1, 0, ...) for Sega Rally's lines (16-colour textures
  * through a colour table, replace), with what the general copy keeps in
  * registers cut down so the loop doesn't spill: the flip and SPD are
  * constants of a copy, the texel row and the colour table are pointers (the
  * caller checked that neither wraps at the end of VDP1 RAM), every point of
- * the run is inside the framebuffer (quad_rev_inbuf), the texture step has a
- * remainder (step_r != 0) and its rare exact case is a call. The same pixels
- * and stamps as QuadRevLeanBody(1, 0, ...). */
+ * the run is inside the framebuffer (quad_rev_inbuf). The same pixels and
+ * stamps as QuadRevLeanBody(1, 0, ...). */
 static INLINE __attribute__((always_inline)) QuadPen QuadRevCM1Body(const int FLIP, const int SPD, const QuadLine *Lp,
                                                                     QuadPen pen)
 {
@@ -535,16 +717,13 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevCM1Body(const int FL
    const u8 *const row = Lp->ram + Lp->rowaddr;
    const u8 *const lut = Lp->ram + Lp->colorlut;
    const int width = Lp->width, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const u32 *p, *pend;
-   int k0, k1, quot, rem;
+   int k0, k1;
 
    QuadRevRun(Lp, &k0, &k1);
    if (k1 < k0)
       return pen;
-   quot = k0 * step_q + (k0 * step_r) / linelength;
-   rem = (k0 * step_r) % linelength;
    pend = pts + k1 + 1;
    for (p = pts + k0; p < pend; p++)
    {
@@ -553,17 +732,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevCM1Body(const int FL
       int cs;
       u32 idx, dots, t, c;
 
-      if (__builtin_expect(rem == 0, 0))
-         cs = QuadRevStepExact((int)(p - pts), texturestep);
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[p - pts];
       if (stamp[pos] == gen)
          continue;                                     /* a later line wrote it */
       idx = FLIP ? (u32)(cwm1 - cs) : (u32)cs;
@@ -586,15 +755,15 @@ static __attribute__((noinline)) QuadPen QuadRevCM1F1S0(const QuadLine *Lp, Quad
 static __attribute__((noinline)) QuadPen QuadRevCM1F0S1(const QuadLine *Lp, QuadPen pen) { return QuadRevCM1Body(0, 1, Lp, pen); }
 static __attribute__((noinline)) QuadPen QuadRevCM1F1S1(const QuadLine *Lp, QuadPen pen) { return QuadRevCM1Body(1, 1, Lp, pen); }
 
-/* A line of a quad QuadRevMode() accepted, with an exact texture step: the
- * loop DrawLineQuad() would take, with the stamps */
+/* A line of a quad QuadRevMode() accepted: the loop DrawLineQuad() would
+ * take, with the stamps */
 static QuadPen QuadRevPlot(const QuadLine *Lp, QuadPen pen, int inbuf)
 {
    switch (Lp->colormode * 8 + Lp->drawmode)
    {
    case 0 * 8 + 0: return QuadRevLeanCM0(Lp, pen);
    case 1 * 8 + 0:
-      if (inbuf && Lp->step_r != 0 && Lp->linelength > 0 &&
+      if (inbuf &&
           Lp->rowaddr + ((u32)Lp->cw >> 1) <= 0x80000 && Lp->colorlut + 32 <= 0x80000)
       {
          if (Lp->flip & 1)
@@ -609,65 +778,11 @@ static QuadPen QuadRevPlot(const QuadLine *Lp, QuadPen pen, int inbuf)
    }
 }
 
-/* A line of such a quad whose texture step isn't exact: DrawLineQuad() then
- * calls DrawLine(x1, y1, x2, y2) with x1, y1 where its own walk ended, and
- * DrawLine() plots the greedy walk from there with currentStep = (int)i *
- * texturestep (getpixel(), then putpixel(): what the loops
- * above do for the same points). The same walk here, then the loop with that
- * step: a remainder step of 1 in 1 makes every point take the double product.
- * Lp->pts is DrawLineQuad()'s point buffer, free again at this point. */
-static QuadPen QuadRevDrawLine(QuadLine *Lp, int x1, int y1, int x2, int y2, QuadPen pen, int inbuf)
-{
-   u32 *const pt = (u32 *)Lp->pts;
-   int a = 0, ax, ay, dx = x2 - x1, dy = y2 - y1, n = 0;
-
-   ax = (dx >= 0) ? 1 : -1;
-   ay = (dy >= 0) ? 1 : -1;
-   if (abs(dx) > 999 || abs(dy) > 999)   /* iterateOverLine() draws nothing */
-      return pen;
-#define QUAD_REV_PT(X, Y) (((u32)(X) & 0xFFFF) | ((u32)(Y) << 16))
-   if (abs(dx) > abs(dy)) {
-      if (ax != ay) dx = -dx;
-      for (; x1 != x2; x1 += ax) {
-         pt[n++] = QUAD_REV_PT(x1, y1);
-         a += dy;
-         if (abs(a) >= abs(dx)) {
-            a -= dx;
-            y1 += ay;
-            if (ax == ay) { pt[n++] = QUAD_REV_PT(x1 + ax, y1 - ay); }
-            else { pt[n++] = QUAD_REV_PT(x1, y1); }
-         }
-      }
-   } else {
-      if (ax != ay) dy = -dy;
-      for (; y1 != y2; y1 += ay) {
-         pt[n++] = QUAD_REV_PT(x1, y1);
-         a += dx;
-         if (abs(a) >= abs(dy)) {
-            a -= dy;
-            x1 += ax;
-            if (ay == ax) { pt[n++] = QUAD_REV_PT(x1, y1); }
-            else { pt[n++] = QUAD_REV_PT(x1 - ax, y1 + ay); }
-         }
-      }
-   }
-   pt[n++] = QUAD_REV_PT(x2, y2);
-#undef QUAD_REV_PT
-   Lp->n = n;
-   Lp->step_q = 0;
-   Lp->step_r = 1;
-   Lp->linelength = 1;
-   Lp->noclip = 0;
-   return QuadRevPlot(Lp, pen, inbuf);
-}
-
 /* DrawLineQuad(), for a line of a quad QuadRevStart() accepted: the line's
  * own values (the points are in DrawLineQuad()'s buffer), the pen
  * (vidsoft.c's currentPixel, currentPixelIsVisible, leftColumnColor) in and
  * out as there */
-void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, int int_step, int step_q, int step_r, int linelength,
-                 int x1, int y1, int x2, int y2, double texturestep, double xredstep, double xgreenstep,
-                 double xbluestep)
+void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, double xredstep, double xgreenstep, double xbluestep)
 {
    QuadLine *L = &quad_rev_line[tid];
    QuadPen pen;
@@ -677,10 +792,8 @@ void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, int int_step, int step
    pen.lg = leftColumnColor.g;
    pen.lb = leftColumnColor.b;
    L->n = n; L->rowaddr = rowaddr; L->noclip = noclip;
-   L->step_q = step_q; L->step_r = step_r; L->linelength = linelength;
-   L->texturestep = texturestep; L->xredstep = xredstep; L->xgreenstep = xgreenstep; L->xbluestep = xbluestep;
-   pen = int_step ? QuadRevPlot(L, pen, quad_rev_inbuf[tid]) :
-                    QuadRevDrawLine(L, x1, y1, x2, y2, pen, quad_rev_inbuf[tid]);
+   L->xredstep = xredstep; L->xgreenstep = xgreenstep; L->xbluestep = xbluestep;
+   pen = QuadRevPlot(L, pen, quad_rev_inbuf[tid]);
    currentPixel = pen.cp;
    currentPixelIsVisible = pen.vis;
    leftColumnColor.r = pen.lr;

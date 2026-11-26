@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2005-2006 Guillaume Duhamel
     Copyright 2005 Theo Berkau
 
@@ -265,6 +266,13 @@ static INLINE int T123Load(void * mem, u32 size, int type, const char *filename)
    return 0;
 }
 
+#include <stdio.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
 static INLINE int T123Save(void * mem, u32 size, int type, const char *filename)
 {
    FILE *fp;
@@ -308,17 +316,41 @@ static INLINE int T123Save(void * mem, u32 size, int type, const char *filename)
       }
    }
 
-   if ((fp = fopen(filename, "wb")) == NULL)
+   /* written whole to a temporary file, flushed to the medium, then
+      renamed over the old one: a power cut leaves one or the other, never
+      a truncated file */
    {
+      char tmpname[1024];
+      int ok;
+      snprintf(tmpname, sizeof(tmpname), "%s.tmp", filename);
+      if ((fp = fopen(tmpname, "wb")) == NULL)
+      {
+         free(buffer);
+         return -1;
+      }
+      sizecheck = (u32)fwrite((void *)buffer, 1, size, fp);
+      ok = sizecheck == size && fflush(fp) == 0;
+#ifdef _WIN32
+      ok = ok && _commit(_fileno(fp)) == 0;
+#else
+      ok = ok && fsync(fileno(fp)) == 0;
+#endif
+      ok = (fclose(fp) == 0) && ok;
       free(buffer);
-      return -1;
+      if (!ok)
+      {
+         remove(tmpname);
+         return -1;
+      }
+#ifdef _WIN32
+      remove(filename);   /* rename doesn't replace a file on Windows */
+#endif
+      if (rename(tmpname, filename) != 0)
+      {
+         remove(tmpname);
+         return -1;
+      }
    }
-
-   sizecheck = (u32)fwrite((void *)buffer, 1, size, fp);
-   fclose(fp);
-   free(buffer);
-
-   if (sizecheck != size) return -1;
 
    return 0;
 }
@@ -341,7 +373,7 @@ static INLINE void DummyWriteLong(Dummy UNUSED * d, u32 UNUSED a, u32 UNUSED v) 
 #ifdef __cplusplus
 extern "C" {
 #endif
-void MappedMemoryInit(SH2_struct *msh1, SH2_struct *ssh2, SH2_struct *sh1);
+void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2);
 void MappedMemoryCartChanged(void);
 
 u8 FASTCALL MappedMemoryReadByteCacheEnabled(SH2_struct *sh, u32 addr);
@@ -361,9 +393,6 @@ void FASTCALL MappedMemoryWriteLongNocache(SH2_struct *sh, u32 addr, u32 val);
 }
 #endif
 
-extern u8 *SH1Rom;
-extern u8 *SH1Dram;
-extern u8 *SH1MpegRom;
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -412,8 +441,6 @@ int MappedMemoryLoad(SH2_struct *sh, const char *filename, u32 addr);
 int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size);
 void MappedMemoryLoadExec(const char *filename, u32 pc);
 
-int LoadSH1Rom(const char *filename);
-int LoadMpegRom(const char *filename);
 int LoadBios(const char *filename);
 int LoadBackupRam(const char *filename);
 void FormatBackupRam(void *mem, u32 size);

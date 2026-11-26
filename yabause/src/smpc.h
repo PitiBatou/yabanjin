@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004-2006 Theo Berkau
 
@@ -85,6 +86,8 @@ int SmpcInit(u8 regionid, int clocksync, u32 basetime);
 void SmpcDeInit(void);
 void SmpcRecheckRegion(void);
 void SmpcReset(void);
+int SmpcTakeSysres(void);
+void SmpcSysresDone(void);
 void SmpcResetButton(void);
 void SmpcExec(s32 t);
 void SmpcINTBACKEnd(void);

@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004-2006 Theo Berkau
 
@@ -396,7 +397,9 @@ extern Vdp2 Vdp2Lines[270];
 
 struct CellScrollData
 {
-   u32 data[88];//(352/8) * 2 screens
+   /* the first entry of each line's vertical cell scroll table, for NBG0 and NBG1: the renderer
+      scrolls a whole line by it (Vdp2DrawScroll), so the other 86 the table holds aren't read */
+   u32 data[2];
 };
 
 extern struct CellScrollData cell_scroll_data[270];
@@ -465,5 +468,8 @@ void Vdp2SetVdp1DrawEveryFrame(int every);
 extern int vdp2_skip_draw;
 
 Vdp2 * Vdp2RestoreRegs(int line, Vdp2* lines);
+/* The lines a field displays for a TVMD: 224 or 240, on PAL also 256 (VRESO 2 and 3). NTSC has no
+   256-line mode: its VRESO counts by its low bit alone */
+int Vdp2DisplayLines(u16 tvmd);
 
 #endif

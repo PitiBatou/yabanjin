@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2005 Guillaume Duhamel
     Copyright 2005-2006 Theo Berkau
 
@@ -22,9 +23,6 @@
     \brief Memory access functions.
 */
 
-#ifdef PSP  // see FIXME in T1MemoryInit()
-# include <stdint.h>
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,24 +44,16 @@
 #include "scsp.h"
 #include "scu.h"
 #include "smpc.h"
+#include "stv.h"
 #include "vdp1.h"
 #include "vdp2.h"
 #include "yabause.h"
 #include "yui.h"
 #include "movie.h"
-#include "sh7034.h"
-#include "ygr.h"
 
-#ifdef HAVE_LIBGL
-#define USE_OPENGL
-#endif
 
-#ifdef USE_OPENGL
-#include "ygl.h"
-#endif
 
 #include "vidsoft.h"
-#include "vidogl.h"
 
 #ifdef SH2_TRACE
 #include "sh2trace.h"
@@ -75,9 +65,6 @@
 
 //////////////////////////////////////////////////////////////////////////////
 
-u8 *SH1Rom;
-u8 *SH1Dram;
-u8 *SH1MpegRom;
 
 u8 *HighWram;
 u8 *LowWram;
@@ -93,22 +80,7 @@ u8 BupRamWritten;
 
 u8 * T1MemoryInit(u32 size)
 {
-#ifdef PSP  // FIXME: could be ported to all arches, but requires stdint.h
-            //        for uintptr_t
-   u8 * base;
-   u8 * mem;
-
-   if ((base = calloc((size * sizeof(u8)) + sizeof(u8 *) + 64, 1)) == NULL)
-      return NULL;
-
-   mem = base + sizeof(u8 *);
-   mem = mem + (64 - ((uintptr_t) mem & 63));
-   *(u8 **)(mem - sizeof(u8 *)) = base; // Save base pointer below memory block
-
-   return mem;
-#else
    return calloc(size, sizeof(u8));
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -141,12 +113,7 @@ void YabReleasePages(void *p, size_t size)
 
 void T1MemoryDeInit(u8 * mem)
 {
-#ifdef PSP
-   if (mem)
-      free(*(u8 **)(mem - sizeof(u8 *)));
-#else
    free(mem);
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -648,6 +615,8 @@ void MappedMemoryCartChanged(void)
 {
    SH2_struct *sh2[2] = { MSH2, SSH2 };
    int i;
+   if (stv_game)
+      return;   /* an ST-V's cartridge space is its game's ROM */
    for (i = 0; i < 2; i++)
       FillMemoryArea(sh2[i], 0x200, 0x3FF, CartridgeArea->Cs0ReadByte,
                                            CartridgeArea->Cs0ReadWord,
@@ -657,7 +626,7 @@ void MappedMemoryCartChanged(void)
                                            CartridgeArea->Cs0WriteLong);
 }
 
-void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
+void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2)
 {
    SH2_struct *sh2[2] = { msh2, ssh2 };
    int i;
@@ -721,17 +690,22 @@ void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
                                            &Cs1WriteByte,
                                            &Cs1WriteWord,
                                            &Cs1WriteLong);
-      if (yabsys.use_cd_block_lle)
+      if (stv_game)
       {
-         FillMemoryArea(sh2[i], 0x580, 0x58F,
-            &Cs2ReadByte,
-            &sh2_ygr_a_bus_read_word,
-            &sh2_ygr_a_bus_read_long,
-            &Cs2WriteByte,
-            &sh2_ygr_a_bus_write_word,
-            &sh2_ygr_a_bus_write_long);
+         /* An ST-V: its game's ROM over both cartridge ranges, its I/O board at 0x00400000 */
+         FillMemoryArea(sh2[i], 0x200, 0x4FF, &StvCartReadByte,
+                                              &StvCartReadWord,
+                                              &StvCartReadLong,
+                                              &StvCartWriteByte,
+                                              &StvCartWriteWord,
+                                              &StvCartWriteLong);
+         FillMemoryArea(sh2[i], 0x040, 0x040, &StvIoReadByte,
+                                              &StvIoReadWord,
+                                              &StvIoReadLong,
+                                              &StvIoWriteByte,
+                                              &StvIoWriteWord,
+                                              &StvIoWriteLong);
       }
-      else
       {
          FillMemoryArea(sh2[i], 0x580, 0x58F, 
             &Cs2ReadByte,
@@ -801,17 +775,6 @@ void MappedMemoryInit(SH2_struct *msh2, SH2_struct *ssh2, SH2_struct *sh1)
                                            &Sh2HighWramMemoryWriteByte,
                                            &Sh2HighWramMemoryWriteWord,
                                            &Sh2HighWramMemoryWriteLong);
-   }
-
-   if (yabsys.use_cd_block_lle)
-   {
-      // SH1
-      FillMemoryArea(sh1, 0x000, 0xFFF, &Sh2UnhandledMemoryReadByte,
-                                        &Sh2UnhandledMemoryReadWord,
-                                        &Sh2UnhandledMemoryReadLong,
-                                        &Sh2UnhandledMemoryWriteByte,
-                                        &Sh2UnhandledMemoryWriteWord,
-                                        &Sh2UnhandledMemoryWriteLong);
    }
 }
 
@@ -1291,25 +1254,15 @@ void MappedMemoryLoadExec(const char *filename, u32 pc)
    SH2SetRegisters(MSH2, &MSH2->regs);
 }
 
-//////////////////////////////////////////////////////////////////////////////
-
-int LoadSH1Rom(const char *filename)
-{
-   return T123Load(SH1Rom, 0x10000, 2, filename);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-int LoadMpegRom(const char *filename)
-{
-   return T123Load(SH1MpegRom, 0x80000, 2, filename);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
 int LoadBios(const char *filename)
 {
-   return T123Load(BiosRom, 0x80000, 2, filename);
+   int ret = T123Load(BiosRom, 0x80000, 2, filename);
+   if (ret == 0 && stv_game)
+      StvSwapBios(BiosRom);
+   return ret;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1529,8 +1482,8 @@ int YabSaveStateStream(void ** stream)
 #endif
    MemStateWrite((void *)&endian, 1, 1, stream);
 
-   // Write version(fix me)
-   i = 2;
+   // Write version: 3, the sound's state as the per-sample SCSP keeps it
+   i = 3;
    MemStateWrite((void *)&i, sizeof(i), 1, stream);
 
    // Skip the next 4 bytes for now
@@ -1586,19 +1539,11 @@ int YabSaveStateStream(void ** stream)
       return -2;
    }
 
-   #ifdef USE_OPENGL
-   YuiSwapBuffers();
-   glPixelZoom(1,1);
-   glReadBuffer(GL_BACK);
-   glReadPixels(0, 0, outputwidth, outputheight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-   YuiSwapBuffers();
-   #else
    // Presenting a frame here would call the frontend's video callback from
    // outside the frame loop. dispbuffer holds pixel_t entries, so only copy
    // that much (the rest of the thumbnail is left blank).
    memset(buf, 0, totalsize);
    memcpy(buf, dispbuffer, outputwidth * outputheight * sizeof(pixel_t));
-   #endif
 
    MemStateWrite((void *)&outputwidth, sizeof(outputwidth), 1, stream);
    MemStateWrite((void *)&outputheight, sizeof(outputheight), 1, stream);
@@ -1710,10 +1655,13 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    switch(headerversion)
    {
       case 1:
-         /* This is the "original" version of the format */
-         break;
       case 2:
-         /* version 2 adds video recording */
+         /* written before the per-sample SCSP's state was saved (version 3):
+            refused whole, before any part of it is applied */
+         YabSetError(YAB_ERR_OTHER, (void *)"Save state from an older build: not loaded");
+         return -3;
+      case 3:
+         /* version 2's layout (video recording), the SCSP section at version 5 */
          MemStateRead((void *)&framecounter, 4, 1, stream);
          movieposition=MemStateGetOffset(); // yabause was doing this, why ? it's replaced right after
          MemStateRead((void *)&movieposition, 4, 1, stream);
@@ -1872,18 +1820,8 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    YuiSwapBuffers();
 
-   #ifdef USE_OPENGL
-   if(VIDCore->id == VIDCORE_SOFT)
-     glRasterPos2i(0, outputheight);
-   if(VIDCore->id == VIDCORE_OGL)
-	 glRasterPos2i(0, outputheight/2);
-   #endif
 
    VIDCore->GetGlSize(&curroutputwidth, &curroutputheight);
-   #ifdef USE_OPENGL
-   glPixelZoom((float)curroutputwidth / (float)outputwidth, ((float)curroutputheight / (float)outputheight));
-   glDrawPixels(outputwidth, outputheight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
-   #endif
    YuiSwapBuffers();
    free(buf);
 

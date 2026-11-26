@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2007 Guillaume Duhamel
 
 This file is part of Yabause.
@@ -27,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "m68kmusashi.h"
 #include "musashi/m68k.h"
 #include "m68kcore.h"
+#include "scsp.h"
 #include "musashi/m68kcpu.h"   /* defines uint: after the system headers */
 
 struct ReadWriteFuncs
@@ -176,10 +178,19 @@ static INLINE u32 idle_norm(u32 addr)
 static u32 idle_read(u32 addr, u32 size);
 
 /* the value a write replaces; SCSP registers are not read (side effects),
-   a write to one never counts as storing the same value */
+   and a write to one never counts as storing the same value, but MSLC
+   selecting the slot it already selects: that write recomputes the monitor
+   from the slots' state, which only the samples (a line's) and key ons change
+   (sound drivers poll a slot's position so: select it, read it, again) */
 static u32 probe_old(u32 addr, u32 size, u32 value)
 {
-   return idle_norm(addr) < 0x100000 ? idle_read(addr, size) : ~value;
+   const u32 a = idle_norm(addr);
+   if (a < 0x100000)
+      return idle_read(addr, size);
+   if (a == 0x100408 && ((size == 2 && ((value >> 11) & 0x1F) == ScspMonitorSlot()) ||
+                         (size == 1 && ((value >> 3) & 0x1F) == ScspMonitorSlot())))
+      return value;
+   return ~value;
 }
 
 static void probe_log(u32 addr, u32 size, u32 val, u32 old, int write)
@@ -308,7 +319,10 @@ static int probe_classify(int first, int last)
             break;
       if (j < l.ncounters)
          continue;
-      if (probe_mem[k].addr >= 0x80000 || l.nwrites >= IDLE_WRITES)
+      /* of the SCSP's registers, only MSLC written with the slot it already selects (probe_old):
+         written again, it only recomputes the same monitor */
+      if ((probe_mem[k].addr >= 0x80000 && !(probe_mem[k].addr == 0x100408 && probe_mem[k].val == probe_mem[k].old)) ||
+          l.nwrites >= IDLE_WRITES)
          REJECT("writes-limit");
       l.waddr[l.nwrites] = probe_mem[k].addr;
       l.wsize[l.nwrites] = probe_mem[k].size;
@@ -330,7 +344,8 @@ static int probe_classify(int first, int last)
       for (j = 0; j < l.ncounters; j++)
          if (l.caddr[j] == a)
             internal = 1;
-      for (j = m0; j < k && !internal; j++)
+      /* the monitor (0x408-0x409) reads the slots' state, never what MSLC's write there put */
+      for (j = m0; j < k && !internal && !(a >= 0x100408 && a < 0x10040A); j++)
          if (probe_mem[j].write && probe_mem[j].addr < a + sz && a < probe_mem[j].addr + probe_mem[j].size)
             internal = 1;
       if (internal)
@@ -848,8 +863,21 @@ static void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
 
 /* Data accesses; with M68K_SEPARATE_READS instruction fetches go through
    m68k_read_immediate_*. During a probe they are logged. */
+/* No device answers above 0x1FFFFF: the 68K waits for the bus forever (halts)
+   until it is reset, as Mednafen's (DTACK never comes) */
+static INLINE int m68k_unmapped(unsigned int address)
+{
+   if (LIKELY(!(address & 0xE00000)))
+      return 0;
+   m68k_pulse_halt();
+   m68k_end_timeslice();
+   return 1;
+}
+
 unsigned int  m68k_read_memory_8(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    u32 v = rw_funcs.r_8(address);
    if (UNLIKELY(probe_active)) probe_log(address, 1, v & 0xFF, 0, 0);
    return v;
@@ -857,6 +885,8 @@ unsigned int  m68k_read_memory_8(unsigned int address)
 
 unsigned int  m68k_read_memory_16(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    u32 v = rw_funcs.r_16(address);
    if (UNLIKELY(probe_active)) probe_log(address, 2, v & 0xFFFF, 0, 0);
    return v;
@@ -864,6 +894,8 @@ unsigned int  m68k_read_memory_16(unsigned int address)
 
 unsigned int  m68k_read_memory_32(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    u16 val1 = rw_funcs.r_16(address);
    u32 v = (val1 << 16 | rw_funcs.r_16(address + 2));
    if (UNLIKELY(probe_active)) probe_log(address, 4, v, 0, 0);
@@ -872,18 +904,24 @@ unsigned int  m68k_read_memory_32(unsigned int address)
 
 void m68k_write_memory_8(unsigned int address, unsigned int value)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return;
    if (UNLIKELY(probe_active)) probe_log(address, 1, value & 0xFF, probe_old(address, 1, value & 0xFF), 1);
    rw_funcs.w_8(address, value);
 }
 
 void m68k_write_memory_16(unsigned int address, unsigned int value)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return;
    if (UNLIKELY(probe_active)) probe_log(address, 2, value & 0xFFFF, probe_old(address, 2, value & 0xFFFF), 1);
    rw_funcs.w_16(address, value);
 }
 
 void m68k_write_memory_32(unsigned int address, unsigned int value)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return;
    if (UNLIKELY(probe_active)) probe_log(address, 4, value, probe_old(address, 4, value), 1);
    rw_funcs.w_16(address, value >> 16 );
    rw_funcs.w_16(address + 2, value & 0xffff);
@@ -891,11 +929,15 @@ void m68k_write_memory_32(unsigned int address, unsigned int value)
 
 unsigned int m68k_read_immediate_16(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    return rw_funcs.r_16(address);
 }
 
 unsigned int m68k_read_immediate_32(unsigned int address)
 {
+   if (UNLIKELY(m68k_unmapped(address)))
+      return 0;
    return (rw_funcs.r_16(address) << 16) | rw_funcs.r_16(address + 2);
 }
 

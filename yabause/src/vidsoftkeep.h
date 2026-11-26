@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2006 Theo Berkau (vidsoft.c, which this is derived from)
 
     This file is part of Yabause.
@@ -40,9 +41,13 @@ typedef struct
 void VidsoftKeepFrame(void);
 void VidsoftKeepFrameEnd(void);
 /* From Vdp2DrawScroll, for each line it would draw into Titan row `row`
-   (y = its final y, lsx = its line scroll x): 1 = the row was kept, don't
-   draw it. The first call for a layer in a field decides its rows. */
-int VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx);
+   (y = its final y, lsx = its line scroll x): NULL = the row was kept, don't
+   draw it; vidsoft_keep_draw = draw it; else the row was kept but for its
+   ends, and this is the table of the dots to draw (1) and to leave (0), which
+   is not to be claimed again. The first call for a layer in a field decides
+   its rows. */
+extern const u8 vidsoft_keep_draw[1];
+const u8 *VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx);
 /* At the end of Vdp2DrawScroll (ram = the VDP2 RAM it drew from): note what
    the drawn rows read */
 void VidsoftKeepDrawn(vdp2draw_struct *info, u8 *ram);
@@ -53,6 +58,13 @@ int VidsoftKeepRot(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, scr
                    fixed32 Xs, fixed32 Ys, Vdp2 *regs, u8 *ram, const u8 *wintab, int j);
 /* From Vdp2DrawRBG0 after the rotation draw: note what the drawn rows read */
 void VidsoftKeepRotDrawn(vdp2draw_struct *info, u8 *ram);
+
+/* A band worker's last band of a layer: VidsoftKeepDrawn or
+   VidsoftKeepRotDrawn with this draw state once every band is drawn, which
+   VidsoftKeepDrawnPending runs (after the workers are waited for) */
+void VidsoftKeepDrawnLater(vdp2draw_struct *info, u8 *ram);
+void VidsoftKeepRotDrawnLater(vdp2draw_struct *info, u8 *ram);
+void VidsoftKeepDrawnPending(void);
 /* vidsoft.c: the tile lookup of a rotated line at (x, y), as the pixel loop does it */
 void VidsoftRotLookup(vdp2draw_struct *info, screeninfo_struct *sinfo, Vdp2 *regs, u8 *ram, int x, int y);
 

@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2006 Guillaume Duhamel
     Copyright 2004-2007 Theo Berkau
 
@@ -22,7 +23,6 @@
     \brief Functions shared between opengl and software video renderers.
 */
 
-#include "ygl.h"
 #include "vidshared.h"
 #include "vdp2.h"
 #include "debug.h"
@@ -305,6 +305,7 @@ void Vdp2ReadRotationTableFP(int which, vdp2rotationparameterfp_struct *paramete
       addr &= 0x000FFF7C;
       parameter->coefenab = regs->KTCTL & 0x1;
       parameter->screenover = (regs->PLSZ >> 10) & 0x3;
+      parameter->overpn = regs->OVPNRA;
    }
    else
    {
@@ -312,6 +313,7 @@ void Vdp2ReadRotationTableFP(int which, vdp2rotationparameterfp_struct *paramete
       addr = (addr & 0x000FFFFC) | 0x00000080;
       parameter->coefenab = regs->KTCTL & 0x100;
       parameter->screenover = (regs->PLSZ >> 14) & 0x3;
+      parameter->overpn = regs->OVPNRB;
    }
 
    i = T1ReadLong(ram, addr);
@@ -367,27 +369,27 @@ void Vdp2ReadRotationTableFP(int which, vdp2rotationparameterfp_struct *paramete
    addr += 4;
 
    i = T1ReadWord(ram, addr);
-   parameter->Px = tofixed((signed) ((i & 0x3FFF) | (i & 0x2000 ? 0xFFF80000 : 0x00000000)));
+   parameter->Px = tofixed((s32)(s16)(i << 2) >> 2);
    addr += 2;
 
    i = T1ReadWord(ram, addr);
-   parameter->Py = tofixed((signed) ((i & 0x3FFF) | (i & 0x2000 ? 0xFFF80000 : 0x00000000)));
+   parameter->Py = tofixed((s32)(s16)(i << 2) >> 2);
    addr += 2;
 
    i = T1ReadWord(ram, addr);
-   parameter->Pz = tofixed((signed) ((i & 0x3FFF) | (i & 0x2000 ? 0xFFF80000 : 0x00000000)));
+   parameter->Pz = tofixed((s32)(s16)(i << 2) >> 2);
    addr += 4;
 
    i = T1ReadWord(ram, addr);
-   parameter->Cx = tofixed((signed) ((i & 0x3FFF) | (i & 0x2000 ? 0xFFF80000 : 0x00000000)));
+   parameter->Cx = tofixed((s32)(s16)(i << 2) >> 2);
    addr += 2;
 
    i = T1ReadWord(ram, addr);
-   parameter->Cy = tofixed((signed) ((i & 0x3FFF) | (i & 0x2000 ? 0xFFF80000 : 0x00000000)));
+   parameter->Cy = tofixed((s32)(s16)(i << 2) >> 2);
    addr += 2;
 
    i = T1ReadWord(ram, addr);
-   parameter->Cz = tofixed((signed) ((i & 0x3FFF) | (i & 0x2000 ? 0xFFF80000 : 0x00000000)));
+   parameter->Cz = tofixed((s32)(s16)(i << 2) >> 2);
    addr += 4;
 
    i = T1ReadLong(ram, addr);

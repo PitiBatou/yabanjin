@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  src/threads.h: Constants and prototypes for thread handling
     Copyright 2010 Andrew Church
 
@@ -47,6 +48,9 @@ enum {
    YAB_THREAD_VIDSOFT_PRIORITY_4,
    YAB_THREAD_VIDSOFT_LAYER_SPRITE,
    YAB_THREAD_VIDSOFT_VDP1B,
+   YAB_THREAD_VIDSOFT_BAND_0,
+   YAB_THREAD_VIDSOFT_BAND_1,
+   YAB_THREAD_VIDSOFT_BAND_2,
    YAB_NUM_THREADS      // Total number of subthreads
 };
 
@@ -67,6 +71,8 @@ int YabThreadStart(unsigned int id, void (*func)(void *), void *arg);
 // after this call (Linux; 0 = same priority as the emulation thread).
 // YAB_WORKER_NICE in the environment overrides it.
 void YabThreadSetWorkerNice(int nice);
+// YabThreadCpuCount: the CPUs online, 0 where it isn't known
+int YabThreadCpuCount(void);
 
 // YabThreadSelfId:  The calling thread's YAB_THREAD_* ID, or -1 (the
 // emulation thread, frontend threads).
@@ -89,6 +95,12 @@ void YabThreadRemoteSleep(unsigned int id);
 // arrives while the thread is still running is remembered, so the thread's
 // next YabThreadSleep() returns immediately.
 void YabThreadWake(unsigned int id);
+
+// YabThreadQuitting: true in a worker asked to stop (its loop leaves then).
+int YabThreadQuitting(void);
+
+// YabThreadStop: asks a worker to stop, wakes it and waits for it to end.
+void YabThreadStop(unsigned int id);
 
 // Flags handed between the emulation thread and worker threads.  Publish with
 // YabFlagSet (release) and observe with YabFlagGet (acquire), so everything

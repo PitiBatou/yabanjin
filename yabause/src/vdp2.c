@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004-2007 Theo Berkau
 
@@ -455,10 +456,18 @@ void Vdp2VBlankINBody(void);
 void Vdp2VBlankIN(void) { YAB_PROF_BEGIN(PROF_VBLANKIN); Vdp2VBlankINBody(); YAB_PROF_END(PROF_VBLANKIN); }
 #define Vdp2VBlankIN Vdp2VBlankINBody
 #endif
+/* VDP1's VBlank erase (TVMR's VBE) as it is when the VBlank starts, where the
+   chip decides on it (Mednafen); VBlank-OUT takes it then or as it is there,
+   where this core decided before (games write it inside the VBlank: Burning
+   Rangers clears it there, World Series Baseball sets it there). Both ends
+   fall in one emulated frame, so no save state comes between. */
+static int vdp1_vbe_at_vblank_in;
+
 void Vdp2VBlankIN(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2VBlankIN
 #endif
+   vdp1_vbe_at_vblank_in = (Vdp1Regs->TVMR & 8) != 0;
    /* a manual frame change asked for before this VBlank: the swap below
       (Vdp2DrawEnd) clears the flag before the status is ended */
    const int manual_change = Vdp1External.manualchange;
@@ -579,7 +588,7 @@ void Vdp2HBlankOUT(void) {
          draws a field with cell scroll on whose table wasn't compared */
       if (shown && (Vdp2Regs->SCRCTL & 0x101))
       {
-         for (i = 0; i < 88; i++)
+         for (i = 0; i < 2; i++)
          {
             u32 cell = T1ReadLong(Vdp2Ram, cell_scroll_table_start_addr + i * 4);
             diff |= cell ^ cells[i];
@@ -590,7 +599,7 @@ void Vdp2HBlankOUT(void) {
       }
       else
       {
-         for (i = 0; i < 88; i++)
+         for (i = 0; i < 2; i++)
             cells[i] = T1ReadLong(Vdp2Ram, cell_scroll_table_start_addr + i * 4);
          if (display)
             exactskip_cells_untracked = 1;
@@ -602,6 +611,15 @@ void Vdp2HBlankOUT(void) {
 
 Vdp2 * Vdp2RestoreRegs(int line, Vdp2* lines) {
    return line > 270 ? NULL : lines + line;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+int Vdp2DisplayLines(u16 tvmd) {
+   const int vreso = (tvmd >> 4) & 0x3;
+   if (!yabsys.IsPal)
+      return 224 + (vreso & 1) * 16;
+   return vreso < 2 ? 224 + vreso * 16 : 256;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -714,7 +732,7 @@ static int Vdp2ExactSkipLiveSame(void)
    now.CCCTL = exactskip_regs.CCCTL;
    if (!Vdp2PictureRegsSame(&now, &exactskip_regs))
       return 0;
-   n = 224 + (Vdp2Regs->TVMD & 0x30) < 270 ? 224 + (Vdp2Regs->TVMD & 0x30) : 270;
+   n = Vdp2DisplayLines(Vdp2Regs->TVMD);
    for (i = 1; i < n; i++)
       if ((l[i].CCCTL ^ l[0].CCCTL) | (l[i].CCRNA ^ l[0].CCRNA) |
           (l[i].CCRNB ^ l[0].CCRNB) | (l[i].CCRR ^ l[0].CCRR))
@@ -825,9 +843,11 @@ void Vdp2ExactSkipVerifyPicture(const u16 *pic, int width, int height)
      (frame change, framebuffer mode change) and vdp1_st_run (deferred draws,
      the only way into the shown buffer), TVMR, FBCR's interlace bits,
      Vdp1External.disptoggle;
-   - the live VDP2 registers it reads (sprite_reuse_key below) and, while
-     colour offset is enabled for sprites, each display line's colour offset
-     registers (LoadLineParamsSprite);
+   - the VDP2 registers it is drawn with (sprite_reuse_key below), each display
+     line's priorities and colour calculation ratios and, while colour offset
+     is enabled for sprites, its colour offset registers (LoadLineParamsSprite
+     reads them per line: a priority written after a field's lines were taken
+     shows only in the next field's; Need for Speed's loading picture);
    - colour RAM (palette sprite pixels) and its mode: bit 1 of
      vdp2_cram_changed, set by the write handlers;
    - its output: Titan's sprite lines and, with the sprite window on,
@@ -846,7 +866,7 @@ struct SpriteReuseKey
    u32 vdp1_gen;
    int disptoggle, colormode;
    u16 tvmr, fbcr;
-   u16 regs[31];
+   u16 regs[32];
 };
 static int sprreuse_mode = -1;            /* YAB_SPRREUSE: 0 off, 1 on, 2 check */
 static int sprreuse_log;
@@ -855,25 +875,40 @@ static int sprreuse_verify;               /* check mode: 1 drawn, 2 drawn with t
 static int sprreuse_window;               /* the drawn layer had the sprite window on */
 static u32 sprreuse_titan_frame;          /* Titan frame of the layer's lines */
 static struct SpriteReuseKey sprreuse_key;
-static u16 sprreuse_lines[270][8];
+static u16 sprreuse_lines[270][16];
 static u32 sprreuse_fields, sprreuse_kept, sprreuse_misses;
 int vdp2_sprite_kept;
 
-static void Vdp2SpriteLineKey(u16 *k, const Vdp2 *l)
+/* What the sprite layer reads of a display line (LoadLineParamsSprite): its
+   priorities and colour calculation ratios, and its colour offset if on */
+static void Vdp2SpriteLineKey(u16 *k, const Vdp2 *l, int clof)
 {
-   k[0] = l->CLOFEN & 0x40; k[1] = l->CLOFSL & 0x40;
-   k[2] = l->COAR; k[3] = l->COAG; k[4] = l->COAB;
-   k[5] = l->COBR; k[6] = l->COBG; k[7] = l->COBB;
+   memset(k, 0, 16 * sizeof(u16));
+   if (clof)
+   {
+      k[0] = l->CLOFEN & 0x40; k[1] = l->CLOFSL & 0x40;
+      k[2] = l->COAR; k[3] = l->COAG; k[4] = l->COAB;
+      k[5] = l->COBR; k[6] = l->COBG; k[7] = l->COBB;
+   }
+   k[8] = l->PRISA; k[9] = l->PRISB; k[10] = l->PRISC; k[11] = l->PRISD;
+   k[12] = l->CCRSA; k[13] = l->CCRSB; k[14] = l->CCRSC; k[15] = l->CCRSD;
 }
 
 /* VBlank-OUT, right before the software renderer draws the field's layers */
 static void Vdp2SpriteLayerDecide(void)
 {
    extern unsigned long vdp1_st_run;
+   extern Vdp2 vidsoft_render_regs;
    struct SpriteReuseKey k;
-   const Vdp2 *r = Vdp2Regs;
+   /* the registers the layer is drawn with (VIDSoftVdp2DrawStart: line 0's,
+      TVMD live), not the live ones, which already hold the next field's: a
+      change was seen a field before it was drawn, and the field drawn with
+      the old value kept (Virtua Cop's mission line stayed hidden) */
+   const Vdp2 *r = &vidsoft_render_regs;
    int i, n = 0, same;
-   const int clof = r->CLOFEN & 0x40;
+   extern int vidsoft_ofs_late;
+   /* (a layer whose colour offset the compositor adds holds none of it) */
+   const int clof = !vidsoft_ofs_late && (r->CLOFEN & 0x40);
 
    vdp2_sprite_kept = 0;
    sprreuse_decided = 0;
@@ -901,18 +936,24 @@ static void Vdp2SpriteLayerDecide(void)
    k.regs[n++] = r->LNCLEN & 0x20; k.regs[n++] = r->CCCTL & 0x340;
    k.regs[n++] = r->PRISA; k.regs[n++] = r->PRISB; k.regs[n++] = r->PRISC; k.regs[n++] = r->PRISD;
    k.regs[n++] = r->CCRSA; k.regs[n++] = r->CCRSB; k.regs[n++] = r->CCRSC; k.regs[n++] = r->CCRSD;
-   k.regs[n++] = r->CLOFEN & 0x40; k.regs[n++] = r->CLOFSL & 0x40;
-   k.regs[n++] = r->COAR; k.regs[n++] = r->COAG; k.regs[n++] = r->COAB;
-   k.regs[n++] = r->COBR; k.regs[n++] = r->COBG; k.regs[n++] = r->COBB;
+   k.regs[n++] = vidsoft_ofs_late;
+   if (clof)
+   {
+      k.regs[n++] = r->CLOFEN & 0x40; k.regs[n++] = r->CLOFSL & 0x40;
+      k.regs[n++] = r->COAR; k.regs[n++] = r->COAG; k.regs[n++] = r->COAB;
+      k.regs[n++] = r->COBR; k.regs[n++] = r->COBG; k.regs[n++] = r->COBB;
+   }
+   else
+      n += 8;
    k.regs[n++] = r->WCTLC >> 8; k.regs[n++] = r->WCTLD >> 8;
    k.regs[n++] = r->WPSX0; k.regs[n++] = r->WPSY0; k.regs[n++] = r->WPEX0; k.regs[n++] = r->WPEY0;
    k.regs[n++] = r->WPSX1; k.regs[n++] = r->WPSY1; k.regs[n++] = r->WPEX1; k.regs[n++] = r->WPEY1;
 
    same = sprreuse_valid && !(vdp2_cram_changed & 2) && !memcmp(&k, &sprreuse_key, sizeof(k));
-   for (i = 0; same && clof && i < 270; i++)
+   for (i = 0; same && i < 270; i++)
    {
-      u16 l[8];
-      Vdp2SpriteLineKey(l, Vdp2Lines + i);
+      u16 l[16];
+      Vdp2SpriteLineKey(l, Vdp2Lines + i, clof);
       same = !memcmp(l, sprreuse_lines[i], sizeof(l));
    }
 
@@ -929,9 +970,8 @@ static void Vdp2SpriteLayerDecide(void)
    }
 
    sprreuse_key = k;
-   if (clof)
-      for (i = 0; i < 270; i++)
-         Vdp2SpriteLineKey(sprreuse_lines[i], Vdp2Lines + i);
+   for (i = 0; i < 270; i++)
+      Vdp2SpriteLineKey(sprreuse_lines[i], Vdp2Lines + i, clof);
    vdp2_cram_changed &= ~2;
    /* not interlaced (double density), rotated framebuffer or line windows */
    sprreuse_valid = ((r->TVMD >> 6) & 3) != 3 && !(k.tvmr & 2) &&
@@ -943,6 +983,15 @@ static void Vdp2SpriteLayerDecide(void)
 }
 
 /* After VIDSoftVdp2DrawScreens: TitanErase started a new frame */
+/* The kept sprite layer's rows made this field's now: the band renderer
+   (vidsoft.c) composites inside VIDSoftVdp2DrawScreens, before
+   Vdp2SpriteLayerStarted, whose call then finds them done */
+void Vdp2SpriteLayerKeepRows(void)
+{
+   if (sprreuse_decided == 2)
+      TitanKeepLayerLines(TITAN_SPRITE, sprreuse_titan_frame);
+}
+
 static void Vdp2SpriteLayerStarted(void)
 {
    if (!sprreuse_decided)
@@ -1062,6 +1111,12 @@ void Vdp2VBlankOUT(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2VBlankOUT
 #endif
+   if (VIDCore->id == 2 /* VIDCORE_SOFT */)
+   {
+      /* the picture composited since VBlank-IN, to the frontend before the next frame's layers */
+      extern void VIDSoftCompositeFinish(void);
+      VIDSoftCompositeFinish();
+   }
    Vdp1TimeVBlankOut();
    static int framestoskip = 0;
    static int framesskipped = 0;
@@ -1108,14 +1163,18 @@ void Vdp2VBlankOUT(void) {
       a change asked for in the VBlank-OUT interrupt (Waku Waku 7, FBCR=3
       at line 0) is taken this frame. Taken here, it waited a whole frame:
       the game's logic ran every second frame, at half speed. */
+   /* VDP1's VBlank erase, decided here and done before the frame change
+      and the list it starts (Mednafen: erase, swap, draw), whether the frame
+      starts now or at the first HBlank (World Series Baseball clears VBE in
+      its VBlank-OUT interrupt) */
+   if ((Vdp1Regs->FBCR & 2) && (vdp1_vbe_at_vblank_in || (Vdp1Regs->TVMR & 8)))
+      Vdp1External.manualerase = 1;
    if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VIDCore->id == 2 /* VIDCORE_SOFT */)
       vdp2_frame_start_deferred = 1;
    else
       Vdp2FrameStart();
 
    FPSDisplay();
-   if ((Vdp1Regs->FBCR & 2) && (Vdp1Regs->TVMR & 8))
-      Vdp1External.manualerase = 1;
 
    if (!skipnextframe)
    {
@@ -1250,6 +1309,9 @@ u16 FASTCALL Vdp2ReadWord(u32 addr) {
          return Vdp2Regs->HCNT;
       case 0x00A:
          return Vdp2Regs->VCNT;
+      case 0x00E:
+         /* RAMCTL reads back, less its unused bits */
+         return Vdp2Regs->RAMCTL & 0xB3FF;
       default:
       {
          LOG("Unhandled VDP2 word read: %08X\n", addr);
@@ -1284,7 +1346,7 @@ void FASTCALL Vdp2WriteWord(u32 addr, u16 val) {
    {
       case 0x000:
          Vdp2Regs->TVMD = val;
-         yabsys.VBlankLineCount = 225+(val & 0x30);
+         yabsys.VBlankLineCount = Vdp2DisplayLines(val) + 1;
          return;
       case 0x002:
          Vdp2Regs->EXTEN = val;

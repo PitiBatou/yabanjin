@@ -1,3 +1,4 @@
+# Changed for Yabanjin in 2026; the git history records each change and its date.
 SOURCE_DIR := $(CORE_DIR)/..
 ifeq ($(LIBRETRO_COMM_DIR),)
 LIBRETRO_COMM_DIR := $(CORE_DIR)/libretro-common
@@ -24,12 +25,15 @@ OBJECTS_S :=
 SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/bios.c \
 	$(SOURCE_DIR)/cd-libretro.c \
-	$(SOURCE_DIR)/cd_drive.c \
 	$(SOURCE_DIR)/cheat.c \
 	$(SOURCE_DIR)/coffelf.c \
 	$(SOURCE_DIR)/cs0.c \
 	$(SOURCE_DIR)/cs1.c \
 	$(SOURCE_DIR)/cs2.c \
+	$(SOURCE_DIR)/cs2buffer.c \
+	$(SOURCE_DIR)/cs2drive.c \
+	$(SOURCE_DIR)/cs2fs.c \
+	$(SOURCE_DIR)/cs2mpeg.c \
 	$(SOURCE_DIR)/debug.c \
 	$(SOURCE_DIR)/error.c \
 	$(SOURCE_DIR)/gameinfo.c \
@@ -37,7 +41,6 @@ SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/m68kcore.c \
 	$(SOURCE_DIR)/memory.c \
 	$(SOURCE_DIR)/movie.c \
-	$(SOURCE_DIR)/mpeg_card.c \
 	$(SOURCE_DIR)/netlink.c \
 	$(SOURCE_DIR)/peripheral.c \
 	$(SOURCE_DIR)/profile.c \
@@ -51,9 +54,8 @@ SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/sh2idle.c \
 	$(SOURCE_DIR)/sh2int.c \
 	$(SOURCE_DIR)/sh2trace.c \
-	$(SOURCE_DIR)/sh7034.c \
 	$(SOURCE_DIR)/smpc.c \
-	$(SOURCE_DIR)/ygr.c
+	$(SOURCE_DIR)/stv.c
 
 ifeq ($(ENABLE_CHD), 1)
 	# chd also requires zlib
@@ -89,63 +91,36 @@ ifeq ($(ENABLE_ZLIB), 1)
 		$(SOURCE_DIR)/junzip.c
 endif
 
-ifeq ($(ENABLE_TSUNAMI), 1)
-	FLAGS += -DENABLE_TSUNAMI=1
-	SOURCES_C += $(SOURCE_DIR)/tsunami/yab_tsunami.c \
-		$(SOURCE_DIR)/tsunami/Tsunami.c
-endif
+SOURCES_C += $(SOURCE_DIR)/musashi/m68kcpu.c \
+	$(SOURCE_DIR)/musashi/m68kops.c \
+	$(SOURCE_DIR)/musashi/m68kopnz.c \
+	$(SOURCE_DIR)/musashi/m68kopac.c \
+	$(SOURCE_DIR)/musashi/m68kopdm.c \
+	$(SOURCE_DIR)/m68kmusashi.c
 
-ifeq ($(HAVE_MUSASHI), 1)
-	SOURCES_C += $(SOURCE_DIR)/musashi/m68kcpu.c \
-		$(SOURCE_DIR)/musashi/m68kops.c \
-		$(SOURCE_DIR)/musashi/m68kopnz.c \
-		$(SOURCE_DIR)/musashi/m68kopac.c \
-		$(SOURCE_DIR)/musashi/m68kopdm.c \
-		$(SOURCE_DIR)/m68kmusashi.c
-else
-	SOURCES_C += $(SOURCE_DIR)/c68k/c68k.c \
-		$(SOURCE_DIR)/m68kc68k.c
-endif
-
-ifeq ($(USE_SCSP2), 1)
-	FLAGS += -DUSE_SCSP2=1
-	SOURCES_C += $(SOURCE_DIR)/scsp2.c
-else
-	SOURCES_C += $(SOURCE_DIR)/scsp.c
-endif
+SOURCES_C += $(SOURCE_DIR)/scsp.c $(SOURCE_DIR)/scspnew.c
 
 ifeq ($(ARCH_IS_WINDOWS), 1)
 	SOURCES_C += $(FLAC_DIR)/src/windows_unicode_filenames.c
 endif
 
-ifeq ($(HAVE_GRIFFIN), 1)
-	SOURCES_C += $(LIBRETRO_DIR)/yabause_griffin.c
+SOURCES_C +=  $(SOURCE_DIR)/snddummy.c \
+	$(SOURCE_DIR)/vdp1.c \
+	$(SOURCE_DIR)/vdp1time.c \
+	$(SOURCE_DIR)/vdp2.c \
+	$(SOURCE_DIR)/vidshared.c \
+	$(SOURCE_DIR)/vidsoft.c \
+	$(SOURCE_DIR)/vidsoftkeep.c \
+	$(SOURCE_DIR)/vidsoftsprite8.c \
+	$(SOURCE_DIR)/vidsoftquad.c \
+	$(SOURCE_DIR)/titan/titan.c \
+	$(SOURCE_DIR)/yabause.c \
+	$(CORE_DIR)/libretro.c \
+	$(CORE_DIR)/devsession.c
+ifeq ($(HAVE_THREADS), 1)
+	SOURCES_C += $(SOURCE_DIR)/thr-rthreads.c
 else
-	SOURCES_C +=  $(SOURCE_DIR)/snddummy.c \
-		$(SOURCE_DIR)/vdp1.c \
-		$(SOURCE_DIR)/vdp1time.c \
-		$(SOURCE_DIR)/vdp2.c \
-		$(SOURCE_DIR)/vidshared.c \
-		$(SOURCE_DIR)/vidsoft.c \
-		$(SOURCE_DIR)/vidsoftkeep.c \
-		$(SOURCE_DIR)/vidsoftsprite8.c \
-		$(SOURCE_DIR)/vidsoftquad.c \
-		$(SOURCE_DIR)/titan/titan.c \
-		$(SOURCE_DIR)/yabause.c \
-		$(CORE_DIR)/libretro.c \
-		$(CORE_DIR)/devsession.c
-	ifeq ($(HAVE_THREADS), 1)
-		SOURCES_C += $(SOURCE_DIR)/thr-rthreads.c
-	else
-		SOURCES_C += $(SOURCE_DIR)/thr-dummy.c
-	endif
-endif
-
-ifeq ($(HAVE_GL),1)
-SOURCES_C += \
-	$(SOURCE_DIR)/ygles.c \
-	$(SOURCE_DIR)/vidogl.c \
-	$(SOURCE_DIR)/yglshaderes.c
+	SOURCES_C += $(SOURCE_DIR)/thr-dummy.c
 endif
 
 ifneq ($(DYNAREC),0)
@@ -195,52 +170,17 @@ ifeq ($(HAVE_THREADS),1)
 	FLAGS += -DHAVE_THREADS=1
 endif
 
-ifeq ($(USE_PLAY_JIT),1)
-	FLAGS += -DHAVE_PLAY_JIT=1
-	SOURCES_CXX += $(SOURCE_DIR)/scsp_dsp_jit.cpp \
-		$(SOURCE_DIR)/scu_dsp_jit.cpp \
-		$(SOURCE_DIR)/sh2_jit.cpp \
-		$(wildcard $(SOURCE_DIR)/play/src/*.cpp)
-	INCLUDE_DIRS += $(SOURCE_DIR)/play/include
-endif
-
 M68KMAKE_EXE = m68kmake$(EXE_EXT)
-GEN68K_EXE = gen68k$(EXE_EXT)
-GEN68K_INC_SOURCES := $(SOURCE_DIR)/c68k/c68k_ini.inc \
-	$(SOURCE_DIR)/c68k/c68k_op0.inc \
-	$(SOURCE_DIR)/c68k/c68k_op1.inc \
-	$(SOURCE_DIR)/c68k/c68k_op2.inc \
-	$(SOURCE_DIR)/c68k/c68k_op3.inc \
-	$(SOURCE_DIR)/c68k/c68k_op4.inc \
-	$(SOURCE_DIR)/c68k/c68k_op5.inc \
-	$(SOURCE_DIR)/c68k/c68k_op6.inc \
-	$(SOURCE_DIR)/c68k/c68k_op7.inc \
-	$(SOURCE_DIR)/c68k/c68k_op8.inc \
-	$(SOURCE_DIR)/c68k/c68k_op9.inc \
-	$(SOURCE_DIR)/c68k/c68k_opA.inc \
-	$(SOURCE_DIR)/c68k/c68k_opB.inc \
-	$(SOURCE_DIR)/c68k/c68k_opC.inc \
-	$(SOURCE_DIR)/c68k/c68k_opD.inc \
-	$(SOURCE_DIR)/c68k/c68k_opE.inc \
-	$(SOURCE_DIR)/c68k/c68k_opF.inc
-
 M68KMAKE_INC_SOURCES := $(SOURCE_DIR)/musashi/m68kops.h \
 	$(SOURCE_DIR)/musashi/m68kopac.c \
 	$(SOURCE_DIR)/musashi/m68kopdm.c \
 	$(SOURCE_DIR)/musashi/m68kopnz.c \
 	$(SOURCE_DIR)/musashi/m68kops.c
 
-C68KEXEC_SOURCE := $(SOURCE_DIR)/c68k/c68kexec.c
-C68KEXEC_OBJECT := $(C68KEXEC_SOURCE:.c=.c.o)
-
 OBJECTS_C += $(SOURCES_C:.c=.c.o)
 OBJECTS_CXX += $(SOURCES_CXX:.cpp=.cpp.o)
 
-ifeq ($(HAVE_MUSASHI), 1)
-	FLAGS += -DHAVE_MUSASHI=1
-else
-	OBJECTS_C += $(C68KEXEC_OBJECT)
-endif
+FLAGS += -DHAVE_MUSASHI=1
 
 ifeq ($(USE_RGB_565), 1)
     FLAGS += -DUSE_16BPP=1 -DUSE_RGB_565=1

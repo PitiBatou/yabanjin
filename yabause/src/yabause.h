@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004-2006 Theo Berkau
     Copyright 2006      Anders Montonen
@@ -28,7 +29,6 @@
 typedef struct
 {
    int percoretype;
-   int sh1coretype;
    int sh2coretype;
    int vidcoretype;
    int sndcoretype;
@@ -41,13 +41,11 @@ typedef struct
       after SmpcInit with the region the SMPC reports); NULL = use biospath */
    const char *(*biospath_for_region)(u8 regionid);
    const char *cdpath;
-   const char *ssfpath;
    const char *buppath;
    const char *mpegpath;
    const char *cartpath;
    const char *modemip;
    const char *modemport;
-   const char *sh1rompath;
    int videoformattype;
    int frameskip;
    int clocksync;  // 1 = sync internal clock to emulation, 0 = realtime clock
@@ -56,14 +54,9 @@ typedef struct
    int numthreads;
    int osdcoretype;
    int skip_load;//skip loading in YabauseInit so tests can be run without a bios
-   int play_ssf;
-   int use_new_scsp;
-   int use_cd_block_lle;
    int use_sh2_dma_timing;
    int use_scu_dma_timing;
    int sh2_cache_enabled;
-   int use_scsp_dsp_dynarec;
-   int use_scu_dsp_jit;
 } yabauseinit_struct;
 
 #define CLKTYPE_26MHZ           0
@@ -115,13 +108,9 @@ typedef struct
    u64 tickfreq;
    int emulatebios;
    int usequickload;
-   int playing_ssf;
-   int use_cd_block_lle;
    int use_sh2_dma_timing;
    int use_scu_dma_timing;
    int sh2_cache_enabled;
-   int use_scsp_dsp_jit;
-   int use_scu_dsp_jit;
 } yabsys_struct;
 
 extern yabsys_struct yabsys;

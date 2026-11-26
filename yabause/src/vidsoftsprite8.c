@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2006 Theo Berkau (vidsoft.c, which this is derived from)
 
     This file is part of Yabause.
@@ -27,6 +28,7 @@
     same as the originals named in their comments.
 */
 
+#include <limits.h>
 #include <string.h>
 #include "vidsoft.h"
 #include "vidshared.h"
@@ -36,6 +38,7 @@
 void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable); /* vidsoft.c */
 
 extern int vdp2width, vdp2height, vdp2_x_hires, vdp2_interlace;   /* vidsoft.c */
+extern int vidsoft_ofs_late;
 
 /* vidsoft.c's COLSAT2YAB16/COLSAT2YAB32 and COLOR_ADD */
 #if defined WORDS_BIGENDIAN
@@ -139,6 +142,9 @@ static void Sprite8Setup(struct Sprite8Table *t, const Vdp2 *regs, const u8 *pri
       priority = prioritytable[spi.priority];
       t->meta[b] = priority ? TitanPackMeta(priority, linescreen, spi.normalshadow ? TITAN_NORMAL_SHADOW : 0, 0) : 0;
       t->shadow[b] = spi.normalshadow != 0;
+      /* with no screen's shadow enabled a normal shadow dot shows nothing */
+      if (spi.normalshadow && !(regs->SDCTL & 0x3F))
+         t->meta[b] = 0;
       if (spi.normalshadow)
       {
          t->color[b] = Sprite8Colsat16(0x3f, 0);
@@ -146,6 +152,8 @@ static void Sprite8Setup(struct Sprite8Table *t, const Vdp2 *regs, const u8 *pri
       }
 
       dot = Sprite8ColorRamGetColor(coloroffset + pixel, color_ram);
+      if (regs->CCCTL & 0x200)
+         alpha = colorcalctable[spi.colorcalc];
       if (cc)
       {
          int transparent = 0;
@@ -228,7 +236,8 @@ static __attribute__((noinline)) void Sprite8LineOfs(const struct Sprite8Table *
  * colour calc window. The same per-frame values, lines and pixels; with no
  * window enabled there are no line windows to read and the window tests give
  * the same answer for every pixel. 0 = it doesn't apply, nothing was drawn. */
-int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width)
+static int VidsoftDrawSprite8Band(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width,
+                                  int band_y0, int band_y1)
 {
    struct Sprite8Table t;
    vdp2draw_struct info = { 0 };
@@ -258,20 +267,37 @@ int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *col
       return 1;
 
    Sprite8ColorOffset(regs, &info);
-   clof_on = (regs->CLOFEN & 0x40) != 0;
+   clof_on = !vidsoft_ofs_late && (regs->CLOFEN & 0x40) != 0;
    Vdp2GetInterlaceInfo(&start_line, &line_increment);
-   for (i2 = start_line; i2 < vdp2height; i2 += line_increment)
+   for (i2 = start_line; i2 < vdp2height && i2 < band_y1; i2 += line_increment)
    {
       const int l = vdp2_interlace ? i2 / 2 : i2;
       const int y = vdp2_interlace ? readout_y++ : i2;
 
       if (l <= 270)   /* LoadLineParamsSprite() */
          Sprite8ColorOffset(lines + l, &info);
+      if (i2 < band_y0)   /* another band's line */
+      {
+         output_y++;
+         continue;
+      }
       if (clof_on && (info.cor | info.cog | info.cob))
          Sprite8LineOfs(&t, fb + y * vdp1width, vdp2width, output_y, &info);
       else
          Sprite8Line(&t, fb + y * vdp1width, vdp2width, output_y, &info);
       output_y++;
    }
+   return 1;
+}
+
+/* The display lines in bands of YAB_BAND_TEST lines (tests), or at once */
+int VidsoftBandTest(void);
+int VidsoftNextBand(int h, int *y0, int *y1, int *last);
+int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width)
+{
+   int y0 = -1, y1, last;
+   while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
+      if (!VidsoftDrawSprite8Band(regs, fb, vdp1_regs, lines, color_ram, vdp1width, y0, y1))
+         return 0;
    return 1;
 }

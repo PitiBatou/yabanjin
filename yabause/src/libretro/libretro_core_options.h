@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 #ifndef LIBRETRO_CORE_OPTIONS_H__
 #define LIBRETRO_CORE_OPTIONS_H__
 
@@ -37,7 +38,7 @@ struct retro_core_option_v2_category option_cats_us[] = {
 
 struct retro_core_option_v2_definition option_defs_us[] = {
    {
-      "yabadabadoo_frameskip",
+      "yabanjin_frameskip",
       "Frameskip",
       NULL,
       "Skip rendering frames to improve performance. 'Auto' skips when the frontend reports an audio buffer underrun. 'Auto (Threshold)' skips when the audio buffer drops below 'Frameskip Threshold'. 'Fixed Interval' always skips 'Frameskip Interval' frames between rendered frames.",
@@ -53,7 +54,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "auto"
    },
    {
-      "yabadabadoo_frameskip_threshold",
+      "yabanjin_frameskip_threshold",
       "Frameskip Threshold (%)",
       NULL,
       "When 'Frameskip' is 'Auto (Threshold)', the audio buffer occupancy (percent) below which frames are skipped. Higher values reduce crackling at the cost of more skipped frames.",
@@ -81,7 +82,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "33"
    },
    {
-      "yabadabadoo_frameskip_interval",
+      "yabanjin_frameskip_interval",
       "Frameskip Interval",
       NULL,
       "With 'Fixed Interval', the number of frames skipped after each rendered frame (1 = render every 2nd frame). With the 'Auto' modes, the maximum number of consecutive skipped frames.",
@@ -98,7 +99,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "3"
    },
    {
-      "yabadabadoo_frameskip_sprites",
+      "yabanjin_frameskip_sprites",
       "Frameskip: Skip Polygon Drawing",
       NULL,
       "Also skip drawing sprites and polygons (VDP1) on skipped frames. Faster in some games (Shining Force III), but shown frames can mix polygons or FMV images from an older frame with current backgrounds, which looks like stutter, rubber banding or jumpy video (most 3D games, sprite-based FMVs). 'Disabled' shows every rendered frame exactly as without frameskip, drawing only what is shown where it can.",
@@ -113,7 +114,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
    },
 #if 0 /* removed: a real BIOS and the recompiler are required (Yabadabadoo) */
    {
-      "yabadabadoo_force_hle_bios",
+      "yabanjin_force_hle_bios",
       "Force HLE BIOS (Restart Required)",
       NULL,
       "Use High Level Emulation BIOS. Not recommended, as it's causing more issues than it solves.",
@@ -128,7 +129,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
    },
 #endif
    {
-      "yabadabadoo_addon_cartridge",
+      "yabanjin_addon_cartridge",
       "Add-on Cartridge (Restart Required)",
       NULL,
       "Emulate an add-on RAM expansion cartridge. Some games require this to be played, while a few others will have improved performance.",
@@ -143,10 +144,10 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "4M_ram"
    },
    {
-      "yabadabadoo_bios",
+      "yabanjin_bios",
       "BIOS (Restart Required)",
       NULL,
-      "Which Saturn BIOS to start. 'Auto' uses the one for the game's region, like a real console (Japan: sega_101.bin; USA/Europe: mpr-17933.bin). If that file is missing, saturn_bios.bin or the other region's file is used. Versions before this option preferred the Japanese BIOS: if a save state made with one of them misbehaves, choose 'Japan'.",
+      "Which Saturn BIOS to start. 'Auto' uses the one for the game's region, like a real console (Japan: sega_101.bin; USA/Europe: mpr-17933.bin). If that file is missing, saturn_bios.bin or the other region's file is used.",
       NULL,
       NULL,
       {
@@ -158,7 +159,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "auto"
    },
    {
-      "yabadabadoo_multitap_port1",
+      "yabanjin_multitap_port1",
       "6Player Adaptor on Port 1",
       NULL,
       "Enable multitap in port 1.",
@@ -172,7 +173,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "disabled"
    },
    {
-      "yabadabadoo_multitap_port2",
+      "yabanjin_multitap_port2",
       "6Player Adaptor on Port 2",
       NULL,
       "Enable multitap in port 2.",
@@ -188,7 +189,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
 #ifdef SH2_DYNAREC
 #if 0 /* removed: a real BIOS and the recompiler are required (Yabadabadoo) */
    {
-      "yabadabadoo_sh2_core",
+      "yabanjin_sh2_core",
       "SH2 Core (Restart Required)",
       NULL,
       "CPU emulation for the two SH-2 processors. 'Dynamic Recompiler' is much faster but experimental and less accurate; it requires a real BIOS.",
@@ -204,10 +205,10 @@ struct retro_core_option_v2_definition option_defs_us[] = {
 #endif
 #endif
    {
-      "yabadabadoo_vdp1_draw_timing",
+      "yabanjin_vdp1_draw_timing",
       "VDP1 Draw Timing",
       NULL,
-      "When games running at 30 fps or less (NiGHTS, Panzer Dragoon, Shining Force III) draw their 3D. 'After Frame Change' draws once after each frame change, like the hardware: much faster in those games, and the polygons shown are the ones drawn right after the change. 'Every Frame' is the old behaviour: redraws every frame, slower, polygons can be a frame ahead of the backgrounds. Games that change every frame look the same either way.",
+      "When games running at 30 fps or less (NiGHTS, Panzer Dragoon, Shining Force III) draw their 3D. 'After Frame Change' draws once after each frame change, like the hardware: much faster in those games, and the polygons shown are the ones drawn right after the change. 'Every Frame' redraws every frame: slower, and the polygons can be a frame ahead of the backgrounds. Games that change every frame look the same either way.",
       NULL,
       NULL,
       {
@@ -218,22 +219,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "frame_change"
    },
    {
-      "yabadabadoo_sound_dsp",
-      "Sound DSP",
-      NULL,
-      "Runs the sound chip's effect DSP: reverb and echo, and the mixing some games do through it. Without it, sound a game sends only to the DSP plays unprocessed at full level, or not at all (Dragon Force II's and Burning Rangers' music over their voices, sounds missing in Virtua Cop). It costs up to 3 ms a frame. 'Auto' runs it for the games checked with it.",
-      NULL,
-      NULL,
-      {
-         { "auto",     "Auto" },
-         { "enabled",  "Enabled" },
-         { "disabled", "Disabled" },
-         { NULL, NULL },
-      },
-      "auto"
-   },
-   {
-      "yabadabadoo_deinterlace",
+      "yabanjin_deinterlace",
       "Deinterlacing",
       NULL,
       "How a double-density interlaced screen (704x480 or 640x480: Virtua Fighter 2 and Fighting Vipers in play, some menus) is shown. 'Weave' shows both fields together, as a TV does: sharp when still, combed where things move. 'Bob' shows the field just drawn, at half the height, scaled up: no combing, softer text, and fine lines may shimmer.",
@@ -247,10 +233,10 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "weave"
    },
    {
-      "yabadabadoo_video_standard",
+      "yabanjin_video_standard",
       "Video Standard",
       NULL,
-      "Timing of the emulated console. 'Auto' follows the disc: European (PAL) games run at 50 frames per second, as on a PAL Saturn, and need less speed for full speed. 'NTSC' runs every game at 60 (PAL games then run 20% fast, as with this core before). Takes effect immediately; saves made with the other timing are converted when loaded.",
+      "Timing of the emulated console. 'Auto' follows the disc: European (PAL) games run at 50 frames per second, as on a PAL Saturn, and need less speed for full speed. 'NTSC' runs every game at 60 (PAL games then run 20% fast). Takes effect immediately; saves made with the other timing are converted when loaded.",
       NULL,
       NULL,
       {
@@ -262,7 +248,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "auto"
    },
    {
-      "yabadabadoo_m68k_idle_skip",
+      "yabanjin_m68k_idle_skip",
       "Sound CPU Idle Skipping",
       NULL,
       "Skip the sound CPU's time while its driver only polls for work (most of the time in most games), which saves 2-3 ms of each frame. Notes can start a few samples earlier or later than without it. 'Disabled' runs every cycle.",
@@ -276,7 +262,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "enabled"
    },
    {
-      "yabadabadoo_sound_thread",
+      "yabanjin_sound_thread",
       "Sound CPU on Second Core",
       NULL,
       "Runs the sound CPU and the sound chip's timers and mixing on the second CPU core, a few scanlines behind the main CPUs; they wait for it whenever they touch sound hardware, so games and their audio behave the same. Frees about 2-3 ms of each frame on the main thread. 'Disabled' runs everything on one thread.",
@@ -290,7 +276,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "enabled"
    },
    {
-      "yabadabadoo_rotation_line_color",
+      "yabanjin_rotation_line_color",
       "Per-Pixel Rotation Line Colour",
       NULL,
       "Rotating backgrounds whose coefficient table carries line colour data (Panzer Dragoon's sea haze) get it per pixel, as on the hardware. 'Disabled' uses one colour per scanline: slightly faster, but the haze shows a horizontal edge when the camera rolls.",
@@ -303,11 +289,12 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "enabled"
    },
+#ifndef SH2_DYNAREC /* shown where the interpreter is the SH-2 core; recompiler builds keep its default */
    {
-      "yabadabadoo_sh2_timeslice",
+      "yabanjin_sh2_timeslice",
       "SH2 Time Slice (Restart Required)",
       NULL,
-      "How often the SH-2 CPUs are synchronized with the rest of the system. 'Scanline' is faster than 'Tenth of a scanline' but less accurate. Only affects the interpreter; the dynamic recompiler always slices per tenth of a scanline.",
+      "How often the SH-2 CPUs are synchronized with the rest of the system. 'Scanline' is faster than 'Tenth of a scanline' but less accurate.",
       NULL,
       NULL,
       {
@@ -317,30 +304,28 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "line"
    },
+#endif
 #ifdef HAVE_THREADS
    {
-      "yabadabadoo_numthreads",
+      "yabanjin_numthreads",
       "Number of Threads (Restart Required)",
       NULL,
-      "Depending on your CPU, changing this value can improve performance.",
+      "Threads that draw the picture. '1' draws everything on the emulation thread. '2' draws the sprites and polygons on a thread of their own and spreads the background layers over two. '4' also draws the backgrounds in bands on three more threads when the CPU has four cores or more: the fastest on such a CPU.",
       NULL,
       NULL,
       {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
    },
    {
-      "yabadabadoo_worker_priority",
+      "yabanjin_worker_priority",
       "Render Thread Priority (Restart Required)",
       NULL,
-      "Run the rendering worker threads at a lower priority than the emulation thread (the 3D workers as batch threads that don't interrupt it), so on a dual-core CPU the emulation keeps a core when workers wake up. 'Low' is faster on the Miyoo Mini (Linux only).",
+      "Run the rendering worker threads at a lower priority than the emulation thread (the 3D workers as batch threads that don't interrupt it), so on a CPU with few cores the emulation keeps its core when they wake up (Linux and Android).",
       NULL,
       NULL,
       {
@@ -351,12 +336,12 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "low"
    },
 #endif
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    {
-      "yabadabadoo_dev_session",
+      "yabanjin_dev_session",
       "Session Log (Dev)",
       NULL,
-      "Write a log of this session to <saves>/yabadabadoo-sessions for analysis. 'Timing': how long every frame took. 'Full': also the inputs and everything else needed to replay the session exactly (started during play, it begins with a save state of the running game).",
+      "Write a log of this session to <saves>/yabanjin-sessions for analysis. 'Timing': how long every frame took. 'Full': also the inputs and everything else needed to replay the session exactly (started during play, it begins with a save state of the running game).",
       NULL,
       NULL,
       {
@@ -368,7 +353,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "disabled"
    },
    {
-      "yabadabadoo_dev_stats",
+      "yabanjin_dev_stats",
       "On-Screen Statistics (Dev)",
       NULL,
       "Drawn into the picture (bottom left), updated once a second: frames drawn and emulated per second, frames skipped; CPU use of the emulation thread and of the whole process (100 = one core), lowest audio buffer level (percent).",

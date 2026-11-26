@@ -390,13 +390,11 @@ void m68k_op_divs_16_d(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -413,6 +411,7 @@ void m68k_op_divs_16_d(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -428,13 +427,11 @@ void m68k_op_divs_16_ai(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -451,6 +448,7 @@ void m68k_op_divs_16_ai(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -466,13 +464,11 @@ void m68k_op_divs_16_pi(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -489,6 +485,7 @@ void m68k_op_divs_16_pi(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -504,13 +501,11 @@ void m68k_op_divs_16_pd(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -527,6 +522,7 @@ void m68k_op_divs_16_pd(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -542,13 +538,11 @@ void m68k_op_divs_16_di(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -565,6 +559,7 @@ void m68k_op_divs_16_di(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -580,13 +575,11 @@ void m68k_op_divs_16_ix(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -603,6 +596,7 @@ void m68k_op_divs_16_ix(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -618,13 +612,11 @@ void m68k_op_divs_16_aw(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -641,6 +633,7 @@ void m68k_op_divs_16_aw(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -656,13 +649,11 @@ void m68k_op_divs_16_al(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -679,6 +670,7 @@ void m68k_op_divs_16_al(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -694,13 +686,11 @@ void m68k_op_divs_16_pcdi(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -717,6 +707,7 @@ void m68k_op_divs_16_pcdi(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -732,13 +723,11 @@ void m68k_op_divs_16_pcix(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -755,6 +744,7 @@ void m68k_op_divs_16_pcix(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -770,13 +760,11 @@ void m68k_op_divs_16_i(void)
 
 	if(src != 0)
 	{
+		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
-			FLAG_Z = 0;
-			FLAG_N = NFLAG_CLEAR;
-			FLAG_V = VFLAG_CLEAR;
+			FLAG_V = VFLAG_SET;
 			FLAG_C = CFLAG_CLEAR;
-			*r_dst = 0;
 			return;
 		}
 
@@ -793,6 +781,7 @@ void m68k_op_divs_16_i(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -819,6 +808,7 @@ void m68k_op_divu_16_d(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -845,6 +835,7 @@ void m68k_op_divu_16_ai(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -871,6 +862,7 @@ void m68k_op_divu_16_pi(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -897,6 +889,7 @@ void m68k_op_divu_16_pd(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -923,6 +916,7 @@ void m68k_op_divu_16_di(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -949,6 +943,7 @@ void m68k_op_divu_16_ix(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -975,6 +970,7 @@ void m68k_op_divu_16_aw(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -1001,6 +997,7 @@ void m68k_op_divu_16_al(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -1027,6 +1024,7 @@ void m68k_op_divu_16_pcdi(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -1053,6 +1051,7 @@ void m68k_op_divu_16_pcix(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
@@ -1079,6 +1078,7 @@ void m68k_op_divu_16_i(void)
 			return;
 		}
 		FLAG_V = VFLAG_SET;
+		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);

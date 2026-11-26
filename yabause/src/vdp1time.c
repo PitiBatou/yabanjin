@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  This file is part of Yabause.
 
     Yabause is free software; you can redistribute it and/or modify
@@ -41,13 +42,22 @@
     undone). At VBlank-OUT only its register effects are made
     (Vdp1FakeDrawCommands), as the threaded renderer does. The chip draws on
     through the VBlank: the list is completed early only where the frame
-    changes, a new list starts, or the CPU touches the framebuffer. Other
-    lists are drawn and end at VBlank-OUT, as before.
+    changes, a new list starts, or the CPU touches the framebuffer.
+
+    Other lists are drawn at VBlank-OUT and timed the same way: their status
+    changes at the first HBlank after it and their draw end comes at their
+    modelled end. Oshaberi Parodius and Exhumed wait for VBlank-OUT's
+    handler to clear a flag that their draw end interrupt sets again; ended
+    at VBlank-OUT, the interrupt set it before the main loop could see it
+    clear, and both stopped after their first logos. A list the walk can't
+    model ends at VBlank-OUT, as before. YAB_VDP1TIMED=0 times only the lists
+    that open with a clear, as before.
 
     YAB_VDP1TIME=0 turns it off, 1 is the default, 2 also models every list
     (not only those that open with a clear) and logs each list where a write
     races a read; counts at exit with the variable set. */
 
+#include "yabprof.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,7 +68,7 @@
 #include "vdp2.h"
 
 #define VDP1TIME_MAXCMDS 2048
-#define VDP1TIME_MAXWRITES 16384
+#define VDP1TIME_MAXWRITES 65536
 
 typedef struct
 {
@@ -76,6 +86,7 @@ typedef struct
 } Vdp1TimeWr;
 
 int vdp1time_inflight;      /* a list is modelled as still drawing: journal writes */
+int vdp1time_timed_end = -1; /* every list ends at its modelled end (YAB_VDP1TIMED=0: as before) */
 
 static int vdp1time_mode = -1;
 static u32 vdp1time_frame;  /* VBlank-OUT count */
@@ -105,6 +116,15 @@ static int Vdp1TimeMode(void)
       vdp1time_mode = env && env[0] >= '0' && env[0] <= '2' ? env[0] - '0' : 1;
    }
    return vdp1time_mode;
+}
+
+/* The statistics Vdp1TimeStats prints are asked for */
+static int Vdp1TimeCounting(void)
+{
+   static int counting = -1;
+   if (counting < 0)
+      counting = getenv("YAB_VDP1TIME") != NULL;
+   return counting;
 }
 
 /* Lines since some fixed point. Counted at HBlank-IN, once a line on both
@@ -172,6 +192,9 @@ static double Vdp1TimeLineCost(s32 x0, s32 y0, s32 x1, s32 y1, int aa, int user,
 /* A quad (polygon, distorted, scaled or normal sprite) as Beetle steps it:
    along edges A->D and B->C, as many steps as the longer edge, a line
    between them at each */
+/* The local origin as the chip reads it: 11 bits, signed */
+static INLINE s32 Vdp1TimeLocal(u16 v) { return (s16)(v << 5) >> 5; }
+
 static double Vdp1TimeQuad(s32 xa, s32 ya, s32 xb, s32 yb, s32 xc, s32 yc, s32 xd, s32 yd, int user,
                            const Vdp1TimeClip *k, double pix)
 {
@@ -210,6 +233,14 @@ static u32 Vdp1TimeNext(u32 addr, u16 ctrl, u32 *ret)
    }
 }
 
+/* The modes a list can be drawn at its end in: 16 bpp without rotation
+   (TVMR), frame changes by the program (FBCR's FCM), no double interlace
+   (DIE), no manual erase */
+static int Vdp1TimeModeOk(void)
+{
+   return !((Vdp1Regs->TVMR & 7) || !(Vdp1Regs->FBCR & 2) || (Vdp1Regs->FBCR & 8) || Vdp1External.manualerase);
+}
+
 /* Does the list's first drawing command clear the framebuffer: an opaque
    replace polygon (no Gouraud, mesh, MSB or user clip) covering the system
    clip, drawn without an erase before it in a plain 16 bpp framebuffer? */
@@ -220,7 +251,7 @@ static int Vdp1TimeOpensWithClear(void)
    s32 cx = Vdp1Regs->systemclipX2, cy = Vdp1Regs->systemclipY2;
    int n;
 
-   if ((Vdp1Regs->TVMR & 7) || !(Vdp1Regs->FBCR & 2) || (Vdp1Regs->FBCR & 8) || Vdp1External.manualerase)
+   if (!Vdp1TimeModeOk())
       return 0;
    for (n = 0; n < 64; n++)
    {
@@ -232,23 +263,23 @@ static int Vdp1TimeOpensWithClear(void)
          const int type = ctrl & 0xF;
          if (type == 9)
          {
-            cx = T1ReadWord(Vdp1Ram, addr + 0x14);
-            cy = T1ReadWord(Vdp1Ram, addr + 0x16);
+            cx = T1ReadWord(Vdp1Ram, addr + 0x14) & 0x1FFF;
+            cy = T1ReadWord(Vdp1Ram, addr + 0x16) & 0x1FFF;
          }
          else if (type == 10)
          {
-            lx = (s16)T1ReadWord(Vdp1Ram, addr + 0xC);
-            ly = (s16)T1ReadWord(Vdp1Ram, addr + 0xE);
+            lx = Vdp1TimeLocal(T1ReadWord(Vdp1Ram, addr + 0xC));
+            ly = Vdp1TimeLocal(T1ReadWord(Vdp1Ram, addr + 0xE));
          }
          else if (type >= 0xC)
             return 0;
          else if (type <= 7)
          {
             u16 pmod = T1ReadWord(Vdp1Ram, addr + 4);
-            s32 xa = (s16)T1ReadWord(Vdp1Ram, addr + 0xC) + lx, ya = (s16)T1ReadWord(Vdp1Ram, addr + 0xE) + ly;
-            s32 xb = (s16)T1ReadWord(Vdp1Ram, addr + 0x10) + lx, yb = (s16)T1ReadWord(Vdp1Ram, addr + 0x12) + ly;
-            s32 xc = (s16)T1ReadWord(Vdp1Ram, addr + 0x14) + lx, yc = (s16)T1ReadWord(Vdp1Ram, addr + 0x16) + ly;
-            s32 xd = (s16)T1ReadWord(Vdp1Ram, addr + 0x18) + lx, yd = (s16)T1ReadWord(Vdp1Ram, addr + 0x1A) + ly;
+            s32 xa = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0xC)) + lx, ya = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0xE)) + ly;
+            s32 xb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x10)) + lx, yb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x12)) + ly;
+            s32 xc = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x14)) + lx, yc = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x16)) + ly;
+            s32 xd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x18)) + lx, yd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x1A)) + ly;
             return type == 4 && (pmod & 0x40) && !(pmod & 0x8507) &&
                    xa <= 0 && ya <= 0 && xb == xc && ya == yb && xd == xa && yd == yc && xc >= cx && yc >= cy;
          }
@@ -303,19 +334,59 @@ static int Vdp1TimeIndex(void)
 /* Each command's modelled read time and what it reads; the list's end.
    Returns 0 if the walk can't be modelled (longer than drawing walks, a loop) or a later
    system clip goes beyond the clear. */
+/* The walk's state, kept where it stopped at an end command: the chip reads that command when it
+   gets there, and a list the CPU appends to as it is drawn (it rewrote the end before) goes on
+   from it (Vdp1TimeExtend) */
+static struct
+{
+   u32 addr, ret;
+   s32 cx, cy, lx, ly;
+   Vdp1TimeClip clip;
+   double t;               /* cycles after the draw start */
+   int n, first, cover;
+} vdp1time_walk;
+
+static int Vdp1TimeWalkOn(void);
+
+static int Vdp1TimeWalkBody(int cover);
 static int Vdp1TimeWalk(int cover)
 {
-   u32 addr = 0, ret = 0xFFFFFFFF;
-   s32 cx = 0, cy = 0, lx = Vdp1Regs->localX, ly = Vdp1Regs->localY;
-   Vdp1TimeClip clip;
-   double t = 0;
-   int n, first = 1;
+   int r;
+   YAB_PROF_BEGIN(PROF_VDP1T_WALK);
+   r = Vdp1TimeWalkBody(cover);
+   YAB_PROF_END(PROF_VDP1T_WALK);
+   return r;
+}
 
-   clip.sx = Vdp1Regs->systemclipX2; clip.sy = Vdp1Regs->systemclipY2;
-   clip.ux0 = Vdp1Regs->userclipX1; clip.uy0 = Vdp1Regs->userclipY1;
-   clip.ux1 = Vdp1Regs->userclipX2; clip.uy1 = Vdp1Regs->userclipY2;
+static int Vdp1TimeWalkBody(int cover)
+{
+   vdp1time_walk.addr = 0;
+   vdp1time_walk.ret = 0xFFFFFFFF;
+   vdp1time_walk.cx = vdp1time_walk.cy = 0;
+   vdp1time_walk.lx = Vdp1Regs->localX;
+   vdp1time_walk.ly = Vdp1Regs->localY;
+   vdp1time_walk.clip.sx = Vdp1Regs->systemclipX2; vdp1time_walk.clip.sy = Vdp1Regs->systemclipY2;
+   vdp1time_walk.clip.ux0 = Vdp1Regs->userclipX1; vdp1time_walk.clip.uy0 = Vdp1Regs->userclipY1;
+   vdp1time_walk.clip.ux1 = Vdp1Regs->userclipX2; vdp1time_walk.clip.uy1 = Vdp1Regs->userclipY2;
+   vdp1time_walk.t = 0;
+   vdp1time_walk.n = 0;
+   vdp1time_walk.first = 1;
+   vdp1time_walk.cover = cover;
    vdp1time_ncmds = 0;
-   for (n = 0; n < 2000; n++)   /* as many as Vdp1DrawCommands visits */
+   return Vdp1TimeWalkOn();
+}
+
+/* The walk from where it stands. Returns 0 if the list can't be modelled */
+static int Vdp1TimeWalkOn(void)
+{
+   u32 addr = vdp1time_walk.addr, ret = vdp1time_walk.ret;
+   s32 cx = vdp1time_walk.cx, cy = vdp1time_walk.cy, lx = vdp1time_walk.lx, ly = vdp1time_walk.ly;
+   Vdp1TimeClip clip = vdp1time_walk.clip;
+   double t = vdp1time_walk.t;
+   const int cover = vdp1time_walk.cover;
+   int n, first = vdp1time_walk.first;
+
+   for (n = vdp1time_walk.n; n < 2000; n++)   /* as many as Vdp1DrawCommands visits */
    {
       u16 ctrl = T1ReadWord(Vdp1Ram, addr);
       double cost = 16;
@@ -332,6 +403,9 @@ static int Vdp1TimeWalk(int cover)
       if (ctrl & 0x8000)
       {
          vdp1time_end = t;
+         vdp1time_walk.addr = addr; vdp1time_walk.ret = ret;
+         vdp1time_walk.cx = cx; vdp1time_walk.cy = cy; vdp1time_walk.lx = lx; vdp1time_walk.ly = ly;
+         vdp1time_walk.clip = clip; vdp1time_walk.t = t; vdp1time_walk.n = n; vdp1time_walk.first = first;
          return Vdp1TimeIndex();
       }
       if (!(ctrl & 0x4000))
@@ -339,10 +413,15 @@ static int Vdp1TimeWalk(int cover)
          const int type = ctrl & 0xF;
          const u16 pmod = T1ReadWord(Vdp1Ram, addr + 4), colr = T1ReadWord(Vdp1Ram, addr + 6);
          const u32 srca = T1ReadWord(Vdp1Ram, addr + 8) * 8, size = T1ReadWord(Vdp1Ram, addr + 0xA);
-         const s32 xa = (s16)T1ReadWord(Vdp1Ram, addr + 0xC), ya = (s16)T1ReadWord(Vdp1Ram, addr + 0xE);
-         const s32 xb = (s16)T1ReadWord(Vdp1Ram, addr + 0x10), yb = (s16)T1ReadWord(Vdp1Ram, addr + 0x12);
-         const s32 xc = (s16)T1ReadWord(Vdp1Ram, addr + 0x14), yc = (s16)T1ReadWord(Vdp1Ram, addr + 0x16);
-         const s32 xd = (s16)T1ReadWord(Vdp1Ram, addr + 0x18), yd = (s16)T1ReadWord(Vdp1Ram, addr + 0x1A);
+         /* the corners as the chip reads them, 13 bits signed (Vdp1Coord); the
+            clip corners 13 bits unsigned, the local origin 11 bits signed
+            (the renderer's reading, vidsoft.c) */
+         const u16 rxa = T1ReadWord(Vdp1Ram, addr + 0xC), rya = T1ReadWord(Vdp1Ram, addr + 0xE);
+         const u16 rxc = T1ReadWord(Vdp1Ram, addr + 0x14), ryc = T1ReadWord(Vdp1Ram, addr + 0x16);
+         const s32 xa = Vdp1Coord(rxa), ya = Vdp1Coord(rya);
+         const s32 xb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x10)), yb = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x12));
+         const s32 xc = Vdp1Coord(rxc), yc = Vdp1Coord(ryc);
+         const s32 xd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x18)), yd = Vdp1Coord(T1ReadWord(Vdp1Ram, addr + 0x1A));
          const u32 w = ((size >> 8) & 0x3F) * 8, h = size & 0xFF;
          const int cm = (pmod >> 3) & 7;
 
@@ -413,17 +492,17 @@ static int Vdp1TimeWalk(int cover)
                cost += Vdp1TimeLineCost(ax, ay, bx, by, 0, user, &clip, pix);
                break;
             case 8: case 11:
-               clip.ux0 = xa; clip.uy0 = ya; clip.ux1 = xc; clip.uy1 = yc;
+               clip.ux0 = rxa & 0x1FFF; clip.uy0 = rya & 0x1FFF; clip.ux1 = rxc & 0x1FFF; clip.uy1 = ryc & 0x1FFF;
                break;
             case 9:
                /* a system clip set after the clear may reach what it didn't cover */
-               if (!first && cover && (xc > cx || yc > cy))
+               if (!first && cover && ((s32)(rxc & 0x1FFF) > cx || (s32)(ryc & 0x1FFF) > cy))
                   return 0;
-               cx = xc; cy = yc;
-               clip.sx = xc; clip.sy = yc;
+               cx = rxc & 0x1FFF; cy = ryc & 0x1FFF;
+               clip.sx = cx; clip.sy = cy;
                break;
             case 10:
-               lx = xa; ly = ya;
+               lx = Vdp1TimeLocal(rxa); ly = Vdp1TimeLocal(rya);
                break;
             default:
                break;
@@ -446,14 +525,14 @@ static int Vdp1TimeWalk(int cover)
 }
 
 /* The walk's times from cycles to lines after the start */
-static void Vdp1TimeToLines(void)
+static void Vdp1TimeToLines(int from)
 {
    const double hz = yabsys.IsPal ? 50 : 59.94;
    const double clock = yabsys.CurSH2FreqType == CLKTYPE_26MHZ ? 26874100 : 28636400;
    const double cycles_per_line = clock / (hz * yabsys.MaxLineCount);
    int i;
    vdp1time_end /= cycles_per_line;
-   for (i = 0; i < vdp1time_ncmds; i++)
+   for (i = from; i < vdp1time_ncmds; i++)
       vdp1time_cmds[i].t /= cycles_per_line;
 }
 
@@ -467,25 +546,41 @@ int Vdp1TimeDrawStart(void)
    if (!Vdp1TimeMode() || VIDCore->id != 2 /* VIDCORE_SOFT */)
       return 0;
    cover = Vdp1TimeOpensWithClear();
-   if (!cover && vdp1time_mode != 2)
+   if (vdp1time_timed_end < 0)
+      vdp1time_timed_end = !(getenv("YAB_VDP1TIMED") && getenv("YAB_VDP1TIMED")[0] == '0');
+   if (!cover && !vdp1time_timed_end && vdp1time_mode != 2)
       return 0;
    if (!Vdp1TimeWalk(cover))
       return 0;
-   vdp1time_later = cover;
+   /* drawn at its end, as the chip read it: a list that opens with a clear,
+      and with draw end timed any list in a mode that allows it (Metal Slug
+      and Dark Savior upload their sprites' cells while the chip draws) */
+   vdp1time_later = cover || (vdp1time_timed_end && Vdp1TimeModeOk());
    vdp1time_core = VIDCore;
    vdp1time_regs = *Vdp1Regs;
    vdp1time_start = Vdp1TimeNow();
-   Vdp1TimeToLines();
+   Vdp1TimeToLines(0);
    vdp1time_end += vdp1time_start;
    vdp1time_nwrites = 0;
    vdp1time_lists++;
    vdp1time_inflight = 1;
-   vdp1time_started = !vdp1time_later;
+   /* a list with its draw end timed shows its start at the first HBlank too:
+      a VBlank-OUT handler still reads the last list's CEF (SGL's frame change
+      in Madden NFL 97 and Radiant Silvergun waits on it) */
+   vdp1time_started = !vdp1time_later && !vdp1time_timed_end;
    return vdp1time_later;
 }
 
 /* A VDP1 RAM write while a list is modelled as drawing, before it is made */
+static void Vdp1TimeWriteBody(u32 addr, int size);
 void Vdp1TimeWrite(u32 addr, int size)
+{
+   YAB_PROF_BEGIN(PROF_VDP1T_WRITE);
+   Vdp1TimeWriteBody(addr, size);
+   YAB_PROF_END(PROF_VDP1T_WRITE);
+}
+
+static void Vdp1TimeWriteBody(u32 addr, int size)
 {
    Vdp1TimeWr *w;
    int i;
@@ -513,12 +608,36 @@ static void Vdp1TimeShowStart(void)
    Vdp1Regs->COPR = 0;
 }
 
+/* The modelled chip has got to the list's end command: if the CPU has since made it another
+   command, the chip reads on (Waku Waku 7 rewrites its list each frame, the clear and an end
+   first, then its sprites while the clear is drawn: ended there, the list lost what came after
+   the end the CPU had reached). Returns 1 if the list goes on */
+static int Vdp1TimeExtend(void)
+{
+   const int from = vdp1time_ncmds;
+   if (!vdp1time_later || (T1ReadWord(Vdp1Ram, vdp1time_walk.addr) & 0x8000))
+      return 0;
+   /* the end command's entry stays (read as an end, by the time the writes made before it) and
+      the walk reads it again as what it is now */
+   {
+      int ok;
+      YAB_PROF_BEGIN(PROF_VDP1T_WALK);
+      ok = Vdp1TimeWalkOn();
+      YAB_PROF_END(PROF_VDP1T_WALK);
+      if (!ok)
+         return 0;
+   }
+   Vdp1TimeToLines(from);
+   vdp1time_end += vdp1time_start;
+   return 1;
+}
+
 /* Every line: has the modelled list started, or ended? */
 void Vdp1TimeLine(void)
 {
    if (!vdp1time_started)
       Vdp1TimeShowStart();
-   if (Vdp1TimeNow() >= vdp1time_end)
+   if (Vdp1TimeNow() >= vdp1time_end && !Vdp1TimeExtend())
       Vdp1TimeFinish();
 }
 
@@ -532,6 +651,10 @@ static int Vdp1TimeReads(const Vdp1TimeCmd *c, u32 a)
 }
 
 /* Did command reads of byte a come before write w, after it, or both? */
+/* A block's commands are listed in walk order (Vdp1TimeIndex), their read
+   times rising: every reader before a write comes ahead of every reader after
+   it, so a scan stops at the first reader after it (Burning Rangers' 161 fire
+   commands share their texture's blocks) */
 static void Vdp1TimeReaders(const Vdp1TimeWr *w, u32 a, int *before, int *after)
 {
    int j;
@@ -542,16 +665,42 @@ static void Vdp1TimeReaders(const Vdp1TimeWr *w, u32 a, int *before, int *after)
       if (!Vdp1TimeReads(c, a))
          continue;
       if (c->t >= w->t)
+      {
          *after = 1;
-      else
-         *before = 1;
+         return;
+      }
+      *before = 1;
    }
+}
+
+/* Whether a command read the byte before the write: the readers listed
+   ahead of the first command read at or after it */
+static int Vdp1TimeReadBefore(const Vdp1TimeWr *w, u32 a)
+{
+   int j;
+   for (j = vdp1time_blkfirst[a >> 8]; j < vdp1time_blkfirst[(a >> 8) + 1]; j++)
+   {
+      const Vdp1TimeCmd *c = &vdp1time_cmds[vdp1time_blkcmd[j]];
+      if (c->t >= w->t)
+         return 0;
+      if (Vdp1TimeReads(c, a))
+         return 1;
+   }
+   return 0;
 }
 
 /* The list has ended (or something needs the framebuffer, or the next list
    starts). A list that opens with a clear is drawn now, with VDP1 RAM as its
    commands read it; others were drawn at VBlank-OUT, as before. */
+static void Vdp1TimeFinishBody(void);
 void Vdp1TimeFinish(void)
+{
+   YAB_PROF_BEGIN(PROF_VDP1T_FINISH);
+   Vdp1TimeFinishBody();
+   YAB_PROF_END(PROF_VDP1T_FINISH);
+}
+
+static void Vdp1TimeFinishBody(void)
 {
    static u32 patch_addr[VDP1TIME_MAXWRITES * 4];
    static u8 patch_live[VDP1TIME_MAXWRITES * 4];
@@ -563,8 +712,11 @@ void Vdp1TimeFinish(void)
 
    /* per written byte: the chip read it after the write (we read the old
       value at VBlank-OUT), before it, or both (one RAM image can't hold
-      that: drawn as at VBlank-OUT, as before) */
-   for (i = 0; i < vdp1time_nwrites; i++)
+      that: drawn as at VBlank-OUT, as before). A list drawn at its start
+      needs no answer: only the statistics (YAB_VDP1TIME) count it. Once a
+      byte was read both before and after, every write is undone: no need
+      to look further */
+   for (i = 0; i < vdp1time_nwrites && !mixed && (vdp1time_later || Vdp1TimeCounting()); i++)
    {
       const Vdp1TimeWr *w = &vdp1time_writes[i];
       for (b = 0; b < w->size; b++)
@@ -588,7 +740,16 @@ void Vdp1TimeFinish(void)
          vdp1time_chipread++;
    }
    if (!vdp1time_later)
+   {
+      /* drawn at its start: in a listed game its draw end is due now */
+      if (vdp1time_timed_end)
+      {
+         Vdp1Regs->EDSR |= 2;
+         Vdp1Regs->COPR = Vdp1Regs->addr >> 3;
+         ScuSendDrawEnd();
+      }
       return;
+   }
 
    /* VDP1 RAM as the commands read it: undo, newest first, the writes made
       after the commands that read those bytes (all of them when the list
@@ -599,12 +760,8 @@ void Vdp1TimeFinish(void)
       for (b = 0; b < w->size; b++)
       {
          const u32 a = (w->addr + b) & 0x7FFFF;
-         if (!mixed)
-         {
-            Vdp1TimeReaders(w, a, &before, &after);
-            if (!before)
-               continue;
-         }
+         if (!mixed && !Vdp1TimeReadBefore(w, a))
+            continue;
          patch_addr[npatch] = a;
          patch_live[npatch++] = T1ReadByte(Vdp1Ram, a);
          T1WriteByte(Vdp1Ram, a, w->old[b]);
@@ -774,7 +931,7 @@ void Vdp1TimeLoadState(const void *stream, int end)
       if (!ok)
          return;
    }
-   Vdp1TimeToLines();
+   Vdp1TimeToLines(0);
    vdp1time_regs = regs;
    vdp1time_later = later;
    vdp1time_started = started;

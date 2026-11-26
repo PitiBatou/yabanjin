@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2012 Guillaume Duhamel
 
     This file is part of Yabause.
@@ -30,6 +31,15 @@
 /* see TitanRenderInputsSame */
 static u16 tt_render_regs[8];
 static int tt_render_regs_valid;
+
+/* see TitanSetRenderRegs */
+static const Vdp2 *tt_regs;
+#define TT_REGS (tt_regs ? tt_regs : Vdp2Regs)
+
+void TitanSetRenderRegs(const void *regs)
+{
+   tt_regs = (const Vdp2 *)regs;
+}
 
 /* see TitanSetLinePriorities; line_prio_valid is 0 until the first frame's layers are set up */
 static int line_prio[5], line_prio_vary, line_prio_valid;
@@ -76,6 +86,8 @@ static struct TitanContext {
    u8 line_maxprio[6][TITAN_ROWS];
    int blend_mode;       /* TITAN_BLEND_*, selects blend/trans below */
    u16 line_ccctl;       /* see TitanSetLineColorCalc */
+   /* see TitanSetSpriteLineShadow (valid while the sprite line's line_frame is the frame's) */
+   u8 sprite_line_shadow[256];
 } tt_context = {
    0,
    { NULL, NULL, NULL, NULL, NULL, NULL },
@@ -105,6 +117,11 @@ static INLINE u32 TitanLineColor(const struct PixelData *pd, int pos, int y)
 
 /* stands in for layer lines not written this frame */
 static struct PixelData titan_empty_line[704];
+
+/* The colour offsets compositing adds (TitanOffsetAfterCalc), or NULL when the layers' dots
+   carry theirs: for each display line, what each screen's offset adds [0] and takes away [1], a
+   byte a channel as in a dot, the screens by their TITAN_ number and the back screen last. */
+static const u32 (*tt_line_ofs)[7][2];
 
 /* The buffer row of a layer's line y. Lines from 256 on are never composited
    (a field has at most 256); an interlaced rotation layer draws up to the
@@ -215,6 +232,15 @@ void TitanRenderLinesSimplified(pixel_t * dispbuffer, int start_line, int end_li
       int layer_pos = layer_y * tt_context.vdp2width;
       struct PixelData *rows[6];
 
+      /* a line whose sprite dots shadow themselves: dot by dot */
+      if (layer_y < 256 && tt_context.sprite_line_shadow[layer_y] &&
+          tt_context.line_frame[TITAN_SPRITE][layer_y] == tt_context.frame)
+      {
+         TitanRenderLines(dispbuffer, y - interlace_line, y + 1);
+         layer_y++;
+         continue;
+      }
+
       /* The layers in priority order (srow), and for each sprite priority how
        * many of them come before the sprite (kfor): a layer at or below the
        * sprite's priority is never reached, even where the sprite pixel is
@@ -284,7 +310,7 @@ void TitanRenderSimplifiedCheck(pixel_t * buf, int start, int end, int can_use_s
 #define DECLARE_PRIORITY_THREAD(FUNC_NAME, THREAD_NUMBER) \
 void FUNC_NAME(void* data) \
 { \
-   for (;;) \
+   while (!YabThreadQuitting()) \
    { \
       if (YabFlagGet(priority_thread_context.need_draw[THREAD_NUMBER])) \
       { \
@@ -307,50 +333,49 @@ DECLARE_PRIORITY_THREAD(VidsoftPriorityThread4, 4);
 
 #define FAST_DIV255(val) (((val) * 257 + 257) >> 16)
 
+/* Colour calculation by ratio, as the chip does it: the top dot's share is k 32nds (k = 31 less
+   the 5-bit ratio register, 0 to 31), the second dot's the rest, each channel cut to 8 bits.
+   Red and blue are worked in one word. The alpha byte carries 2k + 1 (0x3F: no calculation).
+   Out of line: inlined into every copy of the compositing loop it made the dots that aren't
+   blended slower (the loops' placement). */
+static __attribute__((noinline)) u32 TitanMixRatio(u32 top, u32 bottom, u32 k)
+{
+   const u32 j = 32 - k;
+#if defined WORDS_BIGENDIAN
+   const u32 t = top >> 8, b = bottom >> 8;
+#else
+   const u32 t = top, b = bottom;
+#endif
+   const u32 rb = (((t & 0xFF00FF) * k + (b & 0xFF00FF) * j) >> 5) & 0xFF00FF;
+   const u32 g = (((t & 0x00FF00) * k + (b & 0x00FF00) * j) >> 5) & 0x00FF00;
+#if defined WORDS_BIGENDIAN
+   return (rb | g) << 8;
+#else
+   return rb | g;
+#endif
+}
+
 static INLINE u32 TitanBlendPixelsTop(u32 top, u32 bottom)
 {
-   u32 alpha, ralpha, tr, tg, tb, br, bg, bb;
-
-   alpha = (TitanGetAlpha(top) << 2) + 3;
-   ralpha = 0xFF - alpha;
-
-   tr = FAST_DIV255(TitanGetRed(top) * alpha);
-   tg = FAST_DIV255(TitanGetGreen(top) * alpha);
-   tb = FAST_DIV255(TitanGetBlue(top) * alpha);
-
-   br = FAST_DIV255(TitanGetRed(bottom) * ralpha);
-   bg = FAST_DIV255(TitanGetGreen(bottom) * ralpha);
-   bb = FAST_DIV255(TitanGetBlue(bottom) * ralpha);
-
-   return TitanCreatePixel(0x3F, tr + br, tg + bg, tb + bb);
+   const u32 alpha = TitanGetAlpha(top);
+   /* a dot that takes no part in colour calculation stays as it is (the line colour screen is
+      mixed in without asking) */
+   if (alpha == 0x3F)
+      return top;
+   return TitanMixRatio(top, bottom, alpha >> 1) | TitanCreatePixel(0x3F, 0, 0, 0);
 }
 
 static INLINE u32 TitanBlendPixelsBottom(u32 top, u32 bottom)
 {
-   u32 alpha, ralpha, tr, tg, tb, br, bg, bb;
-
    if ((top & 0x80000000) == 0) return top;
 
-   alpha = (TitanGetAlpha(bottom) << 2) + 3;
-   ralpha = 0xFF - alpha;
-
-   tr = FAST_DIV255(TitanGetRed(top) * alpha);
-   tg = FAST_DIV255(TitanGetGreen(top) * alpha);
-   tb = FAST_DIV255(TitanGetBlue(top) * alpha);
-
-   br = FAST_DIV255(TitanGetRed(bottom) * ralpha);
-   bg = FAST_DIV255(TitanGetGreen(bottom) * ralpha);
-   bb = FAST_DIV255(TitanGetBlue(bottom) * ralpha);
-
-   return TitanCreatePixel(TitanGetAlpha(top), tr + br, tg + bg, tb + bb);
+   return TitanMixRatio(top, bottom, TitanGetAlpha(bottom) >> 1) | TitanCreatePixel(TitanGetAlpha(top), 0, 0, 0);
 }
 
+/* A shadowed dot: each channel halved, as the chip does it */
 static INLINE u32 TitanBlendShadow(u32 bottom)
 {
-   u32 br = FAST_DIV255(TitanGetRed(bottom) * 124);
-   u32 bg = FAST_DIV255(TitanGetGreen(bottom) * 124);
-   u32 bb = FAST_DIV255(TitanGetBlue(bottom) * 124);
-   return TitanCreatePixel(0x3F, br, bg, bb);
+   return TitanCreatePixel(0x3F, TitanGetRed(bottom) >> 1, TitanGetGreen(bottom) >> 1, TitanGetBlue(bottom) >> 1);
 }
 
 static INLINE u32 TitanBlendPixelsAdd(u32 top, u32 bottom)
@@ -403,12 +428,58 @@ static INLINE int TitanTransM(const int mode, u32 pixel)
    return TitanTransAlpha(pixel);
 }
 
-static INLINE u32 TitanDigPixel(const int mode, int sprite_window, struct PixelData **rows, int num_rows, int x, int pos, int y)
+/* Each byte of a with b's added, held at 255 */
+static INLINE u32 TitanSatAdd8(u32 a, u32 b)
+{
+   const u32 low = (a & 0x7F7F7F7F) + (b & 0x7F7F7F7F);
+   const u32 x = a ^ b;
+   const u32 carry = ((a & b) | (x & low)) & 0x80808080;
+   return (low ^ (x & 0x80808080)) | ((carry >> 7) * 0xFF);
+}
+
+/* A dot with its screen's colour offset, each channel held to 0-255: ofs[0] is what the offset
+   adds and ofs[1] what it takes away, a byte a channel (the alpha byte's is 0 in both). Most
+   offsets are all one way (a fade), and a screen without one has 0 in both. */
+static INLINE u32 TitanOffset(u32 pixel, const u32 *ofs)
+{
+   if (ofs[0])
+      pixel = TitanSatAdd8(pixel, ofs[0]);
+   if (ofs[1])
+      pixel = ~TitanSatAdd8(~pixel, ofs[1]);
+   return pixel;
+}
+
+/* The dot under the two on top (a, b) at x: the back screen's where the rows hold no other */
+static struct PixelData *TitanDigThird(struct PixelData **rows, int num_rows, int x, const struct PixelData *a,
+   const struct PixelData *b, struct PixelData *back)
+{
+   struct PixelData *p3 = back;
+   int prio3 = 0;
+   int i;
+
+   for (i = 0; i < num_rows; i++)
+   {
+      struct PixelData *pd = &rows[i][x];
+      if (pd != a && pd != b && pd->priority > prio3)
+      {
+         p3 = pd;
+         prio3 = pd->priority;
+      }
+   }
+   return p3;
+}
+
+/* late: the colour offset is added here, after colour calculation: ofs holds each row's and, after
+   the last row's, the back screen's. A constant of each of the two copies below. */
+static INLINE __attribute__((always_inline)) u32 TitanDigPixelL(const int mode, const int late, int sprite_window,
+   struct PixelData **rows, int num_rows, int x, int pos, int y, const u32 (*ofs)[2])
 {
    struct PixelData *p1 = NULL;
    struct PixelData *p2 = NULL;
    int prio1 = 0;
    int prio2 = 0;
+   /* the rows of p1 and p2 (the back screen's place in ofs until a row gives one) */
+   int i1 = num_rows, i2 = num_rows;
    int i;
 
    /* Layers/lines not drawn this frame read as empty (priority 0) and can
@@ -421,19 +492,26 @@ static INLINE u32 TitanDigPixel(const int mode, int sprite_window, struct PixelD
       {
          p2 = p1;
          prio2 = prio1;
+         i2 = i1;
          p1 = pd;
          prio1 = p;
+         i1 = i;
       }
       else if (p > prio2)
       {
          p2 = pd;
          prio2 = p;
+         i2 = i;
       }
    }
 
    struct PixelData *back = &tt_context.backscreen[pos];
+   int p2_shadow;
    if (!p1) p1 = back;
    if (!p2) p2 = back;
+   /* is the dot under a shadow one of a screen with its shadow enabled? (the back screen's is
+      SDCTL's BKSDEN; the others carry theirs) */
+   p2_shadow = p2 == back ? (TT_REGS->SDCTL >> 5) & 1 : p2->shadow_enabled;
 
    u32 pixel = p1->pixel;
 
@@ -442,49 +520,63 @@ static INLINE u32 TitanDigPixel(const int mode, int sprite_window, struct PixelD
       pixel = TitanBlendM(mode, pixel, TitanLineColor(p1, pos, y));
    }
 
-   if ((p1->shadow_type == TITAN_MSB_SHADOW) && ((pixel & 0xFFFFFF) == 0))
-   {
-      //transparent sprite shadow
-      if (p2->shadow_enabled)
-      {
-         pixel = TitanBlendShadow(p2->pixel);
-      }
-      else
-      {
-         pixel = p2->pixel;
-      }
-   }
-   else if (p1->shadow_type == TITAN_MSB_SHADOW && ((pixel & 0xFFFFFF) != 0))
+   if (p1->shadow_type == TITAN_MSB_SHADOW)
    {
       if (TitanTransM(mode, pixel))
       {
          pixel = TitanBlendM(mode, pixel, p2->pixel);
       }
+      if (late)
+         pixel = TitanOffset(pixel, ofs[i1]);
 
-      //sprite self-shadowing, only if sprite window is not enabled
-      if (!sprite_window)
-         pixel = TitanBlendShadow(pixel);
+      /* the sprite dot shadows itself, whatever its colour (the sprite layer gives a dot
+         this type only with the sprite window off) */
+      pixel = TitanBlendShadow(pixel);
    }
    else if (p1->shadow_type == TITAN_NORMAL_SHADOW)
    {
-      if (p2->shadow_enabled)
+      /* The dot under a shadow shows as it would without it, its line colour and its
+         colour calculation with the dot under itself included, then darkened. */
+      pixel = p2->pixel;
+      if (p2 != back)
       {
-         pixel = TitanBlendShadow(p2->pixel);
+         if (p2->linescreen)
+            pixel = TitanBlendM(mode, pixel, TitanLineColor(p2, pos, y));
+         if (TitanTransM(mode, pixel))
+            pixel = TitanBlendM(mode, pixel, TitanDigThird(rows, num_rows, x, p1, p2, back)->pixel);
       }
-      else
-      {
-         pixel = p2->pixel;
-      }
+      /* the offset is the shown dot's screen's, and comes before the darkening */
+      if (late)
+         pixel = TitanOffset(pixel, ofs[i2]);
+      if (p2_shadow)
+         pixel = TitanBlendShadow(pixel);
    }
    else
    {
       if (TitanTransM(mode, pixel))
       {
+         /* a shadow dot under the top dot shows nothing and takes no part: the colour
+            calculation is with the dot under it */
+         if (p2->shadow_type == TITAN_NORMAL_SHADOW)
+            p2 = TitanDigThird(rows, num_rows, x, p1, p2, back);
          pixel = TitanBlendM(mode, pixel, p2->pixel);
       }
+      if (late)
+         pixel = TitanOffset(pixel, ofs[i1]);
    }
 
    return pixel;
+}
+
+static INLINE u32 TitanDigPixel(const int mode, int sprite_window, struct PixelData **rows, int num_rows, int x, int pos, int y)
+{
+   return TitanDigPixelL(mode, 0, sprite_window, rows, num_rows, x, pos, y, NULL);
+}
+
+static INLINE u32 TitanDigPixelOffset(const int mode, int sprite_window, struct PixelData **rows, int num_rows, int x, int pos, int y,
+   const u32 (*ofs)[2])
+{
+   return TitanDigPixelL(mode, 1, sprite_window, rows, num_rows, x, pos, y, ofs);
 }
 
 /* rows of a layer buffer: the VDP2 layers keep both interlaced fields (row_base) */
@@ -501,6 +593,7 @@ int TitanInit()
 
    tt_render_regs_valid = 0;
    line_prio_valid = 0;
+   tt_line_ofs = NULL;
 
    if (! tt_context.inited)
    {
@@ -520,20 +613,21 @@ int TitanInit()
       if ((tt_context.backscreen = (struct PixelData  *)calloc(sizeof(struct PixelData), 704 * 512)) == NULL)
          return -1;
 
-      for (i = 0; i < 5; i++)
-      {
-         priority_thread_context.draw_finished[i] = 1;
-         priority_thread_context.need_draw[i] = 0;
-      }
-
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_0, VidsoftPriorityThread0, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_1, VidsoftPriorityThread1, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_2, VidsoftPriorityThread2, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_3, VidsoftPriorityThread3, NULL);
-      YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_4, VidsoftPriorityThread4, NULL);
-
       tt_context.inited = 1;
    }
+
+   /* the priority threads: started here again after TitanStopThreads (a
+      running one is left as it is) */
+   for (i = 0; i < 5; i++)
+   {
+      priority_thread_context.draw_finished[i] = 1;
+      priority_thread_context.need_draw[i] = 0;
+   }
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_0, VidsoftPriorityThread0, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_1, VidsoftPriorityThread1, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_2, VidsoftPriorityThread2, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_3, VidsoftPriorityThread3, NULL);
+   YabThreadStart(YAB_THREAD_VIDSOFT_PRIORITY_4, VidsoftPriorityThread4, NULL);
 
    /* Freshly calloc()ed buffers are already zero; a memset would make all
     * six resident, while a normal-resolution game only ever touches the
@@ -585,6 +679,14 @@ void TitanReleaseMemory(void)
    YabReleasePages(tt_context.backscreen, sizeof(struct PixelData) * 704 * 512);
 }
 
+/* The priority threads end (VIDSoftDeInit, once nothing is drawing) */
+void TitanStopThreads(void)
+{
+   int i;
+   for (i = YAB_THREAD_VIDSOFT_PRIORITY_0; i <= YAB_THREAD_VIDSOFT_PRIORITY_4; i++)
+      YabThreadStop(i);
+}
+
 int TitanDeInit()
 {
    int i;
@@ -622,6 +724,63 @@ void TitanGetResolution(int * width, int * height)
 void TitanSetLineColorCalc(u16 ccctl)
 {
    tt_context.line_ccctl = ccctl;
+}
+
+int TitanOffsetAfterCalc(const Vdp2 *l, int n)
+{
+   /* CLOFEN's bit of each screen as the table has them */
+   static const u8 bit[7] = { 3, 2, 1, 0, 4, 6, 5 };
+   static u32 line_ofs[270][7][2];
+   u16 cc = 0, en = 0;
+   u32 any = 0;
+   int i, s, k;
+
+   tt_line_ofs = NULL;
+   if (n > 270)
+      n = 270;
+   for (i = 0; i < n; i++)
+   {
+      cc |= l[i].CCCTL;
+      en |= l[i].CLOFEN;
+   }
+   if (!(cc & 0x5F) || !(en & 0x7F))
+      return 0;
+   for (i = 0; i < n; i++)
+   {
+      if (i && !memcmp(&l[i].CLOFEN, &l[i - 1].CLOFEN, 8 * sizeof(u16)))
+      {
+         memcpy(line_ofs[i], line_ofs[i - 1], sizeof(line_ofs[0]));
+         continue;
+      }
+      for (s = 0; s < 7; s++)
+      {
+         u32 pos = 0, neg = 0;
+         if ((l[i].CLOFEN >> bit[s]) & 1)
+         {
+            /* the registers hold 9 bits, signed: red, green, blue (the Saturn's red is the byte
+               the functions here name blue, and its blue their red) */
+            const u16 *reg = (l[i].CLOFSL >> bit[s]) & 1 ? &l[i].COBR : &l[i].COAR;
+            for (k = 0; k < 3; k++)
+            {
+               const int co = (reg[k] & 0xFF) - (reg[k] & 0x100);
+               const u32 part = TitanCreatePixel(0, k == 2 ? 0xFF : 0, k == 1 ? 0xFF : 0, k == 0 ? 0xFF : 0) & 0x01010101;
+               if (co > 0)
+                  pos |= part * (u32)co;
+               else if (co < 0)
+                  neg |= part * (u32)(co < -0xFF ? 0xFF : -co);
+            }
+         }
+         line_ofs[i][s][0] = pos;
+         line_ofs[i][s][1] = neg;
+         any |= pos | neg;
+      }
+   }
+   for (; i < 270; i++)
+      memcpy(line_ofs[i], line_ofs[n - 1], sizeof(line_ofs[0]));
+   if (!any)
+      return 0;
+   tt_line_ofs = line_ofs;
+   return 1;
 }
 
 void TitanSetBlendingMode(int blend_mode)
@@ -705,7 +864,14 @@ int TitanClaimLayerLine(int layer, int y)
    if (tt_context.line_frame[layer][y] == tt_context.frame)
       return 0;
    tt_context.line_frame[layer][y] = tt_context.frame;
+   if (layer == TITAN_SPRITE)
+      tt_context.sprite_line_shadow[y & 255] = 0;
    return 1;
+}
+
+void TitanSetSpriteLineShadow(int y)
+{
+   tt_context.sprite_line_shadow[y & 255] = 1;
 }
 
 void TitanSetLineMaxPriority(int layer, int y, int maxprio)
@@ -806,10 +972,12 @@ void TitanPutHLine(int priority, s32 x, s32 y, s32 width, u32 color)
  * priority loaded before the current one is compared. On the Miyoo's
  * in-order Cortex-A7 a compare right after its load stalled for the load;
  * now the load overlaps the previous compare. sorted[N] is an empty row, so
- * reading one row ahead is always valid. */
-static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, const int N, pixel_t *disp_row,
+ * reading one row ahead is always valid. late: the colour offset is added
+ * here, the top dot's screen's after its colour calculation (sorted_ofs: each
+ * sorted row's; ofs: TitanDigPixelL's). */
+static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, const int late, const int N, pixel_t *disp_row,
    struct PixelData *const *sorted_in, const int *sorted_tie_in, const int *sorted_max_in, struct PixelData **rows, int num_rows,
-   int layer_pos, int y, int sprite_window, int width)
+   int layer_pos, int y, int sprite_window, int width, const u32 (*sorted_ofs)[2], const u32 (*ofs)[2])
 {
    struct PixelData *sorted[7];
    int tie[6], smax[6];
@@ -868,6 +1036,8 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
             pixel = TitanBlendM(mode, pixel, TitanLineColor(top, layer_pos, y));
          if (!TitanTransM(mode, pixel))
          {
+            if (late)
+               pixel = TitanOffset(pixel, sorted_ofs[topi]);
             disp_row[x] = pixel ? TitanFixAlpha(pixel) : 0;
             continue;
          }
@@ -893,22 +1063,34 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
                }
             }
             if (!p2) p2 = &tt_context.backscreen[layer_pos];
-            pixel = TitanBlendM(mode, pixel, p2->pixel);
-            disp_row[x] = pixel ? TitanFixAlpha(pixel) : 0;
-            continue;
+            /* (a shadow dot under the top one: TitanDigPixel looks under it) */
+            if (p2->shadow_type != TITAN_NORMAL_SHADOW)
+            {
+               pixel = TitanBlendM(mode, pixel, p2->pixel);
+               if (late)
+                  pixel = TitanOffset(pixel, sorted_ofs[topi]);
+               disp_row[x] = pixel ? TitanFixAlpha(pixel) : 0;
+               continue;
+            }
          }
       }
 
-      dot = TitanDigPixel(mode, sprite_window, rows, num_rows, x, layer_pos, y);
+      dot = late ? TitanDigPixelOffset(mode, sprite_window, rows, num_rows, x, layer_pos, y, ofs) :
+                   TitanDigPixel(mode, sprite_window, rows, num_rows, x, layer_pos, y);
       disp_row[x] = dot ? TitanFixAlpha(dot) : 0;
    }
 }
 
-static INLINE void TitanRenderLinesM(const int mode, pixel_t * dispbuffer, int start_line, int end_line)
+static void TitanRenderLinesPlain(pixel_t * dispbuffer, int start_line, int end_line);
+
+/* The lines of a picture: late, with the colour offsets added after colour calculation
+   (TitanOffsetAfterCalc); a constant of each of its two copies below. */
+static INLINE __attribute__((always_inline)) void TitanRenderLinesML(const int mode, const int late, pixel_t * dispbuffer,
+   int start_line, int end_line)
 {
    int y, layer_y;
    int line_increment, interlace_line;
-   const int sprite_window = (Vdp2Regs->SPCTL & 0x10) != 0;
+   const int sprite_window = (TT_REGS->SPCTL & 0x10) != 0;
 
    Vdp2GetInterlaceInfo(&interlace_line, &line_increment);
 
@@ -925,6 +1107,27 @@ static INLINE void TitanRenderLinesM(const int mode, pixel_t * dispbuffer, int s
       struct PixelData *sorted[6];
       int sorted_tie[6], sorted_max[6];
       int i, j, num_rows = 0;
+      /* late: the line's colour offsets, of the rows as sorted and as TitanDigPixel has them */
+      const u32 (*const line_ofs)[2] = late ? tt_line_ofs[layer_y < 270 ? layer_y : 269] : NULL;
+      u32 sorted_ofs[6][2], ofs[7][2];
+
+      if (late)
+      {
+         u32 any = line_ofs[6][0] | line_ofs[6][1];
+         for (i = 0; i < tt_context.num_active_layers; i++)
+         {
+            const int layer = tt_context.active_layers[i];
+            if (tt_context.line_frame[layer][TitanRow(layer, layer_y)] == tt_context.frame)
+               any |= line_ofs[layer][0] | line_ofs[layer][1];
+         }
+         /* a line none of whose screens has an offset */
+         if (!any)
+         {
+            TitanRenderLinesPlain(dispbuffer, y - interlace_line, y + 1);
+            layer_y++;
+            continue;
+         }
+      }
 
       for (i = 0; i < tt_context.num_active_layers; i++)
       {
@@ -939,22 +1142,58 @@ static INLINE void TitanRenderLinesM(const int mode, pixel_t * dispbuffer, int s
                sorted[j] = sorted[j - 1];
                sorted_tie[j] = sorted_tie[j - 1];
                sorted_max[j] = sorted_max[j - 1];
+               if (late)
+               {
+                  sorted_ofs[j][0] = sorted_ofs[j - 1][0];
+                  sorted_ofs[j][1] = sorted_ofs[j - 1][1];
+               }
             }
             sorted[j] = &tt_context.vdp2framebuffer[layer][ly * tt_context.vdp2width];
             sorted_tie[j] = tie;
             sorted_max[j] = max;
+            if (late)
+            {
+               sorted_ofs[j][0] = ofs[num_rows][0] = line_ofs[layer][0];
+               sorted_ofs[j][1] = ofs[num_rows][1] = line_ofs[layer][1];
+            }
             rows[num_rows++] = &tt_context.vdp2framebuffer[layer][ly * tt_context.vdp2width];
          }
+      }
+      if (late)
+      {
+         ofs[num_rows][0] = line_ofs[6][0];
+         ofs[num_rows][1] = line_ofs[6][1];
       }
 
       switch (num_rows)
       {
-#define LINE_N(N) case N: TitanLineM(mode, N, disp_row, sorted, sorted_tie, sorted_max, rows, num_rows, layer_pos, y, sprite_window, tt_context.vdp2width); break;
+#define LINE_N(N) case N: TitanLineM(mode, late, N, disp_row, sorted, sorted_tie, sorted_max, rows, num_rows, layer_pos, y, sprite_window, tt_context.vdp2width, sorted_ofs, ofs); break;
       LINE_N(0) LINE_N(1) LINE_N(2) LINE_N(3) LINE_N(4) LINE_N(5) LINE_N(6)
 #undef LINE_N
       }
 
       layer_y++;
+   }
+}
+
+static INLINE void TitanRenderLinesM(const int mode, pixel_t * dispbuffer, int start_line, int end_line)
+{
+   TitanRenderLinesML(mode, 0, dispbuffer, start_line, end_line);
+}
+
+/* (apart from TitanRenderLinesM, whose loops stay as they were) */
+static __attribute__((noinline)) void TitanRenderLinesOffsetM(const int mode, pixel_t * dispbuffer, int start_line, int end_line)
+{
+   TitanRenderLinesML(mode, 1, dispbuffer, start_line, end_line);
+}
+
+static void TitanRenderLinesPlain(pixel_t * dispbuffer, int start_line, int end_line)
+{
+   switch (tt_context.blend_mode)
+   {
+   case TITAN_BLEND_BOTTOM: TitanRenderLinesM(TITAN_BLEND_BOTTOM, dispbuffer, start_line, end_line); break;
+   case TITAN_BLEND_ADD:    TitanRenderLinesM(TITAN_BLEND_ADD, dispbuffer, start_line, end_line); break;
+   default:                 TitanRenderLinesM(TITAN_BLEND_TOP, dispbuffer, start_line, end_line); break;
    }
 }
 
@@ -965,12 +1204,10 @@ void TitanRenderLines(pixel_t * dispbuffer, int start_line, int end_line)
       return;
    }
 
-   switch (tt_context.blend_mode)
-   {
-   case TITAN_BLEND_BOTTOM: TitanRenderLinesM(TITAN_BLEND_BOTTOM, dispbuffer, start_line, end_line); break;
-   case TITAN_BLEND_ADD:    TitanRenderLinesM(TITAN_BLEND_ADD, dispbuffer, start_line, end_line); break;
-   default:                 TitanRenderLinesM(TITAN_BLEND_TOP, dispbuffer, start_line, end_line); break;
-   }
+   if (tt_line_ofs)
+      TitanRenderLinesOffsetM(tt_context.blend_mode, dispbuffer, start_line, end_line);
+   else
+      TitanRenderLinesPlain(dispbuffer, start_line, end_line);
 }
 
 //num + 1 needs to be an even number to avoid issues with interlace modes
@@ -997,12 +1234,21 @@ void TitanWaitForPriorityThread(int which)
    YabFlagWait(&priority_thread_context.draw_finished[which]);
 }
 
-void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
+/* Compositing started by TitanRenderStart, not yet waited for */
+static int titan_threads_pending;
+
+/* The lines split between the priority threads and, unless the main thread
+   goes on with other work (async), the main thread; async returns at once
+   (TitanRenderWait) */
+static void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified, int async)
 {
    int i;
-   int total_jobs = vidsoft_num_priority_threads + 1;//main thread runs a job
-   int num_lines_per_job = tt_context.vdp2height / total_jobs;
-   int remainder = tt_context.vdp2height % total_jobs;
+   const int main_job = !async;
+   int total_jobs = vidsoft_num_priority_threads + main_job;
+   /* an even number of lines a job: an interlaced picture's job starts on its first field's line
+      (set_layer_y) */
+   int num_lines_per_job = (tt_context.vdp2height / total_jobs) & ~1;
+   int remainder = tt_context.vdp2height - num_lines_per_job * total_jobs;
    int starts[6] = { 0 }; 
    int ends[6] = { 0 };
 
@@ -1017,8 +1263,8 @@ void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
 
    for (i = 0; i < vidsoft_num_priority_threads; i++)
    {
-      priority_thread_context.lines[i].start = starts[i+1];
-      priority_thread_context.lines[i].end = ends[i+1];
+      priority_thread_context.lines[i].start = starts[i + main_job];
+      priority_thread_context.lines[i].end = ends[i + main_job];
    }
 
    //put any remaining lines on the last thread
@@ -1029,12 +1275,32 @@ void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
       TitanStartPriorityThread(i);
    }
 
+   if (async)
+   {
+      titan_threads_pending = 1;
+      return;
+   }
+
    TitanRenderSimplifiedCheck(dispbuffer, starts[0], ends[0], can_use_simplified);
 
    for (i = 0; i < vidsoft_num_priority_threads; i++)
    {
       TitanWaitForPriorityThread(i);
    }
+}
+
+void TitanRenderWait(void)
+{
+   int i;
+   if (!titan_threads_pending)
+      return;
+   {
+      YAB_PROF_BEGIN(PROF_TITAN);
+      for (i = 0; i < vidsoft_num_priority_threads; i++)
+         TitanWaitForPriorityThread(i);
+      YAB_PROF_END(PROF_TITAN);
+   }
+   titan_threads_pending = 0;
 }
 
 /* What TitanRender and the line renderers read at VBlank-IN (the live
@@ -1044,11 +1310,11 @@ void TitanRenderThreads(pixel_t * dispbuffer, int can_use_simplified)
    Vdp2Regs must be added here, as it is read. */
 static void TitanReadRenderRegs(u16 *r)
 {
-   r[0] = Vdp2Regs->SPCTL & 0x10;
-   r[1] = ((Vdp2Regs->CCCTL | tt_context.line_ccctl) & 0x807f) != 0;
-   r[2] = (Vdp2Regs->SFPRMD & 0x3ff) != 0;
-   r[3] = (Vdp2Regs->LNCLEN & 0x1f) != 0;
-   r[4] = (Vdp2Regs->SDCTL & 0x13F) != 0;
+   r[0] = TT_REGS->SPCTL & 0x10;
+   r[1] = ((TT_REGS->CCCTL | tt_context.line_ccctl) & 0x807f) != 0;
+   r[2] = (TT_REGS->SFPRMD & 0x3ff) != 0;
+   r[3] = (TT_REGS->LNCLEN & 0x1f) != 0;
+   r[4] = ((TT_REGS->SDCTL & 0x13F) != 0) | (TT_REGS->SDCTL & 0x20);
    if (line_prio_valid)
    {
       r[5] = (u16)(line_prio[TITAN_NBG0] | (line_prio[TITAN_NBG1] << 8));
@@ -1057,9 +1323,9 @@ static void TitanReadRenderRegs(u16 *r)
    }
    else
    {
-      r[5] = Vdp2Regs->PRINA & 0x707;
-      r[6] = Vdp2Regs->PRINB & 0x707;
-      r[7] = Vdp2Regs->PRIR & 0x7;
+      r[5] = TT_REGS->PRINA & 0x707;
+      r[6] = TT_REGS->PRINB & 0x707;
+      r[7] = TT_REGS->PRIR & 0x7;
    }
 }
 
@@ -1081,40 +1347,44 @@ int TitanRenderInputsSame(void)
    return !memcmp(r, tt_render_regs, sizeof(r));
 }
 
-#ifdef YAB_PROFILE
-void TitanRenderBody(pixel_t * dispbuffer);
-void TitanRender(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderBody(dispbuffer); YAB_PROF_END(PROF_TITAN); }
-#define TitanRender TitanRenderBody
-#endif
-void TitanRender(pixel_t * dispbuffer)
-#ifdef YAB_PROFILE
-#undef TitanRender
-#endif
+static void TitanRenderAll(pixel_t * dispbuffer, int async);
+void TitanRender(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderAll(dispbuffer, 0); YAB_PROF_END(PROF_TITAN); }
+void TitanRenderStart(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderAll(dispbuffer, 1); YAB_PROF_END(PROF_TITAN); }
+
+/* The frame's compositing setup: the registers, whether the simplified path
+   applies (returned), the layers' priorities and the active layers, those
+   written this frame or, with all_layers, every layer (one with nothing
+   written reads as empty rows). -1: nothing to composite with. */
+static int TitanRenderSetup(int all_layers)
 {
    int can_use_simplified_rendering = 1;
    int i;
 
    if (!tt_context.inited || (!tt_context.trans))
    {
-      return;
+      return -1;
    }
    TitanReadRenderRegs(tt_render_regs);
    tt_render_regs_valid = 1;
 
    //using color calculation (on any line, when it changes inside the display)
-   if (((Vdp2Regs->CCCTL | tt_context.line_ccctl) & 0x807f) != 0)
+   if (((TT_REGS->CCCTL | tt_context.line_ccctl) & 0x807f) != 0)
+      can_use_simplified_rendering = 0;
+
+   //colour offsets to add after colour calculation
+   if (tt_line_ofs)
       can_use_simplified_rendering = 0;
 
    //using special priority
-   if ((Vdp2Regs->SFPRMD & 0x3ff) != 0)
+   if ((TT_REGS->SFPRMD & 0x3ff) != 0)
       can_use_simplified_rendering = 0;
 
    //using line screen
-   if ((Vdp2Regs->LNCLEN & 0x1f) != 0)
+   if ((TT_REGS->LNCLEN & 0x1f) != 0)
       can_use_simplified_rendering = 0;
 
    //using shadow
-   if ((Vdp2Regs->SDCTL & 0x13F) != 0)
+   if ((TT_REGS->SDCTL & 0x13F) != 0)
       can_use_simplified_rendering = 0;
 
    if (line_prio_valid)
@@ -1127,21 +1397,48 @@ void TitanRender(pixel_t * dispbuffer)
    }
    else
    {
-      tt_context.layer_priority[TITAN_NBG0] = Vdp2Regs->PRINA & 0x7;
-      tt_context.layer_priority[TITAN_NBG1] = ((Vdp2Regs->PRINA >> 8) & 0x7);
-      tt_context.layer_priority[TITAN_NBG2] = (Vdp2Regs->PRINB & 0x7);
-      tt_context.layer_priority[TITAN_NBG3] = ((Vdp2Regs->PRINB >> 8) & 0x7);
-      tt_context.layer_priority[TITAN_RBG0] = (Vdp2Regs->PRIR & 0x7);
+      tt_context.layer_priority[TITAN_NBG0] = TT_REGS->PRINA & 0x7;
+      tt_context.layer_priority[TITAN_NBG1] = ((TT_REGS->PRINA >> 8) & 0x7);
+      tt_context.layer_priority[TITAN_NBG2] = (TT_REGS->PRINB & 0x7);
+      tt_context.layer_priority[TITAN_NBG3] = ((TT_REGS->PRINB >> 8) & 0x7);
+      tt_context.layer_priority[TITAN_RBG0] = (TT_REGS->PRIR & 0x7);
    }
 
    tt_context.num_active_layers = 0;
    for (i = TITAN_SPRITE; i >= 0; i--)
-      if (tt_context.layer_dirtied[i])
+      if (all_layers || tt_context.layer_dirtied[i])
          tt_context.active_layers[tt_context.num_active_layers++] = i;
+   return can_use_simplified_rendering;
+}
+
+/* Band-major compositing (vidsoft.c, YAB_BAND_MAJOR): the frame's setup once,
+   before any band is drawn, so with every layer active; then each band's
+   lines as soon as its layers are drawn */
+static int titan_band_simplified = -1;
+void TitanRenderBandsBegin(void)
+{
+   titan_band_simplified = TitanRenderSetup(1);
+}
+void TitanRenderBand(pixel_t * dispbuffer, int start_line, int end_line)
+{
+   if (titan_band_simplified < 0)
+      return;
+   if (end_line > tt_context.vdp2height)
+      end_line = tt_context.vdp2height;
+   if (start_line < end_line)
+      TitanRenderSimplifiedCheck(dispbuffer, start_line, end_line, titan_band_simplified);
+}
+
+static void TitanRenderAll(pixel_t * dispbuffer, int async)
+{
+   int can_use_simplified_rendering = TitanRenderSetup(0);
+
+   if (can_use_simplified_rendering < 0)
+      return;
 
    if (vidsoft_num_priority_threads > 0)
    {
-      TitanRenderThreads(dispbuffer, can_use_simplified_rendering);
+      TitanRenderThreads(dispbuffer, can_use_simplified_rendering, async);
    }
    else
    {

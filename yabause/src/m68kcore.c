@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2007 Guillaume Duhamel
 
     This file is part of Yabause.
@@ -22,7 +23,6 @@
 */
 
 #include "m68kcore.h"
-#include "m68kc68k.h"
 #include "memory.h"
 
 extern u8 * SoundRam;

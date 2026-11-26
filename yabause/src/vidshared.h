@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2006 Guillaume Duhamel
     Copyright 2004-2007 Theo Berkau
 
@@ -116,8 +117,6 @@ typedef struct
    s32 cob;
    int linescreen;
 
-   /* The above fields MUST NOT BE CHANGED (including inserting new fields)
-    * unless YglSprite is also updated in ygl.h */
 
    int cellw_bits, cellh_bits;
    int mapwh;
@@ -148,6 +147,10 @@ typedef struct
    int titan_shadow_enabled;
 
    float coordincx, coordincy;
+   /* NBG0 and NBG1: the scroll registers' fractions and, for the line being drawn, the fraction
+      its first dot starts from (scroll and line scroll together), all in 1/256 dot. A rotation
+      screen that is not turned: its start's fractions, in 1/65536 dot as RBG0 and 1/256 as RBG1 */
+   int xfrac, yfrac, linexfrac;
    void FASTCALL (* PlaneAddr)(void *, int, Vdp2*);
    u32 FASTCALL (*Vdp2ColorRamGetColor)(void *, u32 , int );
    u32 FASTCALL (*PostPixelFetchCalc)(void *, u32);
@@ -196,6 +199,9 @@ typedef struct
    }pipe[2];
 
 
+   /* the cell cache (screeninfo_struct's oldcell*) whose lookup the tile values above are from:
+      a rotation screen has two, one per rotation parameter set, and one set of values */
+   const void *tilesrc;
 } vdp2draw_struct;
 
 
@@ -244,6 +250,8 @@ typedef struct
    int linescreen;
 
    void FASTCALL (* PlaneAddr)(void *, int, Vdp2*);
+   /* the pattern name of the cell that repeats outside the display area in screen-over mode 1 */
+   u16 overpn;
 } vdp2rotationparameterfp_struct;
 
 typedef struct
@@ -277,7 +285,8 @@ static INLINE u32 Vdp2CoefReadWord(u8 *ram, u32 addr)
 {
    if (Vdp2CoefCram)
       return T2ReadWord(Vdp2CoefCram, 0x800 | (addr & 0x7FE));
-   return T1ReadWord(ram, addr);
+   /* the table's address wraps inside VRAM, wherever its start and steps take it */
+   return T1ReadWord(ram, addr & 0x7FFFE);
 }
 
 static INLINE u32 Vdp2CoefReadLong(u8 *ram, u32 addr)
@@ -285,7 +294,7 @@ static INLINE u32 Vdp2CoefReadLong(u8 *ram, u32 addr)
    if (Vdp2CoefCram)
       return ((u32)T2ReadWord(Vdp2CoefCram, 0x800 | (addr & 0x7FC)) << 16) |
              T2ReadWord(Vdp2CoefCram, 0x800 | ((addr + 2) & 0x7FE));
-   return T1ReadLong(ram, addr);
+   return T1ReadLong(ram, addr & 0x7FFFC);
 }
 
 float Vdp2ReadCoefficientMode0_2(vdp2rotationparameter_struct *parameter, u32 addr, u8* ram);
@@ -304,12 +313,19 @@ static INLINE int GenerateRotatedXPos(vdp2rotationparameter_struct *p, int x, in
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE void GenerateRotatedVarFP(vdp2rotationparameterfp_struct *p, fixed32 *xmul, fixed32 *ymul, fixed32 *C, fixed32 *F)
+/* a*x + b*y + c*z as the chip has it: ten bits of fraction, cut once, after the sum */
+static INLINE fixed32 Vdp2RotSum(fixed32 a, fixed32 x, fixed32 b, fixed32 y, fixed32 c, fixed32 z)
+{
+   return (fixed32)((((s64)a * x + (s64)b * y + (s64)c * z) >> FP_SIZE) & ~(s64)0x3F);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+static INLINE void GenerateRotatedVarFP(vdp2rotationparameterfp_struct *p, fixed32 *xmul, fixed32 *ymul, fixed32 *zmul)
 {
    *xmul = p->Xst - p->Px;
    *ymul = p->Yst - p->Py;
-   *C = mulfixed(p->C, (p->Zst - p->Pz));
-   *F = mulfixed(p->F, (p->Zst - p->Pz));
+   *zmul = p->Zst - p->Pz;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -325,18 +341,18 @@ static INLINE int GenerateRotatedYPos(vdp2rotationparameter_struct *p, int x, in
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE int GenerateRotatedXPosFP(vdp2rotationparameterfp_struct *p, int x, fixed32 xmul, fixed32 ymul, fixed32 C)
+static INLINE int GenerateRotatedXPosFP(vdp2rotationparameterfp_struct *p, int x, fixed32 xmul, fixed32 ymul, fixed32 zmul)
 {
-   fixed32 Xsp = mulfixed(p->A, xmul) + mulfixed(p->B, ymul) + C;
+   fixed32 Xsp = Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul);
 
    return touint(mulfixed(p->kx, (Xsp + mulfixed(p->dX, tofixed(x)))) + p->Xp);
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE int GenerateRotatedYPosFP(vdp2rotationparameterfp_struct *p, int x, fixed32 xmul, fixed32 ymul, fixed32 F)
+static INLINE int GenerateRotatedYPosFP(vdp2rotationparameterfp_struct *p, int x, fixed32 xmul, fixed32 ymul, fixed32 zmul)
 {
-   fixed32 Ysp = mulfixed(p->D, xmul) + mulfixed(p->E, ymul) + F;
+   fixed32 Ysp = Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul);
 
    return touint(mulfixed(p->ky, (Ysp + mulfixed(p->dY, tofixed(x)))) + p->Yp);
 }
@@ -371,10 +387,8 @@ static INLINE void CalculateRotationValuesFP(vdp2rotationparameterfp_struct *p)
          mulfixed(p->E, (p->Py - p->Cy)) +
          mulfixed(p->F, (p->Pz - p->Cz)) +
          p->Cy + p->My;
-   p->dX=mulfixed(p->A, p->deltaX) +
-         mulfixed(p->B, p->deltaY);
-   p->dY=mulfixed(p->D, p->deltaX) +
-         mulfixed(p->E, p->deltaY);
+   p->dX = Vdp2RotSum(p->A, p->deltaX, p->B, p->deltaY, 0, 0);
+   p->dY = Vdp2RotSum(p->D, p->deltaX, p->E, p->deltaY, 0, 0);
 }
 
 //////////////////////////////////////////////////////////////////////////////

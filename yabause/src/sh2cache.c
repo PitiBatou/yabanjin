@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2005 Guillaume Duhamel
 Copyright 2016 Shinya Miyamoto
 
@@ -22,9 +23,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 \brief SH2 internal cache operations FIL0016332.PDF section 8
 */
 
-#ifdef PSP 
-# include <stdint.h>
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -39,7 +37,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "assert.h"
 #include "scsp.h"
 #include "scu.h"
-#include "ygr.h"
 #include "cs1.h"
 #include "cs0.h"
 #include "smpc.h"
@@ -537,11 +534,6 @@ u32 sh2_cache_refill_read(SH2_struct *sh, u32 addr)
    else if (addr >= 0x5800000 && addr <= 0x58fffff)
    {
       //cs2
-      if (yabsys.use_cd_block_lle)
-      {
-         return ygr_a_bus_read_long(addr);
-      }
-      else
       {
          return Cs2ReadLong(MSH2, addr);
       }

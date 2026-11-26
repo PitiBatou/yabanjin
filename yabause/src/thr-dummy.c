@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  src/thr-dummy.c: Dummy thread functions for systems without thread support
     Copyright 2010 Andrew Church
 
@@ -35,6 +36,10 @@ void YabThreadRemoteSleep(unsigned int id) {}
 
 void YabThreadWake(unsigned int id) {}
 
+int YabThreadQuitting(void) { return 0; }
+
+void YabThreadStop(unsigned int id) {}
+
 //////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
@@ -54,4 +59,9 @@ void YabFlagNotify(void)
 void YabThreadSetWorkerNice(int nice)
 {
    (void)nice;
+}
+
+int YabThreadCpuCount(void)
+{
+   return 1;
 }

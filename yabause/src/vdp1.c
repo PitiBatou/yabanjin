@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2003-2005 Guillaume Duhamel
     Copyright 2004 Lawrence Sebald
     Copyright 2004-2006 Theo Berkau
@@ -564,13 +565,13 @@ void Vdp1DrawCommands(u8 * ram, Vdp1 * regs, u8* back_framebuffer)
          regs->addr += 0x20;
          break;
       case 1: // ASSIGN, jump to CMDLINK
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 2: // CALL, call a subroutine
          if (returnAddr == 0xFFFFFFFF)
             returnAddr = regs->addr + 0x20;
 
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 3: // RETURN, return from subroutine
          if (returnAddr != 0xFFFFFFFF) {
@@ -582,6 +583,9 @@ void Vdp1DrawCommands(u8 * ram, Vdp1 * regs, u8* back_framebuffer)
          break;
       }
 
+      /* a table sits on a 32-byte boundary (the link's two low bits are not used), and the
+         one after the last is the first */
+      regs->addr &= 0x7FFFF;
       command = T1ReadWord(ram, regs->addr);
       commandCounter++;
    }
@@ -642,13 +646,13 @@ void Vdp1FakeDrawCommands(u8 * ram, Vdp1 * regs)
          regs->addr += 0x20;
          break;
       case 1: // ASSIGN, jump to CMDLINK
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 2: // CALL, call a subroutine
          if (returnAddr == 0xFFFFFFFF)
             returnAddr = regs->addr + 0x20;
 
-         regs->addr = T1ReadWord(ram, regs->addr + 2) * 8;
+         regs->addr = (T1ReadWord(ram, regs->addr + 2) & 0xFFFC) * 8;
          break;
       case 3: // RETURN, return from subroutine
          if (returnAddr != 0xFFFFFFFF) {
@@ -660,6 +664,9 @@ void Vdp1FakeDrawCommands(u8 * ram, Vdp1 * regs)
          break;
       }
 
+      /* a table sits on a 32-byte boundary (the link's two low bits are not used), and the
+         one after the last is the first */
+      regs->addr &= 0x7FFFF;
       command = T1ReadWord(ram, regs->addr);
       commandCounter++;
    }
@@ -682,11 +689,11 @@ static int Vdp1ListLoops(void)
       switch ((command & 0x3000) >> 12)
       {
       case 0: addr += 0x20; break;
-      case 1: addr = T1ReadWord(Vdp1Ram, addr + 2) * 8; break;
+      case 1: addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8; break;
       case 2:
          if (ret == 0xFFFFFFFF)
             ret = addr + 0x20;
-         addr = T1ReadWord(Vdp1Ram, addr + 2) * 8;
+         addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8;
          break;
       case 3:
          if (ret != 0xFFFFFFFF) { addr = ret; ret = 0xFFFFFFFF; }
@@ -719,9 +726,10 @@ void Vdp1Draw(void)
    Vdp1ListIncomplete = 0;
    later = Vdp1TimeDrawStart();
 
-   /* a list drawn at its modelled end (vdp1time.c) starts, as on the chip,
-      at the first HBlank after this: the status changes there */
-   if (!later)
+   /* a list drawn at its modelled end, or with its draw end timed
+      (vdp1time.c), starts as on the chip at the first HBlank after this:
+      the status changes there */
+   if (!later && !(vdp1time_inflight && vdp1time_timed_end))
    {
       // beginning of a frame
       // BEF <- CEF
@@ -738,13 +746,13 @@ void Vdp1Draw(void)
    else
       VIDCore->Vdp1DrawStart();
 
-   /* draw end (CEF, COPR, the SCU interrupt): for a list drawn at its
-      modelled end, when it ends there, as the chip reports it (games that
-      wait for it rewrite their list only then) */
+   /* draw end (CEF, COPR, the SCU interrupt): for a timed list, at its
+      modelled end (vdp1time.c), as the chip reports it (games that wait for
+      it rewrite their list only then) */
    /* a list started by a plot trigger that never ends (Die Hard Trilogy's
       boot screens) is still drawing: no draw end, or the game, which starts
       the next list from that interrupt, starts hundreds a frame */
-   if (!later && !(vdp1_plot_draw && Vdp1ListIncomplete && Vdp1ListLoops()))
+   if (!later && !(vdp1time_inflight && vdp1time_timed_end) && !(vdp1_plot_draw && Vdp1ListIncomplete && Vdp1ListLoops()))
    {
       // we set two bits to 1
       Vdp1Regs->EDSR |= 2;
@@ -782,14 +790,14 @@ void FASTCALL Vdp1ReadCommand(vdp1cmd_struct *cmd, u32 addr, u8* ram) {
    cmd->CMDCOLR = T1ReadWord(ram, addr + 0x6);
    cmd->CMDSRCA = T1ReadWord(ram, addr + 0x8);
    cmd->CMDSIZE = T1ReadWord(ram, addr + 0xA);
-   cmd->CMDXA = T1ReadWord(ram, addr + 0xC);
-   cmd->CMDYA = T1ReadWord(ram, addr + 0xE);
-   cmd->CMDXB = T1ReadWord(ram, addr + 0x10);
-   cmd->CMDYB = T1ReadWord(ram, addr + 0x12);
-   cmd->CMDXC = T1ReadWord(ram, addr + 0x14);
-   cmd->CMDYC = T1ReadWord(ram, addr + 0x16);
-   cmd->CMDXD = T1ReadWord(ram, addr + 0x18);
-   cmd->CMDYD = T1ReadWord(ram, addr + 0x1A);
+   cmd->CMDXA = Vdp1Coord(T1ReadWord(ram, addr + 0xC));
+   cmd->CMDYA = Vdp1Coord(T1ReadWord(ram, addr + 0xE));
+   cmd->CMDXB = Vdp1Coord(T1ReadWord(ram, addr + 0x10));
+   cmd->CMDYB = Vdp1Coord(T1ReadWord(ram, addr + 0x12));
+   cmd->CMDXC = Vdp1Coord(T1ReadWord(ram, addr + 0x14));
+   cmd->CMDYC = Vdp1Coord(T1ReadWord(ram, addr + 0x16));
+   cmd->CMDXD = Vdp1Coord(T1ReadWord(ram, addr + 0x18));
+   cmd->CMDYD = Vdp1Coord(T1ReadWord(ram, addr + 0x1A));
    cmd->CMDGRDA = T1ReadWord(ram, addr + 0x1C);
 }
 
@@ -872,13 +880,13 @@ static u32 Vdp1DebugGetCommandNumberAddr(u32 number)
             addr += 0x20;
             break;
          case 1: // ASSIGN, jump to CMDLINK
-            addr = T1ReadWord(Vdp1Ram, addr + 2) * 8;
+            addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8;
             break;
          case 2: // CALL, call a subroutine
             if (returnAddr == 0xFFFFFFFF)
                returnAddr = addr + 0x20;
 	
-            addr = T1ReadWord(Vdp1Ram, addr + 2) * 8;
+            addr = (T1ReadWord(Vdp1Ram, addr + 2) & 0xFFFC) * 8;
             break;
          case 3: // RETURN, return from subroutine
             if (returnAddr != 0xFFFFFFFF) {

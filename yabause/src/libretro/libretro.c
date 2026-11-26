@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 #if defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE  /* dl_iterate_phdr() for the crash log */
 #endif
@@ -25,11 +26,13 @@
 #include "peripheral.h"
 #include "cdbase.h"
 #include "yabause.h"
+#include "../stv.h"
 #include "yui.h"
 #include "threads.h"
 #include "cheat.h"
 
 #include "cs0.h"
+
 #include "cs2.h"
 #include "scu.h"
 #include "scsp.h"
@@ -39,13 +42,9 @@
 #ifdef HAVE_MUSASHI
 #include "m68kmusashi.h"
 #endif
-#include "vidogl.h"
 #include "vidsoft.h"
 #include "libretro_core_options.h"
 #include "devsession.h"
-#ifdef HAVE_PLAY_JIT
-#include "sh2_jit.h"
-#endif
 #ifdef SH2_DYNAREC
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
@@ -62,7 +61,6 @@ static char bup_path[PATH_MAX_LENGTH];
 static void rom_cart_for_disc(void);
 static void game_settings_for_disc(void);
 static int vdp1_every_frame_option;   /* the VDP1 Draw Timing core option */
-static int vdp1_every_frame_game;     /* the game is listed to draw every frame */
 
 static char game_basename[PATH_MAX_LENGTH];
 
@@ -89,14 +87,6 @@ static unsigned frameskip_interval         = 3;
  * without frameskip; VDP1 drawing is deferred and only what is shown is
  * drawn (vidsoft.c, VIDSoftVdp1LazyFrame). */
 static bool frameskip_sprites              = false;
-/* Sound DSP: 1 enabled, -1 disabled, 0 auto (the games in game_settings_for_disc) */
-static int sound_dsp_option                = 0;
-static int sound_dsp_game                  = 0;
-static void sound_dsp_apply(void)
-{
-   extern int scsp_dsp_enabled;
-   scsp_dsp_enabled = sound_dsp_option > 0 || (sound_dsp_option == 0 && sound_dsp_game);
-}
 /* Deinterlacing: Bob shows the field just drawn (YuiSwapBuffers). The last
    frame handed over, which a dupe repeats; NULL until a game's first. */
 static bool deinterlace_bob                = false;
@@ -128,7 +118,8 @@ static unsigned players = 7;
 static bool all_devices_ready = false;
 
 // disk swapping
-#define M3U_MAX_FILE 5
+/* The longest Saturn sets known have 4 discs (Panzer Dragoon Saga, Enemy Zero, Riven) */
+#define M3U_MAX_FILE 8
 static char disk_paths[M3U_MAX_FILE][PATH_MAX];
 static char disk_labels[M3U_MAX_FILE][PATH_MAX];
 static struct retro_disk_control_callback retro_disk_control_cb;
@@ -194,7 +185,7 @@ void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb) { audio_batch_c
 void retro_set_input_poll(retro_input_poll_t cb) { input_poll_cb = cb; }
 void retro_set_input_state(retro_input_state_t cb)
 {
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    input_state_cb = devsession_wrap_input(cb);
 #else
    input_state_cb = cb;
@@ -420,6 +411,38 @@ static int PERLIBRETROHandleEvents(void)
 
    input_poll_cb();
 
+   if (stv_game)
+   {
+      /* An ST-V cabinet: the buttons where the Saturn pad has them (switches 1-3 on the Saturn's
+         A, B, C; 4-6 on X, Y, Z), the coin on Select, Test and Service on L3 and R3 */
+      static const struct { unsigned id; u16 bit; } map[] = {
+         { RETRO_DEVICE_ID_JOYPAD_L,     0x0001 },   /* Z */
+         { RETRO_DEVICE_ID_JOYPAD_X,     0x0002 },   /* Y */
+         { RETRO_DEVICE_ID_JOYPAD_Y,     0x0004 },   /* X */
+         { RETRO_DEVICE_ID_JOYPAD_UP,    0x0010 },
+         { RETRO_DEVICE_ID_JOYPAD_DOWN,  0x0020 },
+         { RETRO_DEVICE_ID_JOYPAD_LEFT,  0x0040 },
+         { RETRO_DEVICE_ID_JOYPAD_RIGHT, 0x0080 },
+         { RETRO_DEVICE_ID_JOYPAD_A,     0x0100 },   /* B */
+         { RETRO_DEVICE_ID_JOYPAD_R,     0x0200 },   /* C */
+         { RETRO_DEVICE_ID_JOYPAD_B,     0x0400 },   /* A */
+         { RETRO_DEVICE_ID_JOYPAD_START, 0x0800 },
+      };
+      u16 pad[2] = { 0, 0 };
+      unsigned k, p;
+      /* the frontend's button masks read afresh each poll, as the Saturn's pads below do */
+      libretro_input_bitmask[0] = libretro_input_bitmask[1] = -1;
+      for (p = 0; p < 2; p++)
+         for (k = 0; k < sizeof(map) / sizeof(map[0]); k++)
+            if (input_state_cb_wrapper(p, RETRO_DEVICE_JOYPAD, 0, map[k].id))
+               pad[p] |= map[k].bit;
+      StvSetInput(pad[0], pad[1],
+                  input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT) != 0,
+                  input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3) != 0,
+                  input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3) != 0);
+      return YabauseExec() != 0 ? -1 : 0;
+   }
+
    for(i = 0; i < players; i++)
    {
          int analog_left_x = 0;
@@ -575,13 +598,15 @@ PerInterface_struct PERLIBRETROJoy = {
 
 static u32 audio_size;
 static u32 soundlen;
+/* soundlen: the samples of a frame x 100, the frame's budget (audio_size); the buffer holds that
+   many stereo samples */
 static u32 soundbufsize;
 static s16 *sound_buf;
 
 static int SNDLIBRETROInit(void) {
     int vertfreq = (yabsys.IsPal == 1 ? 50 : 60);
     soundlen = (SAMPLERATE * 100 + (vertfreq >> 1)) / vertfreq;
-    soundbufsize = (soundlen<<2 * sizeof(s16));
+    soundbufsize = soundlen * 2 * sizeof(s16);
     if ((sound_buf = (s16 *)malloc(soundbufsize)) == NULL)
         return -1;
     memset(sound_buf, 0, soundbufsize);
@@ -598,7 +623,7 @@ static int SNDLIBRETROReset(void) { return 0; }
 static int SNDLIBRETROChangeVideoFormat(int vertfreq)
 {
     soundlen = (SAMPLERATE * 100 + (vertfreq >> 1)) / vertfreq;
-    soundbufsize = (soundlen<<2 * sizeof(s16));
+    soundbufsize = soundlen * 2 * sizeof(s16);
     if (sound_buf)
         free(sound_buf);
     if ((sound_buf = (s16 *)malloc(soundbufsize)) == NULL)
@@ -667,20 +692,13 @@ SoundInterface_struct SNDLIBRETRO = {
 
 M68K_struct *M68KCoreList[] = {
     &M68KDummy,
-#ifdef HAVE_MUSASHI
     &M68KMusashi,
-#else
-    &M68KC68K,
-#endif
     NULL
 };
 
 SH2Interface_struct *SH2CoreList[] = {
     &SH2Interpreter,
     &SH2DebugInterpreter,
-#ifdef HAVE_PLAY_JIT
-    &SH2Jit,
-#endif
 #ifdef SH2_DYNAREC
     &SH2Dynarec,
 #endif
@@ -759,7 +777,7 @@ void YuiSwapBuffers(void)
    game_height = current_height;
    Vdp2ExactSkipVerifyPicture((const u16 *)dispbuffer, current_width, current_height);
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    {
       /* on-screen statistics (dev option), drawn into the picture: RetroArch's own
          notifications may be switched off */
@@ -803,15 +821,12 @@ void retro_get_system_info(struct retro_system_info *info)
 #ifndef GIT_VERSION
 #define GIT_VERSION ""
 #endif
-#ifdef YABADABADOO_DEV
-   info->library_name     = "Yabadabadoo Dev";
-   info->library_version  = "0.4-dev (Yabause 0.9.15)" GIT_VERSION;
-#elif defined(YABADABADOO_BETA)
-   info->library_name     = "Yabadabadoo Beta";
-   info->library_version  = BETA_VERSION " (Yabause 0.9.15)" GIT_VERSION;
+#ifdef YABANJIN_DEV
+   info->library_name     = "Yabanjin Dev";
+   info->library_version  = "0.5.1-dev (Yabause 0.9.15)" GIT_VERSION;
 #else
-   info->library_name     = "Yabadabadoo";
-   info->library_version  = "0.4 (Yabause 0.9.15)" GIT_VERSION;
+   info->library_name     = "Yabanjin";
+   info->library_version  = "0.5.1 (Yabause 0.9.15)" GIT_VERSION;
 #endif
    info->need_fullpath    = true;
    info->block_extract    = true;
@@ -864,7 +879,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info)
 
 void retro_set_controller_port_device(unsigned port, unsigned device)
 {
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_port_device(port, device);
 #endif
    if(pad_type[port] != device)
@@ -939,7 +954,7 @@ bool retro_unserialize(const void *data, size_t size)
    ScspMuteAudio(SCSP_MUTE_SYSTEM);
    int error = YabLoadStateBuffer(data, size);
    ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    if (!error)
       devsession_unserialize(data, size);
 #endif
@@ -1070,17 +1085,17 @@ static void apply_video_format(void)
       YabauseSetVideoFormat(pal);
 }
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
 static int dev_game_loaded;
 /* development options: session log and on-screen statistics (devsession.c) */
 static void dev_apply_options(int at_boot)
 {
-   struct retro_variable var = { "yabadabadoo_dev_session", NULL };
+   struct retro_variable var = { "yabanjin_dev_session", NULL };
    int mode = DS_OFF, stats = 0;
    char extra[512];
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       mode = !strcmp(var.value, "full") ? DS_FULL : !strcmp(var.value, "timing") ? DS_TIMING : DS_OFF;
-   var.key = "yabadabadoo_dev_stats";
+   var.key = "yabanjin_dev_stats";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       stats = !strcmp(var.value, "enabled");
@@ -1093,7 +1108,7 @@ static void dev_apply_options(int at_boot)
 static void check_variables(void)
 {
    struct retro_variable var;
-   var.key = "yabadabadoo_frameskip";
+   var.key = "yabanjin_frameskip";
    var.value = NULL;
 
    unsigned prev_frameskip_type = frameskip_type;
@@ -1109,19 +1124,19 @@ static void check_variables(void)
          frameskip_type = FRAMESKIP_FIXED_INTERVAL;
    }
 
-   var.key = "yabadabadoo_frameskip_threshold";
+   var.key = "yabanjin_frameskip_threshold";
    var.value = NULL;
    frameskip_threshold = 33;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       frameskip_threshold = strtol(var.value, NULL, 10);
 
-   var.key = "yabadabadoo_frameskip_interval";
+   var.key = "yabanjin_frameskip_interval";
    var.value = NULL;
    frameskip_interval = 3;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       frameskip_interval = strtol(var.value, NULL, 10);
 
-   var.key = "yabadabadoo_frameskip_sprites";
+   var.key = "yabanjin_frameskip_sprites";
    var.value = NULL;
    frameskip_sprites = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                        !strcmp(var.value, "enabled");
@@ -1132,7 +1147,7 @@ static void check_variables(void)
    /* The "Force HLE BIOS" option is gone: a real BIOS is required (see
     * bios_required()), so hle_bios_force stays false */
 
-   var.key = "yabadabadoo_addon_cartridge";
+   var.key = "yabanjin_addon_cartridge";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1144,7 +1159,7 @@ static void check_variables(void)
          addon_cart_type = CART_DRAM32MBIT;
    }
 
-   var.key = "yabadabadoo_bios";
+   var.key = "yabanjin_bios";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1156,7 +1171,7 @@ static void check_variables(void)
          bios_choice = 2;
    }
 
-   var.key = "yabadabadoo_multitap_port1";
+   var.key = "yabanjin_multitap_port1";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1166,7 +1181,7 @@ static void check_variables(void)
          multitap[0] = 1;
    }
 
-   var.key = "yabadabadoo_multitap_port2";
+   var.key = "yabanjin_multitap_port2";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1185,37 +1200,30 @@ static void check_variables(void)
    }
 #endif
 
-   var.key = "yabadabadoo_vdp1_draw_timing";
+   var.key = "yabanjin_vdp1_draw_timing";
    var.value = NULL;
    vdp1_every_frame_option = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                              strcmp(var.value, "every_frame") == 0;
-   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
+   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option);
 
 #ifdef HAVE_MUSASHI
-   var.key = "yabadabadoo_m68k_idle_skip";
+   var.key = "yabanjin_m68k_idle_skip";
    var.value = NULL;
    m68k_idle_skip = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                       strcmp(var.value, "disabled") == 0);
 #endif
 
-   var.key = "yabadabadoo_sound_thread";
+   var.key = "yabanjin_sound_thread";
    var.value = NULL;
    M68KSetThreaded(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      strcmp(var.value, "disabled") == 0));
 
-   var.key = "yabadabadoo_sound_dsp";
-   var.value = NULL;
-   sound_dsp_option = 0;
-   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
-      sound_dsp_option = !strcmp(var.value, "enabled") ? 1 : !strcmp(var.value, "disabled") ? -1 : 0;
-   sound_dsp_apply();
-
-   var.key = "yabadabadoo_deinterlace";
+   var.key = "yabanjin_deinterlace";
    var.value = NULL;
    deinterlace_bob = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      !strcmp(var.value, "bob");
 
-   var.key = "yabadabadoo_video_standard";
+   var.key = "yabanjin_video_standard";
    var.value = NULL;
    video_standard = -1;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
@@ -1226,18 +1234,24 @@ static void check_variables(void)
          video_standard = VIDEOFORMATTYPE_PAL;
    }
 
-   var.key = "yabadabadoo_rotation_line_color";
+   var.key = "yabanjin_rotation_line_color";
    var.value = NULL;
    vidsoft_rotation_dot_linecolor = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                                       strcmp(var.value, "disabled") == 0);
 
-   var.key = "yabadabadoo_sh2_timeslice";
+#ifdef SH2_DYNAREC
+   /* A scanline for the recompiler; the interpreter (YAB_SH2_INTERP=1, debugging only) needs
+    * tenth-line slices, without which most games stay black */
+   deciline_mode = !sh2_use_dynarec;
+#else
+   var.key = "yabanjin_sh2_timeslice";
    var.value = NULL;
    deciline_mode = 1;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       deciline_mode = strcmp(var.value, "line") != 0;
+#endif
 
-   var.key = "yabadabadoo_numthreads";
+   var.key = "yabanjin_numthreads";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
@@ -1247,22 +1261,16 @@ static void check_variables(void)
          numthreads = 2;
       else if (strcmp(var.value, "4") == 0)
          numthreads = 4;
-      else if (strcmp(var.value, "8") == 0)
-         numthreads = 8;
-      else if (strcmp(var.value, "16") == 0)
-         numthreads = 16;
-      else if (strcmp(var.value, "32") == 0)
-         numthreads = 32;
    }
 
 #ifdef HAVE_THREADS
-   var.key = "yabadabadoo_worker_priority";
+   var.key = "yabanjin_worker_priority";
    var.value = NULL;
    YabThreadSetWorkerNice((environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                            strcmp(var.value, "normal") == 0) ? 0 : 10);
 #endif
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    if (dev_game_loaded)
       dev_apply_options(0);
 #endif
@@ -1468,35 +1476,67 @@ static bool read_m3u(const char *file)
       return false;
    }
 
-   while (fgets(line, sizeof(line), f) && disk_total <= M3U_MAX_FILE)
+   /* One disc a line, relative to the playlist's folder or absolute, quotes
+      around it allowed; comment ('#') and blank lines skipped. Lines past
+      M3U_MAX_FILE discs are left out. */
+   while (fgets(line, sizeof(line), f))
    {
-      if (line[0] == '#')
+      char *p = line;
+      size_t len;
+
+      line[strcspn(line, "\r\n")] = '\0';
+      if (p[0] == '#')
+         continue;
+      if (p[0] == '"')
+         p++;
+      len = strlen(p);
+      if (len > 0 && p[len - 1] == '"')
+         p[--len] = '\0';
+      if (len == 0)
          continue;
 
-      char *carriage_return = strchr(line, '\r');
-      if (carriage_return)
-         *carriage_return = '\0';
-
-      char *newline = strchr(line, '\n');
-      if (newline)
-         *newline = '\0';
-
-      if (line[0] == '"')
-         memmove(line, line + 1, strlen(line));
-
-      if (line[strlen(line) - 1] == '"')
-         line[strlen(line) - 1]  = '\0';
-
-      if (line[0] != '\0')
+      if (disk_total >= M3U_MAX_FILE)
       {
-         snprintf(disk_paths[disk_total], sizeof(disk_paths[disk_total]), "%s%c%s", g_roms_dir, slash, line);
-         fill_pathname(disk_labels[disk_total], path_basename(disk_paths[disk_total]), "", sizeof(disk_labels[disk_total]));
-         disk_total++;
+         log_cb(RETRO_LOG_WARN, "m3u: more than %d discs, \"%s\" and after left out\n", M3U_MAX_FILE, p);
+         break;
       }
+      if (path_is_absolute(p))
+         snprintf(disk_paths[disk_total], sizeof(disk_paths[disk_total]), "%s", p);
+      else
+         snprintf(disk_paths[disk_total], sizeof(disk_paths[disk_total]), "%s%c%s", g_roms_dir, slash, p);
+      fill_pathname(disk_labels[disk_total], path_basename(disk_paths[disk_total]), "", sizeof(disk_labels[disk_total]));
+      disk_total++;
    }
 
    fclose(f);
    return (disk_total != 0);
+}
+
+/* The disc drive's light through libretro's LED interface, set once a frame:
+   LED 1 (the drive's in Beetle PSX and Genesis Plus GX Wide) while the drive
+   seeks or reads data; CD audio leaves it off, unlike Beetle PSX */
+static retro_set_led_state_t disc_led_cb;
+static int disc_led_on;
+
+static void disc_led_set(int on)
+{
+   if (disc_led_on == on)
+      return;
+   disc_led_on = on;
+   if (disc_led_cb)
+      disc_led_cb(1, on);
+}
+
+static void disc_led_frame(void)
+{
+   disc_led_set(Cs2DiscActivity != 0);
+   Cs2DiscActivity = 0;
+}
+
+static void disc_led_off(void)
+{
+   Cs2DiscActivity = 0;
+   disc_led_set(0);
 }
 
 void retro_init(void)
@@ -1516,6 +1556,11 @@ void retro_init(void)
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
       log_cb = log.log;
+
+   {
+      struct retro_led_interface led = { NULL };
+      disc_led_cb = environ_cb(RETRO_ENVIRONMENT_GET_LED_INTERFACE, &led) ? led.set_led_state : NULL;
+   }
 
    if (!environ_cb(RETRO_ENVIRONMENT_GET_CAN_DUPE, &can_dupe))
       can_dupe = false;
@@ -1543,7 +1588,13 @@ void retro_init(void)
    init_disk_control_interface();
 }
 
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+/* The crash and stall logs take over the frontend's fault handlers and
+ * signal its threads: development builds only */
+#if defined(YABANJIN_DEV) && defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#define YAB_CRASH_LOG
+#endif
+
+#ifdef YAB_CRASH_LOG
 #include <signal.h>
 #include <ucontext.h>
 #include <fcntl.h>
@@ -1555,7 +1606,7 @@ void retro_init(void)
 
 /* Crash log. RetroArch on the Miyoo leaves no trace when a core crashes, so
  * on a fatal signal append the fault, the registers and the stack words that
- * point into the core's code to <save dir>/yabadabadoo_crash.log, as offsets from
+ * point into the core's code to <save dir>/yabanjin_crash.log, as offsets from
  * the core's load address (for objdump), then let the signal take its
  * course. Only async-signal-safe calls in the handler. */
 #define CRASH_NSIG 5
@@ -1792,7 +1843,7 @@ static void crash_log_install(void)
    crash_text_size = 0;
    if (!dl_iterate_phdr(crash_find_core, (void *)(uintptr_t)crash_log_install))
       return;
-   snprintf(crash_log_path, sizeof(crash_log_path), "%s%cyabadabadoo_crash.log",
+   snprintf(crash_log_path, sizeof(crash_log_path), "%s%cyabanjin_crash.log",
             g_save_dir[0] ? g_save_dir : g_system_dir, slash);
    snprintf(crash_header, sizeof(crash_header), "=== %s, core %s\n", game_basename, GIT_VERSION);
 
@@ -1878,6 +1929,49 @@ bool retro_load_game(const struct retro_game_info *info)
 
    check_variables();
 
+   /* An ST-V set: a zip whose files are one of the table's games. Any other zip is a disc. */
+   StvFreeRom();
+   if (!strcasecmp(path_get_extension(info->path), "zip"))
+   {
+      const stv_game_t *game = StvLookup(info->path);
+      if (game)
+      {
+         const char *bios = StvBiosName(game);
+         char zip[PATH_MAX_LENGTH];
+         snprintf(bios_path, sizeof(bios_path), "%s%c%s", g_system_dir, slash, bios);
+         snprintf(zip, sizeof(zip), "%s%cstvbios.zip", g_system_dir, slash);
+         if (does_file_exist(bios_path) != 1 && does_file_exist(zip) == 1)
+         {
+            /* From MAME's stvbios.zip, copied out once into the save folder */
+            snprintf(bios_path, sizeof(bios_path), "%s%c%s", g_save_dir, slash, bios);
+            if (does_file_exist(bios_path) != 1 && StvExtract(zip, bios, bios_path))
+               log_cb(RETRO_LOG_ERROR, "ST-V: can't copy %s out of %s\n", bios, zip);
+         }
+         if (does_file_exist(bios_path) != 1)
+         {
+            struct retro_message msg = { "ST-V games need the ST-V BIOS (stvbios.zip) in the BIOS folder.", 60 * 10 };
+            log_cb(RETRO_LOG_ERROR, "ST-V: no %s in %s, nor stvbios.zip\n", bios, g_system_dir);
+            environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+            return false;
+         }
+         if (StvLoadRom(info->path, game))
+         {
+            log_cb(RETRO_LOG_ERROR, "ST-V: can't read %s's ROMs from %s\n", game->name, info->path);
+            return false;
+         }
+         log_cb(RETRO_LOG_INFO, "ST-V: %s%s, BIOS %s\n", game->name, game->broken ? " (listed by Mednafen as not working)" : "", bios_path);
+      }
+   }
+
+   {
+      /* A vertical ST-V cabinet's picture turned a quarter left, as Mednafen shows it; every other
+         game upright, since the core stays loaded from one game to the next */
+      unsigned rotation = (stv_game && stv_game->rotate) ? 1 : 0;
+      environ_cb(RETRO_ENVIRONMENT_SET_ROTATION, &rotation);
+   }
+
+   if (!stv_game)
+   {
    snprintf(bios_path, sizeof(bios_path), "%s%csaturn_bios.bin", g_system_dir, slash);
    if (does_file_exist(bios_path) != 1)
    {
@@ -1892,6 +1986,7 @@ bool retro_load_game(const struct retro_game_info *info)
             log_cb(RETRO_LOG_WARN, "%s NOT FOUND\n", bios_path);
          }
       }
+   }
    }
 
    bool have_bios = does_file_exist(bios_path) == 1;
@@ -1928,7 +2023,10 @@ bool retro_load_game(const struct retro_game_info *info)
       }
       else if (!have_bios)
       {
+         /* Changing discs goes through the real BIOS's disc check */
+         struct retro_message msg = { "Multi-disc games (.m3u) need the Saturn BIOS in the BIOS folder.", 60 * 10 };
          log_cb(RETRO_LOG_ERROR, "Aborting, you don't have a real bios, but it is required for m3u support\n");
+         environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
          return false;
       }
       else
@@ -1957,15 +2055,10 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.cdpath               = disk_paths[disk_index];
    /* Emulate BIOS */
    yinit.biospath             = (have_bios && !hle_bios_force) ? bios_path : NULL;
-   yinit.biospath_for_region  = bios_for_region;
+   /* An ST-V game keeps its cabinet's BIOS: the region's choice is the Saturn's */
+   yinit.biospath_for_region  = stv_game ? NULL : bios_for_region;
    yinit.percoretype          = PERCORE_LIBRETRO;
-#ifdef HAVE_PLAY_JIT
-   yinit.sh2coretype          = SH2CORE_JIT;
-   yinit.use_scu_dsp_jit      = 1;
-   yinit.use_scsp_dsp_dynarec = 1;
-#else
    yinit.sh2coretype          = SH2CORE_INTERPRETER;
-#endif
 #ifdef SH2_DYNAREC
    /* The recompiler's HLE BIOS hooks are unmaintained; only use it with a
     * real BIOS */
@@ -1979,15 +2072,17 @@ bool retro_load_game(const struct retro_game_info *info)
 #endif
    yinit.vidcoretype          = VIDCORE_SOFT;
    yinit.sndcoretype          = SNDCORE_LIBRETRO;
-#ifdef HAVE_MUSASHI
    yinit.m68kcoretype         = M68KCORE_MUSASHI;
-#else
-   yinit.m68kcoretype         = M68KCORE_C68K;
-#endif
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
+   if (stv_game)
+   {
+      /* No disc and no cartridge: the game's ROM is the cartridge space (stv.c) */
+      yinit.cdcoretype = CDCORE_DUMMY;
+      yinit.carttype   = CART_NONE;
+      yinit.regionid   = stv_game->area;
+   }
    yinit.buppath              = bup_path;
-   yinit.use_new_scsp         = 0;
    yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
    yinit.frameskip            = 0; /* see init_frameskip() */
@@ -2032,7 +2127,7 @@ bool retro_load_game(const struct retro_game_info *info)
    environ_cb(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &mmaps);
    environ_cb(RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, &cheevos_supported);
 
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    if (ret == 0)
    {
       devsession_init(environ_cb);
@@ -2058,16 +2153,18 @@ void retro_unload_game(void)
       no_bios_screen = false;
       return;
    }
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_deinit();
    dev_game_loaded = 0;
 #endif
+	disc_led_off();
 	YabauseDeInit();
 	crash_log_uninstall();
 	/* A frontend that keeps the core loaded starts the next game from an
 	 * empty disc list: retro_load_game appends to it and boots disk_index */
 	disk_total = 0;
 	disk_index = 0;
+	disk_tray_open = false;
 }
 
 unsigned retro_get_region(void)
@@ -2194,43 +2291,27 @@ static int game_in_list(const char *const *list, unsigned n)
 
 static void game_settings_for_disc(void)
 {
-   static const char *const every_frame[] = {
-      "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan) */
-   };
-   /* The sound DSP on 'Auto': games whose music, voices or effects go
-      through it (silent or too loud without it), within the frame budget
-      with it */
-   static const char *const sound_dsp[] = {
-      "GS-9174",                /* Burning Rangers (Japan) */
-      "GS-9184",                /* Dragon Force II (Japan) */
-      "GS-9060",                /* Virtua Cop (Japan): effects missing without it */
-      "T-1201G",                /* Street Fighter - Real Battle on Film (Japan): the same */
-      "T-4507G",                /* Grandia (Japan): the opening and music silent without it */
-   };
    /* Reads of the SH-2 cache's data array return nonzero stand-in contents
       (sh2core.c, DataArrayStandIn) */
    static const char *const data_array_standin[] = {
       "MK-81304", "T-22101G",   /* Dark Savior (USA), (Japan): its map scan */
    };
-   vdp1_every_frame_game = game_in_list(every_frame, sizeof(every_frame) / sizeof(every_frame[0]));
    sh2_data_array_standin = game_in_list(data_array_standin,
                                          sizeof(data_array_standin) / sizeof(data_array_standin[0]));
-   sound_dsp_game = game_in_list(sound_dsp, sizeof(sound_dsp) / sizeof(sound_dsp[0]));
-   sound_dsp_apply();
-   Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option || vdp1_every_frame_game);
-   if (vdp1_every_frame_game)
-      log_cb(RETRO_LOG_INFO, "VDP1 drawn every frame for %s\n", cdip->itemnum);
 }
 
 void retro_reset(void)
 {
    if (no_bios_screen)
       return;
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_reset();
 #endif
-   YabauseResetButton();
-   YabauseInit(&yinit);
+   /* a hard reset in place: the saves go to disk first, and memory the
+      frontend holds pointers to (the work RAMs, for achievements) stays */
+   YabFlushBackups();
+   disc_led_off();
+   YabauseReset();
    rom_cart_for_disc();
    game_settings_for_disc();
    YabauseSetDecilineMode(deciline_mode);
@@ -2240,7 +2321,7 @@ void retro_run(void)
 {
    unsigned i;
    bool updated     = false;
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    u32 exact_dupes_before;
 #endif
    if (no_bios_screen)
@@ -2249,12 +2330,12 @@ void retro_run(void)
       return;
    }
    one_frame_rendered = false;
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    devsession_load_state_once();
    devsession_poll_start(!frameskip_skip_current && frameskip_counter == 0);
    devsession_run_begin();
 #endif
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#ifdef YAB_CRASH_LOG
    crash_in_run = 1;
 #endif
    if (++crash_frame == crash_test_frame)
@@ -2262,7 +2343,7 @@ void retro_run(void)
 #ifdef YAB_VDP1LOG
    vdp1log_frame = crash_frame - 1;   /* the harness's frame number */
 #endif
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#ifdef YAB_CRASH_LOG
    if (crash_frame == crash_stall_test_frame)
       sleep(STALL_SECONDS + 3);
 #endif
@@ -2310,7 +2391,7 @@ void retro_run(void)
    if (frameskip_type != FRAMESKIP_NONE)
    {
       bool skip_next = frameskip_should_skip();
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
       devsession_skip_decision(retro_audio_buff_active, retro_audio_buff_occupancy,
                                retro_audio_buff_underrun, skip_next);
 #endif
@@ -2330,7 +2411,7 @@ void retro_run(void)
     * at this call's VBlank-OUT. A session log hashes the first picture drawn
     * at or after every 60th call: that one is drawn, as it would be without
     * the exact skip, so recordings and replays hash the same calls. */
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    Vdp2SetExactSkipAllowed(!devsession_picture_wanted_next());
    exact_dupes_before = vdp2_exact_dupes;
 #endif
@@ -2352,12 +2433,25 @@ void retro_run(void)
       else
          video_cb(can_dupe ? NULL : dispbuffer, game_width, game_height, game_width * 2);
    }
-#ifdef YABADABADOO_DEV
+#ifdef YABANJIN_DEV
    /* 2: the picture didn't change, it wasn't drawn again (exact skip) */
    devsession_run_end(one_frame_rendered ? 1 : vdp2_exact_dupes != exact_dupes_before ? 2 : 0,
                       (const uint16_t *)dispbuffer, game_width, game_height);
 #endif
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+   /* the saves go to disk a second after the game last wrote backup RAM:
+      a freeze or a flat battery no longer loses the session's saves */
+   {
+      static unsigned bup_flush_in;
+      if (BupRamWritten)
+      {
+         BupRamWritten = 0;
+         bup_flush_in = 60;
+      }
+      else if (bup_flush_in && --bup_flush_in == 0)
+         YabFlushBackups();
+   }
+   disc_led_frame();
+#ifdef YAB_CRASH_LOG
    crash_in_run = 0;
 #endif
 }
