@@ -419,9 +419,10 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
   report: QEMU died with them) and not in ten reruns, alone or under the same load: a race in a
   stress mode, or QEMU's. On the interpreter (`YAB_SH2_INTERP=1`) the recompiler build ran whole-line
   slices since the options were tidied, in which 68 games stay black; tenth-line slices since
-  d4109aff. Then 92 games play as on the recompiler, 90 with other pictures and all 98 with other
-  sound (a different timing model moves every game); Astal is silent and black after its title,
-  Soviet Strike nearly silent, Resident Evil stops (as on the PC build): the interpreter's alone.
+  d4109aff. Then 96 games reach the same scenes as on the recompiler, 90 with other pictures and
+  all 98 with other sound (a different timing model moves every game); Astal and Soviet Strike stay
+  black from the start, the interpreter's alone (Resident Evil stays on its title, Rockman X3 and
+  Lunar end a few frames apart: the presses land elsewhere).
 - **3. YabauseUT** (the workspace's `workbench/saturn/yabauseut`): its eleven automated sections,
   a disc each, on Yabanjin (the PC build; the device build, recompiler and interpreter, the same
   results), Mednafen and Ymir. Where both references pass and Yabanjin failed: the misaligned and

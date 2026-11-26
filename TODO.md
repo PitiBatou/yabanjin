@@ -156,8 +156,8 @@ second review", for each item's results):
    (`m68k-idle-exact`, 6751d04d: the 98 games as with the skip off) to time on the device and
    merge; the SH-2's idle skip's five unexplained games (Virtual Hydlide's SMPC wait first).
 2. **Timing sensitivity** (run 2026-11-26/27): the 16 games the tiny slices move, each against
-   Mednafen frame by frame at that scene, still to do. The interpreter's own faults (Astal silent,
-   Soviet Strike nearly) only if it is ever needed.
+   Mednafen frame by frame at that scene, still to do. The interpreter's own faults (Astal and
+   Soviet Strike black from the start) only if it is ever needed.
 3. **YabauseUT** (run 2026-11-27; the workspace's `workbench/saturn/yabauseut`): the CD block's
    file scope and the SCU DMA fixed (4beaea0e, 04141142). Left: the DSP's PC after END (a read
    one short), its speed against the HBlank timer (0.3 %); the VDP1 and VDP2 sections' pictures
