@@ -31,6 +31,7 @@
  * registers */
 typedef struct {
    const u32 *pts;
+   const u16 *tix;   /* each point's place in its texture row (QuadWalkTex) */
    u16 *fb;
    u8 *fb8;
    u8 *ram;
@@ -39,8 +40,8 @@ typedef struct {
    u32 rowaddr, colorbank, colorlut;
    int colormode, drawmode, flip, SPD, endcodes, isTextured, untexturedColor;
    int mesh, msbon, dil_skip, cw, interlace, width, noclip, n, user_clip;
-   int step_q, step_r, linelength, row_lo, row_hi;
-   double texturestep, xredstep, xgreenstep, xbluestep;
+   int row_lo, row_hi;
+   double xredstep, xgreenstep, xbluestep;
    u8 *stamp;   /* last-line-first quads (vidsoftquad.c only): the pixels later lines wrote */
    u32 gen;     /* the value of stamp[] that marks them */
 } QuadLine;
@@ -64,12 +65,41 @@ extern VDP1_TLS COLOR_PARAMS leftColumnColor;
 extern VDP1_TLS int currentPixel;
 extern VDP1_TLS int currentPixelIsVisible;
 
+/* How the chip steps through a texture's `last` + 1 texels (or rows) over `len` dots (or lines):
+   by dot j it has passed (a j + b) / d of them, whole. More texels than dots: each dot takes the
+   texel its middle falls on; fewer: the first and last texels sit on the first and last dots.
+   rev: read from the far end (a flipped texture), which moves the ties the other way. */
+static INLINE void Vdp1TexelRule(int len, int last, int rev, int *a, int *b, int *d)
+{
+   rev = rev && last > 0;
+   if (len <= last)
+   {
+      *a = 2 * (last + 1); *b = last + 1 - rev; *d = 2 * len;
+   }
+   else if (len > 1)
+   {
+      *a = 2 * last; *b = len - 2 + rev; *d = 2 * (len - 1);
+   }
+   else
+   {
+      *a = 0; *b = 0; *d = 1;
+   }
+}
+
 /* vidsoftquad.c */
 int QuadRevStart(int tid, const vdp1cmd_struct *cmd, Vdp1 *regs, u8 *ram, u8 *fb, int fb8, int dil_skip, int cw,
-                 int interlace, int width, int row_lo, int row_hi, int miny, int maxy, const u32 *pts);
+                 int interlace, int width, int row_lo, int row_hi, int miny, int maxy, const u32 *pts,
+                 const u16 *tix);
 int QuadWalk(u32 *pts, int x1, int y1, int x2, int y2);
-void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, int int_step, int step_q, int step_r, int linelength,
-                 int x1, int y1, int x2, int y2, double texturestep, double xredstep, double xgreenstep,
-                 double xbluestep);
+/* A textured line's count of texels passed, for QuadWalkTex(): the same for every line of a
+   quad with as many steps along its major axis (QuadTexStepSet) */
+typedef struct {
+   int major;       /* the steps it was worked out for; -1: none yet */
+   int bit;         /* high speed shrink: the bit of the texels it reads, or -1 without it */
+   u64 start, step;
+} QuadTexStep;
+void QuadTexStepSet(QuadTexStep *s, int major, int cw, int flip, int eos);
+int QuadWalkTex(u32 *pts, u16 *tix, int x1, int y1, int x2, int y2, const QuadTexStep *s, int clipx, int clipy);
+void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, double xredstep, double xgreenstep, double xbluestep);
 
 #endif

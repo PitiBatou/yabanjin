@@ -5363,15 +5363,21 @@ static int iterateOverLine(int x1, int y1, int x2, int y2, int greedy, void *dat
 	if(abs(dx) > 999 || abs(dy) > 999)
 		return INT_MAX;
 
-	if (abs(dx) > abs(dy)) {
-		if (ax != ay) dx = -dx;
+	/* The chip's line: the minor axis steps where the line's middle passes, the error term
+	   starting half a step in, not after a whole run (kept doubled, less twice the major
+	   length: the step is where it reaches 0). A line of 45 degrees is x major. Without the
+	   filling points (greedy 0) a line drawn towards lower values of its major axis steps a
+	   hair earlier. */
+	if (abs(dx) >= abs(dy)) {
+		const int inc = 2 * abs(dy), adj = 2 * abs(dx);
+		a = -abs(dx) - 1 + ((!greedy && ax < 0) ? 1 : 0);
 
 		for (; x1 != x2; x1 += ax, i++) {
          if (line_callback && line_callback(x1, y1, i, data, regs, cmd, ram, back_framebuffer) != 0) return i + 1;
 
-			a += dy;
-			if (abs(a) >= abs(dx)) {
-				a -= dx;
+			a += inc;
+			if (a >= 0) {
+				a -= adj;
 				y1 += ay;
 
 				// Make sure we 'fill holes' the same as the Saturn
@@ -5396,14 +5402,15 @@ static int iterateOverLine(int x1, int y1, int x2, int y2, int greedy, void *dat
 			i ++;
 		}
 	} else {
-		if (ax != ay) dy = -dy;
+		const int inc = 2 * abs(dx), adj = 2 * abs(dy);
+		a = -abs(dy) - 1 + ((!greedy && ay < 0) ? 1 : 0);
 
 		for (; y1 != y2; y1 += ay, i++) {
          if (line_callback && line_callback(x1, y1, i, data, regs, cmd, ram, back_framebuffer) != 0) return i + 1;
 
-			a += dx;
-			if (abs(a) >= abs(dy)) {
-				a -= dy;
+			a += inc;
+			if (a >= 0) {
+				a -= adj;
 				x1 += ax;
 
 				if (greedy) {
@@ -5432,7 +5439,7 @@ static int iterateOverLine(int x1, int y1, int x2, int y2, int greedy, void *dat
 
 typedef struct {
 	double linenumber;
-	double texturestep;
+	const u16 *tix;   /* each point's place in the texture row (QuadWalkTex), or NULL */
 	double xredstep;
 	double xgreenstep;
 	double xbluestep;
@@ -5449,7 +5456,7 @@ static int DrawLineCallback(int x, int y, int i, void *data, Vdp1* regs, vdp1cmd
 	leftColumnColor.g += linedata->xgreenstep;
 	leftColumnColor.b += linedata->xbluestep;
 
-	currentStep = (int)i * linedata->texturestep;
+	currentStep = linedata->tix ? linedata->tix[i] : 0;
 	if (getpixel(linedata->linenumber, currentStep, cmd, ram)) {
 		if (currentStep != linedata->previousStep) {
 			linedata->previousStep = currentStep;
@@ -5467,12 +5474,12 @@ static int DrawLineCallback(int x, int y, int i, void *data, Vdp1* regs, vdp1cmd
 }
 
 /* not inlined: drawQuad() only falls back to it for rare modes */
-static __attribute__((noinline)) int DrawLine(int x1, int y1, int x2, int y2, int greedy, double linenumber, double texturestep, double xredstep, double xgreenstep, double xbluestep, Vdp1* regs, vdp1cmd_struct *cmd, u8 * ram, u8* back_framebuffer)
+static __attribute__((noinline)) int DrawLine(int x1, int y1, int x2, int y2, int greedy, double linenumber, const u16 *tix, double xredstep, double xgreenstep, double xbluestep, Vdp1* regs, vdp1cmd_struct *cmd, u8 * ram, u8* back_framebuffer)
 {
 	DrawLineData data;
 
 	data.linenumber = linenumber;
-	data.texturestep = texturestep;
+	data.tix = tix;
 	data.xredstep = xredstep;
 	data.xgreenstep = xgreenstep;
 	data.xbluestep = xbluestep;
@@ -5508,6 +5515,7 @@ typedef struct {
    int user_clip;    /* user clipping: 0 off, 1 inside, 2 outside */
    int fb8;          /* 8-bit framebuffer (putpixel8() instead of putpixel()) */
    int rev;          /* drawn last line first (vidsoftquad.c) */
+   int hss;          /* high speed shrink: the texels it reads, even (0) or odd (1), or -1 without it */
 } Vdp1QuadState;
 
 static int Vdp1QuadSetup(Vdp1QuadState *st, Vdp1 *regs, vdp1cmd_struct *cmd)
@@ -5529,6 +5537,7 @@ static int Vdp1QuadSetup(Vdp1QuadState *st, Vdp1 *regs, vdp1cmd_struct *cmd)
    st->endcodesEnabled = ((cmd->CMDPMOD & 0x80) == 0) ? 1 : 0;
    st->flip = (cmd->CMDCTRL & 0x30) >> 4;
    st->isTextured = shape < 4;
+   st->hss = (st->isTextured && (cmd->CMDPMOD & 0x1000)) ? (regs->FBCR >> 4) & 1 : -1;
    st->untexturedColor = st->isTextured ? 0 : cmd->CMDCOLR;
    st->mesh = cmd->CMDPMOD & 0x0100;
    st->drawmode = cmd->CMDPMOD & 0x7;
@@ -5602,6 +5611,11 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
 /* points of the line being drawn, in iterateOverLine() order, packed as
  * (u16)x | y << 16 (both stay within +-2000; QuadWalk() in vidsoftquad.c) */
 static u32 quad_pt_buf[2][2048];
+/* and, of a textured line, each point's place in the texture row (QuadWalkTex()) */
+static u16 quad_tx_buf[2][2048];
+/* the quad's lines' texture steps: worked out again when a line's length differs from the
+   last one's (drawQuad() empties it for each quad) */
+static QuadTexStep quad_tex_step[2];
 
 /* QuadLine and QuadPen: vidsoftquad.h */
 
@@ -5615,7 +5629,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
    int k, cp = pen.cp, vis = pen.vis;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
    int endcodesdetected = 0, previousStep = 123456789;
-   int quot = 0, rem = 0;
 
    for (k = 0; k < L.n; k++)
    {
@@ -5624,18 +5637,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
       u32 idx;
 
       lr += L.xredstep; lg += L.xgreenstep; lb += L.xbluestep;
-      /* currentStep = (int)k * texturestep, see DrawLineQuad() */
-      if (rem == 0 && L.step_r != 0)
-         currentStep = (int)k * L.texturestep;
-      else
-         currentStep = quot;
-      quot += L.step_q;
-      rem += L.step_r;
-      if (rem >= L.linelength)
-      {
-         rem -= L.linelength;
-         quot++;
-      }
+      currentStep = L.tix[k];
       idx = (L.flip & 1) ? (u32)(L.cw - currentStep - 1) : (u32)currentStep;
 
       /* Without end codes the texel only matters if the point is plotted,
@@ -5775,11 +5777,11 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut;
    const int SPD = Lp->SPD, width = Lp->width, row_lo = Lp->row_lo, row_hi = Lp->row_hi;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength, n = Lp->n;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
+   const int n = Lp->n;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, quot = 0, rem = 0;
+   int cp = pen.cp, k;
 
    for (k = 0; k < n; k++)
    {
@@ -5789,18 +5791,7 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
       u32 idx, dots;
 
       lr += rs; lg += gs; lb += bs;
-      /* currentStep = (int)k * texturestep, see DrawLineQuad() */
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (py < row_lo || py >= row_hi || pos >= 0x20000)
          continue;
@@ -5863,7 +5854,7 @@ static INLINE __attribute__((always_inline)) void QuadLeanRun(const QuadLine *Lp
 /* Replace mode (and CM1 Gouraud) without end codes, mesh, MSB-on, double
  * interlace or user clipping "outside", on lines that may cross the clip
  * window: the points to plot are one run [k0, k1] (QuadLeanRun): only those points
- * are plotted, with the texture step at k0 computed directly. Gives exactly what
+ * are plotted. Gives exactly what
  * QuadPlotPoints() gives; Panzer Dragoon's large 256-colour walls are
  * mostly such lines. */
 static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int CM, const int DM, const QuadLine *Lp, QuadPen pen)
@@ -5874,17 +5865,12 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut, colorbank = Lp->colorbank;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, k0, k1, quot, rem, read = 0;
+   int cp = pen.cp, k, k0, k1, read = 0;
 
    QuadLeanRun(Lp, &k0, &k1);   /* none: k1 < k0; the colours still advance */
-
-   /* the texture step at k0, as the full loop would have counted it */
-   quot = k0 * step_q + (k0 * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (k0 * step_r) % (linelength > 0 ? linelength : 1);
 
    /* Replace mode has no Gouraud steps (they are 0, the colours stay as
     * they are). With Gouraud the colours are summed in one loop over every
@@ -5907,17 +5893,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
       pt = pts[k];
       px = (s16)pt;
       py = (s32)pt >> 16;
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (pos >= 0x20000)
          continue;
@@ -5985,13 +5961,6 @@ static INLINE __attribute__((always_inline)) int QuadGouraud5(int color, int tab
 #endif
 }
 
-/* the texture step where the quotient/remainder count has a remainder of 0:
- * the double product, as DrawLine() takes it (see DrawLineQuad()) */
-static __attribute__((noinline)) int QuadStepExact(int k, double texturestep)
-{
-   return (int)k * texturestep;
-}
-
 /* The lean loop for RGB textures (colour mode 5) without end codes, replace
  * or Gouraud; no mesh, MSB-on, double interlace or user clipping "outside".
  * As QuadPlotLeanBody(): only the run [k0, k1] (QuadLeanRun) is read and
@@ -6006,11 +5975,10 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
    const u32 rowaddr = Lp->rowaddr;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast, quot, rem;
+   int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast;
    int endcodes = 0, previousStep = 123456789;
 
    QuadLeanRun(Lp, &k0, &k1);
@@ -6018,8 +5986,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
     * is read; with Gouraud the colours still advance on every point */
    kfirst = ENDC || DM == 4 ? 0 : k0;
    klast = ENDC || DM == 4 ? n - 1 : k1;
-   quot = kfirst * step_q + (kfirst * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (kfirst * step_r) % (linelength > 0 ? linelength : 1);
 
    for (k = kfirst; k <= klast; k++)
    {
@@ -6033,17 +5999,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
       {
          lr += rs; lg += gs; lb += bs;
       }
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       pos = py * width + px;
       if (!ENDC && (!inside || pos >= 0x20000))
          continue;
@@ -6103,28 +6059,17 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
    const int SPD = Lp->SPD, width = Lp->width;
    /* cwm1 - cs, or cs: (cs ^ fmask) + fadd */
    const u32 fmask = 0u - (u32)(Lp->flip & 1), fadd = fmask & (u32)Lp->cw;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
    double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, k, k0, k1, quot, rem;
+   int cp = pen.cp, k, k0, k1;
 
    QuadLeanRun(Lp, &k0, &k1);
    if (k1 < k0)
       return pen;   /* nothing is plotted */
 
 #define QUAD_RGB_TEXEL(K) \
-      if (__builtin_expect(rem == 0 && step_r != 0, 0)) \
-         cs = QuadStepExact((K), texturestep); \
-      else \
-         cs = quot; \
-      quot += step_q; \
-      rem += step_r; \
-      if (rem >= linelength) \
-      { \
-         rem -= linelength; \
-         quot++; \
-      } \
+      cs = tix[(K)]; \
       idx = ((u32)cs ^ fmask) + fadd; \
       cp = QuadRam16(ram, (rowaddr + 2 * idx) & 0x7FFFF);
 
@@ -6138,8 +6083,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
 
    int endcodes = 0, previousStep = 123456789;
 
-   quot = 0;
-   rem = 0;
    /* the points before the run only read and count the end codes */
    for (k = 0; k <= k1; k++)
    {
@@ -6240,12 +6183,11 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut, colorbank = Lp->colorbank;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const int step_q = Lp->step_q, step_r = Lp->step_r, linelength = Lp->linelength;
-   const double texturestep = Lp->texturestep;
+   const u16 *const tix = Lp->tix;
    const int il = Lp->interlace == 2, dil = Lp->dil_skip;
    const int xhi = Lp->regs->systemclipX2, yhi = Lp->regs->systemclipY2;
    const int rlo = Lp->row_lo, rhi = Lp->row_hi;
-   int cp = pen.cp, k, k0 = 0, k1 = n - 1, quot, rem, read = 0;
+   int cp = pen.cp, k, k0 = 0, k1 = n - 1, read = 0;
 
 #define LEAN8_IN(pt) ((s16)(pt) >= 0 && (s16)(pt) <= xhi && ((s32)(pt) >> 16) >= 0 && ((s32)(pt) >> 16) <= yhi && \
                       (il ? ((s32)(pt) >> 17) : ((s32)(pt) >> 16)) >= rlo && (il ? ((s32)(pt) >> 17) : ((s32)(pt) >> 16)) < rhi)
@@ -6255,10 +6197,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
       k1--;
 #undef LEAN8_IN
 
-   /* the texture step at k0, as the full loop would have counted it */
-   quot = k0 * step_q + (k0 * step_r) / (linelength > 0 ? linelength : 1);
-   rem = (k0 * step_r) % (linelength > 0 ? linelength : 1);
-
    for (k = k0; k <= k1; k++)
    {
       const u32 pt = pts[k];
@@ -6266,17 +6204,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
       int cs, pos, yy;
       u32 idx, t;
 
-      if (rem == 0 && step_r != 0)
-         cs = (int)k * texturestep;
-      else
-         cs = quot;
-      quot += step_q;
-      rem += step_r;
-      if (rem >= linelength)
-      {
-         rem -= linelength;
-         quot++;
-      }
+      cs = tix[k];
       if ((py & 1) == dil)
          continue;
       yy = il ? py >> 1 : py;   /* py >= 0 inside [k0, k1] */
@@ -6379,31 +6307,29 @@ static __attribute__((noinline)) QuadPen QuadPlotOther8CM0(const QuadLine *Lp, Q
    return QuadPlotPoints(0, -1, 1, *Lp, pen);
 }
 
-static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2, double linenumber, double texturestep,
-   int linelength, double xredstep, double xgreenstep, double xbluestep, Vdp1 *regs, vdp1cmd_struct *cmd, u8 *ram, u8 *back_framebuffer)
+static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2, double linenumber,
+   double xredstep, double xgreenstep, double xbluestep, Vdp1 *regs, vdp1cmd_struct *cmd, u8 *ram, u8 *back_framebuffer)
 {
    /* Everything used per pixel is a local: the texture reads go through a
     * u8 pointer, after which the compiler would otherwise have to reload
     * every global and struct field */
    u16 *const fb = (u16 *)back_framebuffer;
    u32 *const quad_pt = quad_pt_buf[vdp1_tid];
+   u16 *const quad_tx = quad_tx_buf[vdp1_tid];
    const int colormode = st->colormode, flip = st->flip, SPD = st->SPD;
-   const int endcodes = st->isTextured && st->endcodesEnabled;
    const int isTextured = st->isTextured, untexturedColor = st->untexturedColor;
    const int mesh = st->mesh, msbon = st->msbon, dil_skip = st->dil_skip;
    const u32 colorbank = st->colorbank, colorlut = st->colorlut;
    const int cw = characterWidth, interlace = vdp1interlace, width = vdp1width;
+   /* High speed shrink acts on a line with fewer dots than its texture row has texels to step
+      over; such a line has no end codes. */
+   const int major = abs(x2 - x1) > abs(y2 - y1) ? abs(x2 - x1) : abs(y2 - y1);
+   const int eos = major < cw - 1 ? st->hss : -1;
+   const int endcodes = isTextured && st->endcodesEnabled && eos < 0;
    int line = (int)linenumber;
    u32 rowaddr;
    int n;
    int noclip;
-   /* currentStep = (int)k * texturestep without floating point: when
-    * texturestep is cw / linelength, k * cw / linelength is tracked as
-    * quotient and remainder. The double product can only land on the other
-    * side of an integer when the exact value is one (remainder 0), so only
-    * then is it computed as before. */
-   const int int_step = linelength > 0 && texturestep == (double)cw / linelength;
-   const int step_q = int_step ? cw / linelength : 0, step_r = int_step ? cw % linelength : 0;
 
    if (flip & 2)
       line = characterHeight - line - 1;
@@ -6432,16 +6358,21 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       VDP1RLOG_L999();
       return;
    }
-   n = QuadWalk(quad_pt, x1, y1, x2, y2);
-   /* where the walk left the pen, as the fallbacks below have always had it */
-   x1 = x2;
-   y1 = y2;
+   if (!isTextured)
+      n = QuadWalk(quad_pt, x1, y1, x2, y2);
+   else
+   {
+      QuadTexStep *const ts = &quad_tex_step[vdp1_tid];
+      if (ts->major != major)
+         QuadTexStepSet(ts, major, cw, flip & 1, eos);
+      /* (end codes are counted from the line's first point, clipped or not) */
+      n = QuadWalkTex(quad_pt, quad_tx, x1, y1, x2, y2, ts, noclip || endcodes ? -1 : regs->systemclipX2, regs->systemclipY2);
+   }
 
    if (st->rev)
    {
       /* drawn last line first (vidsoftquad.c) */
-      QuadRevLine(vdp1_tid, n, rowaddr, noclip, int_step, step_q, step_r, linelength, x1, y1, x2, y2,
-                  texturestep, xredstep, xgreenstep, xbluestep);
+      QuadRevLine(vdp1_tid, n, rowaddr, noclip, xredstep, xgreenstep, xbluestep);
       return;
    }
 
@@ -6450,23 +6381,16 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       QuadPen pen;
       int lean;
 
-      L.pts = quad_pt; L.fb = fb; L.fb8 = back_framebuffer; L.ram = ram; L.regs = regs; L.cmd = cmd;
+      L.pts = quad_pt; L.tix = quad_tx; L.fb = fb; L.fb8 = back_framebuffer; L.ram = ram; L.regs = regs; L.cmd = cmd;
       L.rowaddr = rowaddr; L.colorbank = colorbank; L.colorlut = colorlut;
       L.colormode = colormode; L.drawmode = st->drawmode; L.flip = flip; L.SPD = SPD;
       L.endcodes = endcodes; L.isTextured = isTextured; L.untexturedColor = untexturedColor;
       L.mesh = mesh; L.msbon = msbon; L.dil_skip = dil_skip; L.cw = cw;
       L.interlace = interlace; L.width = width; L.noclip = noclip; L.n = n; L.user_clip = st->user_clip;
-      L.step_q = step_q; L.step_r = step_r; L.linelength = linelength;
       L.row_lo = vdp1_row_lo; L.row_hi = vdp1_row_hi;
-      L.texturestep = texturestep; L.xredstep = xredstep; L.xgreenstep = xgreenstep; L.xbluestep = xbluestep;
+      L.xredstep = xredstep; L.xgreenstep = xgreenstep; L.xbluestep = xbluestep;
       pen.cp = currentPixel; pen.vis = currentPixelIsVisible;
       pen.lr = leftColumnColor.r; pen.lg = leftColumnColor.g; pen.lb = leftColumnColor.b;
-      if (!int_step)
-      {
-         DrawLine(x1, y1, x2, y2, 1, linenumber, texturestep, xredstep, xgreenstep, xbluestep, regs, cmd, ram, back_framebuffer);
-         return;
-      }
-
       if (st->fb8)
       {
          /* 8-bit framebuffer: MSB-on and the drawing mode don't apply
@@ -6478,6 +6402,7 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
          {
          case 0: pen = lean8 ? QuadPlotLean8CM0(&L, pen) : QuadPlotOther8CM0(&L, pen); break;
          case 1: pen = lean8 ? QuadPlotLean8CM1(&L, pen) : QuadPlotPoints(1, -1, 1, L, pen); break;
+         case 2: pen = QuadPlotPoints(2, -1, 1, L, pen); break;
          case 3: pen = lean8 ? QuadPlotLean8CM3(&L, pen) : QuadPlotPoints(3, -1, 1, L, pen); break;
          case 4: pen = lean8 ? QuadPlotLean8CM4(&L, pen) : QuadPlotPoints(4, -1, 1, L, pen); break;
          default: pen = QuadPlotPoints(-1, -1, 1, L, pen); break;
@@ -6532,6 +6457,10 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
          else
             pen = QuadPlotPoints(1, 4, 0, L, pen);
          break;
+      /* (64 and 128 colours: Virtua Racing's and Gokujou Parodius's sprites; in the copy
+         for any mode below they cost a tenth more) */
+      case 2 * 8 + 0: pen = QuadPlotPoints(2, 0, 0, L, pen); break;
+      case 3 * 8 + 0: pen = QuadPlotPoints(3, 0, 0, L, pen); break;
       case 4 * 8 + 0:
          pen = lean ? QuadPlotLeanCM4(&L, pen) : QuadPlotPoints(4, 0, 0, L, pen);
          break;
@@ -6545,6 +6474,48 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       leftColumnColor.r = pen.lr;
       leftColumnColor.g = pen.lg;
       leftColumnColor.b = pen.lb;
+   }
+}
+
+/* 1 / (2 n) for a line's major length n (0 for n = 0: one dot), so that a shaded line divides
+   nothing: filled by the first quad that shades */
+static double vdp1_half_inv[1024];
+
+/* The chip's shading from level a to level b (5 bits) over `length` dots, as the start and
+   step of a sum cut down to whole levels: dot k has (int)(*start + k * *step). The chip counts
+   with whole numbers: where the levels are fewer than the dots it puts both ends on their
+   levels and changes level at the half-way points (the lower level at a tie); where they are
+   as many or more, it spreads the levels over the dots like a shrunk pattern. A hair is added
+   so that the sum, in doubles, never falls short of a whole level it should reach. */
+static INLINE void Vdp1GouraudRamp(int a, int b, int length, double inv, double *start, double *step)
+{
+   /* inv: 1 / (2 (length - 1)), shared by a line's three channels (0 for one dot) */
+   const int adg = abs(b - a), neg = b < a;
+   double slope, off, last;
+
+   if (length <= adg)
+   {
+      const double i2 = 1.0 / (2.0 * length);
+      slope = 2.0 * (adg + 1) * i2;
+      off = (adg + 1 - neg) * i2;
+      last = 1.0 - i2;
+   }
+   else
+   {
+      slope = 2.0 * adg * inv;
+      off = (length - 2 + neg) * inv;
+      last = 1.0 - inv;
+   }
+   if (!neg)
+   {
+      *start = a + off + 1e-7;
+      *step = slope;
+   }
+   else
+   {
+      /* a - floor(x) as a floor: x is a whole number of the fractions above */
+      *start = a - off + last + 1e-7;
+      *step = -slope;
    }
 }
 
@@ -6662,10 +6633,10 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 	int *const xright = xright_buf[vdp1_tid], *const yright = yright_buf[vdp1_tid];
 
 	COLOR_PARAMS topLeftToBottomLeftColorStep = {0,0,0}, topRightToBottomRightColorStep = {0,0,0};
+	COLOR_PARAMS leftColumnStart = {0,0,0}, rightColumnStart = {0,0,0};
 		
 	//how quickly we step through the line arrays
-	double leftLineStep = 1;
-	double rightLineStep = 1; 
+	int leftneg = 0, rightneg = 0, li, ri;
 
 	//a lookup table for the gouraud colors
 	COLOR colors[4] = { { 0 } };   /* set and read only for gouraud shading */
@@ -6673,6 +6644,7 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 	Vdp1QuadState quad_state;
 	int quad_fast;
 	int miny, maxy, ii;
+	int rowa, rowb, rowd;
 
    if (is_pre_clipped(tl_x, tl_y, bl_x, bl_y, tr_x, tr_y, br_x, br_y, regs))
    {
@@ -6731,27 +6703,29 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 
 		{ colors[0] = gouraudA; colors[1] = gouraudD; colors[2] = gouraudB; colors[3] = gouraudC; }
 
-		topLeftToBottomLeftColorStep.r = interpolate(colors[0].r,colors[1].r,total);
-		topLeftToBottomLeftColorStep.g = interpolate(colors[0].g,colors[1].g,total);
-		topLeftToBottomLeftColorStep.b = interpolate(colors[0].b,colors[1].b,total);
+		if (vdp1_half_inv[1] == 0)
+		{
+			int n;
+			for (n = 1023; n > 0; n--)
+				vdp1_half_inv[n] = 0.5 / n;
+		}
+		/* each side shades over its own points */
+		const double leftinv = totalleft > 1 ? 1.0 / (2.0 * (totalleft - 1)) : 0;
+		const double rightinv = totalright > 1 ? 1.0 / (2.0 * (totalright - 1)) : 0;
+		Vdp1GouraudRamp(colors[0].r, colors[1].r, totalleft, leftinv, &leftColumnStart.r, &topLeftToBottomLeftColorStep.r);
+		Vdp1GouraudRamp(colors[0].g, colors[1].g, totalleft, leftinv, &leftColumnStart.g, &topLeftToBottomLeftColorStep.g);
+		Vdp1GouraudRamp(colors[0].b, colors[1].b, totalleft, leftinv, &leftColumnStart.b, &topLeftToBottomLeftColorStep.b);
 
-		topRightToBottomRightColorStep.r = interpolate(colors[2].r,colors[3].r,total);
-		topRightToBottomRightColorStep.g = interpolate(colors[2].g,colors[3].g,total);
-		topRightToBottomRightColorStep.b = interpolate(colors[2].b,colors[3].b,total);
+		Vdp1GouraudRamp(colors[2].r, colors[3].r, totalright, rightinv, &rightColumnStart.r, &topRightToBottomRightColorStep.r);
+		Vdp1GouraudRamp(colors[2].g, colors[3].g, totalright, rightinv, &rightColumnStart.g, &topRightToBottomRightColorStep.g);
+		Vdp1GouraudRamp(colors[2].b, colors[3].b, totalright, rightinv, &rightColumnStart.b, &topRightToBottomRightColorStep.b);
 	}
 
-	//we have to step the equivalent of less than one pixel on the shorter side
-	//to make sure textures stretch properly and the shape is correct
-	if(total == totalleft && totalleft != totalright) {
-		//left side is larger
-		leftLineStep = 1;
-		rightLineStep = (double)totalright / totalleft;
-	}
-	else if(totalleft != totalright){
-		//right side is larger
-		rightLineStep = 1;
-		leftLineStep = (double)totalleft / totalright;
-	}
+	/* The two sides are stepped together, one line for each point of the longer; the shorter
+	   moves on where its own middle passes (the chip's rule, as for its lines), a hair earlier
+	   when it runs towards lower values of its major axis. */
+	leftneg = (abs(bl_y - tl_y) > abs(bl_x - tl_x) ? bl_y - tl_y : bl_x - tl_x) < 0;
+	rightneg = (abs(br_y - tr_y) > abs(br_x - tr_x) ? br_y - tr_y : br_x - tr_x) < 0;
 
    /* a quad whose mode never reads the framebuffer is drawn last line first,
     * skipping the points a later line wrote (vidsoftquad.c) */
@@ -6759,24 +6733,34 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
    if (quad_fast)
       quad_state.rev = QuadRevStart(vdp1_tid, cmd, regs, ram, back_framebuffer, quad_state.fb8, quad_state.dil_skip,
                                     characterWidth, vdp1interlace, vdp1width, vdp1_row_lo, vdp1_row_hi,
-                                    VDP1_ROW(miny), VDP1_ROW(maxy), quad_pt_buf[vdp1_tid]);
+                                    VDP1_ROW(miny), VDP1_ROW(maxy), quad_pt_buf[vdp1_tid], quad_tx_buf[vdp1_tid]);
 #endif
+
+   /* the texture's rows over the quad's lines, as the chip steps through them (a flipped
+      texture's from its last row: the lines' own code turns the count round) */
+   Vdp1TexelRule(total, characterHeight > 0 ? characterHeight - 1 : 0, (cmd->CMDCTRL & 0x20) != 0, &rowa, &rowb, &rowd);
+   quad_tex_step[vdp1_tid].major = -1;
 
 	for(ii = 0; ii < total; ii++) {
 
-		int xlinelength;
+		int xlinelength, ldx, ldy;
 
-		double xtexturestep;
-		double ytexturestep;
 
-		COLOR_PARAMS rightColumnColor;
 
 		COLOR_PARAMS leftToRightStep = {0,0,0};
 
 		i = quad_state.rev ? total - 1 - ii : ii;
+		li = ri = i;
+		if (totalleft != totalright)
+		{
+			if (totalleft != total)
+				li = (2 * (totalleft - 1) * i + total - 2 + leftneg) / (2 * (total - 1));
+			else
+				ri = (2 * (totalright - 1) * i + total - 2 + rightneg) / (2 * (total - 1));
+		}
 		{
 			/* skip lines that are all in rows another thread draws */
-			int ya = yleft[(int)(i*leftLineStep)], yb = yright[(int)(i*rightLineStep)];
+			int ya = yleft[li], yb = yright[ri];
 			int miny = ya < yb ? ya : yb, maxy = ya < yb ? yb : ya;
 			if (VDP1_ROW(maxy) < vdp1_row_lo || VDP1_ROW(miny) >= vdp1_row_hi)
 				continue;
@@ -6786,7 +6770,7 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 			 * computes carries over to the next one there */
 			if (quad_fast)
 			{
-				int xa = xleft[(int)(i*leftLineStep)], xb = xright[(int)(i*rightLineStep)];
+				int xa = xleft[li], xb = xright[ri];
 				int minx = xa < xb ? xa : xb, maxx = xa < xb ? xb : xa;
 				if (maxx < 0 || minx > regs->systemclipX2 || maxy < 0 || miny > regs->systemclipY2)
 					continue;
@@ -6796,17 +6780,9 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 		/* the length of the line: the number of points iterateOverLine()
 		 * visits with greedy set, which is |dx| + |dy| + 1 (it steps along
 		 * the major axis and adds a point for every minor step) */
-		{
-			int ldx = abs(xright[(int)(i*rightLineStep)] - xleft[(int)(i*leftLineStep)]);
-			int ldy = abs(yright[(int)(i*rightLineStep)] - yleft[(int)(i*leftLineStep)]);
-			xlinelength = (ldx > 999 || ldy > 999) ? INT_MAX : ldx + ldy + 1;
-		}
-
-		//so from 0 to the width of the texture / the length of the line is how far we need to step
-		xtexturestep=interpolate(0,characterWidth,xlinelength);
-
-		//now we need to interpolate the y texture coordinate across multiple lines
-		ytexturestep=interpolate(0,characterHeight,total);
+		ldx = abs(xright[ri] - xleft[li]);
+		ldy = abs(yright[ri] - yleft[li]);
+		xlinelength = (ldx > 999 || ldy > 999) ? INT_MAX : ldx + ldy + 1;
 
 		//gouraud interpolation
 		if(cmd->CMDPMOD & (1 << 2)) {
@@ -6815,42 +6791,73 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 			//and add the orignal color + the number of steps taken times the step value to the bottom of the shape
 			//to get the current colors to use to interpolate across the line
 
-			leftColumnColor.r = colors[0].r +(topLeftToBottomLeftColorStep.r*i);
-			leftColumnColor.g = colors[0].g +(topLeftToBottomLeftColorStep.g*i);
-			leftColumnColor.b = colors[0].b +(topLeftToBottomLeftColorStep.b*i);
+			/* the two sides' levels on this line, whole, then the line's own shading between
+			   them: over its major length as the chip counts it; the line's loops add a step
+			   before each point (the filling points of a slanted line among them, which share
+			   out the same span) */
+			{
+				const int lr = (int)(leftColumnStart.r + topLeftToBottomLeftColorStep.r * li);
+				const int lg = (int)(leftColumnStart.g + topLeftToBottomLeftColorStep.g * li);
+				const int lb = (int)(leftColumnStart.b + topLeftToBottomLeftColorStep.b * li);
+				const int rr = (int)(rightColumnStart.r + topRightToBottomRightColorStep.r * ri);
+				const int rg = (int)(rightColumnStart.g + topRightToBottomRightColorStep.g * ri);
+				const int rb = (int)(rightColumnStart.b + topRightToBottomRightColorStep.b * ri);
+				const int major = ldx > ldy ? ldx : ldy;
+				const int len = major + 1, dr = rr - lr, dg = rg - lg, db = rb - lb;
+				const double inv = vdp1_half_inv[major < 1024 ? major : 0];
 
-			rightColumnColor.r = colors[2].r +(topRightToBottomRightColorStep.r*i);
-			rightColumnColor.g = colors[2].g +(topRightToBottomRightColorStep.g*i);
-			rightColumnColor.b = colors[2].b +(topRightToBottomRightColorStep.b*i);
-
-			//interpolate colors across to get the right step values
-			leftToRightStep.r = interpolate(leftColumnColor.r,rightColumnColor.r,xlinelength);
-			leftToRightStep.g = interpolate(leftColumnColor.g,rightColumnColor.g,xlinelength);
-			leftToRightStep.b = interpolate(leftColumnColor.b,rightColumnColor.b,xlinelength);
+				if (len > 31 || (abs(dr) < len && abs(dg) < len && abs(db) < len))
+				{
+					/* Vdp1GouraudRamp() where the levels are fewer than the dots, the three
+					   channels together: the step is the levels over the major length, the start
+					   half a step short of the next level (rising) or just under it (falling) */
+					const double inv2 = inv + inv, up = (len - 2) * inv + 1e-7, down = 1.0 - len * inv + 1e-7;
+					leftToRightStep.r = dr * inv2; leftColumnColor.r = lr + (dr < 0 ? down : up);
+					leftToRightStep.g = dg * inv2; leftColumnColor.g = lg + (dg < 0 ? down : up);
+					leftToRightStep.b = db * inv2; leftColumnColor.b = lb + (db < 0 ? down : up);
+				}
+				else
+				{
+					Vdp1GouraudRamp(lr, rr, len, inv, &leftColumnColor.r, &leftToRightStep.r);
+					Vdp1GouraudRamp(lg, rg, len, inv, &leftColumnColor.g, &leftToRightStep.g);
+					Vdp1GouraudRamp(lb, rb, len, inv, &leftColumnColor.b, &leftToRightStep.b);
+				}
+				if (ldx && ldy && xlinelength != INT_MAX)
+				{
+					/* a slanted line: each point's share of a major step */
+					const double share = (double)major / (xlinelength - 1);
+					leftToRightStep.r *= share; leftToRightStep.g *= share; leftToRightStep.b *= share;
+				}
+				leftColumnColor.r -= leftToRightStep.r;
+				leftColumnColor.g -= leftToRightStep.g;
+				leftColumnColor.b -= leftToRightStep.b;
+			}
 		}
 
 		if (quad_fast)
 			DrawLineQuad(&quad_state,
-				xleft[(int)(i*leftLineStep)],
-				yleft[(int)(i*leftLineStep)],
-				xright[(int)(i*rightLineStep)],
-				yright[(int)(i*rightLineStep)],
-				ytexturestep*i,
-				xtexturestep,
-				xlinelength,
+				xleft[li],
+				yleft[li],
+				xright[ri],
+				yright[ri],
+				(rowa * i + rowb) / rowd,
 				leftToRightStep.r,
 				leftToRightStep.g,
 				leftToRightStep.b,
 				regs, cmd, ram, back_framebuffer);
 		else
 		DrawLine(
-			xleft[(int)(i*leftLineStep)],
-			yleft[(int)(i*leftLineStep)],
-			xright[(int)(i*rightLineStep)],
-			yright[(int)(i*rightLineStep)],
+			xleft[li],
+			yleft[li],
+			xright[ri],
+			yright[ri],
 			1,
-			ytexturestep*i, 
-			xtexturestep,
+			(rowa * i + rowb) / rowd,
+			/* (colour mode 7's lines, drawn point by point: no high speed shrink) */
+			xlinelength != INT_MAX && (cmd->CMDCTRL & 0x7) < 4 ?
+				(QuadTexStepSet(&quad_tex_step[vdp1_tid], ldx > ldy ? ldx : ldy, characterWidth, (cmd->CMDCTRL >> 4) & 1, -1),
+				 QuadWalkTex(quad_pt_buf[vdp1_tid], quad_tx_buf[vdp1_tid], xleft[li], yleft[li], xright[ri], yright[ri],
+				             &quad_tex_step[vdp1_tid], -1, 0), quad_tx_buf[vdp1_tid]) : NULL,
 			leftToRightStep.r,
 			leftToRightStep.g,
 			leftToRightStep.b,
