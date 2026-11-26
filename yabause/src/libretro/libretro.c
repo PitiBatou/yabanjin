@@ -1206,11 +1206,15 @@ static void check_variables(void)
    vidsoft_rotation_dot_linecolor = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                                       strcmp(var.value, "disabled") == 0);
 
+#ifdef SH2_DYNAREC
+   deciline_mode = 0;   /* the hidden SH2 Time Slice's default, a scanline */
+#else
    var.key = "yabanjin_sh2_timeslice";
    var.value = NULL;
    deciline_mode = 1;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       deciline_mode = strcmp(var.value, "line") != 0;
+#endif
 
    var.key = "yabanjin_numthreads";
    var.value = NULL;
@@ -1222,12 +1226,6 @@ static void check_variables(void)
          numthreads = 2;
       else if (strcmp(var.value, "4") == 0)
          numthreads = 4;
-      else if (strcmp(var.value, "8") == 0)
-         numthreads = 8;
-      else if (strcmp(var.value, "16") == 0)
-         numthreads = 16;
-      else if (strcmp(var.value, "32") == 0)
-         numthreads = 32;
    }
 
 #ifdef HAVE_THREADS

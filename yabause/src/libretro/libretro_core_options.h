@@ -147,7 +147,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "yabanjin_bios",
       "BIOS (Restart Required)",
       NULL,
-      "Which Saturn BIOS to start. 'Auto' uses the one for the game's region, like a real console (Japan: sega_101.bin; USA/Europe: mpr-17933.bin). If that file is missing, saturn_bios.bin or the other region's file is used. Versions before this option preferred the Japanese BIOS: if a save state made with one of them misbehaves, choose 'Japan'.",
+      "Which Saturn BIOS to start. 'Auto' uses the one for the game's region, like a real console (Japan: sega_101.bin; USA/Europe: mpr-17933.bin). If that file is missing, saturn_bios.bin or the other region's file is used.",
       NULL,
       NULL,
       {
@@ -208,7 +208,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "yabanjin_vdp1_draw_timing",
       "VDP1 Draw Timing",
       NULL,
-      "When games running at 30 fps or less (NiGHTS, Panzer Dragoon, Shining Force III) draw their 3D. 'After Frame Change' draws once after each frame change, like the hardware: much faster in those games, and the polygons shown are the ones drawn right after the change. 'Every Frame' is the old behaviour: redraws every frame, slower, polygons can be a frame ahead of the backgrounds. Games that change every frame look the same either way.",
+      "When games running at 30 fps or less (NiGHTS, Panzer Dragoon, Shining Force III) draw their 3D. 'After Frame Change' draws once after each frame change, like the hardware: much faster in those games, and the polygons shown are the ones drawn right after the change. 'Every Frame' redraws every frame: slower, and the polygons can be a frame ahead of the backgrounds. Games that change every frame look the same either way.",
       NULL,
       NULL,
       {
@@ -236,7 +236,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "yabanjin_video_standard",
       "Video Standard",
       NULL,
-      "Timing of the emulated console. 'Auto' follows the disc: European (PAL) games run at 50 frames per second, as on a PAL Saturn, and need less speed for full speed. 'NTSC' runs every game at 60 (PAL games then run 20% fast, as with this core before). Takes effect immediately; saves made with the other timing are converted when loaded.",
+      "Timing of the emulated console. 'Auto' follows the disc: European (PAL) games run at 50 frames per second, as on a PAL Saturn, and need less speed for full speed. 'NTSC' runs every game at 60 (PAL games then run 20% fast). Takes effect immediately; saves made with the other timing are converted when loaded.",
       NULL,
       NULL,
       {
@@ -289,11 +289,12 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "enabled"
    },
+#ifndef SH2_DYNAREC /* shown where the interpreter is the SH-2 core; recompiler builds keep its default */
    {
       "yabanjin_sh2_timeslice",
       "SH2 Time Slice (Restart Required)",
       NULL,
-      "How often the SH-2 CPUs are synchronized with the rest of the system. 'Scanline' is faster than 'Tenth of a scanline' but less accurate. Only affects the interpreter; the dynamic recompiler always slices per tenth of a scanline.",
+      "How often the SH-2 CPUs are synchronized with the rest of the system. 'Scanline' is faster than 'Tenth of a scanline' but less accurate.",
       NULL,
       NULL,
       {
@@ -303,21 +304,19 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "line"
    },
+#endif
 #ifdef HAVE_THREADS
    {
       "yabanjin_numthreads",
       "Number of Threads (Restart Required)",
       NULL,
-      "Depending on your CPU, changing this value can improve performance.",
+      "Threads that draw the picture. '1' draws everything on the emulation thread. '2' draws the sprites and polygons on a thread of their own and spreads the background layers over two. '4' also draws the backgrounds in bands on three more threads when the CPU has four cores or more: the fastest on such a CPU.",
       NULL,
       NULL,
       {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -326,7 +325,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "yabanjin_worker_priority",
       "Render Thread Priority (Restart Required)",
       NULL,
-      "Run the rendering worker threads at a lower priority than the emulation thread (the 3D workers as batch threads that don't interrupt it), so on a dual-core CPU the emulation keeps a core when workers wake up. 'Low' is faster on the Miyoo Mini (Linux only).",
+      "Run the rendering worker threads at a lower priority than the emulation thread (the 3D workers as batch threads that don't interrupt it), so on a CPU with few cores the emulation keeps its core when they wake up (Linux and Android).",
       NULL,
       NULL,
       {

@@ -142,9 +142,6 @@ struct retro_core_option_v2_definition option_defs_ar[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -261,9 +258,6 @@ struct retro_core_option_v2_definition option_defs_ast[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -380,9 +374,6 @@ struct retro_core_option_v2_definition option_defs_ca[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -499,9 +490,6 @@ struct retro_core_option_v2_definition option_defs_chs[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -618,9 +606,6 @@ struct retro_core_option_v2_definition option_defs_cht[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -737,9 +722,6 @@ struct retro_core_option_v2_definition option_defs_cs[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -856,9 +838,6 @@ struct retro_core_option_v2_definition option_defs_cy[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -975,9 +954,6 @@ struct retro_core_option_v2_definition option_defs_da[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1094,9 +1070,6 @@ struct retro_core_option_v2_definition option_defs_de[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1213,9 +1186,6 @@ struct retro_core_option_v2_definition option_defs_el[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1332,9 +1302,6 @@ struct retro_core_option_v2_definition option_defs_en[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1451,9 +1418,6 @@ struct retro_core_option_v2_definition option_defs_eo[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1570,9 +1534,6 @@ struct retro_core_option_v2_definition option_defs_es[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1689,9 +1650,6 @@ struct retro_core_option_v2_definition option_defs_fa[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1808,9 +1766,6 @@ struct retro_core_option_v2_definition option_defs_fi[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -1927,9 +1882,6 @@ struct retro_core_option_v2_definition option_defs_fr[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2046,9 +1998,6 @@ struct retro_core_option_v2_definition option_defs_gl[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2165,9 +2114,6 @@ struct retro_core_option_v2_definition option_defs_he[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2284,9 +2230,6 @@ struct retro_core_option_v2_definition option_defs_hr[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2403,9 +2346,6 @@ struct retro_core_option_v2_definition option_defs_hu[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2522,9 +2462,6 @@ struct retro_core_option_v2_definition option_defs_id[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2641,9 +2578,6 @@ struct retro_core_option_v2_definition option_defs_it[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2760,9 +2694,6 @@ struct retro_core_option_v2_definition option_defs_ja[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2879,9 +2810,6 @@ struct retro_core_option_v2_definition option_defs_ko[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -2998,9 +2926,6 @@ struct retro_core_option_v2_definition option_defs_mt[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3117,9 +3042,6 @@ struct retro_core_option_v2_definition option_defs_nl[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3236,9 +3158,6 @@ struct retro_core_option_v2_definition option_defs_no[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3355,9 +3274,6 @@ struct retro_core_option_v2_definition option_defs_oc[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3474,9 +3390,6 @@ struct retro_core_option_v2_definition option_defs_pl[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3593,9 +3506,6 @@ struct retro_core_option_v2_definition option_defs_pt_br[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3712,9 +3622,6 @@ struct retro_core_option_v2_definition option_defs_pt_pt[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3831,9 +3738,6 @@ struct retro_core_option_v2_definition option_defs_ro[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -3950,9 +3854,6 @@ struct retro_core_option_v2_definition option_defs_ru[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4069,9 +3970,6 @@ struct retro_core_option_v2_definition option_defs_si[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4188,9 +4086,6 @@ struct retro_core_option_v2_definition option_defs_sk[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4307,9 +4202,6 @@ struct retro_core_option_v2_definition option_defs_sr[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4426,9 +4318,6 @@ struct retro_core_option_v2_definition option_defs_sv[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4545,9 +4434,6 @@ struct retro_core_option_v2_definition option_defs_tr[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4664,9 +4550,6 @@ struct retro_core_option_v2_definition option_defs_uk[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4783,9 +4666,6 @@ struct retro_core_option_v2_definition option_defs_val[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
@@ -4902,9 +4782,6 @@ struct retro_core_option_v2_definition option_defs_vn[] = {
          { "1", NULL },
          { "2", NULL },
          { "4", NULL },
-         { "8", NULL },
-         { "16", NULL },
-         { "32", NULL },
          { NULL, NULL},
       },
       "4"
