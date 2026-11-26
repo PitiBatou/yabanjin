@@ -6,8 +6,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Next, in order
 
-1. **The second review** (below): item 1, the shortcuts switched off, running on 0.5.1 since
-   2026-11-26.
+1. **The second review** (below; NOTES.md, "The second review"): items 1 to 4 run 2026-11-26/27,
+   their leftovers below; the findings to triage with Bap.
 2. **Burning Rangers' back view in the hangar** (Bap's slot 1 state, 2026-11-26; NOTES.md, Speed):
    turned to the back of the hangar the camera costs about 35 % more than the other way (18.0 against
    13.3 ms a frame at 1.104 GHz, 0.5.0 and 0.5.1 alike), half of it the handling of the code the game
@@ -150,27 +150,24 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## The second review: whole-system benches (Bap, 2026-11-26)
 
-The first review checked each chip alone; these look at what lies between them. In this order:
-1. **Shortcuts switched off:** the 98 games with each speed shortcut off in turn (`YAB_LNKEEP`,
-   `YAB_EXACTSKIP`, `YAB_SPRREUSE`, `YAB_VDP1_LAZY`, the SH-2's and the 68000's idle skipping, the
-   sound thread) against the default; any picture or sound difference is a shortcut changing what
-   a game does (the scroll fractions' cost was one). About 35 minutes under QEMU a switch. Run on
-   0.5.1 with quad reuse, both DSP recompilers and the video threads as well; pictures dot for dot,
-   sound by handover's hash of each second (the workspace's `soundcmp.py`).
-2. **Timing sensitivity:** the 98 games with the two SH-2s taking turns at every cycle check
-   (`YAB_DRC_TINY`) and on the interpreter; a game whose pictures move depends on timing between
-   chips, and gets compared with Mednafen frame by frame at that scene.
-3. **YabauseUT:** the Yabause project's test disc (about 16,700 lines run on the Saturn: SCU DMA,
-   interrupts and timers, the CD block, SCSP, SMPC, the SH-2's on-chip parts, the slave, VDP1, VDP2,
-   cartridges), pruned from this tree, a copy in `saturn/out/yaba-x86/yabauseut`. Needs an SH-2
-   cross-compiler and its iapetus library; its expected values are its author's, checked against
-   Mednafen and Ymir before they are believed. Then the differential method on the parts it
-   covers that no harness has: SCU DMA and the interrupt controller, the CD block's commands.
-4. **Raster effects:** the games seen rewriting VDP2 registers inside the picture (Albert Odyssey,
-   Baku Baku, Batsugun, Daytona CCE, Resident Evil, Need for Speed, Sega Rally, World Series
-   Baseball) against Mednafen's pictures at those scenes, to see which show it.
-5. **Where the references disagree:** a real Saturn booting a test disc made from the open
-   questions (the review's list), or MiSTer's RTL under Verilator as a fourth opinion.
+The first review checked each chip alone; these look at what lies between them (NOTES.md, "The
+second review", for each item's results):
+1. **Shortcuts switched off** (done 2026-11-26/27): six exact. Left: the 68000's idle skip fix
+   (`m68k-idle-exact`, 6751d04d: the 98 games as with the skip off) to time on the device and
+   merge; the SH-2's idle skip's five unexplained games (Virtual Hydlide's SMPC wait first).
+2. **Timing sensitivity** (run 2026-11-26/27): the 16 games the tiny slices move, each against
+   Mednafen frame by frame at that scene, still to do. The interpreter's own faults (Astal silent,
+   Soviet Strike nearly) only if it is ever needed.
+3. **YabauseUT** (run 2026-11-27; the workspace's `workbench/saturn/yabauseut`): the CD block's
+   file scope and the SCU DMA fixed (4beaea0e, 04141142). Left: the DSP's PC after END (a read
+   one short), its speed against the HBlank timer (0.3 %); the VDP1 and VDP2 sections' pictures
+   against Mednafen's and Ymir's; the CD block's own tests (not in the automated list: they need
+   the full disc, with its Mode 2 track and CD audio).
+4. **Raster effects** (done 2026-11-27): Yabanjin draws the register changes inside the picture
+   that show (colour offsets, RBG0's priority).
+
+Dropped (Bap, 2026-11-27: no Saturn): item 5, a real Saturn booting a test disc made from the open
+questions, or MiSTer's RTL under Verilator as a fourth opinion.
 
 ## Done
 

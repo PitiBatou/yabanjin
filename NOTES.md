@@ -174,6 +174,17 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   12.8-14.5 ms; the chip reaches 66-71 C in minutes there and the kernel lowers the clock from 70 C
   (1.4 GHz: 15.3 ms on 0.5.0, 15.6 on 0.5.1), where the frame no longer fits. The ARC-S has no
   thermal paste or heat sink to improve (Bap).
+- **The releases, 0.5.1 against 0.5.0 (2026-11-27):** the two release cores (b162a076, b7b70689) on
+  the ARC-S at a locked 1.104 GHz, TortOS stopped and the screen off, alternated A B A B. The
+  fourteen timing games, ms a frame: Daytona USA CE 7.17 -> 6.35 (-11.6 %), Sega Rally 6.63 -> 6.04
+  (-8.9 %), Panzer Dragoon Saga 6.29 -> 5.79 (-7.9 %), Quake -7.2 %, Duke Nukem 3D -6.9 %, Panzer
+  Dragoon II -6.5 %, Burning Rangers -5.2 %, Radiant Silvergun -4.4 %, Metal Slug -2.8 %, Fighters
+  Megamix -1.2 %, Grandia -1.0 %, Virtua Fighter 2 -0.5 %, Marvel vs. SF 0, X-Men vs. SF +1.5 %
+  (8.81 -> 8.94); the median -4.8 %. Burning Rangers' hangar from the mission state (the second
+  room, frames 600-1260) 10.33 -> 9.86 ms (-4.5 %); its profile there on 0.5.1: samples past the
+  stripped core's last symbol (the recompiled code) 26 %, libc 16 % (verify_code's compares),
+  get_addr 5.6 %, invalidate_addr 3.9 %, invalidate_blocks 2.6 %: the code the game rewrites, as in
+  the back view above.
 - **Timing on the ARC-S, what moves it (2026-11-25):**
   - **Single runs drift.** Runs of one core made minutes apart differ by up to 0.15 ms a frame in
     X-Men vs. SF (two builds of the same source: 11.64 and 11.80 ms, frames 600-2700). Cores are
@@ -378,6 +389,68 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   Daytona 2.10x. Next: frameskip 'auto' in TortOS's profile (diatom flags only frames it won't show).
 - **Heat:** after half an hour of play the RK3566 sits near 70 C and runs at 1.1-1.4 GHz. Raising the
   first trip point is a plastron decision (Bap); the core should leave headroom anyway.
+
+## The second review (2026-11-26/27)
+
+Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unless said.
+
+- **1. Shortcuts switched off.** Six are exact (no picture or sound changes). The SH-2's idle
+  skipping off changes 14 games' pictures and 37 sounds, the 68000's 6 and 10.
+  - **The 68000's idle skipping** (Fable's analysis) parted from a run in full four ways: the
+    resume put back values the loop pass writes over an SH-2 write since (Virtua Fighter 2 clears
+    the sound driver's stack under it: unskipped the 68K halts until the driver's reset 78 frames
+    later, skipped it played on); a 68K resumed for an interrupt its mask held back skipped again
+    from where it stood, the loop creeping forward; the cycles-ahead count survived a 68K reset;
+    an SH-2 write into a loop's code dropped the loop mid-skip (NiGHTS). Fixed on
+    `m68k-idle-exact` (6751d04d, `m68kmusashi.c` only): the 98 games' pictures and sound as with
+    the skip off, every one (2026-11-27). Left: a counter the skip steps (NiGHTS' 0x7864) drifts
+    a step now and then; nothing in the 98 reads it. Not yet timed on the device.
+  - **The SH-2's idle skipping** changes timing, nothing found wrong: 22 games resume up to one
+    loop pass early (the cycle remainder dropped); 11 see the 68000's answer up to half a line
+    sooner, because an unskipped polling loop pays the SCSP's 24 wait cycles a read over several
+    slices and a skipped slice reads once (Sega Rally among them); Dragon Force II the early resume
+    in a forward-branch loop; 5 unexplained (Virtual Hydlide, narrowed to its wait for the SMPC's
+    status flag at 0600ea88; NiGHTS, Astal, Wipeout, Soviet Strike).
+- **2. Timing sensitivity.** The two SH-2s taking turns at every cycle check (`YAB_DRC_TINY=1`):
+  16 games' pictures and 22 sounds change (Burning Rangers, Dragon Ball Z Idainaru, Gex, Guardian
+  Heroes, Magic Carpet, Manx TT, NiGHTS, Panzer Dragoon II, Sonic R, Soviet Strike, Virtua Fighter
+  2, Kids and Remix, Virtua Racing, Virtual Hydlide, X-Men vs. SF). Three of them crashed once each
+  in that run (Dragon Ball Z near frame 4680, Guardian Heroes near 2600, X-Men near 3240, no
+  report: QEMU died with them) and not in ten reruns, alone or under the same load: a race in a
+  stress mode, or QEMU's. On the interpreter (`YAB_SH2_INTERP=1`) the recompiler build ran whole-line
+  slices since the options were tidied, in which 68 games stay black; tenth-line slices since
+  d4109aff. Then 92 games play as on the recompiler, 90 with other pictures and all 98 with other
+  sound (a different timing model moves every game); Astal is silent and black after its title,
+  Soviet Strike nearly silent, Resident Evil stops (as on the PC build): the interpreter's alone.
+- **3. YabauseUT** (the workspace's `workbench/saturn/yabauseut`): its eleven automated sections,
+  a disc each, on Yabanjin (the PC build; the device build, recompiler and interpreter, the same
+  results), Mednafen and Ymir. Where both references pass and Yabanjin failed: the misaligned and
+  indirect DMA tests (fixed, 04141142). Booting its one-file discs found the CD block's file count
+  one short (fixed, 4beaea0e). Left, each minor:
+  - the SCU DSP's PC after END reads one less than on Mednafen and Ymir (1 for an END at 0, they
+    read 2; the DSP Execution and MVI tests fail on it): the hardware has the next instruction fetched; a restart without a PC load runs it on
+    both, so only the read differs;
+  - the DSP's speed against the HBlank timer 0.3 % short (0xB387 against 0xB40F; Ymir fails too);
+  - the pad interrupt (Mednafen passes, Ymir fails too; the test's author doubted it) and the
+    slave SH-2's interrupts (the references disagree with the test and each other).
+  The VDP1 and VDP2 sections send pictures, not results: not compared yet.
+  - **The CD block's answers against Mednafen:** 46 discs booted 3,000 frames with no input, the
+    commands whose answers depend on the disc alone (TOC, session, file system, authentication)
+    compared: the file scope differed in 10 games past 254 files (fixed, 4beaea0e); Read File's
+    drive flag differs by timing.
+  - **The SCU DMA's odd transfers** in the 98 games (a log on the PC build): CD reads of a size off
+    a 32-bit unit (Astra Superstars, Theme Park, Dark Savior, Gex, Magic Carpet, Street Fighter
+    Zero 3, Ultraman, Spot Goes to Hollywood), which wrote up to three bytes past their end;
+    Creature Shock's table address 0x5F05E2EF. None changed a picture or a sound (fixed anyway).
+- **4. Raster effects.** The VDP2 registers that change inside the picture, by game (a log on the
+  PC build): Albert Odyssey colour offset B (a fade), Sega Rally colour offset A, Need for Speed
+  RBG0's priority (from line 112: the cockpit), Daytona CCE all six colour offsets and NBG0's
+  horizontal scroll; Baku Baku, Batsugun, Resident Evil and World Series Baseball the display mode,
+  the layers or the VRAM cycles at scene changes. Drawing every line with line 0's registers
+  (`YAB_RASTER_OFF`, a test build) changes Albert Odyssey's, Sega Rally's and Need for Speed's
+  pictures: Yabanjin draws those. Daytona's land on odd frames during fades to near black (offset
+  A -239, -231 on the lines below 193), where no pixel changes. Need for Speed's split matches Ymir;
+  the others don't line up with Ymir frame for frame.
 
 ## Play, beyond the bench
 
