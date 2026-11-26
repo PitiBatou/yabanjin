@@ -70,6 +70,13 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Speed, open
 
+- **The NTSC look's cost (RikuGame's side, diatom's `src/rikugame_ntsc.c`):** blargg's filter runs
+  on the emulation thread inside the frame, about 33 instructions an output pixel: 4.7 M a 320x224
+  Saturn frame, 5.6 M at 352x240; 704x480 would take 17.7 M, so the hi-res modes stay unfiltered.
+  Branch `ntsc-speed` (diatom, Fable): a kernel of our own, four pixels at a time (NEON on the
+  ARC-S), the tables repacked to 32-bit entries, the frame filtered straight into diatom's buffer,
+  bit for bit as blargg's (`make check-ntsc`); about 2.5 times fewer instructions expected. Then:
+  its timing on the device, and whether the Saturn's hi-res modes take the filter (Bap's call).
 - SCU DSP recompiler, step 5 ([DSP-JIT.md](DSP-JIT.md)).
 - The band workers' losses (Duke Nukem 3D, Quake +1.5-1.8 %, Radiant Silvergun +2.6 %): the
   emulation thread's waits for the sound thread with seven busy threads (NOTES.md, Speed).
