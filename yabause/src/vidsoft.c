@@ -936,7 +936,10 @@ static INLINE void GeneratePlaneAddrTable(vdp2draw_struct *info, u32 *planetbl, 
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
+/* Not inlined: its callers reach it once a cell at most, and this file is at the compiler's
+   limit of inlining, where a copy more of it takes the per-dot window test out of a rotation
+   line's loop */
+static __attribute__((noinline)) void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *info, int *x, int *y,
                                  screeninfo_struct *sinfo, Vdp2* regs, u8 * ram)
 {
    int planenum;
@@ -1974,6 +1977,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
    int start_line = 0, line_increment = 0;
    int charaddr, paladdr;
    int output_y = 0;
+   const u8 *keep_ends;
    u32 linescrollx_table[512] = { 0 };
    u32 linescrolly_table[512] = { 0 };
    /* a bitmap with vertical cell scroll: each line's Y with its fraction
@@ -2152,8 +2156,10 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
 
       /* layer-line reuse (vidsoftkeep.c): nothing this line reads changed
        * since the last field drew it, so its Titan row was kept; the cell
-       * cache starts afresh after it */
-      if (VidsoftKeepRow(info, output_y, Y, linescrollx))
+       * cache starts afresh after it. A row kept but for its ends (the layer
+       * moved) has those drawn, as the spans a window lets through. */
+      keep_ends = VidsoftKeepRow(info, output_y, Y, linescrollx);
+      if (keep_ends == NULL)
       {
          sinfo.oldcellcheck = -1;
          output_y++;
@@ -2181,7 +2187,9 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
          const int skip_line = layer_win_fixed && !layer_win_pass;
          /* A line that is still stale from an earlier frame gets every pixel
           * written (zero where nothing is drawn) instead of being cleared first */
-         const int fresh = skip_line ? 0 : TitanClaimLayerLine(layer, output_y);
+         /* (a row kept but for its ends: on the fast path below, and not claimed again) */
+         const int ends = keep_ends != vidsoft_keep_draw;
+         const int fresh = skip_line || ends ? 0 : TitanClaimLayerLine(layer, output_y);
          /* Fast path: without mosaic. Unzoomed, x advances
           * by one per pixel, so the line splits into runs inside one 8-pixel
           * block (split further where x wraps) that share tile data, row and
@@ -2198,14 +2206,17 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
          if (fast && !skip_line)
          {
             const int colormode = Vdp2Internal.ColorMode;
+            /* the spans to draw: a window's, or a kept row's ends (its window lets every dot
+               through) */
+            const u8 *const span_tab = ends ? keep_ends : win_tab;
             int start = 0, end = vdp2width;
             for (;;)
             {
-               if (!layer_win_fixed)
+               if (!layer_win_fixed || ends)
                {
                   /* the next span the window lets through; pixels it hides
                    * are transparent, as in the per-pixel path */
-                  while (start < vdp2width && !WIN_AT(win_tab, info->wctl, clip, start, j))
+                  while (start < vdp2width && !WIN_AT(span_tab, info->wctl, clip, start, j))
                   {
                      if (fresh)
                      {
@@ -2217,7 +2228,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
                   if (start >= vdp2width)
                      break;
                   end = start + 1;
-                  while (end < vdp2width && WIN_AT(win_tab, info->wctl, clip, end, j))
+                  while (end < vdp2width && WIN_AT(span_tab, info->wctl, clip, end, j))
                      end++;
                }
 #define SCROLL_LINE(FN) FN(colormode, info, &sinfo, regs, ram, color_ram, titan_line, linescrollx, Y, j, fresh, meta_base, post_calc, cc_win_fixed, cc_win_pass, cc_wctl, colorcalcwindow, cc_tab, start, end)
@@ -3709,12 +3720,6 @@ static void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
 
       info.coordincx = (regs->ZMXN0.all & 0x7FF00) / (float) 65536;
       info.coordincy = (regs->ZMYN0.all & 0x7FF00) / (float) 65536;
-      /* On a zoomed axis the scroll register's fraction is left out: it would move the picture by
-         a part of a dot every frame the game scrolls, and no line could be kept (vidsoftkeep.c) */
-      if (info.coordincx != 1.0f || (regs->SCRCTL & 0x8))
-         info.xfrac = 0;
-      if (info.coordincy != 1.0f)
-         info.yfrac = 0;
       info.PlaneAddr = (void FASTCALL(*)(void *, int, Vdp2*))&Vdp2NBG0PlaneAddr;
    }
 
@@ -3852,10 +3857,6 @@ static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct
    ReadVdp2ColorOffset(regs, &info, 0x2, 0x2);
    info.coordincx = (regs->ZMXN1.all & 0x7FF00) / (float) 65536;
    info.coordincy = (regs->ZMYN1.all & 0x7FF00) / (float) 65536;
-   if (info.coordincx != 1.0f || (regs->SCRCTL & 0x800))
-      info.xfrac = 0;
-   if (info.coordincy != 1.0f)
-      info.yfrac = 0;
 
    info.priority = (regs->PRINA >> 8) & 0x7;
    info.PlaneAddr = (void FASTCALL(*)(void *, int, Vdp2*))&Vdp2NBG1PlaneAddr;

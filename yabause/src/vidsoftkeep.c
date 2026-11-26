@@ -27,8 +27,7 @@
     drawn field:
     - the frame registers the layer is set up from (as the field's layers saw
       them at DrawScreens), less those it never reads: status, back screen,
-      sprite-only and the other layers' own registers; the fraction scroll
-      where it is read (with line scroll, on an axis that is not zoomed); the
+      sprite-only and the other layers' own registers; the
       zoom as the renderer reads it (& 0x7FF00), the colour offset and colour
       calculation enable as this layer's; plus the display toggle, bad-cycle
       emulation and per-line colour calculation;
@@ -59,6 +58,15 @@
     up afresh, and after it the state is set as drawing it leaves it (a lookup
     at its last pixel, VidsoftRotLookup()). In check mode the next row's call
     compares that prediction with the drawn state ("rotkeep CACHE MISS").
+
+    A zoomed layer that only moved or changed its zoom (NBG0, NBG1: every
+    register the same but its scroll and zoom) has its rows built from the last
+    drawn field's instead of drawn (KeepMove): a row from the row that showed
+    the same line of the map, each dot from the dot that showed the same dot
+    of the map, and only the dots at a row's ends that no old dot showed are
+    drawn. Not with line scroll, vertical cell scroll, a line window or a
+    window that hides part of a row: those tie a row's dots to their places on
+    the screen.
 
     Tile layers on the fast path only (no bitmap, mosaic or bad-cycle
     emulation), no sprite window. With double-density interlace each field has
@@ -126,6 +134,7 @@ static struct VidsoftKeepLine vidsoft_keep_line[5][256];
 static int keep_mode = -1;      /* YAB_LNKEEP */
 static int keep_log;
 static u16 keep_mask[5][KEEP_NREG];
+static u16 keep_mask_moved[5][KEEP_NREG];   /* less the layer's own position (KeepRegsSame) */
 
 /* the last KEEP_HIST drawn fields (this one = keep_cur), as the layers drew
    from them: registers, line registers, cell scroll, the other inputs, the
@@ -185,6 +194,26 @@ static void KeepRbg0Acc(u32 k, u32 r)
 /* check mode: the kept rows as they were before this field drew them again */
 static struct PixelData *keep_save[5];
 static u8 keep_save_prio[5][KEEP_LINES];
+
+/* Where a tile layer's dots came from in a field, as Vdp2DrawScroll worked it out: dot i of
+   display line j shows the map's dot (x8 + i incx8) >> 8 of its line (y8 + j incy8) >> 8. Noted
+   by KeepBegin for a layer whose rows KeepMove can move (ok): NBG0 or NBG1, zoomed, with no line
+   scroll, vertical cell scroll, mosaic or line window. */
+struct KeepPos
+{
+   u32 frame;   /* the field it is of */
+   int ok;
+   int x8, y8, incx8, incy8;
+};
+static struct KeepPos keep_pos[KEEP_HIST][5];
+/* A field's moved rows (KeepMove): each dot's place in the row it comes from, the dots [a, b)
+   that have one (the rest are drawn: VidsoftKeepRow gives the rows in keep_part the table
+   keep_ends, 1 for each dot outside [a, b)), and the rows built so (keep_moved) */
+static u16 keep_idx[5][704];
+static int keep_span[5][2];
+static u8 keep_ends[5][704];
+static u32 keep_part[5][8], keep_moved[5][8];
+static unsigned long keep_st_moved[5];
 
 static unsigned long keep_st_drawn[5], keep_st_kept[5], keep_st_rec[5], keep_st_miss;
 /* fields a layer was not taken: 1 interlace, 2 > 256 lines, 3 bitmap, 4 mosaic, 6 sprite window,
@@ -277,17 +306,24 @@ static void KeepInit(void)
       for (o = 0; o < 5; o++)
          if (o != l && !(l == TITAN_NBG0 && o == TITAN_RBG0)) /* NBG0 may be RBG1: keeps the rotation registers */
             KeepClr(m, own[o]);
-      /* compared as read (fraction scroll, zoom, colour offset: KeepRegsSame) */
-      KeepClr(m, "SCXDN0 SCYDN0 SCXDN1 SCYDN1 ZMXN0 ZMYN0 ZMXN1 ZMYN1 COAR COAG COAB COBR COBG COBB CLOFEN CLOFSL");
+      /* compared as read (zoom, colour offset: KeepRegsSame) */
+      KeepClr(m, "ZMXN0 ZMYN0 ZMXN1 ZMYN1 COAR COAG COAB COBR COBG COBB CLOFEN CLOFSL");
       /* colour calculation: this layer's enable and the shared bits (the other layers' enables are theirs) */
       m[offsetof(Vdp2, CCCTL) / 2] = 0xFFA0 | ccbit[l];
+      memcpy(keep_mask_moved[l], m, sizeof(keep_mask[l]));
+      if (l == TITAN_NBG0)
+         KeepClr(keep_mask_moved[l], "SCXIN0 SCXDN0 SCYIN0 SCYDN0");
+      if (l == TITAN_NBG1)
+         KeepClr(keep_mask_moved[l], "SCXIN1 SCXDN1 SCYIN1 SCYDN1");
    }
 }
 
-static int KeepRegsSame(int l, const Vdp2 *a, const Vdp2 *b)
+/* moved: but for the layer's own position and zoom (KeepMove compares those as the renderer
+   read them, KeepPos) */
+static int KeepRegsSame(int l, const Vdp2 *a, const Vdp2 *b, int moved)
 {
    static const u16 bit[5] = { 8, 4, 2, 1, 0x10 };
-   const u16 *x = (const u16 *)a, *y = (const u16 *)b, *m = keep_mask[l];
+   const u16 *x = (const u16 *)a, *y = (const u16 *)b, *m = moved ? keep_mask_moved[l] : keep_mask[l];
    const u16 c = bit[l];
    u16 d = 0;
    int i;
@@ -295,25 +331,11 @@ static int KeepRegsSame(int l, const Vdp2 *a, const Vdp2 *b)
       d |= (x[i] ^ y[i]) & m[i];
    if (d)
       return 0;
-   if (l == TITAN_NBG0 && ((a->ZMXN0.all ^ b->ZMXN0.all) & 0x7FF00 || (a->ZMYN0.all ^ b->ZMYN0.all) & 0x7FF00))
-      return 0;
-   if (l == TITAN_NBG1 && ((a->ZMXN1.all ^ b->ZMXN1.all) & 0x7FF00 || (a->ZMYN1.all ^ b->ZMYN1.all) & 0x7FF00))
-      return 0;
-   /* The scroll registers' fractions, where the renderer reads them: with line scroll or vertical
-      cell scroll on an axis that is not zoomed (they add to the tables' values; alone they
-      never move a dot) */
-   if (l == TITAN_NBG0 && (b->SCRCTL & 0x7))
+   if (!moved)
    {
-      if ((b->ZMXN0.all & 0x7FF00) == 0x10000 && !(b->SCRCTL & 0x8) && ((a->SCXDN0 ^ b->SCXDN0) & 0xFF00))
+      if (l == TITAN_NBG0 && ((a->ZMXN0.all ^ b->ZMXN0.all) & 0x7FF00 || (a->ZMYN0.all ^ b->ZMYN0.all) & 0x7FF00))
          return 0;
-      if ((b->ZMYN0.all & 0x7FF00) == 0x10000 && ((a->SCYDN0 ^ b->SCYDN0) & 0xFF00))
-         return 0;
-   }
-   if (l == TITAN_NBG1 && (b->SCRCTL & 0x700))
-   {
-      if ((b->ZMXN1.all & 0x7FF00) == 0x10000 && !(b->SCRCTL & 0x800) && ((a->SCXDN1 ^ b->SCXDN1) & 0xFF00))
-         return 0;
-      if ((b->ZMYN1.all & 0x7FF00) == 0x10000 && ((a->SCYDN1 ^ b->SCYDN1) & 0xFF00))
+      if (l == TITAN_NBG1 && ((a->ZMXN1.all ^ b->ZMXN1.all) & 0x7FF00 || (a->ZMYN1.all ^ b->ZMYN1.all) & 0x7FF00))
          return 0;
    }
    /* (rows whose colour offset the compositor adds hold none of it) */
@@ -356,8 +378,8 @@ static void KeepLog(void)
    {
       int k;
       if (keep_st_drawn[l] + keep_st_kept[l])
-         fprintf(stderr, " %s kept %lu of %lu rec %lu;", nm[l], keep_st_kept[l], keep_st_drawn[l] + keep_st_kept[l],
-                 keep_st_rec[l]);
+         fprintf(stderr, " %s kept %lu (moved %lu) of %lu rec %lu;", nm[l], keep_st_kept[l], keep_st_moved[l],
+                 keep_st_drawn[l] + keep_st_kept[l], keep_st_rec[l]);
       for (k = 1; k < 12; k++)
          if (keep_st_why[l][k])
             fprintf(stderr, " %s not taken (%d) %lu;", nm[l], k, keep_st_why[l][k]);
@@ -373,10 +395,13 @@ void VidsoftKeepFrame(void)
    if (keep_mode < 0)
       KeepInit();
    memset(vidsoft_keep_bits, 0, sizeof(vidsoft_keep_bits));
+   memset(keep_part, 0, sizeof(keep_part));
+   memset(keep_moved, 0, sizeof(keep_moved));
    keep_active = 0;
    if (keep_mode == 0)
       return;
    keep_cur = ++keep_seq % KEEP_HIST;
+   memset(keep_pos[keep_cur], 0, sizeof(keep_pos[keep_cur]));
    keep_regs[keep_cur] = vidsoft_render_regs;   /* the registers the layers are drawn with */
    n = vdp2height < KEEP_LINES ? vdp2height : KEEP_LINES;
    memcpy(keep_lines[keep_cur], Vdp2Lines, sizeof(Vdp2) * n);
@@ -429,6 +454,223 @@ static INLINE u32 KeepRotTable(const Vdp2 *r)
    return (r->RPTA.all << 1) & 0x000FFF7C;
 }
 
+/* TestBothWindow() of vidsoft.c for every dot of display line j, without the sprite window:
+   1 when the window (a layer's WCTL byte) lets them all through, 0 when none, -1 otherwise. Its
+   answer changes along a line only where a window starts or ends. */
+static int KeepWindowWhole(int wctl, const Vdp2 *regs, int j)
+{
+   clipping_struct clip[2];
+   int bp[5], n = 0, k, w, whole = -2;
+   if ((wctl & 0x2a) == 0)
+      return !(wctl & 0x80);
+   if (wctl & 0x20)
+      return -1;
+   ReadWindowData(wctl, clip, (Vdp2 *)regs);
+   bp[n++] = 0;
+   for (w = 0; w < 2; w++)
+      if (wctl & (2 << (2 * w)))
+      {
+         bp[n++] = clip[w].xstart;
+         bp[n++] = clip[w].xend + 1;
+      }
+   for (k = 0; k < n; k++)
+   {
+      const int x = bp[k];
+      int t[2], pass;
+      if (x < 0 || x >= vdp2width)
+         continue;
+      for (w = 0; w < 2; w++)
+      {
+         /* TestWindow(): 3 a window that is off, else whether it lets the dot through */
+         const clipping_struct *c = &clip[w];
+         const int in_x = x >= c->xstart && x <= c->xend;
+         if (!(wctl & (2 << (2 * w))))
+            t[w] = 3;
+         else if (wctl & (1 << (2 * w)))
+            t[w] = in_x && j >= c->ystart && j <= c->yend;
+         else
+            t[w] = !((in_x && j >= c->ystart && j <= c->yend) || (c->yend > vdp2height && in_x));
+      }
+      pass = (t[1] & 2) ? t[0] & 1 : (t[0] & 2) ? t[1] & 1 : (wctl & 0x80) ? t[0] || t[1] : t[0] && t[1];
+      if (whole == -2)
+         whole = pass;
+      else if (whole != pass)
+         return -1;
+   }
+   return whole;
+}
+
+/* The rows of a layer whose registers are those of the field that drew them but for where it
+   stands (scroll) or how far it is zoomed: its picture only moved or was stretched. A row is
+   then built from the dots of the row that showed the same line of the map (q), dot i from the
+   dot idx[i] that showed the same dot of the map, and counts as kept; the dots at its ends that
+   the old row did not show are drawn (keep_span, keep_part). What a row read is what the row it
+   comes from read, plus those ends (KeepEnd). The rows are taken in an order that reads each
+   old row before it is written: the ones that take a row further down from the top, the ones
+   that take a row further up from the bottom, then the ones that stay where they are.
+   Returns 0 when nothing can be moved (the rows are drawn). */
+static int KeepMove(int layer, vdp2draw_struct *info, const struct KeepPos *P, const struct KeepPos *Q, int pi,
+                    const u32 *vchg, const u32 *cchg)
+{
+   const Vdp2 *fr = &keep_regs[keep_cur];
+   const Vdp2 *lines = keep_lines[keep_cur], *plines = keep_lines[pi];
+   const int n = KeepRows(), w = vdp2width, s0 = KeepSlot0();
+   const int par = vdp2_interlace ? vdp2_is_odd_frame : 0, jstep = vdp2_interlace ? 2 : 1;
+   const u32 prev = keep_frame - KeepBack();
+   const int wctl = info->wctl, cc_wctl = fr->WCTLD >> 8;
+   const int win = (wctl & 0x2a) != 0, cc_win = (cc_wctl & 0x2a) != 0;
+   u16 *idx = keep_idx[layer];
+   u32 *bits = vidsoft_keep_bits[layer];
+   s16 q[KEEP_LINES];
+   struct PixelData tmp[704];
+   int a = -1, b = -1, same_x = 1, way = 0, i, ip = 0, y, yp = 0, pass, moved = 0;
+
+   if (P->incx8 < 0 || Q->incx8 < 0 || P->incy8 < 0 || Q->incy8 < 0 || w > 704)
+      return 0;
+   /* the dot of the old row for each dot: the same place where that still shows the same dot of
+      the map, else the first that showed it */
+   for (i = 0; i < w; i++)
+   {
+      const int S = (P->x8 + i * P->incx8) >> 8;
+      int at = i;
+      if (((Q->x8 + i * Q->incx8) >> 8) != S)
+      {
+         while (ip < w && ((Q->x8 + ip * Q->incx8) >> 8) < S)
+            ip++;
+         at = ip < w && ((Q->x8 + ip * Q->incx8) >> 8) == S ? ip : -1;
+      }
+      if (at < 0)
+      {
+         if (a >= 0 && b < 0)
+            b = i;
+         continue;
+      }
+      if (b >= 0)
+         return 0;   /* a dot the old row lacks between dots it has */
+      if (a < 0)
+         a = i;
+      idx[i] = at;
+      if (at != i)
+      {
+         same_x = 0;
+         way |= at > i ? 1 : 2;
+      }
+   }
+   if (a < 0)
+      return 0;
+   if (b < 0)
+      b = w;
+   if ((b - a) * 2 < w)
+      return 0;   /* less than half a row to take: drawn */
+   keep_span[layer][0] = a;
+   keep_span[layer][1] = b;
+   memset(keep_ends[layer], 1, w);
+   memset(keep_ends[layer] + a, 0, b - a);
+
+   /* the old row for each row: itself where it still shows the same line of the map, else the
+      first that showed it */
+   for (y = 0; y < n; y++)
+   {
+      const int j = jstep * y + par;
+      const int T = (P->y8 + j * P->incy8) >> 8;
+      q[y] = y;
+      if (((Q->y8 + j * Q->incy8) >> 8) != T)
+      {
+         while (yp < n && ((Q->y8 + (jstep * yp + par) * Q->incy8) >> 8) < T)
+            yp++;
+         q[y] = yp < n && ((Q->y8 + (jstep * yp + par) * Q->incy8) >> 8) == T ? yp : -1;
+      }
+   }
+   for (pass = 0; pass < 3; pass++)
+      for (y = pass == 1 ? n - 1 : 0; y >= 0 && y < n; y += pass == 1 ? -1 : 1)
+      {
+         const int from = q[y], j = jstep * y + par;
+         struct KeepRow *R = &keep_row[layer][s0 + y], *F;
+         struct PixelData *dst, *src;
+         int k;
+         if (from < 0 || (pass == 0 ? from <= y : pass == 1 ? from >= y : from != y))
+            continue;
+         F = &keep_row[layer][s0 + from];
+         if (F->frame != prev || F->rot || TitanLineFrame(layer, from) != prev)
+            continue;
+         {
+            u32 d = (F->cm[0] & cchg[0]) | (F->cm[1] & cchg[1]) | (F->cm[2] & cchg[2]) | (F->cm[3] & cchg[3]);
+            for (k = 0; k < VW; k++)
+               d |= F->vm[k] & vchg[k];
+            if (d)
+               continue;
+         }
+         if (!KeepLineOk(layer, &lines[y]) || !KeepRegsSame(layer, &lines[y], &plines[from], 1))
+            continue;
+         /* a window bakes the dots' places on the screen into a row: it must let every dot of
+            both rows through, and colour calculation's must treat them alike */
+         if (win && (KeepWindowWhole(wctl, fr, j) != 1 || KeepWindowWhole(wctl, fr, jstep * from + par) != 1))
+            continue;
+         if (cc_win)
+         {
+            const int c = KeepWindowWhole(cc_wctl, fr, j);
+            if (c < 0 || c != KeepWindowWhole(cc_wctl, fr, jstep * from + par))
+               continue;
+         }
+         src = TitanGetLayerLine(layer, from);
+         if (vidsoft_keep_check)
+         {
+            if (!keep_save[layer])
+               keep_save[layer] = (struct PixelData *)malloc(sizeof(struct PixelData) * 704 * KEEP_LINES);
+            dst = keep_save[layer] + y * 704;
+            keep_save_prio[layer][y] = TitanLineMaxPriority(layer, from);
+         }
+         else
+            dst = TitanGetLayerLine(layer, y);
+         if (dst != src && same_x)
+            memcpy(dst + a, src + a, sizeof(struct PixelData) * (b - a));
+         else if (dst != src)
+            for (i = a; i < b; i++)
+               dst[i] = src[idx[i]];
+         else if (!same_x)
+         {
+            /* in its own row: towards the dots not yet written, or by way of a copy */
+            if (way == 1)
+               for (i = a; i < b; i++)
+                  dst[i] = dst[idx[i]];
+            else if (way == 2)
+               for (i = b - 1; i >= a; i--)
+                  dst[i] = dst[idx[i]];
+            else
+            {
+               memcpy(tmp, src, sizeof(struct PixelData) * w);
+               for (i = a; i < b; i++)
+                  dst[i] = tmp[idx[i]];
+            }
+         }
+         if (!vidsoft_keep_check)
+         {
+            /* the ends start empty: the dots drawn there are the only ones written */
+            memset(dst, 0, sizeof(struct PixelData) * a);
+            memset(dst + b, 0, sizeof(struct PixelData) * (w - b));
+            if (from != y)
+               TitanSetLineMaxPriority(layer, y, TitanLineMaxPriority(layer, from));
+            TitanKeepLayerLine(layer, y);
+         }
+         if (from != y)
+         {
+            memcpy(R->vm, F->vm, sizeof(R->vm));
+            memcpy(R->cm, F->cm, sizeof(R->cm));
+            R->rot = 0;
+         }
+         R->miss = 0;
+         bits[y >> 5] |= 1u << (y & 31);
+         keep_moved[layer][y >> 5] |= 1u << (y & 31);
+         if (a > 0 || b < w)
+            keep_part[layer][y >> 5] |= 1u << (y & 31);
+         moved++;
+      }
+   if (moved)
+      keep_layer_idle[layer] = 0;
+   keep_st_moved[layer] += moved;
+   return moved;
+}
+
 static void KeepBegin(int layer, vdp2draw_struct *info)
 {
    const int back = KeepBack(), pi = (keep_seq - back) % KEEP_HIST;
@@ -437,9 +679,11 @@ static void KeepBegin(int layer, vdp2draw_struct *info)
    const int n = KeepRows(), w = vdp2width, s0 = KeepSlot0();
    const u32 prev = keep_frame - back;
    u32 *bits = vidsoft_keep_bits[layer];
+   struct KeepPos *pos = &keep_pos[keep_cur][layer];
    u32 vchg[VW], cchg[4];
-   int y, wctl, cells, k;
+   int y, wctl, cells, k, move = 0;
 
+   pos->frame = 0;
    keep_layer_began[layer] = 0;
    if (!keep_active || TitanFrame() != keep_frame || (layer == TITAN_NBG0 && (fr->BGON & 0x20)))
    {
@@ -467,15 +711,41 @@ static void KeepBegin(int layer, vdp2draw_struct *info)
       }
    keep_layer_ok[layer] = 1;
    keep_layer_idle[layer]++;
+   pos->frame = keep_frame;
+   {
+      /* (a map as wide as Vdp2DrawScroll's fast path wants, which draws a moved row's ends) */
+      const int xmask = info->mapwh * info->planew * 512 - 1;
+      pos->ok = (layer == TITAN_NBG0 || layer == TITAN_NBG1) && !info->islinescroll && !info->isverticalscroll &&
+                info->mosaicymask == 1 && !info->islinewindow && !info->isbitmap && (xmask & (xmask + 1)) == 0;
+   }
+   pos->x8 = (info->x << 8) + info->xfrac;
+   pos->y8 = (info->y << 8) + info->yfrac;
+   pos->incx8 = (int)(info->coordincx * 256.0f);
+   pos->incy8 = (int)(info->coordincy * 256.0f);
+   /* (a zoomed layer: its scroll registers' fractions move it by parts of a dot) */
+   if (pos->incx8 == 256 && pos->incy8 == 256)
+      pos->ok = 0;
 
    if (keep_seq < (u32)back + 1 || keep_hframe[pi] != prev || keep_hpar[pi] != keep_hpar[keep_cur] ||
-       keep_glob[keep_cur] != keep_glob[pi] || !KeepRegsSame(layer, fr, pfr))
+       keep_glob[keep_cur] != keep_glob[pi])
       return;
+   if (!KeepRegsSame(layer, fr, pfr, 0))
+   {
+      const struct KeepPos *old = &keep_pos[pi][layer];
+      if (!pos->ok || !old->ok || old->frame != prev || !KeepRegsSame(layer, fr, pfr, 1))
+         return;
+      move = 1;
+   }
    /* written since the field that drew the rows */
    for (k = 0; k < VW; k++)
       vchg[k] = keep_vchg[keep_cur][k] | (back == 2 ? keep_vchg[(keep_seq - 1) % KEEP_HIST][k] : 0);
    for (k = 0; k < 4; k++)
       cchg[k] = keep_cchg[keep_cur][k] | (back == 2 ? keep_cchg[(keep_seq - 1) % KEEP_HIST][k] : 0);
+   if (move)
+   {
+      KeepMove(layer, info, pos, &keep_pos[pi][layer], pi, vchg, cchg);
+      return;
+   }
    cells = (layer == TITAN_NBG0 || layer == TITAN_NBG1) && (fr->SCRCTL & 0x101);
    for (y = 0; y < n; y++)
    {
@@ -491,7 +761,7 @@ static void KeepBegin(int layer, vdp2draw_struct *info)
          if (d)
             continue;
       }
-      if (!KeepLineOk(layer, &lines[y]) || !KeepRegsSame(layer, &lines[y], &plines[y]))
+      if (!KeepLineOk(layer, &lines[y]) || !KeepRegsSame(layer, &lines[y], &plines[y], 0))
          continue;
       if (cells && (keep_cells[keep_cur][y][0] != keep_cells[pi][y][0] ||
                     keep_cells[keep_cur][y][1] != keep_cells[pi][y][1]))
@@ -539,7 +809,7 @@ static INLINE void KeepMarkC(u32 *cm, int colormode, u32 idx)
    Vdp2MapCalcXY() finds it, the row of it that Vdp2FetchPixelCN() reads and
    the palette entries of that row's dots */
 static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, const struct VidsoftKeepLine *L,
-                         const Vdp2 *regs, u8 *ram, u32 *vm, u32 *cm)
+                         const Vdp2 *regs, u8 *ram, u32 *vm, u32 *cm, int from, int to)
 {
    const int colormode = Vdp2Internal.ColorMode;
    const int cn = info->colornumber;
@@ -557,7 +827,13 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
    int flipfunction = 0;
    (void)layer;
 
-   if (zoomed)
+   if (from <= to)
+   {
+      /* these dots of the map alone (a moved row's new ends) */
+      xs = from;
+      xe = to;
+   }
+   else if (zoomed)
    {
       xs = info->x - 1;
       xe = (int)(info->x + (vdp2width - 1) * L->zoom) + 1;
@@ -792,19 +1068,44 @@ static void KeepEnd(int layer, vdp2draw_struct *info, u8 *ram)
       {
          keep_st_kept[layer]++;
          nkept++;
+         /* a moved row: the dots it took (the others were drawn) */
+         const int mv = (keep_moved[layer][y >> 5] >> (y & 31)) & 1;
+         const int x0 = mv ? keep_span[layer][0] : 0, x1 = mv ? keep_span[layer][1] : w;
          if (vidsoft_keep_check)
          {
             const struct PixelData *now = TitanGetLayerLine(layer, y);
-            if (memcmp(now, keep_save[layer] + y * 704, sizeof(struct PixelData) * w) ||
+            if (memcmp(now + x0, keep_save[layer] + y * 704 + x0, sizeof(struct PixelData) * (x1 - x0)) ||
                 TitanLineMaxPriority(layer, y) != keep_save_prio[layer][y])
             {
-               int x = 0;
-               while (x < w && !memcmp(now + x, keep_save[layer] + y * 704 + x, sizeof(struct PixelData)))
+               int x = x0;
+               while (x < x1 && !memcmp(now + x, keep_save[layer] + y * 704 + x, sizeof(struct PixelData)))
                   x++;
                keep_st_miss++;
-               fprintf(stderr, "lnkeep MISS: field %u layer %d row %d (first differing x %d, prio %d/%d) (%lu misses)\n",
-                       keep_frame, layer, y, x, TitanLineMaxPriority(layer, y), keep_save_prio[layer][y], keep_st_miss);
+               fprintf(stderr, "lnkeep MISS: field %u layer %d row %d%s (first differing x %d, prio %d/%d) (%lu misses)\n",
+                       keep_frame, layer, y, mv ? " (moved)" : "", x, TitanLineMaxPriority(layer, y),
+                       keep_save_prio[layer][y], keep_st_miss);
             }
+         }
+         if (x0 > 0 || x1 < w)
+         {
+            /* what its drawn ends read, with a dot more on each side as a drawn row's has */
+            const struct KeepPos *P = &keep_pos[keep_cur][layer];
+            struct VidsoftKeepLine L = vidsoft_keep_line[layer][y];
+            u32 planetbl[16];
+            int i;
+            for (i = 0; i < info->mapwh * info->mapwh; i++)
+            {
+               info->PlaneAddr(info, i, (Vdp2 *)&lines[y]);
+               planetbl[i] = info->addr;
+            }
+            L.lsx = 0;
+            L.zoom = 0;   /* (dot by dot) */
+            if (x0 > 0)
+               KeepWalkLine(layer, info, planetbl, &L, fr, ram, R->vm, R->cm, (P->x8 >> 8) - 1,
+                            ((P->x8 + (x0 - 1) * P->incx8) >> 8) + 1);
+            if (x1 < w)
+               KeepWalkLine(layer, info, planetbl, &L, fr, ram, R->vm, R->cm, ((P->x8 + x1 * P->incx8) >> 8) - 1,
+                            ((P->x8 + (w - 1) * P->incx8) >> 8) + 1);
          }
          R->frame = keep_frame;
          continue;
@@ -838,7 +1139,7 @@ static void KeepEnd(int layer, vdp2draw_struct *info, u8 *ram)
          if (info->isbitmap)
             KeepWalkBitmapLine(info, &vidsoft_keep_line[layer][y], ram, R->vm, R->cm);
          else
-         KeepWalkLine(layer, info, planetbl, &vidsoft_keep_line[layer][y], fr, ram, R->vm, R->cm);
+         KeepWalkLine(layer, info, planetbl, &vidsoft_keep_line[layer][y], fr, ram, R->vm, R->cm, 0, -1);
          R->rot = 0;
          R->frame = keep_frame;
          keep_st_rec[layer]++;
@@ -849,12 +1150,14 @@ static void KeepEnd(int layer, vdp2draw_struct *info, u8 *ram)
       KeepRbg0Acc(nkept, nrec);
 }
 
-int VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx)
+const u8 vidsoft_keep_draw[1] = { 1 };
+
+const u8 *VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx)
 {
    const int layer = info->titan_which_layer;
    struct VidsoftKeepLine *L;
    if (layer > TITAN_RBG0)
-      return 0;
+      return vidsoft_keep_draw;
    if (__atomic_load_n(&keep_layer_frame[layer], __ATOMIC_ACQUIRE) != keep_frame)
    {
       KeepLock(layer);
@@ -869,7 +1172,9 @@ int VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx)
    L->y = y;
    L->lsx = lsx;
    L->zoom = info->coordincx;
-   return !vidsoft_keep_check && (vidsoft_keep_bits[layer][(row >> 5) & 7] >> (row & 31) & 1);
+   if (vidsoft_keep_check || !(vidsoft_keep_bits[layer][(row >> 5) & 7] >> (row & 31) & 1))
+      return vidsoft_keep_draw;
+   return (keep_part[layer][(row >> 5) & 7] >> (row & 31) & 1) ? keep_ends[layer] : NULL;
 }
 
 void VidsoftKeepDrawn(vdp2draw_struct *info, u8 *ram)
@@ -978,7 +1283,7 @@ static void KeepBeginRot(vdp2draw_struct *info)
    if (vidsoft_keep_check && !keep_save[layer])
       keep_save[layer] = (struct PixelData *)malloc(sizeof(struct PixelData) * 704 * KEEP_LINES);
    rot_same = keep_seq >= 2 && keep_hframe[pi] == keep_frame - 1 && keep_hpar[pi] == keep_hpar[keep_cur] &&
-              keep_glob[keep_cur] == keep_glob[pi] && KeepRegsSame(layer, fr, pfr);
+              keep_glob[keep_cur] == keep_glob[pi] && KeepRegsSame(layer, fr, pfr, 0);
    for (k = 0; k < VW; k++)
       rot_vchg[k] = keep_vchg[keep_cur][k];
    for (k = 0; k < 4; k++)
@@ -1114,7 +1419,7 @@ int VidsoftKeepRot(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, scr
    }
    {
       const int pi = (keep_seq - 1) % KEEP_HIST;
-      if (!KeepLineOk(layer, &keep_lines[keep_cur][j]) || !KeepRegsSame(layer, &keep_lines[keep_cur][j], &keep_lines[pi][j]))
+      if (!KeepLineOk(layer, &keep_lines[keep_cur][j]) || !KeepRegsSame(layer, &keep_lines[keep_cur][j], &keep_lines[pi][j], 0))
          return 0;
    }
    /* bands are runs of 16 rows: two can share a word */

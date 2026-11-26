@@ -41,9 +41,13 @@ typedef struct
 void VidsoftKeepFrame(void);
 void VidsoftKeepFrameEnd(void);
 /* From Vdp2DrawScroll, for each line it would draw into Titan row `row`
-   (y = its final y, lsx = its line scroll x): 1 = the row was kept, don't
-   draw it. The first call for a layer in a field decides its rows. */
-int VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx);
+   (y = its final y, lsx = its line scroll x): NULL = the row was kept, don't
+   draw it; vidsoft_keep_draw = draw it; else the row was kept but for its
+   ends, and this is the table of the dots to draw (1) and to leave (0), which
+   is not to be claimed again. The first call for a layer in a field decides
+   its rows. */
+extern const u8 vidsoft_keep_draw[1];
+const u8 *VidsoftKeepRow(vdp2draw_struct *info, int row, int y, int lsx);
 /* At the end of Vdp2DrawScroll (ram = the VDP2 RAM it drew from): note what
    the drawn rows read */
 void VidsoftKeepDrawn(vdp2draw_struct *info, u8 *ram);
