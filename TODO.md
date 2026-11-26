@@ -14,6 +14,11 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    rewrites (invalidate_blocks and verify_code's compares, a quarter of the main thread); with the
    chip throttled at 70 C the frame is missed and the sound runs dry. The rewrite handling first,
    then a PGO profile that includes this state (the bench's run never reaches the hangar).
+   On the TV it is worse: the same view stalls about twice as often over HDMI (1080p, the
+   bezel overlay and a shader: the GPU at its top clock most of the time, sharing the RAM and
+   the heat with the emulator) as on the panel (Bap, 2026-11-27); RikuGame's side, parked: a
+   cheaper HDMI picture (the bezel drawn once, or on a display plane; 720p for heavy systems).
+   Parked until the second review's results are in (Bap).
 3. **Marvel vs. SF in play** (NOTES.md, Speed: in play, 2026-11-23). Marvel's
    sound runs exact on the main thread (3.5 ms a frame): it raises main CPU interrupts from the
    sound side continually, which turn the pipeline off. The fix: a pipeline that keeps the 68K
