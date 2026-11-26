@@ -74,7 +74,7 @@ void Cs2ReadDirectory(void) {
   }
   else if (rdfilternum < 0x24)
   {
-     if (Cs2ReadFileSystem(Cs2Area->filter + rdfilternum, ((Cs2Area->reg.CR3 & 0xFF) << 8) | Cs2Area->reg.CR4, 1) != 0)
+     if (Cs2ReadFileSystem(Cs2Area->filter + rdfilternum, ((Cs2Area->reg.CR3 & 0xFF) << 16) | Cs2Area->reg.CR4, 1) != 0)
      {
         CDLOG("cs2\t: ReadFileSystem failed\n");
         doCDReport(CDB_STAT_REJECT);
@@ -93,11 +93,15 @@ void Cs2ReadDirectory(void) {
  * CD Block command <a href="http://wiki.yabause.org/index.php5?title=CDCommands#Get_File_System_Scope.280x72.29">Get File System Scope</a>
  */
 void Cs2GetFileSystemScope(void) {
-  // may need to fix this
+  /* The files in the scope (at most 254, '.' and '..' left out), whether more follow (CR3's high
+     byte 0 then), and the first one's number, as Mednafen answers. numfiles counts the entries
+     read in, past MAX_FILES when the directory has more. */
+  const u32 n = Cs2Area->numfiles > MAX_FILES ? MAX_FILES : Cs2Area->numfiles;
+  const u32 offs = Cs2Area->curdirfidoffset + 2;
   Cs2Area->reg.CR1 = Cs2Area->status << 8;
-  Cs2Area->reg.CR2 = (u16)(Cs2Area->numfiles - 2);
-  Cs2Area->reg.CR3 = 0x0100;
-  Cs2Area->reg.CR4 = 0x0002;
+  Cs2Area->reg.CR2 = (u16)(n > 2 ? n - 2 : 0);
+  Cs2Area->reg.CR3 = (Cs2Area->numfiles > MAX_FILES ? 0 : 0x0100) | ((offs >> 16) & 0xFF);
+  Cs2Area->reg.CR4 = (u16)offs;
 
   Cs2Area->reg.HIRQ |= CDB_HIRQ_CMOK | CDB_HIRQ_EFLS;
 }
@@ -472,11 +476,16 @@ int Cs2ReadFileSystem(filter_struct * curfilter, u32 fid, int isoffset)
          }
          else
          {
-            Cs2Area->numfiles = i;
+            /* entry i was the directory's last: i + 1 entries in all, '.' and '..' included */
+            Cs2Area->numfiles = i + 1;
             break;
          }
       }
    }
+
+   /* every slot filled and the directory goes on */
+   if (i == MAX_FILES)
+      Cs2Area->numfiles = MAX_FILES + 1;
 
    // Free the remaining sector
    rfspartition->size -= rfspartition->block[rfspartition->numblocks - 1]->size;
