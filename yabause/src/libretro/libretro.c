@@ -1240,7 +1240,9 @@ static void check_variables(void)
                                       strcmp(var.value, "disabled") == 0);
 
 #ifdef SH2_DYNAREC
-   deciline_mode = 0;   /* the hidden SH2 Time Slice's default, a scanline */
+   /* A scanline for the recompiler; the interpreter (YAB_SH2_INTERP=1, debugging only) needs
+    * tenth-line slices, without which most games stay black */
+   deciline_mode = !sh2_use_dynarec;
 #else
    var.key = "yabanjin_sh2_timeslice";
    var.value = NULL;
