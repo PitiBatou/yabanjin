@@ -4,15 +4,17 @@ One line per item; the findings and numbers behind each are in [NOTES.md](NOTES.
 section. The workspace's `saturn/RECORDS.md` and `saturn/TEST-GAMES.md` keep the longer story; the bench and the
 test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
-## Next, in order (toward 0.5.0, then the card)
+## Next, in order
 
-1. **0.5.0's branches:** the card runs 62bdc053 (fc4caa75's code: no compositing during the VBlank,
-   which is opt-in since). After Bap's play, `dev` and `main` fast-forward to `experimental`, tagged
-   `v0.5.0`, with a card core built from the tagged commit (the same pictures as 62bdc053's).
-2. **The card upgrade (RikuGame's side, its Roadmap 9):** core, Saturn shelf, diatom and TortOS; the rename's stored settings
-   (frameskip, Deinterlacing, the button map) and `systems.cfg`'s row, with TortOS 5eb45c6 and diatom
-   945bb83.
-3. **Burning Rangers and Marvel vs. SF in play** (NOTES.md, Speed: in play, 2026-11-23). Marvel's
+1. **The second review** (below): item 1, the shortcuts switched off, running on 0.5.1 since
+   2026-11-26.
+2. **Burning Rangers' back view in the hangar** (Bap's slot 1 state, 2026-11-26; NOTES.md, Speed):
+   turned to the back of the hangar the camera costs about 35 % more than the other way (18.0 against
+   13.3 ms a frame at 1.104 GHz, 0.5.0 and 0.5.1 alike), half of it the handling of the code the game
+   rewrites (invalidate_blocks and verify_code's compares, a quarter of the main thread); with the
+   chip throttled at 70 C the frame is missed and the sound runs dry. The rewrite handling first,
+   then a PGO profile that includes this state (the bench's run never reaches the hangar).
+3. **Marvel vs. SF in play** (NOTES.md, Speed: in play, 2026-11-23). Marvel's
    sound runs exact on the main thread (3.5 ms a frame): it raises main CPU interrupts from the
    sound side continually, which turn the pipeline off. The fix: a pipeline that keeps the 68K
    and the timers exact on the emulation thread and moves only the sample synthesis to the thread,
@@ -21,13 +23,21 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    per-sample work for 32 slots of which 3 sound (1.5 ms after the silent-slot skip) are what is
    left; the split's stepping on both sides would gain little (NOTES.md). The 68K's poll loop is
    now skipped (0c4cb6db, 1 ms a frame), and a block the recompiler threw away every other frame is
-   compiled once (0eb31326): Marvel's scene from Bap's state at 59.9 fps (NOTES.md, Speed). Left there: the per-sample work, 1.5 ms. Burning
-   Rangers from Bap's exit state keeps the pipeline and plays at 60 fps; its session dropped audio
-   late, likely the pipeline turned off then: a session with YAB_M68K_THREAD_LOG=1 says.
+   compiled once (0eb31326): Marvel's scene from Bap's state at 59.9 fps (NOTES.md, Speed). Left there: the per-sample work, 1.5 ms.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
+5. **ST-V:** the merge, after Bap's test (Play, open).
 
 ## Games, open
 
+- **Left open by the review** (NOTES.md, Done, the review): VDP2 colour calculation left on at ratio 0
+  (Steamgear Mash, The Lost World, Saturn Bomberman's sprites a step off), colour RAM mode 1 in high
+  resolution, extended colour calculation, Soukyuu Gurentai +1.6 % with the colour offset after
+  colour calculation (cause not established); VDP1 end codes on texels a shrink skips, a 64- or
+  128-colour dot of 0 with a colour bank of 0 (written on the chip), the filling dots of slanted
+  Gouraud lines, mode 5 (the references differ); SCSP KYONEX taken a line at a time (the chip: the
+  next sample), key off's envelope step, slots 26-31 a sample late, SBCTL on an ended waveform,
+  noise with SDIR, addresses past 512 KB, FM beside a reverse loop; the SCU DSP's differences left
+  by choice (its commit lists them); the 68000's address errors.
 - **Theme Park:** its intro movie cut short (Mednafen plays it; Mednafen emulates the SH-2 cache for
   it).
 - **refcheck's flags to look at:** Gex (Mednafen reads two files near frame 4100, the run none) and
@@ -70,6 +80,10 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 
 ## Speed, open
 
+- Moved rows on every NBG (`vdp2-zoom-frac-all`, cd19ba5e, on the zoom fix): the same reuse for
+  unzoomed NBG0 and NBG1 and for NBG2 and NBG3. On the device -1.5 % at best (Dino Island), Marvel
+  vs. SF +0.3 %: the copy runs on one thread before the band workers draw. Parked; worth another
+  look if the copy moves to the workers.
 - **The NTSC look's cost (RikuGame's side, diatom's `src/rikugame_ntsc.c`):** blargg's filter runs
   on the emulation thread inside the frame, about 33 instructions an output pixel: 4.7 M a 320x224
   Saturn frame, 5.6 M at 352x240; 704x480 would take 17.7 M, so the hi-res modes stay unfiltered.
@@ -137,13 +151,12 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   Mednafen runs ST-V games with its full SH-2 cache model and a VDP1 slowdown: Yabanjin has no cache
   model, so a game that leans on the cache shows it first. RikuGame's side: a shelf or a place under
   Arcade, names, coin, Test and Service buttons, the EEPROM as the save.
-- The SH-2 check's history by kind, after the VDP2 batch 2 is in (Bap, 2026-11-25): the 56 commits
-  after v0.5.0 (Fable's 20 fixes, its test tree, the comment rewrite) as five commits: delay slots,
-  registers and constants, register jumps with cycle counts and block links, the SH-2 itself,
-  the stress modes; each fix's message kept as a paragraph, the last tree the same as now, each
-  commit built and passing sh2fuzz's hand sets; the later commits replayed and the open branches
-  moved onto bfb263df's new equivalent (the design notes artifact, Part 4).
-- A version of its own (it reports Yabadabadoo's "0.4 (Yabause 0.9.15)"; Bap's call).
+  Built on branch `stv` (the table as Mednafen compiles it with the head CRC for sets that share a
+  first file name, the cabinet's controls, the EEPROM's lines, vertical cabinets turned): on the
+  ARC-S Baku Baku, Critter Crusher, Find Love, Radiant Silvergun, Shienryu and Die Hard Arcade run.
+  Before the merge: Bap's test (TortOS needs a shelf row with its own button map: without it the
+  ARC-S's C and Z are Test and Service), smpc.c back to CRLF, Critter Crusher's hammer, the EEPROM
+  kept as the save, Groove on Fight's static against Mednafen.
 - A Windows `.dll` (MinGW-w64) for Bap to test.
 - Core options (parked, Bap): SH2 Time Slice changes nothing with the recompiler (hide it where
   `SH2_DYNAREC` is, as SH2 Core); Number of Threads' 8, 16 and 32 act as one (5 priority threads,
@@ -151,7 +164,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   build (the tablet's is `android` 88d72811, before the rename, with the Sound DSP option).
 - The rest of the prune: debug switches and `#if 0` blocks in the built files; the bundled libraries'
   unused parts.
-- The shelf for real: a plastron package, the Saturn row in TortOS's `systems.cfg`, credits.
 - Offer upstream what applies to elderica's branch.
 - The x86-64 recompiler (branch `x64`, parked).
 - Games outside the test set, from Mednafen's, Ymir's and YabaSanshiro's notes (NOTES.md, Bigger
@@ -163,7 +175,9 @@ The first review checked each chip alone; these look at what lies between them. 
 1. **Shortcuts switched off:** the 98 games with each speed shortcut off in turn (`YAB_LNKEEP`,
    `YAB_EXACTSKIP`, `YAB_SPRREUSE`, `YAB_VDP1_LAZY`, the SH-2's and the 68000's idle skipping, the
    sound thread) against the default; any picture or sound difference is a shortcut changing what
-   a game does (the scroll fractions' cost was one). About 35 minutes under QEMU a switch.
+   a game does (the scroll fractions' cost was one). About 35 minutes under QEMU a switch. Run on
+   0.5.1 with quad reuse, both DSP recompilers and the video threads as well; pictures dot for dot,
+   sound by handover's hash of each second (the workspace's `soundcmp.py`).
 2. **Timing sensitivity:** the 98 games with the two SH-2s taking turns at every cycle check
    (`YAB_DRC_TINY`) and on the interpreter; a game whose pictures move depends on timing between
    chips, and gets compared with Mednafen frame by frame at that scene.
@@ -179,29 +193,15 @@ The first review checked each chip alone; these look at what lies between them. 
 5. **Where the references disagree:** a real Saturn booting a test disc made from the open
    questions (the review's list), or MiSTer's RTL under Verilator as a fourth opinion.
 
-## At the end of the review (Bap, 2026-11-25)
-
-- **The write-up of the code audit**, once every component is checked (the SH-2 and its recompiler,
-  VDP2, the 68000, the SCU DSP, the SCSP's voices, VDP1):
-  - every bug and change the audit found, component by component, each with what was wrong, the fix
-    and its cost on the ARC-S;
-  - the method and the sources: the differential harnesses (sh2fuzz, vdp2fuzz, vdp1fuzz, scspmdfn,
-    the DSP fuzzers, m68ktest), Mednafen and Ymir as references, the manuals (Renesas' SH-1/SH-2
-    software manual, Hitachi's SH7604 hardware manual, Sega's VDP1, VDP2, SCU and SCSP manuals and
-    technical bulletins), MiSTer's RTL as the tie-breaker, Tom Harte's 68000 single-step tests, the
-    98-game bench and the device timing under the cost rule; the order of authority used, and the
-    cases left unconfirmed;
-  - how much of the original code was changed, counted on the files left after the prune only (lines
-    changed against lines kept, per component);
-  - what the fixes mean in play, with games: Virtua Fighter 2's and Fighting Vipers' geometry, Astra
-    Superstars' backgrounds, Die Hard Trilogy's lines, Ultraman's title, Sonic R's far sea, noise
-    percussion, FM instruments, and the rest;
-  - the whole before and after: the CD block on Mednafen's drive model, the sound model (the
-    per-sample SCSP, its DSP), the band renderer, the SCU and SCSP DSP recompilers, PGO and the A55
-    build, speed from the card's first core to the last.
-
 ## Done
 
+- **2026-11-25/26: 0.5.1, the review** (NOTES.md, Done). Six chips against Mednafen and Ymir: 56
+  fixes in 14 commits by kind (the SH-2 20, VDP2 18, VDP1 7, the SCSP 9, the 68000 and the SCU DSP
+  one each), with the recompiler's stress modes; the colour offset after colour calculation, VDP1's
+  texture steps and the zoomed scroll fractions reworked to cost nothing (Daytona CCE -12.3 %,
+  Virtua Fighter 2 -3.4 %, Fighting Vipers -3.7 %); the build tuned for the A55. The SH-2 check's
+  history rewritten by kind (the design notes artifact, Part 4); the write-up of the whole review is
+  its Part 5. Before it, 0.5.0 tagged and on the card with RikuGame's Saturn shelf (arcs-2026-11-25).
 - **2026-11-24 (day):** Burning Rangers' hangar at the game's speed: the VDP1 timing model reads
   coordinates as the chip does (523dda8a; the hangar 17.35 -> 13.05 ms a frame at 1.104 GHz), its
   self-modifying code invalidates block by block (ad82ce92; 12.99 -> 11.78), the timing journal's

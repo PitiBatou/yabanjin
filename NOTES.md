@@ -161,6 +161,19 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
 
 ## Speed
 
+- **Burning Rangers' back view in the hangar (Bap's slot 1 state, 2026-11-26):** frames late and the
+  sound dry where the camera looks at the back of the hangar (the limit graph over its window), back
+  to normal when R turns it, slow again with L. On the ARC-S at 1.104 GHz, the state with R at frame
+  600 and L at 1,200: 13.3 ms a frame after R, 18.0 after L on 0.5.0, 13.4 and 18.6 on 0.5.1. The
+  main thread's samples in both views: the code the game rewrites (invalidate_blocks, verify_code's
+  compares in libc, get_addr) 3.2 ms after R and 5.4 ms after L, the recompiled code itself 1.3 ms
+  more, VDP1 timing and the rest the remainder; the main thread barely waits on the render threads,
+  so not the HUD's compositing. 0.5.1 against 0.5.0 over 1,200 frames of that view, three rounds:
+  PGO cores 15.81 -> 16.05 ms (+1.5 %); plain aligned builds by group 17.07 -> 17.30 with the SH-2
+  fixes and the A55 tuning, the other groups within the spread (+-0.15 ms). At 1.8 GHz the view takes
+  12.8-14.5 ms; the chip reaches 66-71 C in minutes there and the kernel lowers the clock from 70 C
+  (1.4 GHz: 15.3 ms on 0.5.0, 15.6 on 0.5.1), where the frame no longer fits. The ARC-S has no
+  thermal paste or heat sink to improve (Bap).
 - **Timing on the ARC-S, what moves it (2026-11-25):**
   - **Single runs drift.** Runs of one core made minutes apart differ by up to 0.15 ms a frame in
     X-Men vs. SF (two builds of the same source: 11.64 and 11.80 ms, frames 600-2700). Cores are
@@ -507,6 +520,34 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   without. Where Mednafen and Ymir disagree, the manuals or MiSTer's RTL decide; three groups, none
   used by a known game. Tiny slices change 7 games' pictures (CPU interleaving), with no register
   fault behind it.
+- **The review, VDP2, VDP1, the SCSP's voices, the 68000 and the SCU DSP (2026-11-25/26, 0.5.1):**
+  each chip against Mednafen 1.32.1 and Ymir through a harness of its own in `workbench/saturn`
+  (vdp2fuzz: whole fields, 1,090 states captured from the bench's games and generated classes;
+  vdp1fuzz: command lists, 582 captured from 35 games; scspmdfn: the 32 slots sample by sample;
+  scudspmdfn and scudspfuzz; m68ktest: the SingleStepTests 680x0 set), where the two agree Yabanjin
+  matching them, where they differ the manuals and MiSTer's RTL deciding. Each fix on its own branch
+  with its evidence, the 98 games under QEMU changing only where it said, x86 instruction counts,
+  then the ARC-S's timing; merged as nine commits by kind. VDP2, 18 fixes: NTSC's 224 and 240 lines
+  (Die Hard Trilogy no longer 256), RAMCTL read back, NBG2 and NBG3 a cell late by a rule (Fighters
+  Megamix's menus), the back screen at a new size, line scroll by entry (Astra Superstars), rotation
+  in ten bits of fraction and its screen-over modes (Sonic R's far sea), scroll fractions in 1/256
+  dot (Ultraman's title), shadows that halve, 2,048-colour transparency, the second screen's ratios,
+  blends in 32nds, the colour offset after colour calculation (Panzer Dragoon II's title), and the
+  fractions on zoomed NBG0 and NBG1 with moved rows copied from the last field (Virtua Fighter 2
+  -3.4 %, Fighting Vipers -3.7 %); captured states differing from both references 269 -> 125 of
+  1,090. VDP1, 7: the list's links and wrap, zoom points axis by axis, 64- and 128-colour dots by
+  the byte, Gouraud modes 6 and 7, lines and quad sides stepped where their middle passes, Gouraud
+  in whole steps, texture steps as the chip's; captured lists drawn exactly 285 -> 448 of 548. The
+  SCSP, 9: loops by the chip's two steps, the noise generator stepping for every slot, LPSLNK, noise
+  without loop, the slot monitor, the sound stack five slots on, the key-on sample, silence at 0x3C0,
+  FM's second sample by the next slot's fraction. The 68000: Musashi's BCD, division flags and Bcc
+  0xFF (single-step failures 14,840 -> 3,739, 3,736 of them the test set's own ASR cases). The SCU
+  DSP: NZS, the ALU's high word, MVI to PL, counter widths. On the ARC-S the release against the
+  candidate before the three reworked fixes +0.33 %; the colour offset Daytona CCE -12.3 %, Burning
+  Rangers -3.7 %, Soukyuu Gurentai +1.6 % (not explained); texture steps within 0.5 %. Bap's play
+  (2026-11-26, HDMI): pictures right (Panzer Dragoon II's title, Die Hard's height, the 3D models),
+  Burning Rangers slower in one view of the hangar (Speed). The write-up: the design notes artifact,
+  Part 5.
 - **Virtua Fighter 2 and Fighting Vipers different from one launch to the next** (fixed
   2026-11-24, 0966078e). Under QEMU every run of either game gave other pictures from about frame
   1,900 on: a few hundred pixels of the fighters' polygons (VF2) or of the arena's fence posts
