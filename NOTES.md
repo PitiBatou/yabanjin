@@ -520,6 +520,18 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   without. Where Mednafen and Ymir disagree, the manuals or MiSTer's RTL decide; three groups, none
   used by a known game. Tiny slices change 7 games' pictures (CPU interleaving), with no register
   fault behind it.
+- **ST-V (2026-11-25/26, merged after 0.5.1):** the port by Mednafen 1.32.1's pieces (its table, the
+  cartridge space, the I/O board, the EEPROM's lines, the 68000's ST-V sound map): a zip is looked up
+  by its files' names and sizes, and where several sets share a first file's name by the CRC-32 of
+  its first 0x80 bytes (the table generated from Mednafen's compiled entries, 477 ROM lines); the
+  cabinet's switches on the Saturn pad's buttons, the coin on Select, Test and Service on L3 and R3;
+  vertical cabinets turned a quarter left (SET_ROTATION 1), as Mednafen shows them. Bap's test on
+  the ARC-S and in RetroArch found two faults, fixed: with a Saturn BIOS in the system folder the
+  BIOS chosen by region replaced the cabinet's, and no game started; and in RetroArch, which gives
+  button masks, the ST-V path never reset the cached mask, so no button was ever seen. On the
+  ARC-S: Baku Baku 6.7 ms a frame, Critter Crusher 7.0, Find Love 6.5, Radiant Silvergun 5.8,
+  Shienryu 7.6, Guardian Force 6.6 (the clock free); Die Hard Arcade 13 ms at 1.104 GHz (its
+  high-resolution rotation layer).
 - **The review, VDP2, VDP1, the SCSP's voices, the 68000 and the SCU DSP (2026-11-25/26, 0.5.1):**
   each chip against Mednafen 1.32.1 and Ymir through a harness of its own in `workbench/saturn`
   (vdp2fuzz: whole fields, 1,090 states captured from the bench's games and generated classes;

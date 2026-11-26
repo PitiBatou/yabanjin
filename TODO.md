@@ -25,7 +25,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
    now skipped (0c4cb6db, 1 ms a frame), and a block the recompiler threw away every other frame is
    compiled once (0eb31326): Marvel's scene from Bap's state at 59.9 fps (NOTES.md, Speed). Left there: the per-sample work, 1.5 ms.
 4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md)).
-5. **ST-V:** the merge, after Bap's test (Play, open).
 
 ## Games, open
 
@@ -124,39 +123,14 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   unpaced runs (the bench's usual, as fast forward runs them), pictures compared; Duke Nukem 3D and
   Quake first, whose device pictures differ from QEMU's. By the code nothing in the emulation follows
   host time but the SMPC's clock (discs read synchronously, every frame emulated in full).
-- ST-V, Sega's arcade Saturn (Bap, 2026-11-25; after the review's merges). Model: Mednafen 1.32.1
-  (GPL-2.0-or-later, ported with credit). The sets: `~/Developer/saturn/stv`, 51 MAME-format zips
-  and `stvbios.zip` (every region's BIOS). Against Mednafen's table (`ss/db.cpp`'s `STVGI`, by file
-  name and size): 33 work there (Baku Baku, Columns '97, Cotton 2, Cotton Boomerang, Critter
-  Crusher, Danchi de Hanafuda and de Quiz, Die Hard Arcade, Ejihon Tantei, Funky Head Boxers, Find
-  Love, Golden Axe The Duel, Guardian Force, Groove on Fight, Hanagumi Taisen Columns, Intro Don Don,
-  Maru-Chan de Goo, Mausuke, Othello Shiyouyo, Pebble Beach, Purikura, Puyo Puyo Sun, Radiant
-  Silvergun (its own handling), Sando-R, SanJeon SuJeon, Sea Bass Fishing, Shanghai, Shienryu,
-  Soukyu Gurentai, both Treasure Hunts, Winter Heat, Zen Nippon Pro-Wrestling); 4 need the 315-5881
-  or 315-5838 chip (Astra SuperStars, Final Fight Revenge, Steep Slope Sliders, Decathlete); 10 are
-  marked broken there (extra sound board, mahjong panels and the like); 2 are split clones without
-  their parent's files (dnmtdeka, decathlto: a merged set, or the loader reading the parent's zip);
-  znpwfvt is not in the table. The port, by Mednafen's pieces:
-  - the table (`STVGI`: area, controls, chip, ROM layout) and its lookup from the zip's files;
-  - loading a zip (junzip.c is in the tree), each file placed by the layout (byte, 16-bit LE or BE);
-  - the cartridge ROM at 0x02000000-0x04FFFFFF (`cart/stv.cpp`), with Radiant Silvergun's counter
-    at 0x04FFFFFC;
-  - the I/O board (`stvio.cpp`): 0x00400000-0x0040007F (coins, Start, Test, Service, 3 or 6
-    buttons), the 93C46 EEPROM kept as the game's save, the pads as SMPC external devices, reset
-    before the SMPC's, input each frame;
-  - the BIOS by area: `epr-20091.ic8` (Japan), `epr-17952a.ic8` (North America), `epr-17954a.ic8`
-    (Europe), from the system folder or `stvbios.zip`;
-  - the 68000's ST-V sound mapping (`sound.cpp`, `TA_STV`);
-  - no CD block, and nothing in `libretro.c` assuming a disc (product codes, region, disc control).
-  Mednafen runs ST-V games with its full SH-2 cache model and a VDP1 slowdown: Yabanjin has no cache
-  model, so a game that leans on the cache shows it first. RikuGame's side: a shelf or a place under
-  Arcade, names, coin, Test and Service buttons, the EEPROM as the save.
-  Built on branch `stv` (the table as Mednafen compiles it with the head CRC for sets that share a
-  first file name, the cabinet's controls, the EEPROM's lines, vertical cabinets turned): on the
-  ARC-S Baku Baku, Critter Crusher, Find Love, Radiant Silvergun, Shienryu and Die Hard Arcade run.
-  Before the merge: Bap's test (TortOS needs a shelf row with its own button map: without it the
-  ARC-S's C and Z are Test and Service), smpc.c back to CRLF, Critter Crusher's hammer, the EEPROM
-  kept as the save, Groove on Fight's static against Mednafen.
+- **ST-V**, Sega's arcade Saturn (merged on 2026-11-26 after 0.5.1, tested by Bap on the ARC-S and in
+  RetroArch on Android; NOTES.md, Done): MAME-format zips found in Mednafen 1.32.1's table, the
+  cartridge ROM, the I/O board, the BIOS by area from `stvbios.zip`, vertical cabinets turned. On
+  RikuGame's ST-V shelf the 33 sets Mednafen runs. Open: the EEPROM kept as the game's save (high
+  scores and settings reset at each start); Critter Crusher's hammer; Groove on Fight's static,
+  against Mednafen; the 315-5881 and 315-5838 chips (Final Fight Revenge, Astra SuperStars,
+  Decathlete, Steep Slope Sliders) and the sets Mednafen marks as not working; the two split
+  clones (a merged set, or the parent's zip read); the shelf's names (MAME's) and its card.
 - A Windows `.dll` (MinGW-w64) for Bap to test.
 - Core options (parked, Bap): SH2 Time Slice changes nothing with the recompiler (hide it where
   `SH2_DYNAREC` is, as SH2 Core); Number of Threads' 8, 16 and 32 act as one (5 priority threads,
