@@ -2051,7 +2051,8 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.cdpath               = disk_paths[disk_index];
    /* Emulate BIOS */
    yinit.biospath             = (have_bios && !hle_bios_force) ? bios_path : NULL;
-   yinit.biospath_for_region  = bios_for_region;
+   /* An ST-V game keeps its cabinet's BIOS: the region's choice is the Saturn's */
+   yinit.biospath_for_region  = stv_game ? NULL : bios_for_region;
    yinit.percoretype          = PERCORE_LIBRETRO;
    yinit.sh2coretype          = SH2CORE_INTERPRETER;
 #ifdef SH2_DYNAREC
