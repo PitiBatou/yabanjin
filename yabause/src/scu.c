@@ -222,6 +222,27 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
                   u32 TransferSize)
 {
 	LOG("DoDMA src=%08X,dst=%08X,size=%d\n", ReadAddress, WriteAddress, TransferSize);
+   /* The SCU's addresses are 27 bits: the bits above (an indirect table's garbage, Creature
+      Shock's 0x5F05E2EF) select nothing, where the memory map below would read them */
+   ReadAddress &= 0x07FFFFFF;
+   WriteAddress &= 0x07FFFFFF;
+   {
+      /* A copy whose addresses or size are off the write bus's unit (16 bits on the B-bus, 32
+         elsewhere) moves byte by byte, as the SCU's byte lanes do: the word paths below would
+         shift the data or write past the end (YabauseUT's misaligned and indirect DMA tests;
+         Creature Shock reads from an odd address). Only contiguous transfers take this path. */
+      const u32 wa = WriteAddress & 0x1FFFFFFF;
+      const unsigned unit = (wa >= 0x5A00000 && wa < 0x5FF0000) ? 2 : 4;
+      if (ReadAdd == 4 && WriteAdd == unit && ((ReadAddress | WriteAddress | TransferSize) & (unit - 1)))
+      {
+         u32 i;
+         for (i = 0; i < TransferSize; i++)
+            MappedMemoryWriteByteNocache(MSH2, WriteAddress + i, MappedMemoryReadByteNocache(MSH2, ReadAddress + i));
+         if (unit == 4)
+            SH2WriteNotify(WriteAddress, TransferSize);
+         return;
+      }
+   }
    if (ReadAdd == 0) {
       // DMA fill
 
@@ -265,9 +286,11 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
             while (counter < TransferSize) {
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)(val >> 16));
                WriteAddress += WriteAdd;
+               if ((counter += 2) >= TransferSize)
+                  break;
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)val);
                WriteAddress += WriteAdd;
-               counter += 4;
+               counter += 2;
             }
          } else {
             u32 counter = 0;
@@ -275,10 +298,12 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
                u32 tmp = MappedMemoryReadLongNocache(MSH2, ReadAddress);
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)(tmp >> 16));
                WriteAddress += WriteAdd;
+               ReadAddress += ReadAdd;
+               if ((counter += 2) >= TransferSize)
+                  break;
                MappedMemoryWriteWordNocache(MSH2, WriteAddress, (u16)tmp);
                WriteAddress += WriteAdd;
-               ReadAddress += ReadAdd;
-               counter += 4;
+               counter += 2;
             }
          }
       }
@@ -288,20 +313,29 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
          if (constant_source) {
             u32 val = MappedMemoryReadLongNocache(MSH2, ReadAddress);
             u32 counter = 0;
-            while (counter < TransferSize) {
+            while (counter + 4 <= TransferSize) {
                MappedMemoryWriteLongNocache(MSH2, WriteAddress, val);
                ReadAddress += ReadAdd;
                WriteAddress += WriteAdd;
                counter += 4;
             }
+            for (; counter < TransferSize; counter++, WriteAddress++)
+               MappedMemoryWriteByteNocache(MSH2, WriteAddress, (u8)(val >> (24 - 8 * (counter & 3))));
          } else {
+            /* the source is read 32 bits at a time to the end (the CD block's data port included:
+               Astra Superstars reads 2,034 bytes); only the size is written */
             u32 counter = 0;
-            while (counter < TransferSize) {
+            while (counter + 4 <= TransferSize) {
                MappedMemoryWriteLongNocache(MSH2, WriteAddress,
                                      MappedMemoryReadLongNocache(MSH2, ReadAddress));
                ReadAddress += ReadAdd;
                WriteAddress += WriteAdd;
                counter += 4;
+            }
+            if (counter < TransferSize) {
+               u32 val = MappedMemoryReadLongNocache(MSH2, ReadAddress);
+               for (; counter < TransferSize; counter++, WriteAddress++)
+                  MappedMemoryWriteByteNocache(MSH2, WriteAddress, (u8)(val >> (24 - 8 * (counter & 3))));
             }
          }
          // Inform the SH-2 core in case it was a write to main RAM.
