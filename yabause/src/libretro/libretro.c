@@ -430,6 +430,8 @@ static int PERLIBRETROHandleEvents(void)
       };
       u16 pad[2] = { 0, 0 };
       unsigned k, p;
+      /* the frontend's button masks read afresh each poll, as the Saturn's pads below do */
+      libretro_input_bitmask[0] = libretro_input_bitmask[1] = -1;
       for (p = 0; p < 2; p++)
          for (k = 0; k < sizeof(map) / sizeof(map[0]); k++)
             if (input_state_cb_wrapper(p, RETRO_DEVICE_JOYPAD, 0, map[k].id))
