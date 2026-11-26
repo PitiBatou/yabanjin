@@ -536,12 +536,30 @@ static int idle_match(IdleLoop *l, u32 pc)
    The counters step as often as the pass would have reached them in the
    skipped time, counted from that point of the pass: drivers use them as a
    load meter (Shining Force III reports "busy" to the SH2 when only one
-   pass ran between two timer ticks). */
+   pass ran between two timer ticks).
+
+   A skip that starts while the 68K is still ahead of the slice boundary
+   (resumed for an interrupt that its mask then held back, it never ran)
+   pays those cycles first: the instruction it stands at starts that much
+   after the boundary. Without that every such interrupt moved the loop
+   forward by the debt, and the debt piled up for the next slice that ran
+   (Virtua Fighter 2's driver waits at level 1 while the timers raise
+   levels 1 and 2). */
+static s32 idle_debt;   /* cycles the resumed 68K has run ahead of the slice boundary */
+
 static int idle_skip(IdleLoop *l, s32 cycles)
 {
    int i;
    if (!l->vvalid)
    {
+      if (cycles + idle_debt <= 0)
+      {
+         idle_debt += cycles;               /* still ahead after this slice */
+         l->lastuse = idle_clock;
+         return 1;
+      }
+      cycles += idle_debt;
+      idle_debt = 0;
       l->vphase = l->soff[l->cand];
       l->vvalid = 1;
    }
@@ -568,7 +586,6 @@ static int idle_skip(IdleLoop *l, s32 cycles)
    interrupt at the same point of its loop as without skipping; resuming
    where it stopped instead shifted the driver's timer reloads, and so its
    ticks, by up to a pass. */
-static s32 idle_debt;   /* cycles the resumed 68K has run ahead of the slice boundary */
 
 /* Skipping leaves the 68K where it was when it started, but had it run, it
    would have gone round the loop: put it (registers, PC, and the memory the
@@ -580,7 +597,14 @@ static s32 idle_debt;   /* cycles the resumed 68K has run ahead of the slice bou
    (Resuming where it stopped shifted the driver's timer reloads by up to a
    pass; resuming at the start of the instruction under way let an interrupt
    in before it: Shining Force III's timer-B handler then cleared the timer-A
-   flag before the loop polled it, and its music lost ticks.) */
+   flag before the loop polled it, and its music lost ticks.)
+
+   A sound RAM input that the pass also writes (the stack slot a JSR fills
+   and its RTS reads) and that no longer holds the pass's value was written
+   by the SH-2 during the skip, after every write of the pass up to here:
+   it keeps that value. Virtua Fighter 2 clears its driver's stack while
+   the 68K runs, which then returns to address 0 and halts until its
+   reset; with the return address put back the driver played on. */
 static void idle_resume(IdleLoop *l)
 {
    int s, i, j;
@@ -602,6 +626,12 @@ static void idle_resume(IdleLoop *l)
             earlier = 1;
       if (earlier)
          continue;                          /* the first write of each address decides */
+      for (j = 0; j < l->nreads; j++)
+         if (l->waddr[i] < 0x80000 && l->raddr[j] < l->waddr[i] + l->wsize[i] && l->waddr[i] < l->raddr[j] + l->rsize[j] &&
+             idle_read(l->raddr[j], l->rsize[j]) != l->rval[j])
+            break;
+      if (j < l->nreads)
+         continue;                          /* written from outside during the skip */
       v = l->wold[i];
       for (j = i; j < l->nwrites; j++)
          if (l->waddr[j] == l->waddr[i] && l->wstep[j] < s)
@@ -673,6 +703,7 @@ void M68KMusashiIdleChain(int on)
 void M68KMusashiIdleReset(void)
 {
    idle_last = NULL;
+   idle_debt = 0;   /* the reset 68K starts at the slice boundary */
    probe_session = 0;
    relearn_interval = IDLE_REPROBE;
    idle_nloops = 0;
@@ -856,6 +887,10 @@ static void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
    for (i = 0; i < idle_nloops; i++)
       if (address < idle_loops[i].hi && idle_loops[i].lo < address + size)
       {
+         /* skipped in until now: the 68K goes on from where that has got it to,
+            not from where the skip began */
+         if (idle_loops[i].vvalid)
+            idle_resume(&idle_loops[i]);
          idle_loops[i] = idle_loops[--idle_nloops];
          i--;
       }
