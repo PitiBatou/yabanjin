@@ -321,7 +321,7 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
   RBG0's priority (from line 112: the cockpit), Daytona CCE all six colour offsets and NBG0's
   horizontal scroll; Baku Baku, Batsugun, Resident Evil and World Series Baseball the display mode,
   the layers or the VRAM cycles at scene changes. Drawing every line with line 0's registers
-  (`YAB_RASTER_OFF`, a test build) changes Albert Odyssey's, Sega Rally's and Need for Speed's
+  (a test build's `YAB_RASTER_OFF`, not kept in the tree) changes Albert Odyssey's, Sega Rally's and Need for Speed's
   pictures: Yabanjin draws those. Daytona's land on odd frames during fades to near black (offset
   A -239, -231 on the lines below 193), where no pixel changes. Need for Speed's split matches Ymir;
   the others don't line up with Ymir frame for frame.

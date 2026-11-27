@@ -124,7 +124,7 @@ SH-2 core: not the SH-2's time.
 - `scu_dsp_a64.c` and `scsp_dsp_a64.c` compile to nothing off AArch64 (`SCU_DSP_A64`,
   `SCSP_DSP_A64`): the interpreters run, exact. On x86-64 they are worth porting only if the
   desktop needs the speed (it won't for full speed; maybe for fast forward): the emitters are
-  small (encodings in `a64_emit.h`), so an `x64_emit.h` and the same structure.
+  small (encodings in `a64_emit.h`), so a new `x64_emit.h` and the same structure.
 
 ## Android (ARM64 phones and tablets)
 
