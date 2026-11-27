@@ -383,10 +383,52 @@ card since 2026-11-22, built with `-DNEW_SCSP_DEFAULT=1`).
   threads by lines (Panzer Dragoon Saga's wait for it, 3.1 ms on one thread); Radiant Silvergun's
   HBlank capture (1.2 ms); a deeper SCU DSP interpreter rewrite, each instruction decoded once into
   handlers (to decide from the `prof27`/`prof28` cores on the device).
-- **Fast forward** draws every frame: the card's TortOS sets the Saturn's frameskip to disabled, so
-  diatom's frames not shown are drawn too. In play (fa2f2ace, 4x): Virtua Racing 3.45x, Burning
+- **Fast forward** drew every frame: the card's TortOS sets the Saturn's frameskip to disabled, so
+  diatom's frames not shown were drawn too. In play (fa2f2ace, 4x): Virtua Racing 3.45x, Burning
   Rangers 1.45-2.87x, Virtual On 2.05-2.53x, Die Hard Trilogy 2.59x, Clockwork Knight 2 2.33x,
-  Daytona 2.10x. Next: frameskip 'auto' in TortOS's profile (diatom flags only frames it won't show).
+  Daytona 2.10x.
+  **The frontend's hidden frames (2026-11-27, branch `ff-video-enable`):** diatom says which frames
+  it shows as each call begins (`GET_AUDIO_VIDEO_ENABLE`, bit 0), one call after the picture's
+  screens were started (at the VBlank-OUT that ended the call before). While frames are being
+  hidden that start now waits for the word (`vdp2.c`, `Vdp2PictureShown`): a hidden frame's VDP2
+  screens and sprite layer aren't drawn or composited and the frontend is sent no picture, a shown
+  frame's are drawn from the same state as ever (nothing is emulated between the two moments).
+  VDP1's lists are drawn as before, on their threads: games read them back, and a list kept back
+  for a frame that turned out shown made that frame wait for the whole draw (first try, the lazy
+  path the core's own frameskip uses, one frame in eight shown: Sega Rally's shown frames 6.0 ->
+  9.1 ms, Panzer Dragoon II's 6.7 -> 9.9, and Panzer Dragoon II slower over all). Not held back: a
+  field of a woven interlaced screen (the next picture holds its lines, so it is drawn; with Bob
+  it is skipped like any frame) and a frame whose list changes VDP1's framebuffer mode. A picture
+  whose start waits when a state is loaded starts before the load, from the state it is of. With
+  the core's own frameskip on, that decides and the word is not read.
+  Checked with handover's `SKIP=tN` (turns of 1 to N frames, the last shown, as diatom's, and the
+  frames whose picture the bench takes): the 98 games under QEMU with turns of up to 8 (276,727 of
+  356,400 frames hidden) against 0.5.2's run with none hidden, pictures and sound the same in all
+  98; the same with Bob and turns of up to 5 against Bob with none hidden (237,574 hidden; Bob
+  changes 15 of the 98 games' pictures). On the PC: save states after frames 1501 and 2503 the
+  same to the byte with none hidden, one in four shown and turns, in six games (malloc's memory
+  filled alike, `MALLOC_PERTURB_`: the state holds VDP1 register fields nothing ever sets, LOPR
+  among them; four bytes in Batsugun and Panzer Dragoon II differ between two plain runs too);
+  with a state taken every frame, as rewind does, with one saved and loaded on a fresh core, and
+  with one loaded back in place every 17 frames (handover's `RELOAD`), pictures and sound as with
+  none hidden in four and five games. (A load sends the frontend a picture of its own, the buffer
+  as it stands: two plain runs differ in a picture taken on a reload's frame, so 17 never falls on
+  one.)
+  On the ARC-S (1.104 GHz, one frame in four shown, ms a frame before -> after, each twice):
+  Batsugun 6.17 -> 4.62 (1.34x), Duke Nukem 3D 6.50 -> 5.04 and Quake 6.49 -> 5.03 (1.29x),
+  Guardian Heroes 6.47 -> 5.02 (1.29x), Radiant Silvergun 8.35 -> 6.80 (1.23x), Fighters Megamix
+  6.59 -> 5.90 and Metal Slug 5.29 -> 4.74 (1.12x), Panzer Dragoon Saga 6.34 -> 5.80 (1.09x),
+  Marvel Super Heroes vs. SF 9.65 -> 9.04 (1.07x), Sega Rally 6.58 -> 6.20 and Panzer Dragoon II
+  6.90 -> 6.50 (1.06x), Daytona CE 6.99 -> 6.75 (1.04x), Grandia 9.20 -> 9.14, Burning Rangers
+  6.70 -> 6.66, Virtua Fighter 2 (woven, drawn in full) 9.09 -> 9.09. The screens are drawn on
+  other cores, so what the emulation thread saves is their set-up, its own share of the drawing,
+  the compositing and the copy out; the rest of a frame is the SH-2s and the sound. In play, no
+  frame hidden: the 12 timing games within 0.04 ms of the build before (0.02 ms more on
+  average, 0.3 %: the size of a build's layout).
+  One shown picture is not the one a run with no frame hidden gives: the first field of an
+  interlaced screen that follows a hidden frame repeats its own lines where the frame before's
+  would be (as after a frame the core's frameskip left out; by the code, no pictured frame of the
+  bench falls on one).
 - **Heat:** after half an hour of play the RK3566 sits near 70 C and runs at 1.1-1.4 GHz. Raising the
   first trip point is a plastron decision (Bap); the core should leave headroom anyway.
 
