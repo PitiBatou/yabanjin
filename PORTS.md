@@ -5,7 +5,7 @@ The interpreter build (`DYNAREC=0`) already runs on any host; these are about th
 
 ## x86-64 (desktop): the SH-2 recompiler
 
-**Runs** (branch `x64`). In `yabause/src/libretro`, with the host's gcc:
+**Runs** (merged into `experimental` after 0.5.2). In `yabause/src/libretro`, with the host's gcc:
 
 ```sh
 make DYNAREC=2          # clean: make clean DYNAREC=2
@@ -44,7 +44,7 @@ builds the interpreter alone.
   emitted on stale flags. The 98 games gave one place, SLEEP (`system_assemble` added its cycles
   with `emit_addimm`, then `emit_jns`), stale on ARM64 as well (an add that sets none), each host
   acting on what its own instruction before left. The add is `emit_addimm_and_set_flags` now
-  (branch `sleep-flags`), and the 98 games give no report. The BIOS has a SLEEP, compiled in 27 of
+  (4ebcccd9), and the 98 games give no report. The BIOS has a SLEEP, compiled in 27 of
   the 98 games, and Die Hard Trilogy three of its own.
 - **The stack** holds nothing of the generated code's: its pointer is a multiple of 16 there, so
   calls into C need no adjusting; the master's slice end is a jump with the return address in
@@ -101,10 +101,10 @@ threads on); the interpreter is the same build with `YAB_SH2_INTERP=1`, in tenth
 The interpreter as a plain `--pc` run sets it up (the sound thread off) takes 3.47, 3.08, 2.12,
 3.76 and 2.78 ms. These were timed while another job kept two of the PC's eight threads busy, the
 quietest the PC was that day; with four such jobs running the recompiler took 1.7 to 2.5 ms and
-the interpreter 3.7 to 5.2. The last column is the room for fast forward: the core draws every
-frame whether the frontend shows it or not (with handover's `SKIP=4` the frames not shown cost
-what the others do), so there is no more to gain there than the frame time gives. Of the 98
-games the slowest is World Series Baseball, 5 ms a frame on either SH-2 core: not the SH-2's time.
+the interpreter 3.7 to 5.2. The last column is the room for fast forward with every frame drawn,
+as these runs did; the frames a frontend hides now skip VDP2's drawing and cost less (NOTES.md,
+Speed: fast forward). Of the 98 games the slowest is World Series Baseball, 5 ms a frame on either
+SH-2 core: not the SH-2's time.
 
 **Left:**
 
@@ -125,18 +125,16 @@ games the slowest is World Series Baseball, 5 ms a frame on either SH-2 core: no
   `SCSP_DSP_A64`): the interpreters run, exact. On x86-64 they are worth porting only if the
   desktop needs the speed (it won't for full speed; maybe for fast forward): the emitters are
   small (encodings in `a64_emit.h`), so an `x64_emit.h` and the same structure.
-- `scsp_dsp_jit.cpp` (Play! library) serves only the unused new SCSP model.
 
 ## Android (ARM64 phones and tablets)
 
-**Runs** (branch `android`): the NDK build with the ARM64 recompiler (`jni/Android.mk`, DYNAREC 4;
-the ARM64 linkage's macro-line comments moved for clang's assembler) plays in RetroArch 1.22.2 on
-Android 16 (crDroid, Galaxy Tab A8): 60 fps, Darius Gaiden 240-280 fps in fast forward. The RWX
-buffers were accepted there (RetroArch targets SDK 28). Installing: YABANJIN.md on that branch.
-X-Men vs. SF's hang at the Capcom logo seen there was the core's (no input in the intro, under QEMU
-too; TODO.md), not Android's.
+**Runs:** the NDK build with the ARM64 recompiler (`jni/Android.mk`, DYNAREC 4; the ARM64
+linkage's macro-line comments moved for clang's assembler) plays in RetroArch 1.22.2 on Android 16
+(crDroid, Galaxy Tab A8): 60 fps, Darius Gaiden 240-280 fps in fast forward. The RWX buffers were
+accepted there (RetroArch targets SDK 28). Building and installing: YABANJIN.md, "Building for
+Android".
 
-The ARM64 code runs as is; what differs is the platform:
+The ARM64 code runs as is; left, for the platform (TODO.md, Play):
 
 - **Executable memory.** The SH-2 recompiler `mprotect`s a static buffer RWX; the DSP recompilers
   `mmap` RWX. Android allows RWX anonymous memory to apps today, but newer devices and some
@@ -147,7 +145,5 @@ The ARM64 code runs as is; what differs is the platform:
 - **Cache flushing:** `__builtin___clear_cache` as now (on the executable view).
 - **Threads:** the layer, VDP1, sound and priority threads (rthreads) run as on Linux; Android's
   scheduler policy calls (`SCHED_BATCH` for the sound thread) need a guard.
-- **Build:** the libretro `jni/` (Android.mk) or the Makefile's `android` platform with the NDK;
-  `-march=armv8-a` (not `-mcpu=cortex-a53`).
 - **Check:** the bench's games on a device through RetroArch, as `sat-bench.py` does on the ARC-S
   (the harness, `handover.c`, builds for Android too: a command-line binary over adb).

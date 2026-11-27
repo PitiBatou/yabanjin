@@ -1,16 +1,16 @@
 # The SCU DSP recompiler
 
-`yabause/src/scu_dsp_a64.c` (AArch64 hosts; elsewhere the interpreter runs alone). Built on the
-branch `dsp-jit` from this plan; every check below passed before it went to `experimental`.
+`yabause/src/scu_dsp_a64.c` (AArch64 hosts; elsewhere the interpreter runs alone), built from this
+plan; every check below passed before it was merged.
 
 ## Why
 
 The SCU DSP is interpreted, one `switch` pass per instruction (`ScuExec`, scu.c). On the A55,
 an in-order core, the interpreter is bound by dispatch and load latency: keeping the registers
 in locals gained nothing, and a threaded version, each instruction decoded once into handlers,
-was no faster (the attempt is kept in the scratchpad's `dsp-threaded-attempt.diff`). Cheap wins
-are spent (7e7dda0f). A recompiler that turns the program into straight-line ARM64 is the one
-large gain left.
+was no faster (the attempt is kept in the workspace's `saturn/attempts/dsp-threaded-attempt.diff`).
+Cheap wins are spent (7e7dda0f). A recompiler that turns the program into straight-line ARM64 is
+the one large gain left.
 
 What the DSP runs (PC build with counters, the bench's own scripts, 2026-11-21):
 

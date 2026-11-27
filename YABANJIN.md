@@ -5,7 +5,8 @@ played, is the Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), as part of 
 for small handhelds) from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler
 to ARM64. Our work starts after elderica's `a4b7c6e7`.
 
-Yabanjin is a hard fork: a libretro core only, it no longer follows its upstream. The line it comes
+Yabanjin is a hard fork: a libretro core only, it no longer follows its upstream, and code the
+libretro core doesn't build (other front ends, renderers, CPU cores) is removed. The line it comes
 from: Yabause, with YabaSanshiro's work merged into it, then its libretro port, Yabadabadoo, then
 elderica's `aarch64-dynarec` branch of Yabadabadoo, then Yabanjin.
 
@@ -15,16 +16,15 @@ Mednafen's behaviour as the reference, and checked on the device.
 
 ## Branches
 
-- `dev`: the work, one fix a commit.
-- `main`: moves only by fast-forward from `dev`, to a commit that passed the headless bench (every
-  test game, picture by picture against the previous run) and was played on the device.
+- `experimental`: the work, one fix a commit. Larger or riskier work is built on a branch of its
+  own and merged once it has passed the headless bench (every test game, picture by picture and
+  sound against the run before).
+- Releases (`vX.Y.Z`) are tagged after the core has passed the bench and Bap's play test on the
+  device; `dev` and `main` then move to the tag by fast-forward, never otherwise.
 - `upstream` (elderica's Yabadabadoo, with its `aarch64-dynarec` branch and ProRapSuperstarOriginalMaster's
   `main`) is fetched for reference, never merged. A fix taken from it is ported by hand, its commit
   naming the upstream commit and author. A fix of ours that applies to their code may be offered to
   them, saying it was made with AI assistance and checked on the device.
-- Code the libretro core doesn't build (other front ends, renderers, CPU cores) is removed.
-- `experimental`: larger or riskier work from `dev` (speed work), merged into `dev` once it has passed
-  the bench and play on the device.
 
 ## Our changes
 
@@ -37,37 +37,79 @@ Each commit says what it changes, why, and what was checked.
   SH-2 cache effects (Astal, Dark Savior, Dragon Force II). A store of the value
   already in RAM leaves compiled code alone; the trapped writes to a code page's data are limited
   per page and frame; the linker takes a dirty block from the hash table before walking the page's
-  list. An x86-64 backend after the ARM64 one, for Linux PCs ([PORTS.md](PORTS.md)).
-- **SH-2:** cache data array reads return memory near the PC when no cache is modelled; the
-  divider's overflow results as Mednafen models them.
+  list. Code the game rewrites is invalidated block by block: a changed word takes out only the
+  blocks holding it. The review against Mednafen and Ymir (`workbench/saturn/sh2fuzz`, 0.5.1):
+  delay slots as the chip runs them (RTE, PC-relative loads, a MAC's sum, PR and SR in slots),
+  register jumps, cycle counts and block links, constants; stress modes for testing
+  (`YAB_DRC_JUNK`, `YAB_DRC_STUBS`, `YAB_DRC_TINY`). SLEEP branches on the flags of its own cycle
+  count. An x86-64 backend after the ARM64 one, for Linux PCs ([PORTS.md](PORTS.md)).
+- **SH-2:** cache data array reads return memory near the PC when no cache is modelled; invalid
+  opcodes stack their own address; the divider's overflow results as Mednafen models them, -2^31
+  as Ymir and MiSTer's divider.
 - **SMPC:** a peripheral-only INTBACK answers at once; the clock change keeps its VBlanks pending;
-  SSHON leaves a running slave alone.
+  SSHON leaves a running slave alone; SYSRES resets the system. The 6Player as Sega's: it reads as
+  connected whatever is behind it, each port counts its own players, and port 1's Auto turns it on
+  for a disc whose boot header lists it.
 - **SCU:** timer 1's mode bit; the DSP's DMA steps (read and count-from-RAM forms); the DSP's
-  idle loop is not interpreted, and the rest with fewer writes and branches. On ARM64 hosts the
-  DSP's programs are recompiled (`scu_dsp_a64.c`, [DSP-JIT.md](DSP-JIT.md)): Grandia's movies
-  6 ms a frame faster at 1.104 GHz, Marvel's and X-Men's fights 1.4 ms. Immediate DMA
-  ends after the transfer's time, ticked every tenth of a line on the ARM64 recompiler.
-- **CD block:** periodic reports wait for the response; Initialize with bit 0 resets its software;
-  the auto region prefers Japan, the USA or Europe over a minor first region; Seek 0xFFFFFF pauses
-  where the pickup is; a play of a data track first waits the seek time (Mednafen's).
-- **VDP1:** the erase window stops before X3; a plot-triggered list that never ends reports no
-  draw end; coordinates as the chip reads them (corners 13 bits signed, clipping 13 unsigned, the
-  local origin 11 signed); 32-bit framebuffer reads; the VBlank erase decided at VBlank-OUT from VBE
-  at either end of the VBlank, before the frame change and its list.
+  conditions, accumulator, MVI and counters as Mednafen has them; the DSP's idle loop is not
+  interpreted, and the rest with fewer writes and branches. On ARM64 hosts the DSP's programs are
+  recompiled (`scu_dsp_a64.c`, [DSP-JIT.md](DSP-JIT.md)): Grandia's movies 6 ms a frame faster at
+  1.104 GHz, Marvel's and X-Men's fights 1.4 ms. DMA addresses of 27 bits, copies and fills to the
+  byte; a DMA off the A, B and C buses, or within one bus, copies nothing; immediate DMA ends after
+  the transfer's time, ticked every tenth of a line on the ARM64 recompiler. Interrupts reach the
+  master one at a time, the rest waiting in IST under IMS.
+- **CD block:** the drive on Mednafen's model (`cs2drive.c`): a state machine on the drive's own
+  clock, seeks timed by their distance, a sector read in one period and handed on in the next, the
+  periodic report after each sector, CD audio clocked by the drive. Periodic reports wait for the
+  response; Initialize with bit 0 resets its software and sets its end flags; the auto region
+  prefers Japan, the USA or Europe over a minor first region; the file system's scope as Mednafen
+  answers it. The low-level CD block (its SH-1) is removed.
+- **VDP1:** every list is timed: its status changes at the first HBlank and its draw end comes at
+  its modelled end; a plot-triggered list that never ends reports no draw end. Coordinates as the
+  chip reads them (corners 13 bits signed, clipping 13 unsigned, the local origin 11 signed); the
+  command list's links and wrap, zoom points, 64- and 128-colour dots, Gouraud shading, lines and
+  texture steps as the chip draws them (0.5.1); 32-bit framebuffer reads; the erase window stops
+  before X3; the VBlank erase decided at VBlank-OUT from VBE at either end of the VBlank, before the
+  frame change and its list; its registers start at zero.
 - **VDP2:** the line scroll table steps from line 0; a manual frame change ends VDP1's frame status
   (CEF) at VBlank-IN or VBlank-OUT, wherever it is taken; the sprite layer's priorities and colour
   calculation ratios are read per line; rotation coefficients come from colour RAM when CRKTE is set.
-- **SCSP:** EGHOLD plays the attack at full level; the effect DSP runs in the old sound model
-  ('Auto': for the games listed), decoded once per program and recompiled on ARM64 hosts
-  (`scsp_dsp_a64.c`; Burning Rangers 1.3 ms a frame faster at 1.104 GHz), and its SHIFT 3 passes
-  the accumulator through; FNS is 11 bits, bit
-  10 flipping the implied leading 1.
+  The review against Mednafen and Ymir (`vdp2fuzz`, 0.5.1): NTSC's 224 and 240 lines, RAMCTL read
+  back, NBG2 and NBG3 a cell late, line scroll by entry, rotation in ten bits of fraction and its
+  screen-over modes, scroll fractions in 1/256 dot, shadows, 2,048-colour transparency, blends in
+  32nds, the colour offset after colour calculation. Pictures are drawn in bands of lines by three
+  workers, each drawing and compositing its band while the emulation goes on; a frame the frontend
+  hides (`GET_AUDIO_VIDEO_ENABLE`) has its screens neither drawn nor composited.
+- **SCSP:** one sound model, per sample: d356's, as YabaSanshiro 1.20.55 brought it, made to agree
+  with Mednafen's, its levels and output stage (DAC18B, the 27/32 analogue stage) included; loops,
+  noise, FM, the sound stack, the slot monitor, the key-on sample and the envelope's edges as the
+  chip (0.5.1). Silent slots skip their stages. The effect DSP bit for bit as Mednafen's (the CD
+  inputs 8 bits up, a 26-bit accumulator, signed ADRS, MIXS wrapping at 20 bits), decoded once per
+  program and recompiled on ARM64 hosts (`scsp_dsp_a64.c`).
+- **68000:** Musashi's BCD and division flags and its short branch of displacement 0xFF; its
+  address space as Mednafen's (nothing at 0x80000-0xFFFFF, a halt above 0x1FFFFF); idle loops
+  skipped (a driver polling the slot monitor included), exact against a run in full.
+- **Save states and saves:** a state keeps the sound chip's whole state and belongs to the build
+  that wrote it: a state from an earlier format is refused, and no build promises to load another's.
+  Backup RAM is written a second after the game writes it, atomically; `retro_reset` resets in
+  place.
 - **Memory:** the CD block's SH-1 and its 1 MB of buffers are gone; replaced OSD messages are freed; buffers kept for the next game
-  (Titan's, the recompiler's code buffer and memory map) give their pages back between games.
-- **libretro:** the disc list is emptied on unload; the cartridge each listed game needs, by
-  product code (ROM cartridges from the system folder; RAM sizes from Mednafen's and Ymir's
-  databases); Dark Savior draws VDP1 every frame; a Deinterlacing option (Weave, Bob); the disc
-  drive's seeks and data reads as LED 1 of libretro's LED interface, a streamed play left out.
+  (Titan's, the recompiler's code buffer and memory map) give their pages back between games; the
+  render threads end at unload.
+- **libretro:** the disc list is emptied on unload; an `.m3u` lists a game's discs, swapped through
+  the disc control interface; the cartridge each listed game needs, by product code (ROM cartridges
+  from the system folder; RAM sizes from Mednafen's and Ymir's databases); Dark Savior draws VDP1
+  every frame; a Deinterlacing option (Weave, Bob); a 6Player option per port. The disc drive's
+  seeks and data reads light LED 1 of libretro's LED interface, a streamed play left out. There is no
+  read-error light (dumps are expected to be good) and no load percentage (a game never says how
+  much it will read).
+- **ST-V**, Sega's arcade Saturn: a MAME-format zip is found in Mednafen's game table by its files'
+  names and sizes (the CRC-32 of a first file's first 0x80 bytes where sets share a name); the
+  cartridge ROM, the I/O board, the EEPROM and Radiant Silvergun's protection counter; the
+  cabinet's BIOS by area, from `stvbios.zip`; the cabinet's controls from the RetroPad, the coin on
+  Select, Test and Service on L3 and R3; vertical cabinets turned a quarter left.
+- **Build:** strict aliasing off and IEEE floating point (no fast math), so a build repeats a run;
+  the ARC-S build tuned for the Cortex-A55; the crash log and stall handlers only in `DEV=1` builds.
 
 Open work is in [TODO.md](TODO.md).
 
@@ -81,9 +123,12 @@ docker run --rm -u "$(id -u):$(id -g)" -v plastron-work:/work:ro -v "$PWD":/src 
          make -j"$(nproc)" platform=arcs CC=$P-gcc CXX=$P-g++ CC_AS=$P-gcc AR=$P-ar'
 ```
 
-The core is `yabause/src/libretro/yabanjin_libretro.so` (core info: `yabanjin_libretro.info` beside it; before the rename, `yabadabadoo_libretro.so`). A plain `make` in the same folder builds
-it for the host (interpreter only); `make DYNAREC=2` on Linux x86-64 builds it with the x86-64
-SH-2 recompiler ([PORTS.md](PORTS.md)).
+The core is `yabause/src/libretro/yabanjin_libretro.so` (core info: `yabanjin_libretro.info`
+beside it). A plain `make` in the same folder builds it for the host: with the ARM64 SH-2
+recompiler where the compiler targets aarch64, the interpreter alone elsewhere; `make DYNAREC=2`
+on Linux x86-64 builds it with the x86-64 SH-2 recompiler ([PORTS.md](PORTS.md)). `make DEV=1`
+adds the development switches: the crash log (`yabanjin_crash.log` in the save folder: the PC,
+registers and whether in recompiled code) and the stall handler.
 
 The cores played on the device are built with profile guidance and link-time optimisation, 4-11 %
 faster a frame in the heavy 3D games (Burning Rangers, Fighting Vipers, Panzer Dragoon Saga, Virtua
