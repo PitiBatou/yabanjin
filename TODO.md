@@ -172,6 +172,16 @@ questions, or MiSTer's RTL under Verilator as a fourth opinion.
 
 ## Done
 
+- **2026-11-27: VDP1's registers and a state load's timer** (branch `state-fixes`, on the card as
+  0.5.2's candidate). VDP1's registers start at zero (LOPR, ENDR and the rest held the heap's bytes
+  until a list set them, and states kept them; YabaSanshiro zeroes them, Mednafen resets LOPR). A
+  load no longer gives the CD block and the SMPC up to 0.4 ms at once (the state's microsecond
+  fraction, turned back from whole cycles, overflowed). The 98 games under QEMU, plain and PGO+LTO
+  (0.5.2's profile, line moves only), pictures and sound as 0.5.2's; 0.5.2's states load. With a
+  state loaded back in place every 7 frames, five games' sound matches a plain run to frame 600
+  (was 180). Left, inaudible: saving wakes the 68000's idle skip, and the sound chip's load moves
+  something not yet found; they matter only to tests, as the Saturn has no rewind (states over
+  diatom's 2 MB).
 - **2026-11-25/26: 0.5.1, the review** (NOTES.md, Done). Six chips against Mednafen and Ymir: 56
   fixes in 14 commits by kind (the SH-2 20, VDP2 18, VDP1 7, the SCSP 9, the 68000 and the SCU DSP
   one each), with the recompiler's stress modes; the colour offset after colour calculation, VDP1's

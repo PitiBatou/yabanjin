@@ -1801,8 +1801,10 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    MemStateRead((void *)&temp32, sizeof(u32), 1, stream);
    MemStateRead((void *)&yabsys.CurSH2FreqType, sizeof(int), 1, stream);
    MemStateRead((void *)&yabsys.IsPal, sizeof(int), 1, stream);
+   /* The microsecond fraction starts at zero, as YabauseChangeTiming leaves
+      it: the state keeps it rounded to whole cycles, and turning those back
+      overflowed, handing the CD block and the SMPC up to 0.4 ms at once */
    YabauseChangeTiming(yabsys.CurSH2FreqType);
-   yabsys.UsecFrac = (temp32 << YABSYS_TIMING_BITS) * temp / 10;
 
    if (headerversion > 1) {
 
