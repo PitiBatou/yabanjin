@@ -1688,7 +1688,9 @@ u8 Cs2GetIP(int autoregion) {
          sprintf(cdip->date, "%c%c/%c%c/%c%c%c%c", buf[0x34], buf[0x35], buf[0x36], buf[0x37], buf[0x30], buf[0x31], buf[0x32], buf[0x33]);
          sscanf(buf+0x38, "%s", cdip->cdinfo);
          sscanf(buf+0x40, "%s", cdip->region);
-         sscanf(buf+0x50, "%s", cdip->peripheral);
+         /* all 16 bytes: a disc may space its peripheral codes */
+         memcpy(cdip->peripheral, buf+0x50, 16);
+         cdip->peripheral[16]='\0';
          memcpy(cdip->gamename, buf+0x60, 112);
          cdip->gamename[112]='\0';
 #ifdef WORDS_BIGENDIAN

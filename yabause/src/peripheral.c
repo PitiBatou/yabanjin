@@ -629,7 +629,7 @@ void * PerAddPeripheral(PortData_struct *port, int perid)
 
    if (pernum == 0xF)
      return NULL;
-   else if (perid == PERGUN && pernum == 1) // Gun doesn't work with multi-tap
+   else if (perid == PERGUN && (pernum == 1 || pernum == 6)) // Gun doesn't work with multi-tap
      return NULL;
 
    // if only one peripheral is connected use 0xF0(unless Gun), otherwise use 0x00 or 0x10
@@ -900,6 +900,21 @@ void PerPortReset(void)
         if (perkeyconfig)
            free(perkeyconfig);
 	perkeyconfig = NULL;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+/* A 6Player on the port: its status (0x16) and six empty sockets (0xFF), which
+   PerAddPeripheral fills in order. The adapter reads as connected with one pad
+   or none behind it, as the hardware does. */
+void PerMultitapAdd(PortData_struct * port)
+{
+   int i;
+
+   port->data[0] = 0x16;
+   for (i = 1; i <= 6; i++)
+      port->data[i] = 0xFF;
+   port->size = 7;
 }
 
 //////////////////////////////////////////////////////////////////////////////

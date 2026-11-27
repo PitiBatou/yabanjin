@@ -108,6 +108,11 @@ void PerDeInit(void);
 void * PerAddPeripheral(PortData_struct *port, int perid);
 int PerGetId(void * peripheral);
 void PerPortReset(void);
+/** @brief Connects a 6Player to the port, its six sockets empty.
+ *
+ * Call it after PerPortReset; peripherals added to the port then fill the
+ * sockets in order. */
+void PerMultitapAdd(PortData_struct * port);
 /**
  * Iterate the list of peripherals connected to a port
  * and flush them if necesseray. This is needed for mouses.
