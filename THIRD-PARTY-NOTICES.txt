@@ -386,6 +386,13 @@ JUnzip by Joonas Pihlajamaa, released into the public domain. https://github.com
 ---- sh2d, the SH-2 disassembler (src/sh2d.c) ----
 sh2d by Bart Trzynadlowski (July 24, 2000), released into the public domain.
 
+---- Mednafen's ST-V parts (src/stv.c, src/stv.h, src/stv_db.h) ----
+Modelled on Mednafen 1.32.1 (https://mednafen.github.io/): its ST-V game table (ss/db.cpp), taken
+with its entries and order unchanged, its ST-V cartridge (ss/cart/stv.cpp), I/O board
+(ss/stvio.cpp) and AK93C45 EEPROM models.
+Copyright (C) Mednafen Team. Licensed under the GNU General Public License version 2 or (at your
+option) any later version, as Yabanjin (yabause/COPYING).
+
 ---- libretro-common (src/libretro/libretro-common) ----
 Copyright  (C) 2010-2020 The RetroArch team
 

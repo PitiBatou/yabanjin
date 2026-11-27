@@ -145,9 +145,13 @@ changed for the first time gets that line in the same commit.
   in its header, devMiyax's notice kept). YabaSanshiro is a sibling fork, not this one's base; its
   own recompiler (`sh2_dynarec_devmiyax`) is not used here.
 - **sh2d**, the SH-2 disassembler (`sh2d.c`), by Bart Trzynadlowski, public domain.
-- Hardware behaviour checked against Mednafen (GPL-2.0-or-later) and Ymir's notes and game
-  database; the per-game cartridge list takes its product codes from both databases.
-  YabaSanshiro's comments pointed to the SSHON fix.
+- **Mednafen** by the Mednafen Team (GPL-2.0-or-later): the ST-V support is modelled on Mednafen
+  1.32.1's. `stv_db.h` is its game table (`ss/db.cpp`), entries and order unchanged; `stv.c` and
+  `stv.h` follow its ST-V cartridge (`ss/cart/stv.cpp`), I/O board (`ss/stvio.cpp`) and AK93C45
+  EEPROM models. Their headers carry the notice.
+- Hardware behaviour checked against Mednafen and Ymir's notes and game database; the per-game
+  cartridge list takes its product codes from both databases. YabaSanshiro's comments pointed to
+  the SSHON fix.
 
 ## About this project
 

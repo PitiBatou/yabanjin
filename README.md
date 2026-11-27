@@ -39,8 +39,9 @@ without a license header of their own are under `yabause/COPYING` too.
 Bundled third-party code keeps its own license: libchdr, zlib, LZMA SDK and FLAC
 (`yabause/src/libchdr`), Musashi (`yabause/src/musashi`), JUnzip (`yabause/src/junzip.c`), the sh2d
 disassembler (`yabause/src/sh2d.c`, public domain) and libretro-common
-(`yabause/src/libretro/libretro-common`). Their notices are collected in
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+(`yabause/src/libretro/libretro-common`). The ST-V support (`yabause/src/stv.c`, `stv.h`,
+`stv_db.h`) is modelled on Mednafen's, under the same GPL-2.0-or-later. Their notices are collected
+in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Credits
 
@@ -49,6 +50,8 @@ disassembler (`yabause/src/sh2d.c`, public domain) and libretro-common
 - The libretro port of Yabause: https://github.com/libretro/yabause
 - Yabadabadoo, by ProRapSuperstarOriginalMaster: https://github.com/ProRapSuperstarOriginalMaster/Yabadabadoo
 - The ARM64 SH-2 recompiler backend, by elderica: https://github.com/elderica/Yabadabadoo
+- The ST-V game table, cartridge, I/O board and EEPROM models, after Mednafen 1.32.1's, by the
+  Mednafen Team: https://mednafen.github.io/
 - The full list, with what each brought, is in YABANJIN.md.
 
 ## About this project
@@ -56,5 +59,5 @@ disassembler (`yabause/src/sh2d.c`, public domain) and libretro-common
 Yabanjin was built with AI assistance throughout: the code changes were written by AI coding agents
 (Anthropic's Claude, via Claude Code), working under its maintainer's direction, and tested on real
 hardware. It is an unofficial personal fork, not affiliated with or endorsed by the Yabause,
-Yabadabadoo or YabaSanshiro authors, elderica, or Anbernic. Please don't report Yabanjin problems to
-them.
+Yabadabadoo or YabaSanshiro authors, elderica, the Mednafen authors, or Anbernic. Please don't report
+Yabanjin problems to them.
