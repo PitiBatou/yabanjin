@@ -5560,7 +5560,10 @@ void system_assemble(int i,struct regstat *i_regs)
   assert(!is_delayslot);
   if(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==1) { // SLEEP
     pointer jaddr, return_address;
-    emit_addimm(HOST_CCREG,CLOCK_DIVIDER*ccadj[i],HOST_CCREG);
+    // The cycles up to here, with the flags the branch reads: while the slice
+    // has time left (the count is negative) the CPU sleeps through it, the
+    // count set to zero; a count past the slice's end is kept as it is.
+    emit_addimm_and_set_flags(CLOCK_DIVIDER*ccadj[i],HOST_CCREG);
     jaddr=(pointer)out;
     emit_jns(0);
     return_address=(pointer)out;
