@@ -490,12 +490,15 @@ void nullf(const char *format, ...) {}
 // jump_vaddr_slave and dyna_linker: keep them in step.
 static INLINE u32 ht_index(u32 vaddr) { return ((vaddr >> 16) ^ vaddr) & 0xFFFF; }
 
+static int page_write_hot(u32 page);
+
 // Get address from virtual address
 // This is called from the recompiled BRAF/BSRF instructions
 void *get_addr(u32 vaddr)
 {
   YAB_PROF_COUNT(PROF_SH2_GETADDR);
   struct ll_entry *head;
+  struct ll_entry **link;
   u32 page=(vaddr&0xDFFFFFFF)>>12;
   if(page>1024) page=1024+(page&1023);
   //printf("TRACE: count=%d next=%d (get_addr %x,page %d)\n",Count,next_interupt,vaddr,page);
@@ -515,8 +518,8 @@ void *get_addr(u32 vaddr)
     }
     head=head->next;
   }
-  head=jump_dirty[page];
-  while(head!=NULL) {
+  link=&jump_dirty[page];
+  while((head=*link)!=NULL) {
     if(head->vaddr==vaddr) {
       //printf("TRACE: count=%d next=%d (get_addr match dirty %x: %x)\n",Count,next_interupt,vaddr,(int)head->addr);
       // Don't restore blocks which are about to expire from the cache
@@ -524,6 +527,28 @@ void *get_addr(u32 vaddr)
       if(verify_dirty((pointer)head->addr)) {
         pointer start,end;
         pointer *ht_bin;
+        // The entry found moves to the head of its list: code a game keeps
+        // rewriting between a few forms (Burning Rangers' vertex routines,
+        // eleven of each among 600 entries) is found again at once
+        *link=head->next;
+        head->next=jump_dirty[page];
+        jump_dirty[page]=head;
+        // A page whose writes took its protection away stays without it for
+        // a while: its blocks go on comparing their source on entry
+        if(page_write_hot(page)) {
+          ht_bin=hash_table[ht_index(vaddr)];
+          if(ht_bin[0]==vaddr) {
+            ht_bin[1]=(pointer)head->addr;
+          }
+          else
+          {
+            ht_bin[3]=ht_bin[1];
+            ht_bin[2]=ht_bin[0];
+            ht_bin[1]=(pointer)head->addr;
+            ht_bin[0]=vaddr;
+          }
+          return head->addr;
+        }
         //printf("restore candidate: %x (%d) d=%d\n",vaddr,page,(cached_code[vaddr>>15]>>((vaddr>>12)&7))&1);
         //invalid_code[vaddr>>12]=0;
         cached_code[vaddr>>15]|=1<<((vaddr>>12)&7);
@@ -570,7 +595,7 @@ void *get_addr(u32 vaddr)
         return head->addr;
       }
     }
-    head=head->next;
+    link=&head->next;
   }
   sh2_recompile_block(vaddr);
   return get_addr(vaddr);
@@ -1472,6 +1497,18 @@ static int invalidate_word_quota(u32 index)
   return invalidate_word_count[page]++<INVALIDATE_WORD_LIMIT;
 }
 
+// A page taken whole for its writes (the data limit, or the code words'
+// quota) is left unprotected for this many frames: get_addr protecting it
+// again at the next block restored brought the limit's invalidation back at
+// the page's next store, some sixty times a frame in Burning Rangers' 3D
+// routines, each one a walk of three pages' dirty entries
+#define WRITE_HOT_FRAMES 60
+static u32 write_hot_until[2048];
+static int page_write_hot(u32 page)
+{
+  return (s32)(write_hot_until[page&2047]-invalidate_frame)>0;
+}
+
 void invalidate_addr(u32 addr)
 {
   u32 index=addr&0xDFFFFFFF;
@@ -1501,6 +1538,7 @@ void invalidate_addr(u32 addr)
   // a page; a data word past its page's limit, a page past that one, or a page
   // with an entry lacking its range, takes the pages whole
   if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)||!invalidate_word_quota(index)||invalidate_word(addr)<=0) {
+    write_hot_until[(index>>12)&2047]=invalidate_frame+WRITE_HOT_FRAMES;
     invalidate_blocks(addr>>12,addr>>12);
     assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));
   }
@@ -6542,6 +6580,7 @@ void sh2_dynarec_init()
   memset(mini_ht_master,-1,sizeof(mini_ht_master));
   memset(mini_ht_slave,-1,sizeof(mini_ht_slave));
   memset(restore_candidate,0,sizeof(restore_candidate));
+  memset(write_hot_until,0,sizeof(write_hot_until));
   copy=shadow;
   expirep=16384; // Expiry pointer, +2 blocks
   literalcount=0;
