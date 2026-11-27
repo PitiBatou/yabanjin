@@ -482,7 +482,8 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
   Deinterlacing goes back to Weave.
 - **A version of its own:** the core still reports Yabadabadoo's "0.4 (Yabause 0.9.15)" (Bap's call).
 - **Windows:** a MinGW-w64 `.dll` for Bap to test in RetroArch (`mingw-w64-gcc` to install first);
-  the SH-2 interpreter only, as the x86-64 recompiler is parked.
+  the SH-2 interpreter only: the x86-64 recompiler (branch `x64`) calls C by Linux's convention
+  (PORTS.md).
 - **Prune, what is left:** dead code inside the files built (debug and profiling switches such as
   `SH2_TRACE`, `#if 0` blocks such as the removed core options), and the unused parts of the bundled
   libraries (kept whole for now, to be replaced as one piece).
@@ -505,11 +506,14 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
 - **The shelf for real:** a plastron package that builds the core from this repo, the Saturn row in
   TortOS's `systems.cfg` (today it is on the card only; `CFG_MAX_SYSTEMS` is full at 20), credits in
   the three repos' third-party files.
-- **x86-64 recompiler** (parked, Bap): Ari64's x64 backend (`assem_x64.c`, `linkage_x64.s`) no
-  longer builds (`DYNAREC=2`: 15 errors) because the shared code moved on with the ARM64 work
-  (`emit_addv` and `emit_subv`, `get_bounds`'s `u32` bounds, the map branches' pointer types). Brought
-  up to date, it shows how fast a desktop runs the core with fast forward, and the bench runs natively
-  instead of under QEMU. Branch `x64` has the first fixes. The PC build today is the interpreter.
+- **x86-64 recompiler** (branch `x64`, 2026-11-27): runs. `make DYNAREC=2` on Linux x86-64 builds
+  the core with it, position independent. `assem_x64.c` and `linkage_x64.s` are the ARM64 backend
+  with x86-64 instructions (the same register numbers, allocator, stubs and frame loop), in place
+  of Ari64's own x86-64 backend, which the shared code had left behind and which could not live in
+  a shared object. The 98 games on the PC (`sat-bench.py --pc`, `SATBENCH_PC_REV=1`) give the
+  pictures and the sound of the ARM64 build under QEMU, game for game, in minutes instead of
+  hours; `sh2fuzz` runs on the PC too. PORTS.md has the account, the speed and what is left
+  (Windows' calling convention, the default build).
 - **From the references, for games not in the test set** (discs needed). Mednafen's "fixes game
   hang" entries are games it runs with full SH-2 cache emulation, so the stale-read check
   (`YAB_SH2CACHE=1 YAB_STALE=1` on the PC build) is the first test for each:

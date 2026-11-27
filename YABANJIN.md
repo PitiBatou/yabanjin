@@ -37,7 +37,7 @@ Each commit says what it changes, why, and what was checked.
   SH-2 cache effects (Astal, Dark Savior, Dragon Force II). A store of the value
   already in RAM leaves compiled code alone; the trapped writes to a code page's data are limited
   per page and frame; the linker takes a dirty block from the hash table before walking the page's
-  list.
+  list. An x86-64 backend after the ARM64 one, for Linux PCs ([PORTS.md](PORTS.md)).
 - **SH-2:** cache data array reads return memory near the PC when no cache is modelled; the
   divider's overflow results as Mednafen models them.
 - **SMPC:** a peripheral-only INTBACK answers at once; the clock change keeps its VBlanks pending;
@@ -82,7 +82,8 @@ docker run --rm -u "$(id -u):$(id -g)" -v plastron-work:/work:ro -v "$PWD":/src 
 ```
 
 The core is `yabause/src/libretro/yabanjin_libretro.so` (core info: `yabanjin_libretro.info` beside it; before the rename, `yabadabadoo_libretro.so`). A plain `make` in the same folder builds
-it for the host (interpreter only).
+it for the host (interpreter only); `make DYNAREC=2` on Linux x86-64 builds it with the x86-64
+SH-2 recompiler ([PORTS.md](PORTS.md)).
 
 The cores played on the device are built with profile guidance and link-time optimisation, 4-11 %
 faster a frame in the heavy 3D games (Burning Rangers, Fighting Vipers, Panzer Dragoon Saga, Virtua
@@ -133,7 +134,9 @@ changed for the first time gets that line in the same commit.
 
 - **Yabause** by Guillaume Duhamel, Theo Berkau and its contributors (`yabause/AUTHORS`).
 - **The SH-2 recompiler** by Ari64 (2009-2011, in Yabause); its ARM64 backend (`assem_arm64.c`,
-  `linkage_arm64.s`) by elderica, whose `aarch64-dynarec` branch of Yabadabadoo is our base.
+  `linkage_arm64.s`) by elderica, whose `aarch64-dynarec` branch of Yabadabadoo is our base. The
+  x86-64 backend (`assem_x64.c`, `linkage_x64.s`) is that ARM64 backend rewritten for x86-64; it
+  replaces Ari64's own x86-64 backend, which stays in the history.
 - **Yabadabadoo**, the libretro fork for small handhelds, by ProRapSuperstarOriginalMaster.
 - **devMiyax** (YabaSanshiro, earlier uoYabause): his work merged into Yabause is in this tree,
   among it the SH-2 cache model used to find the cache effects we model per game, and Yabadabadoo
