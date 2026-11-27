@@ -274,6 +274,10 @@ Vdp1External_struct Vdp1External;
 int Vdp1Init(void) {
    if ((Vdp1Regs = (Vdp1 *) malloc(sizeof(Vdp1))) == NULL)
       return -1;
+   /* Registers no write or list has set yet read as zero, LOPR among them,
+      as Mednafen resets them; malloc's memory left them anything, and save
+      states with them */
+   memset(Vdp1Regs, 0, sizeof(Vdp1));
 
    if ((Vdp1Ram = T1MemoryInit(0x80000)) == NULL)
       return -1;
