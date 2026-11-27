@@ -1606,8 +1606,10 @@ void FASTCALL OnchipWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
          }
          else
          {
-            s32 quotient = ((s32) val) / divisor;
-            s32 remainder = ((s32) val) % divisor;
+            // -2^31 / -1 does not fit in 32 bits: the quotient is -2^31 and the
+            // remainder 0, as AArch64's division gives them (x86's traps)
+            s32 quotient = divisor == -1 ? (s32) (0u - val) : ((s32) val) / divisor;
+            s32 remainder = divisor == -1 ? 0 : ((s32) val) % divisor;
             sh->onchip.DVDNTL = quotient;
             sh->onchip.DVDNTUL = quotient;
             sh->onchip.DVDNTH = remainder;

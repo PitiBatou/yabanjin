@@ -14,6 +14,9 @@
    them is a 32-bit one, which zeroes the upper half, so a register used as a
    guest address can be added to a 64-bit offset directly. */
 
+// The shared code's paths for the 64-bit backends (assem_arm64.c, assem_x64.c)
+#define DRC_64 1
+
 #define HOST_REGS 13
 #define HOST_CCREG 10
 #define EXCLUDE_REG 11

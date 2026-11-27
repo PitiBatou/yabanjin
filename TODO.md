@@ -144,7 +144,8 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - The rest of the prune: debug switches and `#if 0` blocks in the built files; the bundled libraries'
   unused parts.
 - Offer upstream what applies to elderica's branch.
-- The x86-64 recompiler (branch `x64`, parked).
+- The x86-64 recompiler (branch `x64`): runs on Linux, the 98 games as the ARM64 build's; what
+  is left is in PORTS.md (Windows, the default build).
 - Games outside the test set, from Mednafen's, Ymir's and YabaSanshiro's notes (NOTES.md, Bigger
   steps and Candidates).
 

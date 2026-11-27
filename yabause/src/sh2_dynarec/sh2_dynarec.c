@@ -454,7 +454,7 @@ int idle_counter_skip(int cc,u32 desc,u32 iter);
      and loaded again), which comes straight back when the slice has not
      ended. The timing is unchanged.
    YAB_DRC_TINY=1: the two CPUs take turns at every cycle check that is not
-     a call or return (linkage_arm64.s, slave_entry_tiny), within the same
+     a call or return (linkage_arm64.s and linkage_x64.s, slave_entry_tiny), within the same
      tenth of a line. Changes how the CPUs interleave, so pictures too. */
 static int drc_junk,drc_stubs,drc_tiny;
 void div1();
@@ -937,8 +937,8 @@ int can_direct_write(int address)
 }
 
 // Host address of guest memory, compiled in as a constant: a 64-bit
-// immediate on AArch64 (emit_movimm_ptr)
-#if !defined(__aarch64__)
+// immediate on the 64-bit backends (emit_movimm_ptr)
+#if !defined(DRC_64)
 #define emit_movimm_ptr(imm,rt) emit_movimm(imm,rt)
 #endif
 static pointer map_address(u32 address)
@@ -2145,7 +2145,7 @@ void multdiv_alloc(struct regstat *current,int i)
       alloc_reg(current,i,rs2[i]);
       alloc_reg(current,i,SR);
       dirty_reg(current,SR);
-      #if defined(__i386__) || defined(__x86_64__)
+      #if defined(__i386__)
       //#ifdef NEEDS_TEMP
       alloc_reg_temp(current,i,-1);
       minimum_free_regs[i]=1;
@@ -2167,7 +2167,7 @@ void multdiv_alloc(struct regstat *current,int i)
   }
   if(opcode[i]==3) {
     // DMULU.L / DMULS.L
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     if(!(current->u&(1LL<<MACH))) {
       alloc_x86_reg(current,i,MACH,EDX); // Don't need to alloc MACH if it's unneeded
       current->u&=~(1LL<<MACL); // But if it is, then assume MACL is needed since it will be overwritten
@@ -2195,13 +2195,13 @@ void multdiv_alloc(struct regstat *current,int i)
 void complex_alloc(struct regstat *current,int i)
 {
   if(opcode[i]==3&&opcode2[i]==4) { // DIV1
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     alloc_x86_reg(current,i,rs1[i],ECX);
     alloc_x86_reg(current,i,rs2[i],EAX);
     alloc_x86_reg(current,i,SR,EDX);
     alloc_all(current,i);
     #else
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     alloc_arm_reg(current,i,rs1[i],1);
     alloc_arm_reg(current,i,rs2[i],0);
     alloc_arm_reg(current,i,SR,2);
@@ -2215,7 +2215,7 @@ void complex_alloc(struct regstat *current,int i)
     dirty_reg(current,SR);
   }
   if(opcode[i]==0&&opcode2[i]==15) { // MAC.L
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     alloc_x86_reg(current,i,rs1[i],EBP);
     alloc_x86_reg(current,i,rs2[i],EDI);
     alloc_x86_reg(current,i,SR,EBX);
@@ -2223,7 +2223,7 @@ void complex_alloc(struct regstat *current,int i)
     alloc_x86_reg(current,i,MACL,EAX);
     alloc_x86_reg(current,i,MACH,EDX);
     #else
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     alloc_arm_reg(current,i,rs1[i],5);
     alloc_arm_reg(current,i,rs2[i],6);
     alloc_arm_reg(current,i,SR,4);
@@ -2243,7 +2243,7 @@ void complex_alloc(struct regstat *current,int i)
     clear_const(current,MACL);
   }
   if(opcode[i]==4&&opcode2[i]==15) { // MAC.W
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     alloc_x86_reg(current,i,rs1[i],EBP);
     alloc_x86_reg(current,i,rs2[i],EDI);
     alloc_x86_reg(current,i,SR,EBX);
@@ -2251,7 +2251,7 @@ void complex_alloc(struct regstat *current,int i)
     alloc_x86_reg(current,i,MACL,EAX);
     alloc_x86_reg(current,i,MACH,EDX);
     #else
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     alloc_arm_reg(current,i,rs1[i],5);
     alloc_arm_reg(current,i,rs2[i],6);
     alloc_arm_reg(current,i,SR,4);
@@ -3345,7 +3345,7 @@ void multdiv_assemble(int i,struct regstat *i_regs)
     int tl=get_reg(i_regs->regmap,MACL);
     if(th>=0) {
       // DMULU.L / DMULS.L
-      #if defined(__i386__) || defined(__x86_64__)
+      #if defined(__i386__)
       assert(tl==EAX);
       assert(th==EDX);
       assert(s1!=EAX); // This would work only if s1 is clean or dead
@@ -3450,10 +3450,10 @@ void complex_assemble(int i,struct regstat *i_regs)
     load_regs(i_regs->regmap_entry,i_regs->regmap,MACL,MACH,MACH);
     // If both registers are the same, the register is incremented twice.
     // Pre-increment one of the function arguments.
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     if(rs1[i]==rs2[i]) {emit_mov(EDI,EBP);emit_addimm(EDI,4,EDI);}
     #else
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     if(rs1[i]==rs2[i]) {emit_mov(6,5);emit_addimm(6,4,6);}
     #else
     // FIXME
@@ -3476,10 +3476,10 @@ void complex_assemble(int i,struct regstat *i_regs)
     load_regs(i_regs->regmap_entry,i_regs->regmap,MACL,MACH,MACH);
     // If both registers are the same, the register is incremented twice.
     // Pre-increment one of the function arguments.
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     if(rs1[i]==rs2[i]) {emit_mov(EDI,EBP);emit_addimm(EDI,2,EDI);}
     #else
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     if(rs1[i]==rs2[i]) {emit_mov(6,5);emit_addimm(6,2,6);}
     #else
     // FIXME
@@ -4369,7 +4369,7 @@ static void emit_slice_end(void)
   else {
     emit_call(drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
   }
-#ifdef __aarch64__
+#ifdef DRC_64
   if(drc_junk&2) emit_junk(0x17FF,1);
 #endif
 }
@@ -4378,7 +4378,7 @@ void do_ccstub(int n)
 {
   int i;
   int target=-1; // the host register a register jump's address is in
-#ifdef __aarch64__
+#ifdef DRC_64
   int every=0; // YAB_DRC_STUBS: 1 the check was "cycle count >= 0", 2 ">= YAB_CALLCAP"
   int limit=0; // the cycle count that ends the slice
   int again=0; // this stub goes back to before its check
@@ -4387,14 +4387,12 @@ void do_ccstub(int n)
   literal_pool(256);
   assem_debug("do_ccstub %x\n",start+stubs[n][4]*2);
   i=stubs[n][4];
-#ifdef __aarch64__
+#ifdef DRC_64
   if(drc_stubs) {
     // The check's conditional branch becomes a plain one; the test is made
     // again below, around the slice's end
-    u32 *check=(u32 *)stubs[n][1];
-    if(*check==(0x54000000|C_PL)) every=1;
-    if(*check==(0x54000000|C_GE)) every=2;
-    if(every) *check=0x14000000;
+    every=cc_check_kind(stubs[n][1]);
+    if(every) cc_check_always(stubs[n][1]);
 #ifdef YAB_CALLCAP
     if(every==2) limit=CLOCK_DIVIDER*YAB_CALLCAP;
 #endif
@@ -4402,7 +4400,7 @@ void do_ccstub(int n)
   }
 #endif
   set_jump_target(stubs[n][1],(pointer)out);
-#ifdef __aarch64__
+#ifdef DRC_64
   if(again) {
     // Back from this stub the check runs again and would come here for
     // ever: the second time (the stub left a mark) the check is made here
@@ -4465,7 +4463,7 @@ void do_ccstub(int n)
   if(stubs[n][6]==NODS) assert(regs[i].regmap[HOST_CCREG]==CCREG||regs[i].regmap[HOST_CCREG]==-1);
   else assert(branch_regs[i].regmap[HOST_CCREG]==CCREG||branch_regs[i].regmap[HOST_CCREG]==-1);
   if(stubs[n][3]) emit_addimm(HOST_CCREG,CLOCK_DIVIDER*stubs[n][3],HOST_CCREG);
-#ifdef __aarch64__
+#ifdef DRC_64
   if(every) {
     // With cycles left the stub goes on at once; with YAB_DRC_TINY a check
     // that is not a call or return swaps the CPUs instead (the linkage sees
@@ -5112,7 +5110,7 @@ static u32 idle_read_long(SH2_struct *sh,u32 a)
     u32 v=*(u32 *)(pointer)(a+(e<<2));
     return (v>>16)|(v<<16);
   }
-#elif defined(__aarch64__)
+#elif defined(DRC_64)
   u64 e=memory_map[a>>12];
   if(!(e>>63)&&!(a&3)) {
     u32 v=*(u32 *)(pointer)(a+(e<<2));
@@ -5126,7 +5124,7 @@ static u16 idle_read_word(SH2_struct *sh,u32 a)
 #if defined(__arm__)
   u32 e=memory_map[a>>12];
   if(!(e&0x80000000)&&!(a&1)) return *(u16 *)(pointer)(a+(e<<2));
-#elif defined(__aarch64__)
+#elif defined(DRC_64)
   u64 e=memory_map[a>>12];
   if(!(e>>63)&&!(a&1)) return *(u16 *)(pointer)(a+(e<<2));
 #endif
@@ -6508,13 +6506,13 @@ void sh2_dynarec_init()
   drc_junk = getenv("YAB_DRC_JUNK") ? atoi(getenv("YAB_DRC_JUNK")) : 0;
   drc_tiny = getenv("YAB_DRC_TINY") ? atoi(getenv("YAB_DRC_TINY")) : 0;
   drc_stubs = drc_tiny || (getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS")));
-#ifndef __aarch64__
+#ifndef DRC_64
   drc_junk = drc_stubs = drc_tiny = 0;
 #endif
   int n;
   //printf("Init new dynarec\n");
   out=(u8 *)BASE_ADDR;
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__arm__) || defined(DRC_64)
   // The code buffer is a page-aligned array in our own .bss (see
   // linkage_arm.s); make it executable in place rather than mapping over it.
   if (mprotect (out, 1<<TARGET_SIZE_2,
@@ -6545,7 +6543,7 @@ void sh2_dynarec_init()
   expirep=16384; // Expiry pointer, +2 blocks
   literalcount=0;
   stop_after_jal=0;
-#if !defined(__arm__) && !defined(__aarch64__)
+#if !defined(__arm__) && !defined(DRC_64)
   if (mmap ((void *)0x80000000, 4194304,
             PROT_READ | PROT_WRITE,
             MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS,
@@ -6611,7 +6609,7 @@ void SH2DynarecReset(SH2_struct *context) {
 void sh2_dynarec_cleanup()
 {
   int n;
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__arm__) || defined(DRC_64)
   // The code buffer is part of our .bss (see sh2_dynarec_init): unmapping it
   // took the pages away from under the library, so the next access (and a
   // later sh2_dynarec_init for another game) faulted. Just drop exec rights.
@@ -9226,10 +9224,10 @@ int sh2_recompile_block(int addr)
       }
     }
     printf("\n");
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     printf("pre: eax=%d ecx=%d edx=%d ebx=%d ebp=%d esi=%d edi=%d\n",regmap_pre[i][0],regmap_pre[i][1],regmap_pre[i][2],regmap_pre[i][3],regmap_pre[i][5],regmap_pre[i][6],regmap_pre[i][7]);
     #endif
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     printf("pre: r0=%d r1=%d r2=%d r3=%d r4=%d r5=%d r6=%d r7=%d r8=%d r9=%d r10=%d r12=%d\n",regmap_pre[i][0],regmap_pre[i][1],regmap_pre[i][2],regmap_pre[i][3],regmap_pre[i][4],regmap_pre[i][5],regmap_pre[i][6],regmap_pre[i][7],regmap_pre[i][8],regmap_pre[i][9],regmap_pre[i][10],regmap_pre[i][12]);
     #endif
     printf("needs: ");
@@ -9241,7 +9239,7 @@ int sh2_recompile_block(int addr)
     if((needed_reg[i]>>6)&1) printf("esi ");
     if((needed_reg[i]>>7)&1) printf("edi ");
     printf("\n");
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     printf("entry: eax=%d ecx=%d edx=%d ebx=%d ebp=%d esi=%d edi=%d\n",regs[i].regmap_entry[0],regs[i].regmap_entry[1],regs[i].regmap_entry[2],regs[i].regmap_entry[3],regs[i].regmap_entry[5],regs[i].regmap_entry[6],regs[i].regmap_entry[7]);
     printf("dirty: ");
     if(regs[i].wasdirty&1) printf("eax ");
@@ -9252,7 +9250,7 @@ int sh2_recompile_block(int addr)
     if((regs[i].wasdirty>>6)&1) printf("esi ");
     if((regs[i].wasdirty>>7)&1) printf("edi ");
     #endif
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     printf("entry: r0=%d r1=%d r2=%d r3=%d r4=%d r5=%d r6=%d r7=%d r8=%d r9=%d r10=%d r12=%d\n",regs[i].regmap_entry[0],regs[i].regmap_entry[1],regs[i].regmap_entry[2],regs[i].regmap_entry[3],regs[i].regmap_entry[4],regs[i].regmap_entry[5],regs[i].regmap_entry[6],regs[i].regmap_entry[7],regs[i].regmap_entry[8],regs[i].regmap_entry[9],regs[i].regmap_entry[10],regs[i].regmap_entry[12]);
     printf("dirty: ");
     if(regs[i].wasdirty&1) printf("r0 ");
@@ -9272,7 +9270,7 @@ int sh2_recompile_block(int addr)
     printf("\n");
     disassemble_inst(i);
     //printf ("ccadj[%d] = %d\n",i,ccadj[i]);
-    #if defined(__i386__) || defined(__x86_64__)
+    #if defined(__i386__)
     printf("eax=%d ecx=%d edx=%d ebx=%d ebp=%d esi=%d edi=%d dirty: ",regs[i].regmap[0],regs[i].regmap[1],regs[i].regmap[2],regs[i].regmap[3],regs[i].regmap[5],regs[i].regmap[6],regs[i].regmap[7]);
     if(regs[i].dirty&1) printf("eax ");
     if((regs[i].dirty>>1)&1) printf("ecx ");
@@ -9282,7 +9280,7 @@ int sh2_recompile_block(int addr)
     if((regs[i].dirty>>6)&1) printf("esi ");
     if((regs[i].dirty>>7)&1) printf("edi ");
     #endif
-    #if defined(__arm__) || defined(__aarch64__)
+    #if defined(__arm__) || defined(DRC_64)
     printf("r0=%d r1=%d r2=%d r3=%d r4=%d r5=%d r6=%d r7=%d r8=%d r9=%d r10=%d r12=%d dirty: ",regs[i].regmap[0],regs[i].regmap[1],regs[i].regmap[2],regs[i].regmap[3],regs[i].regmap[4],regs[i].regmap[5],regs[i].regmap[6],regs[i].regmap[7],regs[i].regmap[8],regs[i].regmap[9],regs[i].regmap[10],regs[i].regmap[12]);
     if(regs[i].dirty&1) printf("r0 ");
     if((regs[i].dirty>>1)&1) printf("r1 ");
@@ -9300,7 +9298,7 @@ int sh2_recompile_block(int addr)
     printf("\n");
     if(regs[i].isdoingcp) {
       printf("constants: ");
-      #if defined(__i386__) || defined(__x86_64__)
+      #if defined(__i386__)
       if(regs[i].isdoingcp&1) printf("eax=%x ",(int)cpmap[i][0]);
       if((regs[i].isdoingcp>>1)&1) printf("ecx=%x ",(int)cpmap[i][1]);
       if((regs[i].isdoingcp>>2)&1) printf("edx=%x ",(int)cpmap[i][2]);
@@ -9309,7 +9307,7 @@ int sh2_recompile_block(int addr)
       if((regs[i].isdoingcp>>6)&1) printf("esi=%x ",(int)cpmap[i][6]);
       if((regs[i].isdoingcp>>7)&1) printf("edi=%x ",(int)cpmap[i][7]);
       #endif
-      #if defined(__arm__) || defined(__aarch64__)
+      #if defined(__arm__) || defined(DRC_64)
       if(regs[i].isdoingcp&1) printf("r0=%x ",(int)cpmap[i][0]);
       if((regs[i].isdoingcp>>1)&1) printf("r1=%x ",(int)cpmap[i][1]);
       if((regs[i].isdoingcp>>2)&1) printf("r2=%x ",(int)cpmap[i][2]);
@@ -9326,7 +9324,7 @@ int sh2_recompile_block(int addr)
       printf("\n");
     }
     if(itype[i]==RJUMP||itype[i]==UJUMP||itype[i]==CJUMP||itype[i]==SJUMP) {
-      #if defined(__i386__) || defined(__x86_64__)
+      #if defined(__i386__)
       printf("branch(%d): eax=%d ecx=%d edx=%d ebx=%d ebp=%d esi=%d edi=%d dirty: ",i,branch_regs[i].regmap[0],branch_regs[i].regmap[1],branch_regs[i].regmap[2],branch_regs[i].regmap[3],branch_regs[i].regmap[5],branch_regs[i].regmap[6],branch_regs[i].regmap[7]);
       if(branch_regs[i].dirty&1) printf("eax ");
       if((branch_regs[i].dirty>>1)&1) printf("ecx ");
@@ -9336,7 +9334,7 @@ int sh2_recompile_block(int addr)
       if((branch_regs[i].dirty>>6)&1) printf("esi ");
       if((branch_regs[i].dirty>>7)&1) printf("edi ");
       #endif
-      #if defined(__arm__) || defined(__aarch64__)
+      #if defined(__arm__) || defined(DRC_64)
       printf("branch(%d): r0=%d r1=%d r2=%d r3=%d r4=%d r5=%d r6=%d r7=%d r8=%d r9=%d r10=%d r12=%d dirty: ",i,branch_regs[i].regmap[0],branch_regs[i].regmap[1],branch_regs[i].regmap[2],branch_regs[i].regmap[3],branch_regs[i].regmap[4],branch_regs[i].regmap[5],branch_regs[i].regmap[6],branch_regs[i].regmap[7],branch_regs[i].regmap[8],branch_regs[i].regmap[9],branch_regs[i].regmap[10],branch_regs[i].regmap[12]);
       if(branch_regs[i].dirty&1) printf("r0 ");
       if((branch_regs[i].dirty>>1)&1) printf("r1 ");

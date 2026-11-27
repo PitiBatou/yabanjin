@@ -272,6 +272,9 @@ endif
 %.c.o: %.c
 	$(CC) -c $(OBJOUT)$@ $< $(CFLAGS)
 
+# sh2_dynarec.c includes its backend (assem_*.c and assem_*.h)
+$(SOURCE_DIR)/sh2_dynarec/sh2_dynarec.c.o: $(wildcard $(SOURCE_DIR)/sh2_dynarec/assem_*.c $(SOURCE_DIR)/sh2_dynarec/assem_*.h)
+
 clean:
 	rm -f $(TARGET) $(OBJECTS) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE)
 

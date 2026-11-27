@@ -842,6 +842,22 @@ static u32 junk_after_call(pointer a)
   return 0;
 }
 
+// A cycle check's conditional branch, not yet given its target (do_cc and
+// the register jumps): 1 for "the cycle count is not negative", 2 for "it
+// is at least YAB_CALLCAP", 0 for any other instruction
+static int cc_check_kind(pointer branch)
+{
+  u32 insn=*(u32 *)branch;
+  if(insn==(0x54000000|C_PL)) return 1;
+  if(insn==(0x54000000|C_GE)) return 2;
+  return 0;
+}
+// That branch made unconditional (YAB_DRC_STUBS, do_ccstub)
+static void cc_check_always(pointer branch)
+{
+  *(u32 *)branch=0x14000000;
+}
+
 void emit_call(pointer a)
 {
   assem_debug("bl %lx\n",a);

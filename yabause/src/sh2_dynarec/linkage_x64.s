@@ -1,5 +1,7 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  *   Yabause - linkage_x64.s                                               *
+ *   x86-64 linkage for the SH2 recompiler, after linkage_arm64.s          *
  *   Copyright (C) 2009-2011 Ari64                                         *
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -17,256 +19,349 @@
  *   Free Software Foundation, Inc.,                                       *
  *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-	.file	"linkage_x86_64.s"
+
+/* The frame loop and the helpers of linkage_arm64.s, for the System V
+   x86-64 calling convention. Registers in generated code (assem_x64.h): r15
+   the cycle count; rax, rsi, rdx, rcx, rbx, rbp, r12, r13, r14, r8 and r9 the
+   allocator's; r10, r11 and rdi scratch. The stack pointer is a multiple of
+   16 while generated code runs, so a call from it into C needs no adjusting,
+   and nothing of the generated code's is on the stack: the master's return
+   address is in r11 at its jump to slave_entry, the slave's in r14 at its
+   jump to cc_interrupt. Only the cycle count is
+   live when generated code enters the frame loop, so rbx, rbp and r12-r14
+   hold values across calls there.
+
+   The core is position independent: every variable is addressed from rip.
+   Those defined in C are marked hidden here, so the linker binds the
+   references inside the core with or without link.T. */
+
+	.file	"linkage_x64.s"
+
+/* Offsets in dynarec_local (also listed in assem_x64.c) */
+DL_MASTER_REG = 64
+DL_MASTER_CC = 152
+DL_MASTER_PC = 156
+DL_MASTER_IP = 160
+DL_SLAVE_REG = 168
+DL_SLAVE_CC = 256
+DL_SLAVE_PC = 260
+DL_SLAVE_IP = 264
+DL_M68KCENTICYCLES = 272
+DL_M68KCYCLES = 276
+DL_DECILINECOUNT = 280
+DL_DECILINECYCLES = 284
+DL_SH2CYCLES = 288
+DL_SCUCYCLES = 292
+DL_RCCOUNT = 296
+DL_MINI_HT_MASTER = 304
+DL_MINI_HT_SLAVE = 816
+DL_RESTORE_CANDIDATE = 1328
+DL_MEMORY_MAP = 1840
+DL_SIZE = DL_MEMORY_MAP + 8388608
+
+	.hidden	hash_table
+	.hidden	dataarray_map
+	.hidden	CurrentSH2
+	.hidden	MSH2
+	.hidden	SSH2
+	.hidden	NumberOfInterruptsOffset
+	.hidden	decilinestop_p
+	.hidden	decilineusec_p
+	.hidden	SH2CycleFrac_p
+	.hidden	UsecFrac_p
+	.hidden	yabsys_timing_bits
+	.hidden	yabsys_timing_mask
+	.hidden	linecount_p
+	.hidden	vblanklinecount_p
+	.hidden	maxlinecount_p
+	.hidden	m68k_line_cycles
+	.hidden	m68k_owed_decilines
+	.hidden	invalidate_count
+
+	.hidden	sh2_dynarec_target
+	.hidden	dynarec_local
+	.hidden	master_reg
+	.hidden	master_cc
+	.hidden	master_pc
+	.hidden	master_ip
+	.hidden	slave_reg
+	.hidden	slave_cc
+	.hidden	slave_pc
+	.hidden	slave_ip
+	.hidden	mini_ht_master
+	.hidden	mini_ht_slave
+	.hidden	restore_candidate
+	.hidden	memory_map
+	.hidden	rccount
+
+	.global	sh2_dynarec_target
+	.global	dynarec_local
+	.global	master_reg
+	.global	master_cc
+	.global	master_pc
+	.global	master_ip
+	.global	slave_reg
+	.global	slave_cc
+	.global	slave_pc
+	.global	slave_ip
+	.global	mini_ht_master
+	.global	mini_ht_slave
+	.global	restore_candidate
+	.global	memory_map
+	.global	rccount
+
 	.bss
-	.align 4
-	.section	.rodata
+	.align	4096
+	.type	sh2_dynarec_target, @object
+	.size	sh2_dynarec_target, 16777216
+sh2_dynarec_target:
+	.space	16777216
+	.align	16
+	.type	dynarec_local, @object
+	.size	dynarec_local, DL_SIZE
+dynarec_local:
+	.space	DL_SIZE
+master_reg = dynarec_local + DL_MASTER_REG
+	.type	master_reg, @object
+	.size	master_reg, 88
+master_cc = dynarec_local + DL_MASTER_CC
+	.type	master_cc, @object
+	.size	master_cc, 4
+master_pc = dynarec_local + DL_MASTER_PC
+	.type	master_pc, @object
+	.size	master_pc, 4
+master_ip = dynarec_local + DL_MASTER_IP
+	.type	master_ip, @object
+	.size	master_ip, 8
+slave_reg = dynarec_local + DL_SLAVE_REG
+	.type	slave_reg, @object
+	.size	slave_reg, 88
+slave_cc = dynarec_local + DL_SLAVE_CC
+	.type	slave_cc, @object
+	.size	slave_cc, 4
+slave_pc = dynarec_local + DL_SLAVE_PC
+	.type	slave_pc, @object
+	.size	slave_pc, 4
+slave_ip = dynarec_local + DL_SLAVE_IP
+	.type	slave_ip, @object
+	.size	slave_ip, 8
+rccount = dynarec_local + DL_RCCOUNT
+	.type	rccount, @object
+	.size	rccount, 4
+mini_ht_master = dynarec_local + DL_MINI_HT_MASTER
+	.type	mini_ht_master, @object
+	.size	mini_ht_master, 512
+mini_ht_slave = dynarec_local + DL_MINI_HT_SLAVE
+	.type	mini_ht_slave, @object
+	.size	mini_ht_slave, 512
+restore_candidate = dynarec_local + DL_RESTORE_CANDIDATE
+	.type	restore_candidate, @object
+	.size	restore_candidate, 512
+memory_map = dynarec_local + DL_MEMORY_MAP
+	.type	memory_map, @object
+	.size	memory_map, 8388608
+
+/* memory_map[0xC0000] (the data array) = dataarray_map[\n] */
+.macro map_dataarray n
+	mov	dataarray_map+\n*8(%rip), %rax
+	mov	%rax, dynarec_local+DL_MEMORY_MAP+0xC0000*8(%rip)
+.endm
+
+/* The master's code goes on, with the cycles of this part of the line in
+   ebx */
+.macro run_master
+	mov	MSH2(%rip), %rdi
+	mov	NumberOfInterruptsOffset(%rip), %rcx
+	mov	%rdi, CurrentSH2(%rip)
+	/* the master's data array */
+	map_dataarray 0
+	cmpl	$0, (%rdi,%rcx)
+	jne	master_handle_interrupts
+	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
+	sub	%ebx, %r15d
+	jmp	*dynarec_local+DL_MASTER_IP(%rip)
+.endm
+
 	.text
-.globl YabauseDynarecOneFrameExec
+
+/* void YabauseDynarecOneFrameExec(int m68kcycles, int m68kcenticycles) */
+	.global	YabauseDynarecOneFrameExec
 	.type	YabauseDynarecOneFrameExec, @function
 YabauseDynarecOneFrameExec:
-/* (arg1/edi - m68kcycles) */
-/* (arg2/esi - m68kcenticycles) */
 	push	%rbp
-	mov	%rsp, %rbp
-	mov	master_ip, %rax
-	xor	%ecx, %ecx
 	push	%rbx
 	push	%r12
 	push	%r13
 	push	%r14
 	push	%r15
-	push	%rcx /* zero */
-	push	%rcx
-	push	%rcx
-	push	%rcx
-	call	.+5
-	mov	%esi,-60(%rbp) /* m68kcenticycles */
-	mov	%edi,-64(%rbp) /* m68kcycles */
-	mov	%rax,-80(%rbp) /* overwrite return address */
-/* Stack frame:
-   return address (0)
-   rbp (8/0)
-   save rbx (16/8)
-   save r12 (24/16)
-   save r13 (32/24)
-   save r14 (40/32)
-   save r15 (48/40)
-   decilinecount (52/44)
-   decilinecycles (56/48)
-   sh2cycles (60/52)
-   scucycles (64/56)
-   m68kcenticycles (68/60)
-   m68kcycles (72/64)
-   space for alignment (80/72)
-   ret address/master_ip (88/80) (alternate rsp at call)
-   save %rax (96/88)
-   save %rcx (104/96)
-   save %rdx (112/104)
-   save %rsi (120/112)
-   save %rdi (128/120)
-   space for alignment (136/128) (rsp at call)
-   next return address (144/136)
-   total = 144 */
-/*   usecinc?
-   cyclesinc?*/
-
+	sub	$8, %rsp /* the stack pointer a multiple of 16 */
+	mov	%edi, dynarec_local+DL_M68KCYCLES(%rip)
+	mov	%esi, dynarec_local+DL_M68KCENTICYCLES(%rip)
+	mov	%edi, m68k_line_cycles(%rip) /* m68k_line_cycles (scsp.c): the owed 68K chunks' lengths */
+	mov	%esi, m68k_line_cycles+4(%rip)
+	movl	$0, dynarec_local+DL_DECILINECOUNT(%rip)
 newline:
-/* const u32 decilinecycles = yabsys.DecilineStop >> YABSYS_TIMING_BITS; */
-/* const u32 cyclesinc = yabsys.DecilineStop * 10; */
-	mov	decilinestop_p, %rax
-	mov	yabsys_timing_bits, %ecx
-	mov	(%rax), %eax
-	lea	(%eax,%eax,4), %ebx /* decilinestop*5 */
-	shr	%cl, %eax /* decilinecycles */
-	shl	%ebx	/* cyclesinc=decilinestop*10 */
-	lea	(%eax,%eax,8), %edx  /* decilinecycles*9 */
-        /* yabsys.SH2CycleFrac += cyclesinc;*/
-        /* sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;*/
-        /* yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);*/
-	mov	SH2CycleFrac_p, %rsi
-	mov	yabsys_timing_mask, %edi
+	mov	decilinestop_p(%rip), %rax
+	mov	yabsys_timing_bits(%rip), %ecx
+	mov	SH2CycleFrac_p(%rip), %rsi
+	mov	yabsys_timing_mask(%rip), %edx
+	mov	(%rax), %eax /* decilinestop */
+	lea	(%rax,%rax,4), %edi
+	add	%edi, %edi /* cyclesinc=decilinestop*10 */
+	shr	%cl, %eax /* decilinecycles = decilinestop>>yabsys_timing_bits */
+	mov	%eax, dynarec_local+DL_DECILINECYCLES(%rip)
+	lea	(%rax,%rax,8), %r8d /* decilinecycles*9 */
+	add	(%rsi), %edi /* cyclesinc+=SH2CycleFrac */
+	lea	1(%rdx,%rdx), %edx /* ((YABSYS_TIMING_MASK << 1) | 1) */
+	and	%edi, %edx /* SH2CycleFrac &= ... */
+	mov	%edx, (%rsi) /* SH2CycleFrac */
 	inc	%ecx /* yabsys_timing_bits+1 */
-	add	(%rsi), %ebx /* SH2CycleFrac */
-	stc
-	adc	%edi, %edi /* ((YABSYS_TIMING_MASK << 1) | 1) */
-	mov	%eax, -48(%rbp) /* decilinecycles */
-	and	%ebx, %edi
-	mov	%edi, (%rsi) /* SH2CycleFrac */
-	shr	%cl, %ebx
-	mov	%ebx, -56(%rbp) /* scucycles */
-	add	%ebx, %ebx /* sh2cycles */
-	mov	MSH2, %rax
-	mov	NumberOfInterruptsOffset, %ecx
-	sub	%edx, %ebx  /* sh2cycles(full line) - decilinecycles*9 */
-	mov	%ebx, -52(%rbp) /* sh2cycles */
-	cmp	$0, (%rax, %rcx)
-	jne	master_handle_interrupts
-	mov	master_cc, %esi
-	sub	%ebx, %esi
-	ret	/* jmp master_ip */
+	shr	%cl, %edi /* scucycles */
+	mov	%edi, dynarec_local+DL_SCUCYCLES(%rip)
+	lea	(%rdi,%rdi), %ebx /* sh2cycles=scucycles*2 */
+	sub	%r8d, %ebx /* sh2cycles(full line) -= decilinecycles*9 */
+	mov	%ebx, dynarec_local+DL_SH2CYCLES(%rip)
+	run_master
+/* ebx = cycles of this part of the line */
+master_handle_interrupts:
+	call	DynarecMasterHandleInterrupts@PLT
+	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
+	sub	%ebx, %r15d
+	jmp	*dynarec_local+DL_MASTER_IP(%rip)
 	.size	YabauseDynarecOneFrameExec, .-YabauseDynarecOneFrameExec
 
-.globl master_handle_interrupts
-	.type	master_handle_interrupts, @function
-master_handle_interrupts:
-	mov	-80(%rbp), %rax /* get return address */
-	mov	%rax, master_ip
-	call	DynarecMasterHandleInterrupts
-	mov	master_ip, %rax
-	mov	master_cc, %esi
-	mov	%rax,-80(%rbp) /* overwrite return address */
-	sub	%ebx, %esi
-	ret	/* jmp master_ip */
-	.size	master_handle_interrupts, .-master_handle_interrupts
-
-.globl slave_entry
+/* The master's slice ends (jmp from generated code, return address in r11):
+   run the slave */
+	.global	slave_entry
 	.type	slave_entry, @function
 slave_entry:
-	mov	28(%rsp), %ebx /* sh2cycles */
-	mov	%esi, master_cc
-	mov	%ebx, %edi
-	call	FRTExec
-	mov	%ebx, %edi
-	call	WDTExec
-	mov	slave_ip, %rdx
-	test	%edx, %edx
-	je	cc_interrupt_master /* slave not running */
-	mov	SSH2, %rax
-	mov	NumberOfInterruptsOffset, %ecx
-	cmp	$0, (%rax, %rcx)
+	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
+	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecFRTExec@PLT
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecWDTExec@PLT
+	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
+	test	%r12, %r12
+	jz	cc_interrupt_master
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %ebx
+	mov	SSH2(%rip), %rdi
+	mov	NumberOfInterruptsOffset(%rip), %rcx
+	mov	%rdi, CurrentSH2(%rip)
+	/* the slave's data array */
+	map_dataarray 1
+	cmpl	$0, (%rdi,%rcx)
 	jne	slave_handle_interrupts
-	mov	slave_cc, %esi
-	sub	%ebx, %esi
-	jmp	*%rdx /* jmp *slave_ip */
+	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
+	sub	%ebx, %r15d
+	jmp	*%r12
+slave_handle_interrupts:
+	call	DynarecSlaveHandleInterrupts@PLT
+	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
+	sub	%ebx, %r15d
+	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
 	.size	slave_entry, .-slave_entry
 
-.globl slave_handle_interrupts
-	.type	slave_handle_interrupts, @function
-slave_handle_interrupts:
-	call	DynarecSlaveHandleInterrupts
-	mov	slave_ip, %rdx
-	mov	slave_cc, %esi
-	sub	%ebx, %esi
-	jmp	*%rdx /* jmp *slave_ip */
-	.size	slave_handle_interrupts, .-slave_handle_interrupts
-
-.globl cc_interrupt
+/* The slave's slice ends (jmp from generated code, return address in r14) */
+	.global	cc_interrupt
 	.type	cc_interrupt, @function
-cc_interrupt: /* slave */
-	mov	28(%rsp), %ebx /* sh2cycles */
-	mov	%rbp, slave_ip
-	mov	%esi, slave_cc
-	mov	%ebx, %edi
-	call	FRTExec
-	mov	%ebx, %edi
-	call	WDTExec
+cc_interrupt:
+	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
+	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecFRTExec@PLT
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecWDTExec@PLT
 	.size	cc_interrupt, .-cc_interrupt
-.globl cc_interrupt_master
+/* Next part of the line (a tenth), then back to the master */
+	.global	cc_interrupt_master
 	.type	cc_interrupt_master, @function
 cc_interrupt_master:
-	lea	80(%rsp), %rbp
-	mov	-44(%rbp), %eax /* decilinecount */
-	mov	-48(%rbp), %ebx /* decilinecycles */
-	inc	%eax
-	cmp	$9, %eax
+	/* SCU DMA ends due in the tenth of a line that just ran (scu.c) */
+	mov	dynarec_local+DL_DECILINECYCLES(%rip), %edi
+	call	ScuDecilineTick@PLT
+	/* the 68K runs after every deciline, as in the interpreter's loop (yabause.c): decilines
+	   0-8 are owed (m68k_owed_decilines++, scsp.c runs them when due), the line's last one
+	   runs at nextline */
+	mov	dynarec_local+DL_DECILINECOUNT(%rip), %eax
+	cmp	$8, %eax
+	ja	.A0
+	incl	m68k_owed_decilines(%rip)
+.A0:
+	mov	dynarec_local+DL_DECILINECYCLES(%rip), %ebx
+	cmp	$8, %eax
+	lea	1(%rax), %eax
 	ja	.A3
-	mov	%eax, -44(%rbp) /* decilinecount++ */
+	mov	%eax, dynarec_local+DL_DECILINECOUNT(%rip)
 	je	.A2
-	mov	%ebx, -52(%rbp) /* sh2cycles */
+	mov	%ebx, dynarec_local+DL_SH2CYCLES(%rip)
 .A1:
-	mov	master_cc, %esi
-	mov	MSH2, %rax
-	mov	NumberOfInterruptsOffset, %ecx
-	cmpl	$0, (%rax, %rcx)
-	jne	master_handle_interrupts
-	sub	%ebx, %esi
-	ret	/* jmp master_ip */	
+	run_master
 .A2:
-	call	Vdp2HBlankIN
+	call	Vdp2HBlankIN@PLT
 	jmp	.A1
 .A3:
-	mov	-56(%rbp), %edi /* scucycles */
-	call	ScuExec
-	call	M68KSync
-	call	Vdp2HBlankOUT
-	call	ScspExec
-	mov	linecount_p, %rbx
-	mov	maxlinecount_p, %rax
-	mov	vblanklinecount_p, %rcx
-	mov	(%rbx), %edx
-	mov	(%rax), %eax
-	mov	(%rcx), %ecx
-	inc	%edx
-	andl	$0, -44(%rbp) /* decilinecount=0 */
-	cmp	%eax, %edx /* max ? */
-	je	nextframe
-	mov	%edx, (%rbx) /* linecount++ */
-	cmp	%ecx, %edx /* vblank ? */
+	mov	dynarec_local+DL_SCUCYCLES(%rip), %edi
+	add	%edi, %edi /* ScuExec takes SH2 cycles (it halves them itself) */
+	call	ScuExec@PLT
+	call	M68KSync@PLT
+	call	Vdp2HBlankOUT@PLT
+	call	ScspExec@PLT
+	mov	linecount_p(%rip), %r12 /* pointer to linecount */
+	mov	vblanklinecount_p(%rip), %rax
+	mov	maxlinecount_p(%rip), %rcx
+	mov	(%r12), %r14d /* linecount */
+	mov	(%rax), %eax /* vblanklinecount */
+	mov	(%rcx), %r13d /* maxlinecount */
+	inc	%r14d
+	movl	$0, dynarec_local+DL_DECILINECOUNT(%rip)
+	cmp	%r14d, %eax /* linecount==vblanklinecount ? */
 	je	vblankin
-nextline:
-	call	finishline
-	jmp	newline
-finishline:
-      /*const u32 usecinc = yabsys.DecilineUsec * 10;*/
-	mov	decilineusec_p, %rax
-	mov	UsecFrac_p, %rbx
-	mov	yabsys_timing_bits, %ecx
-	mov	(%rax), %eax
-	mov	(%rbx), %edx
-	lea	(%eax,%eax,4), %edi
-	add	%edi, %edi
-      /*yabsys.UsecFrac += usecinc;*/
-	add	%edx, %edi
-	add	$-8, %rsp /* Align stack */
-      /*SmpcExec(yabsys.UsecFrac >> YABSYS_TIMING_BITS);
-      /*Cs2Exec(yabsys.UsecFrac >> YABSYS_TIMING_BITS);
-      /*yabsys.UsecFrac &= YABSYS_TIMING_MASK;*/
-	mov	%edi, (%rbx) /* UsecFrac */
-	shr	%cl, %edi
-	call	SmpcExec
-	/* SmpcExec may modify UsecFrac; must reload it */
-	mov	yabsys_timing_mask, %r12d
-	mov	(%rbx), %edi /* UsecFrac */
-	mov	yabsys_timing_bits, %ecx
-	and	%edi, %r12d
-	shr	%cl, %edi
-	call	Cs2Exec
-	mov	%r12d, (%rbx) /* UsecFrac */
-	mov	saved_centicycles, %ecx
-	mov	-60(%rbp), %ebx /* m68kcenticycles */
-	mov	-64(%rbp), %edi /* m68kcycles */
-	add	%ebx, %ecx
-	mov	%ecx, %ebx
-	add	$-100, %ecx
-	cmovnc	%ebx, %ecx
-	adc	$0, %edi
-	mov	%ecx, saved_centicycles
-	call	M68KExec
-	add	$8, %rsp /* Align stack */
-	ret
-vblankin:
-	call	SmpcINTBACKEnd
-	call	Vdp2VBlankIN
-	call	CheatDoPatches
+	cmp	%r14d, %r13d /* linecount==maxlinecount ? */
+	je	1f
+	mov	%r14d, (%r12) /* linecount++ */
 	jmp	nextline
+1:
+	call	Vdp2VBlankOUT@PLT
+nextline:
+	/* finishline */
+	/*const u32 usecinc = yabsys.DecilineUsec * 10;*/
+	mov	decilineusec_p(%rip), %rax
+	mov	UsecFrac_p(%rip), %rbp /* pointer to usecfrac */
+	mov	(%rax), %eax /* decilineusec */
+	mov	yabsys_timing_bits(%rip), %ecx
+	lea	(%rax,%rax,4), %eax
+	mov	(%rbp), %edi /* usecfrac */
+	lea	(%rdi,%rax,2), %edi /* UsecFrac += yabsys.DecilineUsec * 10 */
+	mov	%edi, (%rbp)
+	shr	%cl, %edi
+	call	SmpcExec@PLT
+	/* SmpcExec may modify UsecFrac; must reload it */
+	mov	(%rbp), %ebx /* usecfrac */
+	mov	yabsys_timing_bits(%rip), %ecx
+	mov	%ebx, %edi
+	shr	%cl, %edi
+	and	yabsys_timing_mask(%rip), %ebx
+	call	Cs2Exec@PLT
+	mov	%ebx, (%rbp) /* usecfrac */
+	call	M68KExecLastDeciline@PLT /* the owed decilines, then the line's last */
+	cmp	%r14d, %r13d /* linecount==maxlinecount ? */
+	jne	newline
 nextframe:
-	call	Vdp2VBlankOUT
-	andl	$0, (%rbx) /* linecount = 0 */
-	call	finishline
-	call	M68KSync
-	mov	rccount, %esi
-	inc	%esi
-	andl	$0, invalidate_count
-	and	$0x3f, %esi
-	cmpl	$0, restore_candidate(,%esi,4)
-	mov	%esi, rccount
-	jne	.A5
+	movl	$0, (%r12) /* linecount=0 */
+	call	M68KSync@PLT
+	mov	dynarec_local+DL_RCCOUNT(%rip), %eax
+	lea	dynarec_local+DL_RESTORE_CANDIDATE(%rip), %rcx
+	inc	%eax
+	and	$0x3f, %eax
+	mov	%eax, dynarec_local+DL_RCCOUNT(%rip)
+	mov	(%rcx,%rax,4), %ebx
+	movl	$0, invalidate_count(%rip) /* invalidate_count=0 */
+	test	%ebx, %ebx
+	jnz	.A5
 .A4:
-	mov	(%rsp), %rax
-	add	$40, %rsp
-	mov	%rax, master_ip
-	pop	%r15 /* restore callee-save registers */
+	add	$8, %rsp
+	pop	%r15
 	pop	%r14
 	pop	%r13
 	pop	%r12
@@ -275,472 +370,300 @@ nextframe:
 	ret
 .A5:
 	/* Move 'dirty' blocks to the 'clean' list */
-	mov	restore_candidate(,%esi,4), %ebx
-	mov	%esi, %ebp
-	andl	$0, restore_candidate(,%esi,4)
+	mov	%eax, %ebp
 	shl	$5, %ebp
+	movl	$0, (%rcx,%rax,4)
 .A6:
-	shr	$1, %ebx
-	jnc	.A7
+	test	$1, %ebx
+	jz	3f
 	mov	%ebp, %edi
-	call	clean_blocks
-.A7:
+	call	clean_blocks@PLT
+3:
+	shr	$1, %ebx
 	inc	%ebp
 	test	$31, %ebp
-	jne	.A6
+	jnz	.A6
 	jmp	.A4
+vblankin:
+	mov	%r14d, (%r12) /* linecount++ */
+	call	SmpcINTBACKEnd@PLT
+	call	Vdp2VBlankIN@PLT
+	call	CheatDoPatches@PLT
+	jmp	nextline
 	.size	cc_interrupt_master, .-cc_interrupt_master
 
-.globl dyna_linker
+/* First time through an external branch: eax = virtual target address,
+   rsi = the branch instruction to link */
+	.global	dyna_linker
 	.type	dyna_linker, @function
 dyna_linker:
-	/* eax = virtual target address */
-	/* ebx = instruction to patch */
-	mov	%eax, %ecx
-	mov	$1023, %edx
-	shr	$12, %ecx
-	and	%ecx, %edx
-	and	$0xDFFFF, %ecx
-	or	$1024, %edx
-	cmp	%edx, %ecx
-	cmova	%edx, %ecx
-	/* jump_in lookup */
-	movq	jump_in(,%ecx,8), %r12
-.B1:
-	test	%r12, %r12
-	je	.B3
-	mov	(%r12), %edi
-	xor	%eax, %edi
-	je	.B2
-	movq	16(%r12), %r12
-	jmp	.B1
-.B2:
-	mov	(%ebx), %edi
-	mov	%esi, %ebp
-	lea	4(%ebx,%edi,1), %esi
 	mov	%eax, %edi
-	call	add_link
-	mov	8(%r12), %edi
-	mov	%ebp, %esi
-	lea	-4(%edi), %edx
-	subl	%ebx, %edx
-	movl	%edx, (%ebx)
-	jmp	*%rdi
-.B3:
-	/* hash_table lookup */
-	mov	%eax, %edi
-	shr	$16, %edi
-	xor	%eax, %edi
-	movzwl	%di, %edi
-	shl	$4, %edi
-	cmp	hash_table(%edi), %eax
-	jne	.B5
-.B4:
-	mov	hash_table+4(%edi), %edx
-	jmp	*%rdx
-.B5:
-	cmp	hash_table+8(%edi), %eax
-	lea	8(%edi), %edi
-	je	.B4
-	/* jump_dirty lookup */
-	movq	jump_dirty(,%ecx,8), %r12
-.B6:
-	test	%r12, %r12
-	je	.B8
-	mov	(%r12), %ecx
-	xor	%eax, %ecx
-	je	.B7
-	movq	16(%r12), %r12
-	jmp	.B6
-.B7:
-	movl	8(%r12), %edx
-	/* hash_table insert */
-	mov	hash_table-8(%edi), %ebx
-	mov	hash_table-4(%edi), %ecx
-	mov	%eax, hash_table-8(%edi)
-	mov	%edx, hash_table-4(%edi)
-	mov	%ebx, hash_table(%edi)
-	mov	%ecx, hash_table+4(%edi)
-	jmp	*%rdx
-.B8:
-	mov	%eax, %edi
-	mov	%eax, %ebp /* Note: assumes %rbx and %rbp are callee-saved */
-	mov	%esi, %r12d
-	call	sh2_recompile_block
-	test	%eax, %eax
-	mov	%ebp, %eax
-	mov	%r12d, %esi
-	je	dyna_linker
-	/* shouldn't happen */
-	int3
+	call	DynarecLink@PLT
+	jmp	*%rax
 	.size	dyna_linker, .-dyna_linker
 
-.globl jump_vaddr_eax_master
-	.type	jump_vaddr_eax_master, @function
-jump_vaddr_eax_master:
-	mov	%eax, %edi
-	jmp	jump_vaddr_edi_master
-	.size	jump_vaddr_eax_master, .-jump_vaddr_eax_master
-.globl jump_vaddr_ecx_master
-	.type	jump_vaddr_ecx_master, @function
-jump_vaddr_ecx_master:
-	mov	%ecx, %edi
-	jmp	jump_vaddr_edi_master
-	.size	jump_vaddr_ecx_master, .-jump_vaddr_ecx_master
-.globl jump_vaddr_edx_master
-	.type	jump_vaddr_edx_master, @function
-jump_vaddr_edx_master:
-	mov	%edx, %edi
-	jmp	jump_vaddr_edi_master
-	.size	jump_vaddr_edx_master, .-jump_vaddr_edx_master
-.globl jump_vaddr_ebx_master
-	.type	jump_vaddr_ebx_master, @function
-jump_vaddr_ebx_master:
-	mov	%ebx, %edi
-	jmp	jump_vaddr_edi_master
-	.size	jump_vaddr_ebx_master, .-jump_vaddr_ebx_master
-.globl jump_vaddr_ebp_master
-	.type	jump_vaddr_ebp_master, @function
-jump_vaddr_ebp_master:
-	mov	%ebp, %edi
-	jmp	jump_vaddr_edi_master
-	.size	jump_vaddr_ebp_master, .-jump_vaddr_ebp_master
-.globl jump_vaddr_eax_slave
-	.type	jump_vaddr_eax_slave, @function
-jump_vaddr_eax_slave:
-	mov	%eax, %edi
-	jmp	jump_vaddr_edi_slave
-	.size	jump_vaddr_eax_slave, .-jump_vaddr_eax_slave
-.globl jump_vaddr_ecx_slave
-	.type	jump_vaddr_ecx_slave, @function
-jump_vaddr_ecx_slave:
-	mov	%ecx, %edi
-	jmp	jump_vaddr_edi_slave
-	.size	jump_vaddr_ecx_slave, .-jump_vaddr_ecx_slave
-.globl jump_vaddr_edx_slave
-	.type	jump_vaddr_edx_slave, @function
-jump_vaddr_edx_slave:
-	mov	%edx, %edi
-	jmp	jump_vaddr_edi_slave
-	.size	jump_vaddr_edx_slave, .-jump_vaddr_edx_slave
-.globl jump_vaddr_ebx_slave
-	.type	jump_vaddr_ebx_slave, @function
-jump_vaddr_ebx_slave:
-	mov	%ebx, %edi
-	jmp	jump_vaddr_edi_slave
-	.size	jump_vaddr_ebx_slave, .-jump_vaddr_ebx_slave
-.globl jump_vaddr_ebp_slave
-	.type	jump_vaddr_ebp_slave, @function
-jump_vaddr_ebp_slave:
-	mov	%ebp, %edi
-	.size	jump_vaddr_ebp_slave, .-jump_vaddr_ebp_slave
-.globl jump_vaddr_edi_slave
-	.type	jump_vaddr_edi_slave, @function
-jump_vaddr_edi_slave:
-	or	$1, %edi
-	.size	jump_vaddr_edi_slave, .-jump_vaddr_edi_slave
-.globl jump_vaddr_edi_master
-	.type	jump_vaddr_edi_master, @function
-jump_vaddr_edi_master:
-	mov	%edi, %eax
-	.size	jump_vaddr_edi_master, .-jump_vaddr_edi_master
+/* Jump to the virtual address in a register (jump_vaddr_reg in
+   assem_x64.c): eax = address (+1 for the slave), looked up in hash_table
+   (four 8-byte words per bin: vaddr, address, vaddr, address) */
+.macro jump_vaddr_reg n, r
+	.global	jump_vaddr_r\n\()_master
+	.type	jump_vaddr_r\n\()_master, @function
+jump_vaddr_r\n\()_master:
+	mov	\r, %eax
+	jmp	jump_vaddr
+	.size	jump_vaddr_r\n\()_master, .-jump_vaddr_r\n\()_master
+	.global	jump_vaddr_r\n\()_slave
+	.type	jump_vaddr_r\n\()_slave, @function
+jump_vaddr_r\n\()_slave:
+	mov	\r, %eax
+	jmp	jump_vaddr_slave
+	.size	jump_vaddr_r\n\()_slave, .-jump_vaddr_r\n\()_slave
+.endm
+	jump_vaddr_reg 0, %eax
+	jump_vaddr_reg 1, %esi
+	jump_vaddr_reg 2, %edx
+	jump_vaddr_reg 3, %ecx
+	jump_vaddr_reg 4, %ebx
+	jump_vaddr_reg 5, %ebp
+	jump_vaddr_reg 6, %r12d
+	jump_vaddr_reg 7, %r13d
+	jump_vaddr_reg 8, %r14d
+	jump_vaddr_reg 9, %r8d
+	jump_vaddr_reg 12, %r9d
 
-.globl jump_vaddr
+	.global	jump_vaddr_slave
+	.type	jump_vaddr_slave, @function
+jump_vaddr_slave:
+	add	$1, %eax
+	.size	jump_vaddr_slave, .-jump_vaddr_slave
+	.global	jump_vaddr
 	.type	jump_vaddr, @function
 jump_vaddr:
-  /* Check hash table */
-	shr	$16, %eax
-	xor	%edi, %eax
-	movzwl	%ax, %eax
-	shl	$4, %eax
-	cmp	hash_table(%eax), %edi
-	jne	.C2
-.C1:
-	mov	hash_table+4(%eax), %edi
-	jmp	*%rdi
-.C2:
-	cmp	hash_table+8(%eax), %edi
-	lea	8(%eax), %eax
-	je	.C1
-  /* No hit on hash table, call compiler */
-	mov	%esi, %ebx /* CCREG */
-	call	get_addr
-	mov	%ebx, %esi
+	mov	%eax, %edi
+	mov	%eax, %edx
+	shr	$16, %edx
+	xor	%eax, %edx
+	movzwl	%dx, %edx
+	shl	$5, %edx
+	lea	hash_table(%rip), %rcx
+	add	%rdx, %rcx
+	cmp	%rdi, (%rcx)
+	jne	1f
+	jmp	*8(%rcx)
+1:
+	cmp	%rdi, 16(%rcx)
+	jne	2f
+	jmp	*24(%rcx)
+2:
+	call	get_addr@PLT
 	jmp	*%rax
 	.size	jump_vaddr, .-jump_vaddr
 
-.globl verify_code
+/* Called from a dirty entry stub: eax = virtual address, rsi = source,
+   rdx = copy, ecx = length. Returns if the code is unchanged, else goes to
+   the address's current block. */
+	.global	verify_code
 	.type	verify_code, @function
 verify_code:
-	/* rax = source */
-	/* ebx = target */
-	/* ecx = length */
-	/* r12d = instruction pointer */
-	mov	-4(%rax,%rcx,1), %edi
-	xor	-4(%ebx,%ecx,1), %edi
-	jne	.D4
+	push	%rax
+	mov	%rsi, %rdi
+	mov	%rdx, %rsi
 	mov	%ecx, %edx
-	add	$-4, %ecx
-	je	.D3
-	test	$4, %edx
-	cmove	%edx, %ecx
-.D2:
-	mov	-8(%rax,%rcx,1), %rdi
-	cmp	-8(%ebx,%ecx,1), %rdi
-	jne	.D4
-	add	$-8, %ecx
-	jne	.D2
-.D3:
+	call	memcmp@PLT
+	pop	%rdi
+	test	%eax, %eax
+	jnz	1f
 	ret
-.D4:
-	add	$8, %rsp /* pop return address, we're not returning */
-	mov	%r12d, %edi
-	mov	%esi, %ebx
-	call	get_addr
-	mov	%ebx, %esi
+1:
+	add	$8, %rsp /* the return address: not returning */
+	call	get_addr@PLT
 	jmp	*%rax
 	.size	verify_code, .-verify_code
 
-.globl WriteInvalidateLong
-	.type	WriteInvalidateLong, @function
-WriteInvalidateLong:
-	mov	%edi, %ecx
-	shr	$12, %ecx
-	bt	%ecx, cached_code
-	jnc	MappedMemoryWriteLongNocache
-	/*push	%rax*/
-	/*push	%rcx*/
-	push	%rdx /* unused, for stack alignment */
-	push	%rsi
-	push	%rdi
-	call	invalidate_addr
-	pop	%rdi
-	pop	%rsi
-	pop	%rdx /* unused, for stack alignment */
-	/*pop	%rcx*/
-	/*pop	%rax*/
-	jmp	MappedMemoryWriteLongNocache
-	.size	WriteInvalidateLong, .-WriteInvalidateLong
-.globl WriteInvalidateWord
-	.type	WriteInvalidateWord, @function
-WriteInvalidateWord:
-	mov	%edi, %ecx
-	shr	$12, %ecx
-	bt	%ecx, cached_code
-	jnc	MappedMemoryWriteWordNocache
-	/*push	%rax*/
-	/*push	%rcx*/
-	push	%rdx /* unused, for stack alignment */
-	push	%rsi
-	push	%rdi
-	call	invalidate_addr
-	pop	%rdi
-	pop	%rsi
-	pop	%rdx /* unused, for stack alignment */
-	/*pop	%rcx*/
-	/*pop	%rax*/
-	jmp	MappedMemoryWriteWordNocache
-	.size	WriteInvalidateWord, .-WriteInvalidateWord
-.globl WriteInvalidateByteSwapped
-	.type	WriteInvalidateByteSwapped, @function
-WriteInvalidateByteSwapped:
-	xor	$1, %edi
-	.size	WriteInvalidateByteSwapped, .-WriteInvalidateByteSwapped
-.globl WriteInvalidateByte
-	.type	WriteInvalidateByte, @function
-WriteInvalidateByte:
-	mov	%edi, %ecx
-	shr	$12, %ecx
-	bt	%ecx, cached_code
-	jnc	MappedMemoryWriteByteNocache
-	/*push	%rax*/
-	/*push	%rcx*/
-	push	%rdx /* unused, for stack alignment */
-	push	%rsi
-	push	%rdi
-	call	invalidate_addr
-	pop	%rdi
-	pop	%rsi
-	pop	%rdx /* unused, for stack alignment */
-	/*pop	%rcx*/
-	/*pop	%rax*/
-	jmp	MappedMemoryWriteByteNocache
-	.size	WriteInvalidateByte, .-WriteInvalidateByte
-
-.globl div1
+/* DIV1: eax = Rn, esi = Rm, edx = SR; returns Rn in eax and SR in edx, keeps
+   esi and the allocator's other registers */
+	.global	div1
 	.type	div1, @function
 div1:
-	/* eax = dividend */
-	/* ecx = divisor */
-	/* edx = sr */
-	bt	$9, %edx   /* M bit */
-	jc	div1_negative_divisor
-	bts	$0, %edx   /* Get T bit and set */
-	adc 	%eax, %eax /* rn=(rn<<1)+T */
-	adc	%ebx, %ebx /* New Q in ebx */
-	mov	%ecx, %ebp
-	btr	$8, %edx   /* Get Q bit and clear it */
-	cmc
-	sbb	%edi, %edi /* 0xFFFFFFFF if old_Q clear, 0 otherwise */
-	sbb	$0, %ebp
-	xor	%edi, %ebp
-	add	%ebp, %eax /* rn+rm if old_Q, rn-rm if !old_Q */
-		           /* carry set if rn < old_rn */
-	adc	%edi, %ebx /* low bit = (rn<old_rn)^new_Q^!old_Q */
-	                   /* inverted for old_Q==0, ie (rn>=old_rn)^new_Q */
-	not	%edi	   /* if old_Q clear, edi=0 */
-	or	%ebp, %edi /* zero if old_Q==0 && rn==old_rn */
-	neg	%edi       /* clear carry if edi==0 */
-	adc	$-1, %ebx  /* invert result for old_Q==0 && rn==old_rn */
-	and	$1, %ebx
-	xor	%ebx, %edx /* New T = (Q==M) */
-	shl	$8, %ebx
-	or	%ebx, %edx /* save new Q */
-/*
-	push	%edx
-	push	%eax
-	push	%ecx
-	call	debug_division
-	pop	%ecx
-	pop	%eax
-	pop	%edx
-*/
-	ret
-div1_negative_divisor:
-	btr	$0, %edx   /* Get T bit and clear */
-	adc 	%eax, %eax /* rn=(rn<<1)+T */
-	adc	%ebx, %ebx /* New Q in ebx */
-	mov	%ecx, %ebp
-	btr	$8, %edx   /* Get Q bit and clear it */
-	sbb	%edi, %edi /* 0xFFFFFFFF if old_Q set, 0 otherwise */
-	sbb	$0, %ebp
-	xor	%edi, %ebp
-	not	%edi	   /* if old_Q clear, edi=-1 */
-	add	%ebp, %eax /* rn+rm if !old_Q, rn-rm if old_Q */
-		           /* carry set if rn < old_rn */
-	adc	%edi, %ebx /* low bit = (rn<old_rn)^new_Q^!old_Q */
-	                   /* inverted for old_Q==0, ie (rn>=old_rn)^new_Q */
-	or	%ebp, %edi /* zero if old_Q==1 && rn==old_rn */
-	neg	%edi       /* clear carry if edi==0 */
-	adc	$-1, %ebx  /* invert result for old_Q==1 && rn==old_rn */
-	and	$1, %ebx
-	xor	%ebx, %edx /* New T = (Q==M) */
-	shl	$8, %ebx
-	or	%ebx, %edx /* save new Q */
+	push	%rsi
+	push	%r8
+	push	%r9
+	mov	%eax, %edi
+	call	DynarecDiv1@PLT
+	pop	%r9
+	pop	%r8
+	pop	%rsi
+	mov	%rax, %rdx
+	shr	$32, %rdx
+	mov	%eax, %eax
 	ret
 	.size	div1, .-div1
 
-.globl macl
-	.type	macl, @function
-macl:
-	/* ebx = sr */
-	/* ebp = multiplicand address */
-	/* edi = multiplicand address */
-	/* eax = return MACL */
-	/* edx = return MACH */
-	mov	%edx, %r12d /* MACH */
-	mov	%eax, %r13d /* MACL */
-	mov	%ebp, %r14d
-	mov	%edi, %r15d
-	call	MappedMemoryReadLongNocache
-	mov	%eax, %esi
-	mov	%r14d, %edi
-	call	MappedMemoryReadLongNocache
-	lea	4(%r14), %ebp
-	lea	4(%r15), %edi
-	imul	%esi
-	add	%r13d, %eax /* MACL */
-	adc	%r12d, %edx /* MACH */
-	test	$0x2, %bl
-	jne	macl_saturation
+/* MAC.L/MAC.W: eax = MACL, esi = MACH, ebx = SR, ebp = @Rm, r12d = @Rn;
+   returns MACL in eax and MACH in esi, ebp and r12d incremented */
+.macro mac name, func
+	.global	\name
+	.type	\name, @function
+\name:
+	sub	$24, %rsp
+	mov	%ebp, (%rsp) /* addr[0]=Rm, addr[1]=Rn (u32) */
+	mov	%r12d, 4(%rsp)
+	mov	%r8, 8(%rsp)
+	mov	%r9, 16(%rsp)
+	mov	%eax, %edi
+	mov	%ebx, %edx
+	mov	%rsp, %rcx
+	call	\func@PLT
+	mov	(%rsp), %ebp
+	mov	4(%rsp), %r12d
+	mov	8(%rsp), %r8
+	mov	16(%rsp), %r9
+	add	$24, %rsp
+	mov	%rax, %rsi
+	shr	$32, %rsi
+	mov	%eax, %eax
 	ret
-macl_saturation:
-	mov	$0xFFFF8000, %esi
-	xor	%ecx, %ecx
-	cmp	%esi, %edx
-	cmovl	%esi, %edx
-	cmovl	%ecx, %eax
-	not	%esi
-	not	%ecx
-	cmp	%esi, %edx
-	cmovg	%esi, %edx
-	cmovg	%ecx, %eax
-	ret
-	.size	macl, .-macl
+	.size	\name, .-\name
+.endm
+	mac	macl, DynarecMacL
+	mac	macw, DynarecMacW
 
-.globl macw
-	.type	macw, @function
-macw:
-	/* ebx = sr */
-	/* ebp = multiplicand address */
-	/* edi = multiplicand address */
-	/* eax = return MACL */
-	/* edx = return MACH */
-	mov	%edx, %r12d /* MACH */
-	mov	%eax, %r13d /* MACL */
-	mov	%ebp, %r14d
-	mov	%edi, %r15d
-	call	MappedMemoryReadWordNocache
-	movswl	%ax, %esi
-	mov	%r14d, %edi
-	call	MappedMemoryReadWordNocache
-	movswl	%ax, %eax
-	lea	2(%r14), %ebp
-	lea	2(%r15), %edi
-	imul	%esi
-	test	$0x2, %bl
-	jne	macw_saturation
-	add	%r13d, %eax /* MACL */
-	adc	%r12d, %edx /* MACH */
-	ret
-macw_saturation:
-	mov	%r13d, %esi
-	sar	$31, %esi
-	add	%r13d, %eax /* MACL */
-	adc	%esi, %edx
-	mov	$0x80000000, %esi
-	mov	$0x7FFFFFFF, %ecx
-	add	%eax, %esi
-	adc	$0, %edx
-	cmovne	%ecx, %eax
-	not	%ecx
-	cmovl	%ecx, %eax
-	mov	%r12d, %edx
-	ret
-	.size	macw, .-macw
+/* YAB_DRC_TINY (sh2_dynarec.c): compiled code comes here instead of to
+   slave_entry and cc_interrupt, and from every cycle check that is not a
+   call or return, whether the cycle count has reached zero or not. While
+   both CPUs have cycles left in this tenth of a line they take turns, one
+   check each; a CPU whose count reaches zero has its timers run and waits
+   for the other. With both done the frame loop goes on as usual. tiny_state:
+   bit 0 the slave has been given this tenth's cycles, bit 1 the master is
+   done, bit 2 the slave is done. */
+	.local	tiny_state
+	.comm	tiny_state, 4, 4
+	.global	slave_entry_tiny
+	.type	slave_entry_tiny, @function
+slave_entry_tiny:
+	mov	tiny_state(%rip), %eax
+	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
+	test	%r15d, %r15d
+	jns	tiny_master_done
+	test	$4, %eax
+	jnz	1f /* the slave is done: the master goes on */
+	test	%r12, %r12
+	jz	1f /* no slave */
+	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
+	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
+	test	$1, %eax
+	jnz	tiny_run_slave
+	/* the slave's cycles for this tenth of a line */
+	or	$1, %eax
+	mov	%eax, tiny_state(%rip)
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %ecx
+	sub	%ecx, dynarec_local+DL_SLAVE_CC(%rip)
+	jmp	tiny_run_slave
+1:
+	jmp	*%r11
+tiny_master_done:
+	test	$1, %eax
+	jnz	2f
+	/* the slave has not run in this tenth: slave_entry gives it its cycles */
+	test	%r12, %r12
+	jz	slave_entry
+	movl	$2, tiny_state(%rip)
+	jmp	slave_entry
+2:
+	or	$2, %eax
+	mov	%eax, %ebx
+	mov	%eax, tiny_state(%rip)
+	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
+	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecFRTExec@PLT
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecWDTExec@PLT
+	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
+	test	$4, %ebx
+	jnz	3f
+	test	%r12, %r12
+	jnz	tiny_run_slave
+3:
+	movl	$0, tiny_state(%rip)
+	jmp	cc_interrupt_master
+tiny_run_slave:
+	mov	SSH2(%rip), %rdi
+	mov	NumberOfInterruptsOffset(%rip), %rcx
+	mov	%rdi, CurrentSH2(%rip)
+	map_dataarray 1
+	cmpl	$0, (%rdi,%rcx)
+	je	4f
+	call	DynarecSlaveHandleInterrupts@PLT
+4:
+	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
+	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
+	.size	slave_entry_tiny, .-slave_entry_tiny
 
-.globl master_handle_bios
+	.global	cc_interrupt_tiny
+	.type	cc_interrupt_tiny, @function
+cc_interrupt_tiny:
+	mov	tiny_state(%rip), %eax
+	test	%r15d, %r15d
+	js	1f
+	/* the slave's cycles are used up */
+	test	$2, %eax
+	jz	2f
+	movl	$0, tiny_state(%rip)
+	jmp	cc_interrupt /* the master's too: the usual end of both slices */
+1:
+	test	$2, %eax
+	jz	3f
+	jmp	*%r14 /* the master is done: the slave goes on */
+2:
+	or	$4, %eax
+	mov	%eax, tiny_state(%rip)
+	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
+	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecFRTExec@PLT
+	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
+	call	DynarecWDTExec@PLT
+	jmp	4f
+3:
+	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
+	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
+4:
+	mov	MSH2(%rip), %rdi
+	mov	NumberOfInterruptsOffset(%rip), %rcx
+	mov	%rdi, CurrentSH2(%rip)
+	map_dataarray 0
+	cmpl	$0, (%rdi,%rcx)
+	je	5f
+	call	DynarecMasterHandleInterrupts@PLT
+5:
+	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
+	jmp	*dynarec_local+DL_MASTER_IP(%rip)
+	.size	cc_interrupt_tiny, .-cc_interrupt_tiny
+
+/* BIOS functions (emulated BIOS): eax = PC */
+	.global	master_handle_bios
 	.type	master_handle_bios, @function
 master_handle_bios:
-	mov	(%rsp), %rdx /* get return address */
-	mov	%eax, master_pc
-	mov	%esi, master_cc
-	mov	%rdx, master_ip
-	mov	MSH2, %rdi
-	call	BiosHandleFunc
-	mov	master_ip, %rdx
-	mov	master_cc, %esi
-	mov	%rdx, (%rsp)
-	ret	/* jmp *master_ip */
+	popq	dynarec_local+DL_MASTER_IP(%rip)
+	mov	%eax, dynarec_local+DL_MASTER_PC(%rip)
+	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
+	mov	MSH2(%rip), %rdi
+	call	BiosHandleFunc@PLT
+	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
+	jmp	*dynarec_local+DL_MASTER_IP(%rip)
 	.size	master_handle_bios, .-master_handle_bios
 
-.globl slave_handle_bios
+	.global	slave_handle_bios
 	.type	slave_handle_bios, @function
 slave_handle_bios:
-	pop	%rdx /* get return address */
-	mov	%eax, slave_pc
-	mov	%esi, slave_cc
-	mov	%rdx, slave_ip
-	mov	SSH2, %rdi
-	call	BiosHandleFunc
-	mov	slave_ip, %rdx
-	mov	slave_cc, %esi
-	jmp	*%rdx /* jmp *slave_ip */
+	popq	dynarec_local+DL_SLAVE_IP(%rip)
+	mov	%eax, dynarec_local+DL_SLAVE_PC(%rip)
+	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
+	mov	SSH2(%rip), %rdi
+	call	BiosHandleFunc@PLT
+	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
+	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
 	.size	slave_handle_bios, .-slave_handle_bios
 
-.globl breakpoint
-	.type	breakpoint, @function
-breakpoint:
-	ret
-	/* Set breakpoint here for debugging */
-	.size	breakpoint, .-breakpoint
+	.section	.note.GNU-stack,"",@progbits
