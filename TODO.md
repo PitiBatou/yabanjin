@@ -104,7 +104,9 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
   games' sound under QEMU. Moira (MIT, C++, vAmiga's core) parked: the 68K costs 0.2 ms a frame,
   and its bus-exact timing would matter only with the 68K and the SCSP sharing sound RAM modelled.
 - Panzer Dragoon Saga's rotation layer split across threads; Radiant Silvergun's HBlank capture.
-- Fast forward: frameskip 'auto' in TortOS's Saturn profile.
+- Fast forward: the frames diatom hides aren't drawn (branch `ff-video-enable`; NOTES.md, Speed).
+  Left: its speed in play at 4x once a build with it is on the card; a woven interlaced screen is
+  still drawn in full (Virtua Fighter 2, Fighting Vipers: Bob skips its hidden fields).
 - Heat: the RK3566 near 70 C after half an hour (a plastron decision, Bap).
 - The code buffer at 32 MB: X-Men vs. SF 1 % faster in a plain build, 16 MB more RAM where a game
   fills it; to time in the PGO+LTO build and weigh against the memory (NOTES.md, Speed).
