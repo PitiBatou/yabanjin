@@ -28,8 +28,6 @@
 #define EXCLUDE_REG 11
 #define SLAVERA_REG 8
 
-#define HOST_IMM8 1
-#define HAVE_CMOV_IMM 1
 #define USE_MINI_HT 1
 #define POINTERS_64BIT 1
 

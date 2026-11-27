@@ -824,8 +824,9 @@ static void cc_check_always(pointer branch)
 /* A call into C: the first argument and the result are in register 0 (rax),
    as on AArch64 where both are x0, so it is copied to rdi; the second to
    fourth arguments are already where the C function reads them (rsi, rdx,
-   rcx). r8 and r9 (9 and 12), which C does not keep, are kept here. The
-   stack pointer is a multiple of 16 in generated code.
+   rcx). r8 and r9 (9 and 12), which C does not keep, are kept here, and the
+   result's upper half is cleared, as a guest register's is. The stack
+   pointer is a multiple of 16 in generated code.
 
    The master's slice end (slave_entry) is not a call: the frame loop comes
    back by a jump, much later, so the return address goes in r11, as the
@@ -853,6 +854,8 @@ void emit_call(pointer a)
     x_rel32(a);
     output_byte(0x41);output_byte(0x59); // pop %r9
     output_byte(0x41);output_byte(0x58); // pop %r8
+    // A 32-bit result's upper half is whatever the function left there
+    x_mov32(RAX,RAX);
   }
   x_flags=0;
   if(drc_junk&1) {
