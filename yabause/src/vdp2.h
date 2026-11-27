@@ -455,6 +455,10 @@ void DisableAutoFrameSkip(void);
 #define VDP2_FRAMESKIP_ALL       2 /* skip all rendering */
 void Vdp2SetExternalFrameSkip(int mode);
 void Vdp2SetExternalFrameSkipNext(int next_shown, int lazy);
+/* A frontend's hidden frames (fast forward): see vdp2.c */
+void Vdp2PictureShown(int shown, int fields);
+void Vdp2SetPictureDefer(int defer);
+void Vdp2PictureBeforeLoad(void);
 /* Exact skip of unchanged fields (vdp2.c) */
 void Vdp2ExactSkipInvalidate(void);
 void Vdp2SetExactSkipAllowed(int allowed);

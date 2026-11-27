@@ -1692,6 +1692,10 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    // Verify version here
 
+   /* a picture whose start waits for the frontend's word is of the state
+      about to be replaced */
+   Vdp2PictureBeforeLoad();
+
    ScspMuteAudio(SCSP_MUTE_SYSTEM);
    
    if (MemStateCheckRetrieveHeader(stream, "CART", &version, &chunksize) != 0)

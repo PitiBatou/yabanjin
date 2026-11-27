@@ -4882,6 +4882,35 @@ void VIDSoftVdp1LazyFrame(int active, int shown, int next_shown, int draw_due)
       vdp1_lazy_defer = 1;
 }
 
+/* A picture found to be shown only after VIDSoftVdp1LazyFrame was told it
+ * isn't (vdp2.c, a frontend's hidden frames): what the call would have done
+ * for a shown one. The list kept for the front buffer is drawn, and a list
+ * being drawn into that buffer is finished, before the sprite layer reads
+ * it. No miss is counted: nothing was predicted. */
+void VIDSoftVdp1LazyShown(void)
+{
+   int front = VidsoftFbIndex(vdp1frontframebuffer);
+   if (vdp1_job[front].pending)
+   {
+      VidsoftVdp1RunJob(front);
+      vdp1_st_sync++;
+   }
+   if (vidsoft_vdp1_thread_context.back_framebuffer == vdp1frontframebuffer)
+      VidsoftWaitForVdp1Thread();
+}
+
+/* Would a list drawn with the registers as they are change the framebuffer
+ * mode (VidsoftVdp1SetMode)? The sprite layer of the picture started at the
+ * same VBlank-OUT reads the old mode. */
+int VIDSoftVdp1ModeChanges(void)
+{
+   const int interlace = (Vdp1Regs->FBCR & 8) ? 2 : 1;
+   const int pixelsize = (Vdp1Regs->TVMR & 0x1) ? 1 : 2;
+   const int width = (Vdp1Regs->TVMR & 0x1) && !(Vdp1Regs->TVMR & 0x2) ? 1024 : 512;
+   const int height = (Vdp1Regs->TVMR & 0x1) && (Vdp1Regs->TVMR & 0x2) ? 512 : 256;
+   return interlace != vdp1interlace || width != vdp1width || height != vdp1height || pixelsize != vdp1pixelsize;
+}
+
 /* At every frame change (VBlank-IN): keeps the change cadence for the
  * prediction above */
 static void VidsoftVdp1NoteSwap(int swapped)

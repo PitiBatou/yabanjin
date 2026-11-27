@@ -2382,6 +2382,26 @@ void retro_run(void)
       update_audio_latency = false;
    }
 
+   /* Fast forward: a frontend runs frames it doesn't show and says which
+    * as each begins (bit 0 off). The picture such a call would send was
+    * started at the last call's VBlank-OUT, so while frames are being hidden
+    * (this one, or one of the two before) that start waits for this word
+    * (vdp2.c, Vdp2PictureShown): a hidden frame's screens aren't drawn, a
+    * shown frame's are, as with no frame hidden. The emulation doesn't
+    * change: VDP1's lists, their timing and what the game reads back of them
+    * are as ever. With the core's own frameskip on, that decides. */
+   {
+      static unsigned hidden_lately;
+      int av = 3;
+      const bool shown = !environ_cb(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &av) || (av & 1);
+      Vdp2PictureShown(shown, !deinterlace_bob);
+      if (!shown)
+         hidden_lately = 2;
+      else if (hidden_lately)
+         hidden_lately--;
+      Vdp2SetPictureDefer(frameskip_type == FRAMESKIP_NONE && hidden_lately > 0);
+   }
+
    /* The mode set here is applied at this frame's VBlank-OUT and covers the
     * rendering shown during the next retro_run(). Skip decisions are made one
     * frame ahead. With "Skip Polygon Drawing" (default) only the skipped

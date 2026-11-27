@@ -68,6 +68,21 @@ static int external_next_shown = 1, external_lazy = 0;
    core then skips VDP2 layer rendering/compositing but still swaps the VDP1
    framebuffers, so the next rendered frame has up-to-date sprites. */
 int vdp2_skip_draw=0;
+/* A frontend's hidden frames. Fast forward runs frames it never shows, and
+   says which when a frame's call begins (libretro.c, Vdp2PictureShown): after
+   the VBlank-OUT that started the frame's picture. While frames are being
+   hidden (Vdp2SetPictureDefer) the picture's start waits for that word:
+   VBlank-OUT does what the machine sees (the frame change, VDP1's list with
+   its timing and interrupt), and the screens are drawn, or left out as under
+   frameskip, when the next call begins. Nothing runs between the two, so they
+   are drawn from the state they would have been drawn from: a shown frame's
+   picture is the one a run with no frame hidden gives. VDP1's lists are drawn
+   as ever, on their threads. Not with the core's own frameskip on, which
+   decides ahead. */
+static int vdp2_picture_defer;      /* the next picture's start waits */
+static int vdp2_picture_waiting;    /* a picture's start waits for Vdp2PictureShown */
+static int vdp2_frame_shown = 1;    /* the word for the frame whose call runs */
+static int vdp2_frame_fields = 1;   /* every field of an interlaced picture is wanted */
 /* Is a VDP1 draw due? With plot trigger mode 2 VDP1 starts drawing at a
    frame change, so in manual change mode (FBCR.FCM = 1) it draws only after
    the game asked for a change. Games running at 30 fps or less change every
@@ -365,6 +380,12 @@ void Vdp2DeInit(void) {
 
 void Vdp2Reset(void) {
    Vdp2ExactSkipInvalidate();
+   if (vdp2_picture_waiting)
+   {
+      /* its start is dropped: the frame is one left out */
+      vdp2_picture_waiting = 0;
+      vdp2_skip_draw = 1;
+   }
    Vdp2Regs->TVMD = 0x0000;
    Vdp2Regs->EXTEN = 0x0000;
    Vdp2Regs->TVSTAT = Vdp2Regs->TVSTAT & 0x1;
@@ -523,7 +544,8 @@ void Vdp2VBlankIN(void) {
 
 /* A frame start held from VBlank-OUT to the first HBlank after it */
 static int vdp2_frame_start_deferred;
-static void Vdp2FrameStart(void);
+static void Vdp2FrameStart(int hidden_frames);
+static int Vdp2PictureSkipped(void);
 
 #ifdef YAB_PROFILE
 void Vdp2HBlankINBody(void);
@@ -536,8 +558,12 @@ void Vdp2HBlankIN(void) {
 #endif
    if (vdp2_frame_start_deferred)
    {
+      /* 2: frames are being hidden; this one's word came when its call began */
+      const int known = vdp2_frame_start_deferred == 2;
       vdp2_frame_start_deferred = 0;
-      Vdp2FrameStart();
+      if (known)
+         vdp2_skip_draw = Vdp2PictureSkipped();
+      Vdp2FrameStart(known ? 2 : 0);
    }
    vdp1time_lines++;
    if (vdp1time_inflight) Vdp1TimeLine();
@@ -1026,10 +1052,76 @@ static void Vdp2SpriteLayerVerify(void)
    last = h;
 }
 
+/* Is the picture of the frame whose call runs left out? A hidden one is,
+   except a field of an interlaced picture when the frontend is given both
+   fields woven: the next shown picture holds this field's lines. */
+static int Vdp2PictureSkipped(void)
+{
+   return !vdp2_frame_shown && !(vdp2_frame_fields && ((Vdp2Regs->TVMD >> 6) & 3) == 3);
+}
+
+/* The screens of the picture that starts with the frame: drawn, or not
+   (vdp2_skip_draw) */
+static void Vdp2PictureStart(void)
+{
+   if (Vdp2Regs->TVMD & 0x8000) {
+      Vdp2SpriteLayerDecide();
+      if (VIDCore->id == 2 /* VIDCORE_SOFT */ && !vdp2_skip_draw)
+      {
+         extern void VidsoftKeepFrame(void);
+         VidsoftKeepFrame();
+      }
+      VIDCore->Vdp2DrawScreens();
+      Vdp2SpriteLayerStarted();
+   }
+   else
+      VIDCore->Vdp2DispOff();
+}
+
+/* libretro.c, when a frame's call begins: is the frame shown, and does an
+   interlaced picture need every field (both are sent woven)? A picture whose
+   start waited for this (vdp2_picture_defer) starts now. */
+void Vdp2PictureShown(int shown, int fields)
+{
+   vdp2_frame_shown = shown;
+   vdp2_frame_fields = fields;
+   if (!vdp2_picture_waiting)
+      return;
+   vdp2_picture_waiting = 0;
+   vdp2_skip_draw = Vdp2PictureSkipped();
+   if (VIDCore->id == 2 /* VIDCORE_SOFT */ && !vdp2_skip_draw)
+   {
+      extern void VIDSoftVdp1LazyShown(void);
+      VIDSoftVdp1LazyShown();
+      Vdp2ExactSkipDecide();
+   }
+   VIDCore->Vdp2DrawStart();
+   Vdp2PictureStart();
+}
+
+/* Before a state is loaded over the machine's (memory.c): a picture whose
+   start waits starts now and is drawn, from the state it belongs to, as it
+   would have been with no frame hidden */
+void Vdp2PictureBeforeLoad(void)
+{
+   if (vdp2_picture_waiting)
+      Vdp2PictureShown(1, vdp2_frame_fields);
+}
+
+/* libretro.c: frames are being hidden, so the picture that starts at this
+   call's VBlank-OUT waits for the next call's word */
+void Vdp2SetPictureDefer(int defer)
+{
+   vdp2_picture_defer = defer;
+}
+
 /* The frame's start: a pending manual frame change, the lazy-VDP1 and
    exact-skip decisions, VDP2's screens and the VDP1 list due now. At
-   VBlank-OUT, or at the first HBlank after it (vdp2_frame_start_deferred). */
-static void Vdp2FrameStart(void)
+   VBlank-OUT, or at the first HBlank after it (vdp2_frame_start_deferred).
+   hidden_frames: 0, or the frontend is hiding frames: 1 at VBlank-OUT, where
+   the picture's start waits for Vdp2PictureShown; 2 at the first HBlank,
+   where vdp2_skip_draw already says whether this one is shown. */
+static void Vdp2FrameStart(int hidden_frames)
 {
    /* VBlank-IN takes a manual frame change asked for before it; one asked
       for during the VBlank (Die Hard Arcade: FBCR=3 in its VBlank-IN
@@ -1059,13 +1151,35 @@ static void Vdp2FrameStart(void)
    if (VIDCore->id == 2 /* VIDCORE_SOFT */)
    {
       extern void VIDSoftVdp1LazyFrame(int active, int shown, int next_shown, int draw_due);
-      VIDSoftVdp1LazyFrame(externalframeskip >= 0 && external_lazy, externalframeskip <= VDP2_FRAMESKIP_NONE /* -1: frameskip off */,
-                           external_next_shown, Vdp1Regs->PTMR == 2 && (vdp1_draw_pending || vdp1_draw_every_frame));
-      if (!vdp2_skip_draw)
+      extern void VIDSoftVdp1LazyShown(void);
+      extern int VIDSoftVdp1ModeChanges(void);
+      const int draw_due = Vdp1Regs->PTMR == 2 && (vdp1_draw_pending || vdp1_draw_every_frame);
+      /* a list drawn now that changes the framebuffer mode: the picture's
+         sprite layer reads the mode as it is before the list, so the picture
+         starts here, and is drawn as its word isn't known */
+      if (hidden_frames == 1 && draw_due && VIDSoftVdp1ModeChanges())
+      {
+         hidden_frames = 2;
+         vdp2_skip_draw = 0;
+      }
+      if (hidden_frames)
+      {
+         /* which frames are shown isn't known a frame ahead, so no list is
+            kept back: a kept one would be drawn while its shown frame waits.
+            Each is drawn at once on VDP1's threads, as with no frame hidden. */
+         VIDSoftVdp1LazyFrame(0, 0, 0, draw_due);
+         if (hidden_frames == 2 && !vdp2_skip_draw)
+            VIDSoftVdp1LazyShown();
+      }
+      else
+         VIDSoftVdp1LazyFrame(externalframeskip >= 0 && external_lazy, externalframeskip <= VDP2_FRAMESKIP_NONE /* -1: frameskip off */,
+                              external_next_shown, draw_due);
+      if (hidden_frames != 1 && !vdp2_skip_draw)
          Vdp2ExactSkipDecide();
    }
 
-   VIDCore->Vdp2DrawStart();
+   if (hidden_frames != 1)
+      VIDCore->Vdp2DrawStart();
 
    if (!vdp1_draw_env_checked)
    {
@@ -1080,22 +1194,11 @@ static void Vdp2FrameStart(void)
       if (draw && VIDCore->id != VIDCORE_DUMMY)
          vdp1_draw_pending = 0;
 
-      if (Vdp2Regs->TVMD & 0x8000) {
-         Vdp2SpriteLayerDecide();
-         if (VIDCore->id == 2 /* VIDCORE_SOFT */ && !vdp2_skip_draw)
-         {
-            extern void VidsoftKeepFrame(void);
-            VidsoftKeepFrame();
-         }
-         VIDCore->Vdp2DrawScreens();
-         Vdp2SpriteLayerStarted();
-         if (draw) Vdp1Draw();
-      }
+      if (hidden_frames == 1)
+         vdp2_picture_waiting = 1;
       else
-      {
-         VIDCore->Vdp2DispOff();
-         if (draw) Vdp1Draw();
-      }
+         Vdp2PictureStart();
+      if (draw) Vdp1Draw();
       /* the list wasn't finished yet: draw it again next frame */
       if (draw && Vdp1ListIncomplete && VIDCore->id != VIDCORE_DUMMY && !vdp1_draw_every_frame)
          vdp1_draw_pending = 1;
@@ -1169,10 +1272,16 @@ void Vdp2VBlankOUT(void) {
       its VBlank-OUT interrupt) */
    if ((Vdp1Regs->FBCR & 2) && (vdp1_vbe_at_vblank_in || (Vdp1Regs->TVMR & 8)))
       Vdp1External.manualerase = 1;
-   if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VIDCore->id == 2 /* VIDCORE_SOFT */)
-      vdp2_frame_start_deferred = 1;
-   else
-      Vdp2FrameStart();
+   {
+      /* frames are being hidden: the picture's start waits for the next
+         call's word (not a field that is drawn whatever the word) */
+      const int hidden_frames = vdp2_picture_defer && externalframeskip < 0 && VIDCore->id == 2 /* VIDCORE_SOFT */ &&
+                                !(vdp2_frame_fields && ((Vdp2Regs->TVMD >> 6) & 3) == 3);
+      if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VIDCore->id == 2 /* VIDCORE_SOFT */)
+         vdp2_frame_start_deferred = 1 + hidden_frames;
+      else
+         Vdp2FrameStart(hidden_frames);
+   }
 
    FPSDisplay();
 
