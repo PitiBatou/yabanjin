@@ -162,15 +162,16 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "yabanjin_multitap_port1",
       "6Player Adaptor on Port 1",
       NULL,
-      "Enable multitap in port 1.",
+      "Enable multitap in port 1. Auto connects it for games whose disc lists the 6Player, the games for more than two players: players 1 to 6 on it, player 7 on port 2.",
       NULL,
       NULL,
       {
+         { "auto", "Auto" },
          { "disabled", NULL },
          { "enabled", NULL },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_multitap_port2",

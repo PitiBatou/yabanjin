@@ -113,8 +113,11 @@ static int reported_pal = -1;  /* the timing the frontend was last given */
 static bool libretro_supports_bitmasks = false;
 static int16_t libretro_input_bitmask[12] = {-1,};
 static int pad_type[12] = {RETRO_DEVICE_NONE,};
+/* A 6Player on Saturn port 1 and on port 2; players 1-6 are port 1's, as
+ * Sega's standards (ST-151) number them. Port 1's option: 0 off, 1 on, -1 Auto */
 static int multitap[2] = {0,0};
-static unsigned players = 7;
+static int multitap_port1 = -1;
+static unsigned players = 2;
 static bool all_devices_ready = false;
 
 // disk swapping
@@ -345,18 +348,20 @@ int PERLIBRETROInit(void)
    uint32_t i, j;
    PortData_struct* portdata = NULL;
 
-   //1 multitap + 1 peripherial
-   if(multitap[0] == 0 && multitap[1] == 0)
-      players = 2;
-   else if(multitap[0] == 1 && multitap[1] == 1)
-      players = 12;
+   /* a player on each port, or six on one with a 6Player; port 1's first */
+   const unsigned on_port1 = multitap[0] ? 6 : 1;
+   const unsigned on_port2 = multitap[1] ? 6 : 1;
 
+   players = on_port1 + on_port2;
    PerPortReset();
+   if (multitap[0])
+      PerMultitapAdd(&PORTDATA1);
+   if (multitap[1])
+      PerMultitapAdd(&PORTDATA2);
 
    for(i = 0; i < players; i++)
    {
-      //Ports can handle 6 peripherals, fill port 1 first.
-      portdata = ((players > 2 && i < 6) || i == 0 ? &PORTDATA1 : &PORTDATA2);
+      portdata = i < on_port1 ? &PORTDATA1 : &PORTDATA2;
 
       switch(pad_type[i])
       {
@@ -1105,6 +1110,17 @@ static void dev_apply_options(int at_boot)
 }
 #endif
 
+/* Port 1's 6Player on Auto: connected for a disc whose boot header lists it
+ * among its peripherals ('T' at 0x50), as Sega's DTS newsletter asked of the
+ * games that let more than two play at once */
+static void resolve_multitap(void)
+{
+   if (multitap_port1 >= 0)
+      multitap[0] = multitap_port1;
+   else
+      multitap[0] = cdip != NULL && strchr(cdip->peripheral, 'T') != NULL;
+}
+
 static void check_variables(void)
 {
    struct retro_variable var;
@@ -1176,10 +1192,13 @@ static void check_variables(void)
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
    {
       if (strcmp(var.value, "disabled") == 0)
-         multitap[0] = 0;
+         multitap_port1 = 0;
       else if (strcmp(var.value, "enabled") == 0)
-         multitap[0] = 1;
+         multitap_port1 = 1;
+      else if (strcmp(var.value, "auto") == 0)
+         multitap_port1 = -1;
    }
+   resolve_multitap();
 
    var.key = "yabanjin_multitap_port2";
    var.value = NULL;
@@ -2298,6 +2317,21 @@ static void game_settings_for_disc(void)
    };
    sh2_data_array_standin = game_in_list(data_array_standin,
                                          sizeof(data_array_standin) / sizeof(data_array_standin[0]));
+
+   /* Auto's 6Player, now that the disc's header is read */
+   {
+      const int prev = multitap[0];
+      resolve_multitap();
+      if (PERCore && prev != multitap[0])
+      {
+         PERCore->Init();
+         if (all_devices_ready)
+            set_descriptors();
+      }
+      log_cb(RETRO_LOG_INFO, "6Player on port 1: %s (%s; the disc's peripherals \"%.16s\")\n",
+             multitap[0] ? "on" : "off", multitap_port1 < 0 ? "auto" : "option",
+             cdip ? cdip->peripheral : "");
+   }
 }
 
 void retro_reset(void)
@@ -2361,7 +2395,10 @@ void retro_run(void)
       check_variables();
       Vdp2ExactSkipInvalidate();
       if(PERCore && (prev_multitap[0] != multitap[0] || prev_multitap[1] != multitap[1]))
+      {
          PERCore->Init();
+         set_descriptors();
+      }
    }
 
    apply_video_format();
