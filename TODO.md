@@ -117,12 +117,6 @@ test games are in its workspace (`workbench/saturn`, `saturn/games/`).
 - Disc swapping through an `.m3u` (Panzer Dragoon Saga, Deep Fear).
 - Saves across a reboot and a core update.
 - Other controllers: 3D Control Pad analog, light guns, mouse.
-- Multitap: today two core options (`yabanjin_multitap_port1` and `_port2`, off by default: 2
-  players; port 1's on gives players 1-6 on port 1 and 7 on port 2), no detection, and RikuGame's
-  Saturn profile sets neither. Every disc lists its peripherals in its boot header (16 characters
-  at 0x50; `T` is the 6Player, as Ymir's `saturn_header.cpp` reads it): an Auto value would put the
-  multitap on port 1 for those discs only, no game list. Also: one multitap alone keeps the
-  previous player count (`PERLIBRETROInit` sets it only for none or both).
 - PAL: a few PAL-only discs in the test set.
 - Fast forward: the 14 timing games paced at 60 a second as in play (handover's `REALTIME=1`) against
   unpaced runs (the bench's usual, as fast forward runs them), pictures compared; Duke Nukem 3D and
@@ -171,6 +165,16 @@ questions, or MiSTer's RTL under Verilator as a fourth opinion.
 
 ## Done
 
+- **2026-11-27: the 6Player** (branch `multitap`). It reads as connected whatever is behind it
+  (0x16 and six sockets, empty ones 0xFF, as Mednafen's), each port counts its own players, and
+  port 1's option has Auto, its default: on for a disc whose boot header lists the 6Player ('T' at
+  0x50). 8 of the test games list it (Saturn Bomberman, Guardian Heroes, Madden NFL 97, Soukyuu
+  Gurentai, Groove on Fight, Space Jam, The Lost World, Quake). Saturn Bomberman with four pads
+  offers four human players with it, two without. Off, the 98 games under QEMU are 0.5.2's
+  picture for picture and sample for sample; on Auto the 8 reach the same scenes, their timing a
+  little moved (sound from the first seconds, Quake's level clock 0:20 for 0:19 at frame 4800).
+  RikuGame's Saturn shelf has the row (TortOS c70c461). Left: sockets fill in order, so a None
+  player before a pad moves that pad up one.
 - **2026-11-25/26: 0.5.1, the review** (NOTES.md, Done). Six chips against Mednafen and Ymir: 56
   fixes in 14 commits by kind (the SH-2 20, VDP2 18, VDP1 7, the SCSP 9, the 68000 and the SCU DSP
   one each), with the recompiler's stress modes; the colour offset after colour calculation, VDP1's
