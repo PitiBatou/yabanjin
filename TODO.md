@@ -4,20 +4,32 @@ One line per item; the findings and numbers behind each are in [NOTES.md](NOTES.
 section. The bench and the test games are in the workspace (`workbench/saturn`, `saturn/games/`,
 `saturn/TEST-GAMES.md`).
 
-## Next, in order
+## Next, in order (Bap, 2026-11-28)
 
-1. **The second review's leftovers** (below; NOTES.md, "The second review").
-2. **Burning Rangers' back view in the hangar** (NOTES.md, Speed), parked (Bap): turned to the back
-   of the hangar the camera costs about 35 % more than the other way (18.0 against 13.3 ms a frame
-   at 1.104 GHz), half of it the handling of the code the game rewrites (invalidate_blocks and
-   verify_code's compares); with the chip throttled at 70 C the frame is missed and the sound runs
-   dry. The rewrite handling first, then a PGO profile that includes this state (the bench's run
-   never reaches the hangar). Over HDMI it stalls twice as often: RikuGame's side (workspace
-   CLAUDE.md, a cheaper HDMI picture).
-3. **Marvel vs. SF in play** (NOTES.md, Speed): 59.9 fps from Bap's state; left, the per-sample
-   sound work on the main thread, 1.5 ms a frame (its driver raises main CPU interrupts from the
-   sound side, which turn the pipeline off; the split, branch `scsp-split`, is exact but slower).
-4. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done").
+1. **Burning Rangers' back view in the hangar** (NOTES.md, Speed): turned to the back of the hangar
+   the camera costs about 35 % more than the other way (18.0 against 13.3 ms a frame at 1.104 GHz),
+   half of it the handling of the code the game rewrites (invalidate_blocks and verify_code's
+   compares); with the chip throttled at 70 C the frame is missed and the sound runs dry. Bap's
+   recording of a session (diatom's input recorder, `workbench/bench/bench.py replay`) replays it
+   exactly, on the device and in handover. Over HDMI it stalls twice as often: RikuGame's side
+   (workspace CLAUDE.md, a cheaper HDMI picture).
+2. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done").
+3. **ST-V's EEPROM kept as the game's save** (high scores and settings now reset at each start).
+4. **Windows:** a MinGW-w64 `.dll` on the interpreter first, then the x86-64 recompiler with Win64's
+   calling convention (PORTS.md).
+5. **The prune, across the whole code base** (by a Fable agent; Bap, 2026-11-28): everything no
+   build of ours compiles or calls goes, starting with the 32-bit ARM and x86 recompiler backends
+   (`assem_arm.c`, `assem_x86.c` and their linkage, and their branches in `sh2_dynarec.c`); then dead
+   files, functions, options and platform code throughout `yabause/src`, debug switches and `#if 0`
+   blocks, and the bundled libraries' unused parts (libretro-common, libchdr's). Kept: the SH-2
+   interpreter (the recompilers' reference, Windows' first core, the fallback where a recompiler
+   can't run), what the bench and its tools use (handover's interfaces, `DEV=1`'s session log and
+   crash log), and the ARC-S, Android and x86-64 builds. Each step: the three builds link, and the 98
+   games give the same pictures and sound (`--pc` with `SATBENCH_PC_REV=1`, then QEMU).
+
+Parked (Bap): **Marvel vs. SF in play** (NOTES.md, Speed): 59.9 fps from Bap's state; left, the
+per-sample sound work on the main thread, 1.5 ms a frame (its driver raises main CPU interrupts from
+the sound side, which turn the pipeline off; the split, branch `scsp-split` in `arcs-backup/yabanjin-branches-2026-11-28.bundle`, is exact but slower).
 
 ## The second review's leftovers
 
@@ -124,13 +136,9 @@ section. The bench and the test games are in the workspace (`workbench/saturn`, 
   and 315-5838 chips (Final Fight Revenge, Astra SuperStars, Decathlete, Steep Slope Sliders) and
   the sets Mednafen marks as not working; the two split clones (a merged set, or the parent's zip
   read).
-- Windows: a MinGW-w64 `.dll` to try in RetroArch, the interpreter alone until the x86-64
-  recompiler takes Win64's calling convention; that recompiler as the default build on Linux
-  (PORTS.md).
+- The x86-64 recompiler as the default build on Linux (PORTS.md).
 - Android: executable memory through a dual mapping for devices that refuse RWX, the scheduler
   call's guard, the bench's games on a device (PORTS.md).
-- The rest of the prune: debug switches and `#if 0` blocks in the built files; the bundled libraries'
-  unused parts.
 - Offer upstream what applies to elderica's branch.
 - Games outside the test set, from Mednafen's, Ymir's and YabaSanshiro's notes (NOTES.md, Games
   outside the test set, and Candidates).
