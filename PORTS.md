@@ -41,13 +41,11 @@ builds the interpreter alone.
   tests them only straight after `emit_cmpimm`, `emit_test`, `emit_testimm` or
   `emit_addimm_and_set_flags`, and `emit_add`, `emit_addimm`, `emit_mov`, `emit_movimm` and
   `emit_zeroreg` keep them here too (lea and mov). `-DX64_FLAGCHECK` reports a conditional jump
-  emitted on stale flags: the 98 games give one place, SLEEP (`system_assemble`: `emit_addimm`,
-  then `emit_jns`), which tests stale flags on ARM64 as well (an add that sets none). Each host
-  then acts on what its own instruction before left, which need not agree: the one place known
-  where the two can part. The BIOS has a SLEEP, compiled in 27 of the 98 games, and Die Hard
-  Trilogy three of its own; all 98 are the same on both hosts. The cure is in the shared code
-  (`emit_addimm_and_set_flags`) and changes ARM64's timing after a SLEEP, so it wants the ARM64
-  bench: not done here.
+  emitted on stale flags. The 98 games gave one place, SLEEP (`system_assemble` added its cycles
+  with `emit_addimm`, then `emit_jns`), stale on ARM64 as well (an add that sets none), each host
+  acting on what its own instruction before left. The add is `emit_addimm_and_set_flags` now
+  (branch `sleep-flags`), and the 98 games give no report. The BIOS has a SLEEP, compiled in 27 of
+  the 98 games, and Die Hard Trilogy three of its own.
 - **The stack** holds nothing of the generated code's: its pointer is a multiple of 16 there, so
   calls into C need no adjusting; the master's slice end is a jump with the return address in
   r11, the slave's has it in r14. `verify_code` on a changed block and the BIOS hooks drop a
@@ -64,6 +62,10 @@ the recompiler with a `--qemu` run's settings, save RAM blank, the clock in UTC)
   after another in one process: the second game's pictures as when it runs alone. With
   experimental's 0.5.2 merged (the 68000's idle skip made exact, which changes ten games' sound):
   all 98 as the ARM64 0.5.2 build's run under QEMU (`pgo052`), pictures and sound (`x64-b2`).
+  `experimental` with the 6Player, fast forward's hidden frames and SLEEP's flags merged
+  (4d7624f1), built with `X64_FLAGCHECK`: all 98 as the ARM64 0.5.2 run with `state-fixes` (`sf98`),
+  pictures and sound, no stale flags (`m4x64`); the 8 games whose discs list the 6Player, port 1
+  on Auto, as the `multitap` branch's ARM64 run (`m4auto` against `mtap-auto`).
 - The stress modes, the `sh2` group's six games: `YAB_DRC_JUNK=7` with `YAB_DRC_STUBS=1` as
   `b1-def`; `YAB_DRC_TINY=1` as the ARM64 run of that mode (`b2-tiny`).
 - `sh2fuzz` with its runner built for the PC (`build.sh yabx64`, `YAB_NATIVE=1`): the 1,025
