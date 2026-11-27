@@ -61,7 +61,9 @@ the recompiler with a `--qemu` run's settings, save RAM blank, the clock in UTC)
 - The 98 games against the ARM64 build's run under QEMU (`b1-def`): pictures (every 300 frames,
   dot for dot) and sound (a hash of every second) the same in all 98 (`x64-b1`; about ten minutes,
   two games at a time, where QEMU takes three hours). The seven pairs of `pairs.tsv`, one game
-  after another in one process: the second game's pictures as when it runs alone.
+  after another in one process: the second game's pictures as when it runs alone. With
+  experimental's 0.5.2 merged (the 68000's idle skip made exact, which changes ten games' sound):
+  all 98 as the ARM64 0.5.2 build's run under QEMU (`pgo052`), pictures and sound (`x64-b2`).
 - The stress modes, the `sh2` group's six games: `YAB_DRC_JUNK=7` with `YAB_DRC_STUBS=1` as
   `b1-def`; `YAB_DRC_TINY=1` as the ARM64 run of that mode (`b2-tiny`).
 - `sh2fuzz` with its runner built for the PC (`build.sh yabx64`, `YAB_NATIVE=1`): the 1,025
