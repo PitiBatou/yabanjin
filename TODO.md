@@ -6,12 +6,13 @@ section. The bench and the test games are in the workspace (`workbench/saturn`, 
 
 ## Next, in order (Bap, 2026-11-28)
 
-1. **Burning Rangers' back view in the hangar** (NOTES.md, Speed): turned to the back of the hangar
-   the camera costs about 35 % more than the other way (18.0 against 13.3 ms a frame at 1.104 GHz),
-   half of it the handling of the code the game rewrites (invalidate_blocks and verify_code's
-   compares); with the chip throttled at 70 C the frame is missed and the sound runs dry. Bap's
-   recording of a session (diatom's input recorder, `workbench/bench/bench.py replay`) replays it
-   exactly, on the device and in handover. Over HDMI it stalls twice as often: RikuGame's side
+1. **Burning Rangers** (NOTES.md, Speed, "from Bap's recording"): branch `br-speed` takes the
+   recording's slowest stretches from 23.6 to 14.8 ms a frame at 1.104 GHz (a page whose writes
+   took its protection stays without it; half the main thread went to the code the game
+   rewrites). To merge after a card core on a retrained profile and Bap's play test. Left: the
+   two pages' blocks still compare their source on every entry (7 %), MAC.L and MAC.W as C calls
+   (4 %), the VDP1 timing model's walk (8.5 %); the x86-64 build's eight pictures that differ
+   from the ARM64 build's in the recording. Over HDMI it stalls twice as often: RikuGame's side
    (workspace CLAUDE.md, a cheaper HDMI picture).
 2. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done").
 3. **ST-V's EEPROM kept as the game's save** (high scores and settings now reset at each start).

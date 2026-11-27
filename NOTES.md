@@ -92,6 +92,58 @@ its figures were measured with it.
 
 ## Speed
 
+- **Burning Rangers from Bap's recording (2026-11-28, branch `br-speed`):** a session recorded on
+  the ARC-S by diatom (24,426 frames: the boot, the menus, mission 1 from frame 5,400), replayed
+  headless by handover's `REPLAY` with `CHUNKLOG=600`, the clock locked at 1.104 GHz, plain aligned
+  builds. In play at 1.4-1.8 GHz the card's core (f46c1492) missed 21-24 % of the frames, two
+  thirds of them in the stretches from frame 17,400; headless, `experimental` took 14.91 ms a frame
+  over all, 16.8 in the mission, 23.59 over frames 18,001-18,600 and 23.05 over 21,601-22,200.
+  - **Where the time went** (the main thread's samples over frames 20,400-22,200): get_addr
+    19.0 %, invalidate_blocks 18.4 %, libc 11.6 % (verify_code's compares 5.2, verify_dirty's
+    1.2), the recompiled code 19.2 %, invalidate_addr 2.0, verify_dirty 1.6, DynarecMacL and macl
+    2.4, the VDP1 timing model 4.5: half the thread on the code the game rewrites. Counted on the
+    PC (the same logic), a frame of those stretches: 100 stores into eight code words (0x06013C84
+    to 0x06013C8C, 0x0601475C to 0x06014764, 0x0601418E, 0x06014AAE), 240 failed source checks
+    each followed by a get_addr that walked 300 list entries, 64 invalidate_blocks, 6,600 source
+    checks (1.7 MB compared), up to 1,500 trapped data stores a page. The vertex routines at
+    0x06013C78 and 0x06014750 hold a nine-instruction patch area (mov, neg, nop: the axes' order
+    and signs) rewritten before each object, eleven forms of each compiled, and keep three work
+    variables each just past their code (0x06013D08, 0x060147E4), stored for every vertex. Pages
+    0x06013 and 0x06014 lost their protection at 1,024 data stores a frame or 64 code words, and
+    get_addr gave it back at the next block it restored: the next store took it away again, with a
+    walk of the dirty entries of three pages (616, 218 and 676 of them, no clean entry at all).
+  - **Fix (95379c01):** a page taken whole for its writes stays unprotected for 60 frames, and
+    the dirty entry get_addr finds moves to its list's head. 14.91 -> 10.97 ms a frame over all
+    (10.96 on a second run), the mission 16.8 -> 12.0, 18,001-18,600 23.59 -> 14.81,
+    21,601-22,200 23.05 -> 14.96; no 600-frame stretch over 16.7 ms (17 of 39 before). Samples
+    after: the recompiled code 29.2 %, verify_code's compares 7.1, get_addr 5.9, the VDP1 timing
+    model 8.5, DynarecMacL, macl and macw 4.3, verify_dirty 2.5, DynarecLink 1.4;
+    invalidate_blocks gone. The twelve timing games, A B A B: each within 0.06 ms (Burning
+    Rangers' bench scene 6.72/6.76 and 6.73/6.73, Grandia 9.53/9.58 and 9.60/9.55).
+    The 98 games: on the PC's recompiler against m4x64, pictures the same in all 98 and sound in
+    97 (King of Fighters '96, below); under QEMU (the plain aligned build, cacddec7) against
+    sf98, pictures and sound the same in all 98 (`saturn/out/bench/br-f1`, `br-q1`).
+  - **Tried, not kept:** a cache of the dirty entries last used for an address, read when a
+    source check fails (the list walked 5 times a frame instead of 200 on the PC): 10.96 and
+    10.98 ms on the ARC-S, nothing. The patch is the workspace's
+    `saturn/out/br-rp/fix2-variant-cache.patch`.
+  - **Left:** every block of the two pages still compares its source on entry (6,600 a frame,
+    7 % with the 200 failures' lookups on top). Keeping the pages protected needs the data
+    stores beside the code cheap (3,000 to 4,000 a frame through the store stub and
+    invalidate_addr), then the rewritten blocks switched between their forms as clean entries.
+    MAC.L and MAC.W are C calls (4.3 %). The VDP1 timing model's walk is 8.5 %.
+  - **The recording's picture hashes:** frame 60 differs in every replay: a black picture, 352
+    wide in the recording and 320 in a replay. The renderer keeps the last picture's size while
+    the display is off, and that size is not in a save state: the recording's core had the game's
+    352 from before the reset, a replay's core starts at 320. The other 238 are the recording's
+    on the ARC-S headless (six runs, three builds) and under QEMU (to frame 22,200). The x86-64
+    build gives eight others (frames 21,180, 21,300, 21,360, 22,140, 22,380, 23,400, 23,700,
+    23,880), the same eight in every run, pinned to one CPU, with the VDP1 split forced and with
+    FMA: 7 to 376 dots, polygon edges a dot off and one small polygon, so a coordinate the
+    x86-64 recompiler computes differently, not a race. diatom's four replays differed in 0, 0,
+    7 and 1 pictures beyond frame 60; it logs only the first, and no headless run repeated it.
+  - **King of Fighters '96 on the PC:** its last second of sound (frame 3,540) differs from run
+    to run with `experimental`'s x86-64 core too (two runs of three against m4x64).
 - **Burning Rangers' back view in the hangar (Bap's slot 1 state, 2026-11-26):** frames late and the
   sound dry where the camera looks at the back of the hangar (the limit graph over its window), back
   to normal when R turns it, slow again with L. On the ARC-S at 1.104 GHz, the state with R at frame
