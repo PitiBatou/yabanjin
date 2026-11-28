@@ -38,7 +38,9 @@ Each commit says what it changes, why, and what was checked.
   already in RAM leaves compiled code alone; the trapped writes to a code page's data are limited
   per page and frame; the linker takes a dirty block from the hash table before walking the page's
   list. Code the game rewrites is invalidated block by block: a changed word takes out only the
-  blocks holding it. The review against Mednafen and Ymir (`workbench/saturn/sh2fuzz`, 0.5.1):
+  blocks holding it. A page whose writes take its protection whole stays without it for a second,
+  its blocks comparing their source on entry, and the dirty block found moves to its list's head
+  (Burning Rangers' 3D routines, 0.5.3). The review against Mednafen and Ymir (`workbench/saturn/sh2fuzz`, 0.5.1):
   delay slots as the chip runs them (RTE, PC-relative loads, a MAC's sum, PR and SR in slots),
   register jumps, cycle counts and block links, constants; stress modes for testing
   (`YAB_DRC_JUNK`, `YAB_DRC_STUBS`, `YAB_DRC_TINY`). SLEEP branches on the flags of its own cycle

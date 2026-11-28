@@ -6,19 +6,11 @@ section. The bench and the test games are in the workspace (`workbench/saturn`, 
 
 ## Next, in order (Bap, 2026-11-28)
 
-1. **Burning Rangers** (NOTES.md, Speed, "from Bap's recording"): branch `br-speed` takes the
-   recording's slowest stretches from 23.6 to 14.8 ms a frame at 1.104 GHz (a page whose writes
-   took its protection stays without it; half the main thread went to the code the game
-   rewrites). To merge after a card core on a retrained profile and Bap's play test. Left: the
-   two pages' blocks still compare their source on every entry (7 %), MAC.L and MAC.W as C calls
-   (4 %), the VDP1 timing model's walk (8.5 %); the x86-64 build's eight pictures that differ
-   from the ARM64 build's in the recording. Over HDMI it stalls twice as often: RikuGame's side
-   (workspace CLAUDE.md, a cheaper HDMI picture).
-2. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done").
-3. **ST-V's EEPROM kept as the game's save** (high scores and settings now reset at each start).
-4. **Windows:** a MinGW-w64 `.dll` on the interpreter first, then the x86-64 recompiler with Win64's
+1. **SCU DSP recompiler, step 5** ([DSP-JIT.md](DSP-JIT.md), "Not done").
+2. **ST-V's EEPROM kept as the game's save** (high scores and settings now reset at each start).
+3. **Windows:** a MinGW-w64 `.dll` on the interpreter first, then the x86-64 recompiler with Win64's
    calling convention (PORTS.md).
-5. **The prune, across the whole code base** (by a Fable agent; Bap, 2026-11-28): everything no
+4. **The prune, across the whole code base** (by a Fable agent; Bap, 2026-11-28): everything no
    build of ours compiles or calls goes, starting with the 32-bit ARM and x86 recompiler backends
    (`assem_arm.c`, `assem_x86.c` and their linkage, and their branches in `sh2_dynarec.c`); then dead
    files, functions, options and platform code throughout `yabause/src`, debug switches and `#if 0`
@@ -27,6 +19,11 @@ section. The bench and the test games are in the workspace (`workbench/saturn`, 
    can't run), what the bench and its tools use (handover's interfaces, `DEV=1`'s session log and
    crash log), and the ARC-S, Android and x86-64 builds. Each step: the three builds link, and the 98
    games give the same pictures and sound (`--pc` with `SATBENCH_PC_REV=1`, then QEMU).
+
+Left from Burning Rangers (NOTES.md, Speed, "from Bap's recording"; 0 resyncs in it since 0.5.3):
+the two pages' blocks compare their source on every entry (7 %), MAC.L and MAC.W as C calls (4 %),
+the VDP1 timing model's walk (8.5 %); the x86-64 build's eight pictures that differ from the ARM64
+build's in the recording.
 
 Parked (Bap): **Marvel vs. SF in play** (NOTES.md, Speed): 59.9 fps from Bap's state; left, the
 per-sample sound work on the main thread, 1.5 ms a frame (its driver raises main CPU interrupts from
@@ -148,9 +145,10 @@ the sound side, which turn the pipeline off; the split, branch `scsp-split` in `
 
 What each release changed is in [YABANJIN.md](YABANJIN.md), "Our changes"; the findings in NOTES.md.
 
-- **On `experimental` since 0.5.2:** the 6Player with Auto from the disc's header (2e9ffe2c); the
-  x86-64 recompiler (PORTS.md); the frames a frontend hides left undrawn (03f56d07); SLEEP's flags
-  (4ebcccd9).
+- **0.5.3 (e2dfc325, 2026-11-28):** Burning Rangers' rewritten pages left unprotected a second
+  (95379c01; Bap's recording replayed, 178-214 resyncs to none); the 6Player with Auto from the
+  disc's header (2e9ffe2c); the x86-64 recompiler (PORTS.md); the frames a frontend hides left
+  undrawn (03f56d07); SLEEP's flags (4ebcccd9).
 - **0.5.2 (f4fb31ae, 2026-11-27):** the second review: the CD block's file scope (4beaea0e), SCU
   DMA addresses and byte copies (04141142), the 68000's idle skip exact (6751d04d), the interpreter
   in tenth-line slices in recompiler builds (d4109aff); VDP1's registers start at zero (dd112817); a

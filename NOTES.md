@@ -92,7 +92,7 @@ its figures were measured with it.
 
 ## Speed
 
-- **Burning Rangers from Bap's recording (2026-11-28, branch `br-speed`):** a session recorded on
+- **Burning Rangers from Bap's recording (2026-11-28, 0.5.3):** a session recorded on
   the ARC-S by diatom (24,426 frames: the boot, the menus, mission 1 from frame 5,400), replayed
   headless by handover's `REPLAY` with `CHUNKLOG=600`, the clock locked at 1.104 GHz, plain aligned
   builds. In play at 1.4-1.8 GHz the card's core (f46c1492) missed 21-24 % of the frames, two
@@ -129,6 +129,15 @@ its figures were measured with it.
     -> 13.94, 21,601-22,200 21.93 -> 13.99, the menus before the mission within 0.2 ms. Under
     QEMU against sf98, the instrumented build and the PGO+LTO core each give the same pictures
     and sound in all 98 games (`br-pgogen`, `br-pgo`).
+  - **In play on the ARC-S** (00a5ddae, the clock free up to 1.8 GHz, 2026-11-28): the recording
+    replayed, 60.00 fps and no resync (the core before: 57.8-58.2 fps, 178-214), 7.55 ms a frame
+    against 11.8-11.9, 1.3 % of the frames over 16.7 ms against 22.3, the slowest minute 17.98 ->
+    9.59 ms. The chip throttled as before (40 % of the time at 1.416 GHz, 75 C): the frame now fits
+    at that clock. Bap's own session (409 s in play): 2 resyncs, 8.0 ms a frame. Released as 0.5.3,
+    the same code (22f8bfbb differs from 00a5ddae in the version string's 8 bytes). Capping the
+    clock did little for the core before (the recording replayed A B A from 48 C, the night
+    before): 1.608 GHz 58.18 and 58.03 fps, 178 and 193 resyncs; 1.8 GHz 57.87, 208. Every run
+    reached 76 C and spent about half its time at 1.416 GHz, 7-10 % at 1.104.
   - **Tried, not kept:** a cache of the dirty entries last used for an address, read when a
     source check fails (the list walked 5 times a frame instead of 200 on the PC): 10.96 and
     10.98 ms on the ARC-S, nothing. The patch is the workspace's
