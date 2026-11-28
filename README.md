@@ -6,8 +6,8 @@ as part of RikuGame.
 
 Yabanjin is a hard fork of Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork of Yabause for
 small handhelds), from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler to
-ARM64. How it is branched and built, and what it changes chip by chip, are in
-[DEVELOPMENT.md](DEVELOPMENT.md); what is known about each open problem is in [NOTES.md](NOTES.md).
+ARM64. How it is built, how it is checked against the hardware's references, and what it changes chip
+by chip, are in [DEVELOPMENT.md](DEVELOPMENT.md); what is known about each open problem is in [NOTES.md](NOTES.md).
 
 As a hard fork it is a libretro core only: it does not follow its upstream, and code the libretro
 core doesn't build (other front ends, renderers, CPU cores) is removed. The line it comes

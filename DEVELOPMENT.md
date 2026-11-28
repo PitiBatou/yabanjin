@@ -16,6 +16,27 @@ to use it, its licence and credits: [README.md](README.md); what is known about 
   naming the upstream commit and author. A fix of ours that applies to their code may be offered to
   them, saying it was made with AI assistance and checked on the device.
 
+## How it is checked
+
+**References**
+- Mednafen 1.32.1 is the reference for how the hardware behaves.
+- The manuals: Hitachi's SH7604 hardware manual, Renesas' SH-2 software manual, and Sega's VDP1,
+  VDP2, SCU and SCSP manuals, technical bulletins and developer newsletters.
+- MiSTer's Saturn core: its FPGA logic, for timing and for what the manuals leave out.
+- Ymir: a second emulator to compare with, and its game database.
+- YabauseUT's hardware tests.
+
+**Tests**
+- The bench: 98 test games run without a screen, their pictures and sound compared with the
+  previous build's. It runs on a PC, under QEMU with the ARM64 build, and on the ARC-S.
+- Chip tests: the same small programs run on Yabanjin and on Mednafen or Ymir, and the results must
+  match. There is one for the SH-2, VDP1, VDP2, the SCU DSP, the SCSP and its DSP, and the 68000.
+- Long scripted play, 30,000 frames, finds crashes the bench is too short for.
+- Recorded play on the ARC-S is replayed on each new build to compare speed.
+
+The bench, the chip tests and the test games are kept outside this repository: the games are
+commercial. Each fix is one commit, checked on the bench, then played on the ARC-S.
+
 ## What Yabanjin changes from Yabause, by chip
 
 Each commit says what it changes, why, and what was checked.
@@ -186,16 +207,13 @@ In `yabause/src/libretro`, with the host's gcc on Linux:
 make DYNAREC=2          # clean: make clean DYNAREC=2
 ```
 
-The core is `yabanjin_libretro.so` with the x86-64 SH-2 recompiler, the default SH-2 core in that
-build as in the ARM64 ones (`YAB_SH2_INTERP=1` in the environment for the interpreter). A plain
-`make` builds the interpreter alone. The DSP recompilers are ARM64's only; their interpreters run
-here.
+This builds `yabanjin_libretro.so` with the x86-64 SH-2 recompiler. To run the SH-2 interpreter
+instead, set `YAB_SH2_INTERP=1`. A plain `make`, without `DYNAREC=2`, builds the interpreter only.
+The SCU and SCSP DSPs run their interpreters here: their recompilers are for ARM64 only.
 
-On an Intel i3-12100F (gcc 16, `-O3`, no PGO), ms a frame after frame 600 of each game's bench
-run, the sound thread and the four worker threads on, every frame drawn; the interpreter is the
-same build in tenth-line slices:
+Speed on an Intel i3-12100F, in ms a frame (gcc 16, `-O3`, no PGO, every frame drawn):
 
-| Game | Interpreter | Recompiler | Recompiler against 16.7 ms |
+| Game | Interpreter | Recompiler | Headroom at 60 fps |
 |---|---|---|---|
 | Burning Rangers | 3.21 | 1.16 | 14x |
 | Panzer Dragoon II | 2.69 | 0.89 | 19x |
