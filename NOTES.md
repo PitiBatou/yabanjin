@@ -123,6 +123,12 @@ its figures were measured with it.
     The 98 games: on the PC's recompiler against m4x64, pictures the same in all 98 and sound in
     97 (King of Fighters '96, below); under QEMU (the plain aligned build, cacddec7) against
     sf98, pictures and sound the same in all 98 (`saturn/out/bench/br-f1`, `br-q1`).
+  - **PGO+LTO on a profile of its own** (00a5ddae, `saturn/releases/yabanjin-br-speed-b8cf8843/`;
+    the profile before is `saturn/out/pgo/o.before-95379c01`): the recording on the ARC-S at
+    1.104 GHz, the card's core (f46c1492) 14.08 ms a frame, this one 10.22; 18,001-18,600 22.44
+    -> 13.94, 21,601-22,200 21.93 -> 13.99, the menus before the mission within 0.2 ms. Under
+    QEMU against sf98, the instrumented build and the PGO+LTO core each give the same pictures
+    and sound in all 98 games (`br-pgogen`, `br-pgo`).
   - **Tried, not kept:** a cache of the dirty entries last used for an address, read when a
     source check fails (the list walked 5 times a frame instead of 200 on the PC): 10.96 and
     10.98 ms on the ARC-S, nothing. The patch is the workspace's
