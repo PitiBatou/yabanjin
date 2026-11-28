@@ -260,7 +260,7 @@ changed for the first time gets that line in the same commit.
 ## About this project
 
 Yabanjin was built with AI assistance throughout: the code changes were written by AI coding agents
-(Anthropic's Claude, via Claude Code), working under my direction. I chose the approach, made the
+working under my direction. I chose the approach, made the
 design decisions, and tested the changes on real hardware, but I did not write the code by hand, and
 it has not been reviewed line by line by an experienced developer.
 

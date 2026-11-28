@@ -67,7 +67,7 @@ in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 ## About this project
 
 Yabanjin was built with AI assistance throughout: the code changes were written by AI coding agents
-(Anthropic's Claude, via Claude Code), working under its maintainer's direction, and tested on real
+working under its maintainer's direction, and tested on real
 hardware. It is an unofficial personal fork, not affiliated with or endorsed by the Yabause,
 Yabadabadoo or YabaSanshiro authors, elderica, the Mednafen authors, or Anbernic. Please don't report
 Yabanjin problems to them.
@@ -93,8 +93,6 @@ The findings behind each are in [NOTES.md](NOTES.md).
 
 - Marvel Super Heroes vs. Street Fighter runs just under full speed in fights on the ARC-S
   (59.9 fps).
-- After half an hour of play the ARC-S runs at 1.1-1.4 GHz, where the heaviest 3D scenes can fall
-  behind.
 - Fast forward gains nothing on a woven interlaced screen (Virtua Fighter 2, Fighting Vipers);
   the Bob deinterlacer skips its hidden fields.
 - Waku Waku 7: shadows flicker at the start of a fight, voices sound brighter than on Mednafen,
