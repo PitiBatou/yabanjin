@@ -3,7 +3,7 @@
 What is known about each open problem: games that misbehave, differences from the references, speed
 and sound left on the table, candidates, and games outside the test set. The one-line list is in
 [README.md](README.md), under Plans and Known issues; what the code does is in
-[YABANJIN.md](YABANJIN.md). The bench is the 98 test games run headless, a picture every 300 frames
+[DEVELOPMENT.md](DEVELOPMENT.md). The bench is the 98 test games run headless, a picture every 300 frames
 and a hash of every second of sound; it runs on the ARC-S, under QEMU (the ARC-S build's
 instructions, a run repeating exactly) and on a PC.
 

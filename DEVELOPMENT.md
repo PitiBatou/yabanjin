@@ -1,18 +1,8 @@
-# Yabanjin: a libretro Saturn core
+# Yabanjin: development
 
-Yabanjin is a libretro Sega Saturn core for ARM64 handhelds. Its first target, where it is tuned and
-played, is the Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), as part of RikuGame. It continues Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork of Yabause
-for small handhelds) from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler
-to ARM64. Our work starts after elderica's `a4b7c6e7`.
-
-Yabanjin is a hard fork: a libretro core only, it does not follow its upstream, and code the
-libretro core doesn't build (other front ends, renderers, CPU cores) is removed. The line it comes
-from: Yabause, with YabaSanshiro's work merged into it, then its libretro port, Yabadabadoo, then
-elderica's `aarch64-dynarec` branch of Yabadabadoo, then Yabanjin.
-
-The aim is the 2D library and as much of the 3D one as the A55s allow, at full speed, without a GPU
-renderer: games that stop, hang or play wrong on this base are fixed one at a time, each against
-Mednafen's behaviour as the reference, and checked on the device.
+How Yabanjin is branched and built, and what it changes from Yabause, chip by chip. What it is, how
+to use it, its licence and credits: [README.md](README.md); what is known about each open problem:
+[NOTES.md](NOTES.md).
 
 ## Branches
 
@@ -26,7 +16,7 @@ Mednafen's behaviour as the reference, and checked on the device.
   naming the upstream commit and author. A fix of ours that applies to their code may be offered to
   them, saying it was made with AI assistance and checked on the device.
 
-## Our changes
+## What Yabanjin changes from Yabause, by chip
 
 Each commit says what it changes, why, and what was checked.
 
@@ -229,41 +219,3 @@ see files another app put in shared storage; a core in `/data/local/tmp` or on t
 cannot be executed). An `am start` intent with `-e LIBRETRO` naming that file and `-e ROM` a
 disc then starts it. Checked on Android 16 (crDroid, Galaxy Tab A8): 60 fps, Darius Gaiden
 240-280 fps in fast forward.
-
-## Licence and credits
-
-GPL-2.0-or-later, as Yabause (`yabause/COPYING`). Each source file changed since the base (elderica's
-a4b7c6e7) opens with a line saying it was changed for Yabanjin, the GPL's notice of changes; a file
-changed for the first time gets that line in the same commit.
-
-- **Yabause** by Guillaume Duhamel, Theo Berkau and its contributors (`yabause/AUTHORS`).
-- **The SH-2 recompiler** by Ari64 (2009-2011, in Yabause); its ARM64 backend (`assem_arm64.c`,
-  `linkage_arm64.s`) by elderica, whose `aarch64-dynarec` branch of Yabadabadoo is our base. The
-  x86-64 backend (`assem_x64.c`, `linkage_x64.s`) is that ARM64 backend rewritten for x86-64; it
-  replaces Ari64's own x86-64 backend, which stays in the history.
-- **Yabadabadoo**, the libretro fork for small handhelds, by ProRapSuperstarOriginalMaster.
-- **devMiyax** (YabaSanshiro, earlier uoYabause): his work merged into Yabause is in this tree,
-  among it the SH-2 cache model used to find the cache effects we model per game, and Yabadabadoo
-  took a recompiler fix from YabaSanshiro (MAC.L after DMULS.L). The per-sample SCSP model in
-  `scspnew.c` is d356's model as YabaSanshiro 1.20.55 brought it (its `scsp.cpp`, GPL-2.0-or-later
-  in its header, devMiyax's notice kept). YabaSanshiro is a sibling fork, not this one's base; its
-  own recompiler (`sh2_dynarec_devmiyax`) is not used here.
-- **sh2d**, the SH-2 disassembler (`sh2d.c`), by Bart Trzynadlowski, public domain.
-- **Mednafen** by the Mednafen Team (GPL-2.0-or-later): the ST-V support is modelled on Mednafen
-  1.32.1's. `stv_db.h` is its game table (`ss/db.cpp`), entries and order unchanged; `stv.c` and
-  `stv.h` follow its ST-V cartridge (`ss/cart/stv.cpp`), I/O board (`ss/stvio.cpp`) and AK93C45
-  EEPROM models. Their headers carry the notice.
-- Hardware behaviour checked against Mednafen and Ymir's notes and game database; the per-game
-  cartridge list takes its product codes from both databases. YabaSanshiro's comments pointed to
-  the SSHON fix.
-
-## About this project
-
-Yabanjin was built with AI assistance throughout: the code changes were written by AI coding agents
-working under my direction. I chose the approach, made the
-design decisions, and tested the changes on real hardware, but I did not write the code by hand, and
-it has not been reviewed line by line by an experienced developer.
-
-Yabanjin is an unofficial personal fork. It is not affiliated with or endorsed by the Yabause,
-Yabadabadoo or YabaSanshiro authors, elderica, the Mednafen or Ymir authors, or Anbernic. Please don't
-report Yabanjin problems to them.
