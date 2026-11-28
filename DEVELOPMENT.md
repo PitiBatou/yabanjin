@@ -323,8 +323,8 @@ Panzer Dragoon Saga and Virtua Fighter 2, at a fixed 1.104 GHz. LTO alone gains 
 A profile fits one source exactly. After any change, it is made again:
 
 1. Build an instrumented core.
-   - Run `make clean platform=arcs`. A plain `make clean` leaves the SH-2 recompiler's objects,
-     which only that platform lists.
+   - Run `make clean platform=arcs`. `make clean` removes only the objects of the build it is given,
+     so it takes the build's own options.
    - Run the build above with `PGO=gen PGO_DIR=/src/pgo/o`.
 2. Train it on the bench.
    - Put that core at `saturn/out/yaba-LABEL.so` in the workspace. In the bench's container, `/src`
