@@ -5,7 +5,7 @@ The interpreter build (`DYNAREC=0`) already runs on any host; these are about th
 
 ## x86-64 (desktop): the SH-2 recompiler
 
-**Runs** (merged into `experimental` after 0.5.2). In `yabause/src/libretro`, with the host's gcc:
+**Runs** (0.5.3). In `yabause/src/libretro`, with the host's gcc:
 
 ```sh
 make DYNAREC=2          # clean: make clean DYNAREC=2
@@ -50,8 +50,8 @@ builds the interpreter alone.
   calls into C need no adjusting; the master's slice end is a jump with the return address in
   r11, the slave's has it in r14. `verify_code` on a changed block and the BIOS hooks drop a
   return address, which a shadow stack (CET) would not allow; Linux turns none on by default.
-- **Also needed:** the on-chip divider's -2^31 / -1 took the host's division, which traps on x86
-  (`sh2core.c`); `make` rebuilding `sh2_dynarec.c` when a backend file changes.
+- **Also in it:** the on-chip divider's -2^31 / -1 without the host's division, which traps on x86
+  (`sh2core.c`, 20787967); `make` rebuilds `sh2_dynarec.c` when a backend file changes (9ceb2337).
 
 **Checked** (2026-11-27, the workbench's `sat-bench.py run LABEL --pc` with `SATBENCH_PC_REV=1`:
 the recompiler with a `--qemu` run's settings, save RAM blank, the clock in UTC):
@@ -110,6 +110,10 @@ SH-2 core: not the SH-2's time.
 
 - **The default.** `DYNAREC=2` is asked for; a plain `make` on x86-64 could turn it on once it
   has been played, not only benched.
+- **Two differences from the ARM64 build** (NOTES.md, Speed, "Burning Rangers after 0.5.3"): eight
+  pictures of Bap's Burning Rangers recording, polygon edges a dot off (a coordinate computed
+  otherwise), and King of Fighters '96's last second of sound, which varies from run to run on the
+  PC.
 - **Windows.** The backend and the linkage assume the System V convention (arguments in rdi,
   rsi, rdx, rcx; r8 and r9 saved by `emit_call`): Win64 passes rcx, rdx, r8, r9, wants 32 bytes
   of shadow space, and keeps rsi and rdi. `emit_call`, the helpers in `linkage_x64.s` and the

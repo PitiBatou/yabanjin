@@ -47,7 +47,7 @@ Each commit says what it changes, why, and what was checked.
   count. An x86-64 backend after the ARM64 one, for Linux PCs ([PORTS.md](PORTS.md)).
 - **SH-2:** cache data array reads return memory near the PC when no cache is modelled; invalid
   opcodes stack their own address; the divider's overflow results as Mednafen models them, -2^31
-  as Ymir and MiSTer's divider.
+  as Ymir and MiSTer's divider, and -2^31 / -1 without the host's division (a trap on x86).
 - **SMPC:** a peripheral-only INTBACK answers at once; the clock change keeps its VBlanks pending;
   SSHON leaves a running slave alone; SYSRES resets the system. The 6Player as Sega's: it reads as
   connected whatever is behind it, each port counts its own players, and port 1's Auto turns it on
@@ -58,7 +58,7 @@ Each commit says what it changes, why, and what was checked.
   recompiled (`scu_dsp_a64.c`, [DSP-JIT.md](DSP-JIT.md)): Grandia's movies 6 ms a frame faster at
   1.104 GHz, Marvel's and X-Men's fights 1.4 ms. DMA addresses of 27 bits, copies and fills to the
   byte; a DMA off the A, B and C buses, or within one bus, copies nothing; immediate DMA ends after
-  the transfer's time, ticked every tenth of a line on the ARM64 recompiler. Interrupts reach the
+  the transfer's time, ticked every tenth of a line on either recompiler. Interrupts reach the
   master one at a time, the rest waiting in IST under IMS.
 - **CD block:** the drive on Mednafen's model (`cs2drive.c`): a state machine on the drive's own
   clock, seeks timed by their distance, a sector read in one period and handed on in the next, the

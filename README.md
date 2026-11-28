@@ -1,7 +1,8 @@
 # Yabanjin
 
-A libretro Sega Saturn core for ARM64 handhelds, software rendered, with an ARM64 SH-2 recompiler.
-Its first target, where it is tuned and played, is the Anbernic RG ARC-S, as part of RikuGame.
+A libretro Sega Saturn core for ARM64 handhelds, software rendered, with SH-2 recompilers for ARM64
+and, on Linux PCs, x86-64. Its first target, where it is tuned and played, is the Anbernic RG ARC-S,
+as part of RikuGame.
 
 Yabanjin is a hard fork of Yabadabadoo (ProRapSuperstarOriginalMaster's libretro fork of Yabause for
 small handhelds), from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler to
@@ -18,11 +19,14 @@ system folder:
     mpr-17933.bin    USA/Europe v1.00  md5 3240872c70984b6cbfda1586cab68dbe
     saturn_bios.bin  any of the above, renamed
 
+ST-V games (MAME-format zips) also need MAME's `stvbios.zip` there.
+
 ## Building
 
 `make platform=arcs` in `yabause/src/libretro` with RikuGame's toolchain (YABANJIN.md, Building for
-the ARC-S), `make` for the host (`platform=unix`; on an ARM64 host it includes the recompiler),
-`ndk-build` in `yabause/src/libretro/jni` for Android, and MinGW-w64 for Windows. The core is
+the ARC-S), `make` for the host (`platform=unix`; on an ARM64 host it includes the recompiler, and
+`make DYNAREC=2` on Linux x86-64 includes the x86-64 one), `ndk-build` in `yabause/src/libretro/jni`
+for Android, and MinGW-w64 for Windows (the interpreter, not yet tried). The core is
 `yabanjin_libretro.so` (`.dll` on Windows); its core info file is `yabanjin_libretro.info` beside the
 Makefile.
 

@@ -2,6 +2,8 @@
 
 The findings and measurements behind [TODO.md](TODO.md)'s one-line items. Section names follow the
 TODO's; finished work is under Done. Paths under `saturn/` and `workbench/` are the workspace's.
+Branches named here that are no longer in the repo are in the workspace's
+`arcs-backup/yabanjin-branches-2026-11-28.bundle`.
 
 ## Games that don't work or play wrong
 
@@ -92,56 +94,8 @@ its figures were measured with it.
 
 ## Speed
 
-- **Burning Rangers from Bap's recording (2026-11-28, 0.5.3):** a session recorded on
-  the ARC-S by diatom (24,426 frames: the boot, the menus, mission 1 from frame 5,400), replayed
-  headless by handover's `REPLAY` with `CHUNKLOG=600`, the clock locked at 1.104 GHz, plain aligned
-  builds. In play at 1.4-1.8 GHz the card's core (f46c1492) missed 21-24 % of the frames, two
-  thirds of them in the stretches from frame 17,400; headless, `experimental` took 14.91 ms a frame
-  over all, 16.8 in the mission, 23.59 over frames 18,001-18,600 and 23.05 over 21,601-22,200.
-  - **Where the time went** (the main thread's samples over frames 20,400-22,200): get_addr
-    19.0 %, invalidate_blocks 18.4 %, libc 11.6 % (verify_code's compares 5.2, verify_dirty's
-    1.2), the recompiled code 19.2 %, invalidate_addr 2.0, verify_dirty 1.6, DynarecMacL and macl
-    2.4, the VDP1 timing model 4.5: half the thread on the code the game rewrites. Counted on the
-    PC (the same logic), a frame of those stretches: 100 stores into eight code words (0x06013C84
-    to 0x06013C8C, 0x0601475C to 0x06014764, 0x0601418E, 0x06014AAE), 240 failed source checks
-    each followed by a get_addr that walked 300 list entries, 64 invalidate_blocks, 6,600 source
-    checks (1.7 MB compared), up to 1,500 trapped data stores a page. The vertex routines at
-    0x06013C78 and 0x06014750 hold a nine-instruction patch area (mov, neg, nop: the axes' order
-    and signs) rewritten before each object, eleven forms of each compiled, and keep three work
-    variables each just past their code (0x06013D08, 0x060147E4), stored for every vertex. Pages
-    0x06013 and 0x06014 lost their protection at 1,024 data stores a frame or 64 code words, and
-    get_addr gave it back at the next block it restored: the next store took it away again, with a
-    walk of the dirty entries of three pages (616, 218 and 676 of them, no clean entry at all).
-  - **Fix (95379c01):** a page taken whole for its writes stays unprotected for 60 frames, and
-    the dirty entry get_addr finds moves to its list's head. 14.91 -> 10.97 ms a frame over all
-    (10.96 on a second run), the mission 16.8 -> 12.0, 18,001-18,600 23.59 -> 14.81,
-    21,601-22,200 23.05 -> 14.96; no 600-frame stretch over 16.7 ms (17 of 39 before). Samples
-    after: the recompiled code 29.2 %, verify_code's compares 7.1, get_addr 5.9, the VDP1 timing
-    model 8.5, DynarecMacL, macl and macw 4.3, verify_dirty 2.5, DynarecLink 1.4;
-    invalidate_blocks gone. The twelve timing games, A B A B: each within 0.06 ms (Burning
-    Rangers' bench scene 6.72/6.76 and 6.73/6.73, Grandia 9.53/9.58 and 9.60/9.55).
-    The 98 games: on the PC's recompiler against m4x64, pictures the same in all 98 and sound in
-    97 (King of Fighters '96, below); under QEMU (the plain aligned build, cacddec7) against
-    sf98, pictures and sound the same in all 98 (`saturn/out/bench/br-f1`, `br-q1`).
-  - **PGO+LTO on a profile of its own** (00a5ddae, `saturn/releases/yabanjin-br-speed-b8cf8843/`;
-    the profile before is `saturn/out/pgo/o.before-95379c01`): the recording on the ARC-S at
-    1.104 GHz, the card's core (f46c1492) 14.08 ms a frame, this one 10.22; 18,001-18,600 22.44
-    -> 13.94, 21,601-22,200 21.93 -> 13.99, the menus before the mission within 0.2 ms. Under
-    QEMU against sf98, the instrumented build and the PGO+LTO core each give the same pictures
-    and sound in all 98 games (`br-pgogen`, `br-pgo`).
-  - **In play on the ARC-S** (00a5ddae, the clock free up to 1.8 GHz, 2026-11-28): the recording
-    replayed, 60.00 fps and no resync (the core before: 57.8-58.2 fps, 178-214), 7.55 ms a frame
-    against 11.8-11.9, 1.3 % of the frames over 16.7 ms against 22.3, the slowest minute 17.98 ->
-    9.59 ms. The chip throttled as before (40 % of the time at 1.416 GHz, 75 C): the frame now fits
-    at that clock. Bap's own session (409 s in play): 2 resyncs, 8.0 ms a frame. Released as 0.5.3,
-    the same code (22f8bfbb differs from 00a5ddae in the version string's 8 bytes). Capping the
-    clock did little for the core before (the recording replayed A B A from 48 C, the night
-    before): 1.608 GHz 58.18 and 58.03 fps, 178 and 193 resyncs; 1.8 GHz 57.87, 208. Every run
-    reached 76 C and spent about half its time at 1.416 GHz, 7-10 % at 1.104.
-  - **Tried, not kept:** a cache of the dirty entries last used for an address, read when a
-    source check fails (the list walked 5 times a frame instead of 200 on the PC): 10.96 and
-    10.98 ms on the ARC-S, nothing. The patch is the workspace's
-    `saturn/out/br-rp/fix2-variant-cache.patch`.
+- **Burning Rangers after 0.5.3** (the fix and its figures: Done, Speed, "Burning Rangers from
+  Bap's recording"):
   - **Left:** every block of the two pages still compares its source on entry (6,600 a frame,
     7 % with the 200 failures' lookups on top). Keeping the pages protected needs the data
     stores beside the code cheap (3,000 to 4,000 a frame through the store stub and
@@ -158,20 +112,7 @@ its figures were measured with it.
     x86-64 recompiler computes differently, not a race. diatom's four replays differed in 0, 0,
     7 and 1 pictures beyond frame 60; it logs only the first, and no headless run repeated it.
   - **King of Fighters '96 on the PC:** its last second of sound (frame 3,540) differs from run
-    to run with `experimental`'s x86-64 core too (two runs of three against m4x64).
-- **Burning Rangers' back view in the hangar (Bap's slot 1 state, 2026-11-26):** frames late and the
-  sound dry where the camera looks at the back of the hangar (the limit graph over its window), back
-  to normal when R turns it, slow again with L. On the ARC-S at 1.104 GHz, the state with R at frame
-  600 and L at 1,200: 13.3 ms a frame after R, 18.0 after L on 0.5.0, 13.4 and 18.6 on 0.5.1. The
-  main thread's samples in both views: the code the game rewrites (invalidate_blocks, verify_code's
-  compares in libc, get_addr) 3.2 ms after R and 5.4 ms after L, the recompiled code itself 1.3 ms
-  more, VDP1 timing and the rest the remainder; the main thread barely waits on the render threads,
-  so not the HUD's compositing. 0.5.1 against 0.5.0 over 1,200 frames of that view, three rounds:
-  PGO cores 15.81 -> 16.05 ms (+1.5 %); plain aligned builds by group 17.07 -> 17.30 with the SH-2
-  fixes and the A55 tuning, the other groups within the spread (+-0.15 ms). At 1.8 GHz the view takes
-  12.8-14.5 ms; the chip reaches 66-71 C in minutes there and the kernel lowers the clock from 70 C
-  (1.4 GHz: 15.3 ms on 0.5.0, 15.6 on 0.5.1), where the frame no longer fits. The ARC-S has no
-  thermal paste or heat sink to improve (Bap).
+    to run with 4d7624f1's x86-64 core too (two runs of three against m4x64).
 - **The releases, 0.5.1 against 0.5.0 (2026-11-27):** the two release cores (b162a076, b7b70689) on
   the ARC-S at a locked 1.104 GHz, TortOS stopped and the screen off, alternated A B A B. The
   fourteen timing games, ms a frame: Daytona USA CE 7.17 -> 6.35 (-11.6 %), Sega Rally 6.63 -> 6.04
@@ -182,7 +123,7 @@ its figures were measured with it.
   room, frames 600-1260) 10.33 -> 9.86 ms (-4.5 %); its profile there on 0.5.1: samples past the
   stripped core's last symbol (the recompiled code) 26 %, libc 16 % (verify_code's compares),
   get_addr 5.6 %, invalidate_addr 3.9 %, invalidate_blocks 2.6 %: the code the game rewrites, as in
-  the back view above.
+  the back view (Done, Speed).
 - **Timing on the ARC-S, what moves it (2026-11-25):**
   - **Single runs drift.** Runs of one core made minutes apart differ by up to 0.15 ms a frame in
     X-Men vs. SF (two builds of the same source: 11.64 and 11.80 ms, frames 600-2700). Cores are
@@ -284,7 +225,7 @@ its figures were measured with it.
   diatom's frames not shown were drawn too. In play (fa2f2ace, 4x): Virtua Racing 3.45x, Burning
   Rangers 1.45-2.87x, Virtual On 2.05-2.53x, Die Hard Trilogy 2.59x, Clockwork Knight 2 2.33x,
   Daytona 2.10x.
-  **The frontend's hidden frames (2026-11-27, 03f56d07, merged after 0.5.2):** diatom says which frames
+  **The frontend's hidden frames (2026-11-27, 03f56d07, 0.5.3):** diatom says which frames
   it shows as each call begins (`GET_AUDIO_VIDEO_ENABLE`, bit 0), one call after the picture's
   screens were started (at the VBlank-OUT that ended the call before). While frames are being
   hidden that start now waits for the word (`vdp2.c`, `Vdp2PictureShown`): a hidden frame's VDP2
@@ -413,9 +354,6 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
 - **Windows:** a MinGW-w64 `.dll` to try in RetroArch (`mingw-w64-gcc` to install first); the SH-2
   interpreter only until the x86-64 recompiler, which calls C by Linux's convention, takes Win64's
   (PORTS.md).
-- **Prune, what is left:** dead code inside the files built (debug and profiling switches such as
-  `SH2_TRACE`, `#if 0` blocks such as the removed core options), and the unused parts of the bundled
-  libraries (kept whole for now, to be replaced as one piece).
 - **Offer upstream** what applies to elderica's branch (the disc list emptied on unload first, the
   SH-2 fixes), said to be produced with AI assistance and verified on hardware.
 
@@ -519,7 +457,7 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
   without. Where Mednafen and Ymir disagree, the manuals or MiSTer's RTL decide; three groups, none
   used by a known game. Tiny slices change 7 games' pictures (CPU interleaving), with no register
   fault behind it.
-- **ST-V (2026-11-25/26, merged after 0.5.1):** the port by Mednafen 1.32.1's pieces (its table, the
+- **ST-V (2026-11-25/26, 0.5.2):** the port by Mednafen 1.32.1's pieces (its table, the
   cartridge space, the I/O board, the EEPROM's lines, the 68000's ST-V sound map): a zip is looked up
   by its files' names and sizes, and where several sets share a first file's name by the CRC-32 of
   its first 0x80 bytes (the table generated from Mednafen's compiled entries, 477 ROM lines); the
@@ -557,7 +495,7 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
   candidate before the three reworked fixes +0.33 %; the colour offset Daytona CCE -12.3 %, Burning
   Rangers -3.7 %, Soukyuu Gurentai +1.6 % (not explained); texture steps within 0.5 %. Bap's play
   (2026-11-26, HDMI): pictures right (Panzer Dragoon II's title, Die Hard's height, the 3D models),
-  Burning Rangers slower in one view of the hangar (Speed). The write-up: the design notes artifact,
+  Burning Rangers slower in one view of the hangar (Done, Speed). The write-up: the design notes artifact,
   Part 5.
 - **Virtua Fighter 2 and Fighting Vipers different from one launch to the next** (fixed
   2026-11-24, 0966078e). Under QEMU every run of either game gave other pictures from about frame
@@ -621,6 +559,71 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
 
 ### Speed
 
+- **Burning Rangers from Bap's recording (2026-11-28, 0.5.3):** a session recorded on the ARC-S by
+  diatom (24,426 frames: the boot, the menus, mission 1 from frame 5,400; the `.input` with its
+  `.state` in the workspace's `saturn/recordings/`), replayed headless by handover's `REPLAY` with
+  `CHUNKLOG=600`, the clock locked at 1.104 GHz, plain aligned builds. In play at 1.4-1.8 GHz the
+  card's core then (f46c1492) missed 21-24 % of the frames, two thirds of them in the stretches from
+  frame 17,400; headless, `experimental` before the fix (4d7624f1's code) took 14.91 ms a frame over
+  all, 16.8 in the mission, 23.59 over frames 18,001-18,600 and 23.05 over 21,601-22,200.
+  - **Where the time went** (the main thread's samples over frames 20,400-22,200): get_addr
+    19.0 %, invalidate_blocks 18.4 %, libc 11.6 % (verify_code's compares 5.2, verify_dirty's
+    1.2), the recompiled code 19.2 %, invalidate_addr 2.0, verify_dirty 1.6, DynarecMacL and macl
+    2.4, the VDP1 timing model 4.5: half the thread on the code the game rewrites. Counted on the
+    PC (the same logic), a frame of those stretches: 100 stores into eight code words (0x06013C84
+    to 0x06013C8C, 0x0601475C to 0x06014764, 0x0601418E, 0x06014AAE), 240 failed source checks
+    each followed by a get_addr that walked 300 list entries, 64 invalidate_blocks, 6,600 source
+    checks (1.7 MB compared), up to 1,500 trapped data stores a page. The vertex routines at
+    0x06013C78 and 0x06014750 hold a nine-instruction patch area (mov, neg, nop: the axes' order
+    and signs) rewritten before each object, eleven forms of each compiled, and keep three work
+    variables each just past their code (0x06013D08, 0x060147E4), stored for every vertex. Pages
+    0x06013 and 0x06014 lost their protection at 1,024 data stores a frame or 64 code words, and
+    get_addr gave it back at the next block it restored: the next store took it away again, with a
+    walk of the dirty entries of three pages (616, 218 and 676 of them, no clean entry at all).
+  - **Fix (95379c01):** a page taken whole for its writes stays unprotected for 60 frames, and
+    the dirty entry get_addr finds moves to its list's head. 14.91 -> 10.97 ms a frame over all
+    (10.96 on a second run), the mission 16.8 -> 12.0, 18,001-18,600 23.59 -> 14.81,
+    21,601-22,200 23.05 -> 14.96; no 600-frame stretch over 16.7 ms (17 of 39 before). Samples
+    after: the recompiled code 29.2 %, verify_code's compares 7.1, get_addr 5.9, the VDP1 timing
+    model 8.5, DynarecMacL, macl and macw 4.3, verify_dirty 2.5, DynarecLink 1.4;
+    invalidate_blocks gone. The twelve timing games, A B A B: each within 0.06 ms (Burning
+    Rangers' bench scene 6.72/6.76 and 6.73/6.73, Grandia 9.53/9.58 and 9.60/9.55).
+    The 98 games: on the PC's recompiler against m4x64, pictures the same in all 98 and sound in
+    97 (King of Fighters '96, Speed: after 0.5.3); under QEMU (the plain aligned build, cacddec7)
+    against sf98, pictures and sound the same in all 98 (`saturn/out/bench/br-f1`, `br-q1`).
+  - **PGO+LTO on a profile of its own** (00a5ddae, `saturn/releases/yabanjin-br-speed-b8cf8843/`;
+    the profile before is `saturn/out/pgo/o.before-95379c01`): the recording on the ARC-S at
+    1.104 GHz, the card's core then (f46c1492) 14.08 ms a frame, this one 10.22; 18,001-18,600
+    22.44 -> 13.94, 21,601-22,200 21.93 -> 13.99, the menus before the mission within 0.2 ms. Under
+    QEMU against sf98, the instrumented build and the PGO+LTO core each give the same pictures
+    and sound in all 98 games (`br-pgogen`, `br-pgo`).
+  - **In play on the ARC-S** (00a5ddae, the clock free up to 1.8 GHz, 2026-11-28): the recording
+    replayed, 60.00 fps and no resync (the core before: 57.8-58.2 fps, 178-214), 7.55 ms a frame
+    against 11.8-11.9, 1.3 % of the frames over 16.7 ms against 22.3, the slowest minute 17.98 ->
+    9.59 ms. The chip throttled as before (40 % of the time at 1.416 GHz, 75 C): the frame now fits
+    at that clock. Bap's own session (409 s in play): 2 resyncs, 8.0 ms a frame. Released as 0.5.3,
+    the same code (22f8bfbb differs from 00a5ddae in the version string's 8 bytes). Capping the
+    clock did little for the core before (the recording replayed A B A from 48 C, the night
+    before): 1.608 GHz 58.18 and 58.03 fps, 178 and 193 resyncs; 1.8 GHz 57.87, 208. Every run
+    reached 76 C and spent about half its time at 1.416 GHz, 7-10 % at 1.104.
+  - **Tried, not kept:** a cache of the dirty entries last used for an address, read when a
+    source check fails (the list walked 5 times a frame instead of 200 on the PC): 10.96 and
+    10.98 ms on the ARC-S, nothing. The patch is the workspace's
+    `saturn/out/br-rp/fix2-variant-cache.patch`.
+  - **First seen in the hangar's back view** (Bap's slot 1 state, 2026-11-26): frames late and the
+    sound dry where the camera looks at the back of the hangar (the limit graph over its window),
+    back to normal when R turns it, slow again with L. On the ARC-S at 1.104 GHz, the state with R
+    at frame 600 and L at 1,200: 13.3 ms a frame after R, 18.0 after L on 0.5.0, 13.4 and 18.6 on
+    0.5.1. The main thread's samples in both views: the code the game rewrites (invalidate_blocks,
+    verify_code's compares in libc, get_addr) 3.2 ms after R and 5.4 ms after L, the recompiled code
+    itself 1.3 ms more, VDP1 timing and the rest the remainder; the main thread barely waits on the
+    render threads, so not the HUD's compositing. 0.5.1 against 0.5.0 over 1,200 frames of that
+    view, three rounds: PGO cores 15.81 -> 16.05 ms (+1.5 %); plain aligned builds by group 17.07 ->
+    17.30 with the SH-2 fixes and the A55 tuning, the other groups within the spread (+-0.15 ms). At
+    1.8 GHz the view takes 12.8-14.5 ms; the chip reaches 66-71 C in minutes there and the kernel
+    lowers the clock from 70 C (1.4 GHz: 15.3 ms on 0.5.0, 15.6 on 0.5.1), where the frame no longer
+    fits. The ARC-S has no thermal paste or heat sink to improve (Bap). The cost was the handling of
+    the code the game rewrites, which 95379c01 fixed; not timed again from that state.
 - **Marvel vs. SF and X-Men vs. SF at full speed (2026-11-21, `experimental` d4430524, f726690b):**
   their fights at 1.8 GHz now take 12-13.6 ms and 9.3-11.4 ms of main thread a frame (fix60:
   15.9-21.7 and 11.6-12.7); `saturn/RECORDS.md` has the profile and the runs. What is left in
@@ -669,7 +672,7 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
   1.9 ms in Burning Rangers (its sound work 5.4 ms of thread time with the DSP); HBlank's per-line
   capture 0.2-1.2 ms (Radiant Silvergun 1.2). Burning Rangers' drains are 1.0 ms since the sound
   DSP's recompiler (the DSP's work halved; they wait for the frame's sample rendering, which an SH-2
-  access to sound RAM needs done). Per-game logs: `saturn/out/bench/prof54/`.
+  access to sound RAM needs done).
 - **The per-sample model's stages inlined (2026-11-23):** op1-op7 were external functions, 224
   calls a sample; static, GCC inlines them. With the cell-scroll copy and `jump_vaddr`'s direct address, -1.4 % a frame at 1.104 GHz
   (two runs each, eleven games: Grandia -0.24 ms, Quake -0.19, Metal Slug -0.17, Burning Rangers
@@ -784,5 +787,5 @@ Whole-system benches (TODO.md, "The second review"); the 98 games under QEMU unl
   and memory map).
 - **Android build:** the NDK build with the ARM64 recompiler (1e70c972) runs in RetroArch on Bap's
   crDroid tablet (YABANJIN.md, "Building for Android").
-- **The x86-64 recompiler** (merged after 0.5.2): the ARM64 backend with x86-64 instructions, the
+- **The x86-64 recompiler** (0.5.3): the ARM64 backend with x86-64 instructions, the
   98 games on the PC as the ARM64 build's under QEMU (PORTS.md).

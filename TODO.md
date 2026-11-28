@@ -2,7 +2,8 @@
 
 One line per item; the findings and numbers behind each are in [NOTES.md](NOTES.md), under the same
 section. The bench and the test games are in the workspace (`workbench/saturn`, `saturn/games/`,
-`saturn/TEST-GAMES.md`).
+`saturn/TEST-GAMES.md`). Branches named here that are no longer in the repo are in the workspace's
+`arcs-backup/yabanjin-branches-2026-11-28.bundle`.
 
 ## Next, in order (Bap, 2026-11-28)
 
@@ -20,14 +21,9 @@ section. The bench and the test games are in the workspace (`workbench/saturn`, 
    crash log), and the ARC-S, Android and x86-64 builds. Each step: the three builds link, and the 98
    games give the same pictures and sound (`--pc` with `SATBENCH_PC_REV=1`, then QEMU).
 
-Left from Burning Rangers (NOTES.md, Speed, "from Bap's recording"; 0 resyncs in it since 0.5.3):
-the two pages' blocks compare their source on every entry (7 %), MAC.L and MAC.W as C calls (4 %),
-the VDP1 timing model's walk (8.5 %); the x86-64 build's eight pictures that differ from the ARM64
-build's in the recording.
-
 Parked (Bap): **Marvel vs. SF in play** (NOTES.md, Speed): 59.9 fps from Bap's state; left, the
 per-sample sound work on the main thread, 1.5 ms a frame (its driver raises main CPU interrupts from
-the sound side, which turn the pipeline off; the split, branch `scsp-split` in `arcs-backup/yabanjin-branches-2026-11-28.bundle`, is exact but slower).
+the sound side, which turn the pipeline off; the split, branch `scsp-split`, is exact but slower).
 
 ## The second review's leftovers
 
@@ -92,6 +88,8 @@ the sound side, which turn the pipeline off; the split, branch `scsp-split` in `
 
 ## Speed, open
 
+- Burning Rangers after 0.5.3 (NOTES.md, Speed): the two pages' blocks compare their source on
+  every entry (7 %), MAC.L and MAC.W as C calls (4 %), the VDP1 timing model's walk (8.5 %).
 - Moved rows on every NBG (`vdp2-zoom-frac-all`, cd19ba5e, on the zoom fix): the same reuse for
   unzoomed NBG0 and NBG1 and for NBG2 and NBG3. On the device -1.5 % at best (Dino Island), Marvel
   vs. SF +0.3 %: the copy runs on one thread before the band workers draw. Parked; worth another
@@ -129,12 +127,13 @@ the sound side, which turn the pipeline off; the split, branch `scsp-split` in `
   Quake first, whose pictures on the device differ from QEMU's (with every core). By the code
   nothing in the emulation follows host time but the SMPC's clock (discs read synchronously, every
   frame emulated in full).
-- **ST-V** (NOTES.md, Done): the EEPROM kept as the game's save (high scores and settings reset at
-  each start); Critter Crusher's hammer; Groove on Fight's static, against Mednafen; the 315-5881
-  and 315-5838 chips (Final Fight Revenge, Astra SuperStars, Decathlete, Steep Slope Sliders) and
-  the sets Mednafen marks as not working; the two split clones (a merged set, or the parent's zip
-  read).
-- The x86-64 recompiler as the default build on Linux (PORTS.md).
+- **ST-V** (NOTES.md, Done): Critter Crusher's hammer; Groove on Fight's static, against
+  Mednafen; the 315-5881 and 315-5838 chips (Final Fight Revenge, Astra SuperStars, Decathlete,
+  Steep Slope Sliders) and the sets Mednafen marks as not working; the two split clones (a merged
+  set, or the parent's zip read).
+- The x86-64 recompiler as the default build on Linux (PORTS.md), after its two differences from the
+  ARM64 build: eight pictures of Bap's Burning Rangers recording, and King of Fighters '96's last
+  second of sound, which varies from run to run (NOTES.md, Speed).
 - Android: executable memory through a dual mapping for devices that refuse RWX, the scheduler
   call's guard, the bench's games on a device (PORTS.md).
 - Offer upstream what applies to elderica's branch.
