@@ -1,0 +1,1402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yabanjin design notes</title>
+<meta name="description" content="How Yabanjin, a libretro Sega Saturn core for ARM64 handhelds, was made from Yabause's line: the fork, the renderer, every chip checked against Mednafen and Ymir, its speed build by build, and 0.5.3, its first public release.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=Space+Grotesk:wght@500;600&amp;display=swap">
+<style>
+/* One reading column. Wide figures and tables scroll inside their own box. */
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --fg: #1b2130; --muted: #5a6477; --line: #cdd3de;
+  --emu: #cfdcf3; --emu-edge: #4b6fb0;
+  --layer: #f5dfb4; --layer-edge: #a8731a;
+  --mix: #c3e6dd; --mix-edge: #217b66;
+  --wait: #8b94a7; --accent: #c2410c; --block-ink: #1b2130;
+  --display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11141b; --panel: #191e28; --fg: #e3e7ef; --muted: #9ba4b6; --line: #343b4b;
+  --emu: #243a63; --emu-edge: #86a8e8; --layer: #54401a; --layer-edge: #e3b15c;
+  --mix: #17463d; --mix-edge: #62d0b4; --wait: #6f7a90; --accent: #fb923c; --block-ink: #e3e7ef;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11141b; --panel: #191e28; --fg: #e3e7ef; --muted: #9ba4b6; --line: #343b4b;
+  --emu: #243a63; --emu-edge: #86a8e8; --layer: #54401a; --layer-edge: #e3b15c;
+  --mix: #17463d; --mix-edge: #62d0b4; --wait: #6f7a90; --accent: #fb923c; --block-ink: #e3e7ef;
+  color-scheme: dark }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 56px; scroll-behavior: smooth; }
+body { margin: 0; overflow-wrap: break-word; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 56px; }
+main { max-width: 960px; margin: 0 auto; display: grid; gap: 40px; }
+main > *, section > *, header > * { min-width: 0; }
+header { display: grid; gap: 10px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 21px; margin: 0; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.tag { font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: .03em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; }
+.tag.live { color: var(--accent); border-color: var(--accent); }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); font-size: 16px; }
+section { display: grid; gap: 12px; }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 16px 12px; display: grid; gap: 10px; min-width: 0; }
+.scroll { overflow-x: auto; }
+figure svg { display: block; width: 100%; min-width: 680px; height: auto; color: var(--fg); }
+figcaption { font-size: 14px; color: var(--muted); max-width: 72ch; }
+figcaption b { color: var(--fg); font-weight: 600; }
+svg text { fill: var(--fg); font-family: var(--mono); font-size: 12px; }
+svg .lane { font-family: var(--body); font-size: 13px; font-weight: 500; }
+svg .sub { fill: var(--muted); font-size: 11px; }
+svg .bt { fill: var(--block-ink); font-size: 12px; }
+svg .acc { fill: var(--accent); font-size: 11.5px; font-weight: 500; }
+svg .emu { fill: var(--emu); stroke: var(--emu-edge); stroke-width: 1; }
+svg .layer { fill: var(--layer); stroke: var(--layer-edge); stroke-width: 1; }
+svg .mix { fill: var(--mix); stroke: var(--mix-edge); stroke-width: 1; }
+svg .waitbox { stroke: var(--wait); stroke-width: 1; }
+svg .hl { stroke: var(--wait); stroke-width: 1.2; }
+svg .store { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+svg .axis { stroke: var(--muted); stroke-width: 1; }
+svg .tick { stroke: var(--muted); stroke-width: 1; }
+svg .ghost { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+svg .arrow { stroke: var(--fg); stroke-width: 1.2; fill: none; }
+svg .ahead { fill: var(--fg); }
+svg .accline { stroke: var(--accent); stroke-width: 1.5; }
+svg .acchead { fill: var(--accent); }
+svg .sep { stroke: var(--emu-edge); stroke-width: 1; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 12px; border-radius: 2px; border: 1px solid; display: inline-block; }
+.sw.emu { background: var(--emu); border-color: var(--emu-edge); }
+.sw.layer { background: var(--layer); border-color: var(--layer-edge); }
+.sw.mix { background: var(--mix); border-color: var(--mix-edge); }
+.sw.wait { border-color: var(--wait); background: repeating-linear-gradient(135deg, var(--wait) 0 1.5px, transparent 1.5px 6px); }
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+thead th { font-family: var(--display); font-weight: 600; font-size: 15px; }
+tbody th { font-weight: 500; color: var(--muted); width: 16%; }
+tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+td code, p code { font-family: var(--mono); font-size: 13px; }
+
+/* provenance: Yabause (kept), inherited (Yabadabadoo, elderica), Yabanjin's, a model taken from another emulator */
+:root { --p-yab: #e4e7ed; --p-yab-edge: #8b94a6; --p-port: #e8def6; --p-port-edge: #6d47ad; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --p-yab: #2a303c; --p-yab-edge: #7f889b; --p-port: #3a2c56; --p-port-edge: #b89ff0; } }
+:root[data-theme="dark"] { --p-yab: #2a303c; --p-yab-edge: #7f889b; --p-port: #3a2c56; --p-port-edge: #b89ff0; }
+svg .yab { fill: var(--p-yab); stroke: var(--p-yab-edge); stroke-width: 1; }
+svg .inh { fill: var(--layer); stroke: var(--layer-edge); stroke-width: 1; }
+svg .ours { fill: var(--mix); stroke: var(--mix-edge); stroke-width: 1; }
+.part-title { font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.chipkey { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; color: var(--muted); }
+.chip { display: inline-block; font-size: 13px; line-height: 1.35; padding: 3px 8px; border-radius: 5px; border: 1px solid; margin: 0 4px 6px 0; color: var(--fg); }
+.chip.yab { background: var(--p-yab); border-color: var(--p-yab-edge); }
+.chip.inh { background: var(--layer); border-color: var(--layer-edge); }
+.chip.add { background: var(--mix); border-color: var(--mix-edge); }
+.chip.fix { background: transparent; border-color: var(--mix-edge); }
+.chip.port { background: var(--p-port); border-color: var(--p-port-edge); }
+.chip.gone { background: transparent; border-color: var(--line); color: var(--muted); text-decoration: line-through; }
+.chip.park { background: transparent; border-color: var(--mix-edge); border-style: dashed; color: var(--muted); }
+.lanes { display: grid; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lane { display: grid; grid-template-columns: 150px 1fr 1fr 1.6fr; border-top: 1px solid var(--line); }
+.lane:first-child { border-top: 0; }
+.lane > div { padding: 10px 12px; min-width: 0; }
+.lane > div + div { border-left: 1px solid var(--line); position: relative; }
+.lane > div + div + div::before { content: "→"; position: absolute; left: -9px; top: 10px; background: var(--panel); color: var(--muted); font-size: 13px; line-height: 1; padding: 2px 0; }
+.lane.head > div { font-family: var(--display); font-weight: 600; font-size: 14px; background: var(--bg); }
+.lane.head small { display: block; font-family: var(--body); font-weight: 400; font-size: 12px; color: var(--muted); }
+.lane .sys { font-family: var(--display); font-weight: 600; font-size: 15px; }
+.lane .sys small { display: block; font-family: var(--body); font-weight: 400; font-size: 12px; color: var(--muted); }
+@media (max-width: 760px) {
+  .lane { grid-template-columns: 1fr; }
+  .lane > div + div { border-left: 0; border-top: 1px dashed var(--line); }
+  .lane > div + div + div::before { display: none; }
+  .lane.head { display: none; }
+  .lane > div[data-stage]::before { content: attr(data-stage); display: block; position: static; padding: 0; background: none; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+}
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 1px; padding: 1px; }
+.day { padding: 10px 10px 12px; min-width: 0; background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.day h4 { margin: 0 0 6px; font-family: var(--mono); font-weight: 500; font-size: 13px; color: var(--muted); }
+.day ul { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.45; }
+.day li { margin-bottom: 4px; }
+.day.quiet { background: var(--bg); }
+.day.mark h4 { color: var(--accent); }
+.nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.num { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 2px; }
+.num b { font-family: var(--display); font-weight: 600; font-size: 22px; font-variant-numeric: tabular-nums; }
+.num span { font-size: 13px; color: var(--muted); }
+hr.part { border: 0; border-top: 1px solid var(--line); margin: 8px 0 0; }
+/* Speed chart: polarity of a step (gain, cost) as chart-only tokens, for both themes */
+:root { --gain: #0b8768; --cost: #c2410c; --flat: #8b94a7; --gridline: #e3e7ee; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gain: #22a283; --cost: #dd6a20; --flat: #6f7a90; --gridline: #2a303c; } }
+:root[data-theme="dark"] { --gain: #22a283; --cost: #dd6a20; --flat: #6f7a90; --gridline: #2a303c; }
+.speedfig { position: relative; }
+.speedfig svg { min-width: 760px; }
+svg .grid { stroke: var(--gridline); stroke-width: 1; }
+svg .seg { stroke-width: 2.5; stroke-linecap: round; fill: none; }
+svg .seg.cost { stroke: var(--cost); }
+svg .seg.gain { stroke: var(--gain); }
+svg .seg.flat { stroke: var(--flat); }
+svg .seg.side { stroke: var(--flat); stroke-dasharray: 4 4; stroke-width: 2; }
+svg .pt { fill: var(--fg); stroke: var(--panel); stroke-width: 2; }
+svg .pt.hollow { fill: var(--panel); stroke: var(--flat); stroke-width: 2; }
+svg .hit { fill: transparent; stroke: none; cursor: pointer; }
+svg .hit:focus { outline: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 2 3; }
+svg .delta { font-size: 12px; fill: var(--fg); }
+svg .val { font-size: 13px; font-weight: 500; fill: var(--fg); font-variant-numeric: tabular-nums; }
+svg .hash { font-size: 12px; fill: var(--fg); }
+svg .g.cost, .g.cost { fill: var(--cost); color: var(--cost); }
+svg .g.gain, .g.gain { fill: var(--gain); color: var(--gain); }
+svg .g.flat, .g.flat { fill: var(--flat); color: var(--flat); }
+.sw2 { width: 18px; height: 0; border-top: 3px solid; display: inline-block; }
+.sw2.cost { border-color: var(--cost); } .sw2.gain { border-color: var(--gain); } .sw2.flat { border-color: var(--flat); }
+.sw2.side { border-top: 2px dashed var(--flat); }
+.tip { position: absolute; z-index: 2; pointer-events: none; background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 10px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.12); min-width: 200px; }
+.tip b { font-family: var(--mono); font-weight: 500; }
+.tip .row { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tip .row span:last-child { color: var(--fg); font-family: var(--mono); }
+table.steps { min-width: 900px; }
+table.steps tbody th { width: 13%; }
+table.steps tbody th code, table.games thead code { font-family: var(--mono); font-size: 13px; color: var(--fg); display: block; }
+table.steps tbody th small, table.games thead small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+td.chg { white-space: nowrap; }
+tr.sidebuild td, tr.sidebuild th { background: var(--bg); }
+table.games { min-width: 860px; }
+table.games tbody th { width: 17%; color: var(--fg); }
+tr.meanrow th, tr.meanrow td { font-weight: 600; border-top: 2px solid var(--line); }
+.note { font-size: 13px; color: var(--muted); max-width: 80ch; }
+/* The chip checks' tables, cards and the code meter */
+table.fixes { min-width: 1000px; font-size: 13.5px; }
+table.fixes tbody th { width: 21%; color: var(--fg); font-weight: 500; }
+table.fixes td:nth-child(2) { width: 30%; }
+table.fixes td:nth-child(3) { width: 17%; }
+table.fixes td:nth-child(4) { width: 18%; }
+table.fixes tr.grp td { background: var(--bg); font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .02em; color: var(--muted); padding-top: 8px; padding-bottom: 6px; }
+table.fixes tr.hl th { box-shadow: inset 3px 0 0 var(--accent); }
+table.tools { min-width: 760px; font-size: 14px; }
+table.tools tbody th { width: 20%; color: var(--fg); }
+table.code { min-width: 860px; font-size: 14px; }
+table.code tbody th { width: 26%; color: var(--fg); font-weight: 500; }
+table.code td { white-space: nowrap; }
+.meter { display: inline-block; width: 90px; height: 8px; border-radius: 2px; background: var(--bg); border: 1px solid var(--line); vertical-align: middle; margin-right: 6px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--layer-edge); }
+details.chipsec { display: grid; gap: 10px; }
+details.chipsec + details.chipsec { margin-top: 14px; }
+details.chipsec summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 6px 0; list-style-position: outside; }
+details.chipsec summary .sumt { font-family: var(--display); font-weight: 600; font-size: 17px; }
+details.chipsec summary .sumn { font-size: 13px; color: var(--muted); }
+details.chipsec summary::-webkit-details-marker { display: none; }
+details.chipsec summary::before { content: "▾"; color: var(--muted); font-size: 13px; width: 12px; }
+details.chipsec:not([open]) summary::before { content: "▸"; }
+details.chipsec > .tablewrap { margin-top: 8px; }
+details.chipsec > .note { margin-top: 10px; }
+ol.auth { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 80ch; }
+ol.auth b { font-weight: 600; }
+.play, .open { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pcard, .open > div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.pcard h3, .open h3 { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 0 0 6px; }
+.pcard p { font-size: 14px; }
+.open ul { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+/* Chapter navigation, chapter headings, lists in prose, the closing note */
+nav.chapters { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px))); margin-bottom: 32px; }
+nav.chapters .in { max-width: 992px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 6px; }
+nav.chapters ol { list-style: none; margin: 0; padding: 8px 0; display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: thin; }
+nav.chapters a { display: block; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none; padding: 5px 9px; border-radius: 5px; }
+nav.chapters a:hover, nav.chapters a:focus-visible { color: var(--fg); background: var(--panel); }
+nav.chapters button { font: 500 12px var(--mono); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+nav.chapters button:hover { color: var(--fg); }
+.chapter { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 28px; }
+.chapter h2 { font-size: clamp(22px, 3.2vw, 28px); line-height: 1.2; }
+.chapter .n { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--accent); letter-spacing: .04em; }
+h3.sub { font-family: var(--display); font-weight: 600; font-size: 19px; margin: 0; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+ul.plain { margin: 0; padding-left: 20px; max-width: 72ch; display: grid; gap: 6px; }
+a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: 2px; }
+.about { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; }
+svg .bar-lab { font-family: var(--body); font-size: 13px; }
+svg .bv { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+svg .limit { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
+</style>
+</head>
+<body>
+<nav class="chapters" aria-label="Chapters"><div class="in">
+  <ol>
+    <li><a href="#origins">1 Origins</a></li>
+    <li><a href="#core">2 Its own core</a></li>
+    <li><a href="#picture">3 The picture</a></li>
+    <li><a href="#speed">4 Speed</a></li>
+    <li><a href="#chips">5 Chip checks</a></li>
+    <li><a href="#rangers">6 Burning Rangers</a></li>
+    <li><a href="#hosts">7 Hosts</a></li>
+    <li><a href="#release">8 0.5.3</a></li>
+    <li><a href="#checks">9 Method</a></li>
+  </ol>
+  <button type="button" id="theme" aria-label="Switch colour theme">theme: auto</button>
+</div></nav>
+<main>
+  <header>
+    <h1>Yabanjin design notes</h1>
+    <p class="lede">Yabanjin is a libretro Sega Saturn core for ARM64 handhelds. It renders in software, and it is tuned on the Anbernic RG ARC-S, a handheld with four Cortex-A55 cores. These notes follow it from the code it inherits to 0.5.3, its first public release: what was kept, what was replaced, what each change was measured to cost, and what is still open.</p>
+  </header>
+
+  <header class="chapter" id="origins">
+    <span class="n">1</span>
+    <h2>Where it comes from</h2>
+    <p class="lede">Yabanjin is the fifth step of one line of Saturn emulators. Each step kept the tree of the one before and added to it.</p>
+  </header>
+  <section>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 960 150" role="img" aria-label="Lineage: Yabause from 2003, its libretro port from 2019, Yabadabadoo in October 2026, elderica's ARM64 recompiler branch from 29 October to 5 November 2026, then Yabanjin from 15 to 28 November 2026, with commit counts.">
+        <defs>
+          <marker id="arrL" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker>
+        </defs>
+        <rect x="10" y="30" width="190" height="66" rx="6" class="yab"/>
+        <text x="105" y="54" text-anchor="middle" class="lane">Yabause</text>
+        <text x="105" y="72" text-anchor="middle" class="sub" textLength="176" lengthAdjust="spacingAndGlyphs">2003–2025 · Guillaume Duhamel,</text>
+        <text x="105" y="86" text-anchor="middle" class="sub" textLength="176" lengthAdjust="spacingAndGlyphs">Theo Berkau, cyberwarriorx, d356…</text>
+        <rect x="235" y="30" width="150" height="66" rx="6" class="yab"/>
+        <text x="310" y="54" text-anchor="middle" class="lane">libretro port</text>
+        <text x="310" y="72" text-anchor="middle" class="sub">2019–2025</text>
+        <text x="310" y="86" text-anchor="middle" class="sub">barbudreadmon</text>
+        <rect x="420" y="30" width="160" height="66" rx="6" class="inh"/>
+        <text x="500" y="54" text-anchor="middle" class="lane">Yabadabadoo</text>
+        <text x="500" y="72" text-anchor="middle" class="sub" textLength="146" lengthAdjust="spacingAndGlyphs">Oct 2026 · small handhelds</text>
+        <text x="500" y="86" text-anchor="middle" class="sub" textLength="146" lengthAdjust="spacingAndGlyphs">ProRapSuperstarOriginalMaster</text>
+        <rect x="615" y="30" width="150" height="66" rx="6" class="inh"/>
+        <text x="690" y="54" text-anchor="middle" class="lane">aarch64-dynarec</text>
+        <text x="690" y="72" text-anchor="middle" class="sub">29 Oct – 5 Nov 2026</text>
+        <text x="690" y="86" text-anchor="middle" class="sub">elderica</text>
+        <rect x="800" y="30" width="150" height="66" rx="6" class="ours"/>
+        <text x="875" y="54" text-anchor="middle" class="lane">Yabanjin</text>
+        <text x="875" y="72" text-anchor="middle" class="sub">15–28 Nov 2026</text>
+        <text x="875" y="86" text-anchor="middle" class="sub" textLength="136" lengthAdjust="spacingAndGlyphs">hard fork, libretro only</text>
+        <line x1="200" y1="63" x2="233" y2="63" class="arrow" marker-end="url(#arrL)"/>
+        <line x1="385" y1="63" x2="418" y2="63" class="arrow" marker-end="url(#arrL)"/>
+        <line x1="580" y1="63" x2="613" y2="63" class="arrow" marker-end="url(#arrL)"/>
+        <line x1="765" y1="63" x2="798" y2="63" class="arrow" marker-end="url(#arrL)"/>
+        <text x="182" y="124" text-anchor="middle" class="sub">3,356 commits, both</text>
+        <text x="500" y="124" text-anchor="middle" class="sub">136 commits</text>
+        <text x="690" y="124" text-anchor="middle" class="sub">19 commits</text>
+        <text x="875" y="124" text-anchor="middle" class="sub">330 commits to 0.5.3</text>
+        <text x="875" y="20" text-anchor="middle" class="acc">base: elderica's a4b7c6e7</text>
+      </svg>
+      </div>
+      <figcaption><b>Five steps, one tree.</b> YabaSanshiro's work (devMiyax) reached this line through Yabause. YabaSanshiro is a sibling, not an ancestor. Between elderica's base and 0.5.3, git counts 737 files changed: 20,123 lines added and 262,975 removed. Most of the removed lines are code the libretro core never built.</figcaption>
+    </figure>
+  </section>
+  <section>
+    <p>Yabause is the root. Its libretro port made it a core. Yabadabadoo, by ProRapSuperstarOriginalMaster, tuned that core for small handhelds. elderica's <code>aarch64-dynarec</code> branch of Yabadabadoo brought Ari64's SH-2 recompiler to ARM64. Yabanjin starts from that branch.</p>
+    <p>The aim is the Saturn's 2D library at full speed without a GPU renderer, and as much of the 3D one as the A55 cores allow. Games that stop, hang or play wrong are fixed one at a time. Each fix takes Mednafen's behaviour as the reference and is checked on the device.</p>
+  </section>
+
+  <header class="chapter" id="core">
+    <span class="n">2</span>
+    <h2>Making it a core of its own</h2>
+    <p class="lede">The first week fixed games on the inherited code. Then Yabanjin became a hard fork: a libretro core only, with the code no build uses removed, a new sound model and a new CD drive.</p>
+  </header>
+  <section>
+    <h3 class="sub">Fourteen days, from the first fix to the first public release</h3>
+    <div class="days">
+      <div class="day"><h4>15 Nov</h4><ul><li>First fixes: the disc list, idle loops on the slave</li><li>VDP1 erase window</li></ul></div>
+      <div class="day quiet"><h4>16 Nov</h4><ul><li>No commits</li></ul></div>
+      <div class="day"><h4>17 Nov</h4><ul><li>Recompiler: TRAPA, SR and pending interrupts</li><li>SCU DSP DMA</li></ul></div>
+      <div class="day"><h4>18 Nov</h4><ul><li>Per-game SH-2 cache effects: Astal, Dark Savior</li><li>Cache data array reads</li></ul></div>
+      <div class="day"><h4>19 Nov</h4><ul><li>SCU DSP: idle loop, DMA forms</li><li>Dragon Force II</li></ul></div>
+      <div class="day"><h4>20 Nov</h4><ul><li>The effect DSP in the old sound model</li><li>CD pause and seek timing</li><li>Delay slots, decoding bounds</li></ul></div>
+      <div class="day"><h4>21 Nov</h4><ul><li>Marvel and X-Men vs. SF at full speed</li><li>SCU and SCSP DSP recompilers</li><li>PGO and LTO</li><li>Interpolation</li></ul></div>
+      <div class="day"><h4>22 Nov</h4><ul><li>CD drive and SCSP on Mednafen's and YabaSanshiro's models</li><li>Hard fork, prune, rename, Android build</li><li>Deep Fear, Leynos 2</li></ul></div>
+      <div class="day"><h4>23 Nov</h4><ul><li>VDP1 timing for every list</li><li>Fast math off</li><li>Compositing during the VBlank, tried</li></ul></div>
+      <div class="day"><h4>24 Nov</h4><ul><li>The band renderer</li><li>Rewritten code invalidated block by block</li><li>Jumps into delay slots (Leynos 2)</li></ul></div>
+      <div class="day"><h4>25 Nov</h4><ul><li>The first internal release</li><li>The SH-2 checked against Mednafen and Ymir: 20 fixes</li></ul></div>
+      <div class="day"><h4>26 Nov</h4><ul><li>VDP2, VDP1, SCSP, 68000 and SCU DSP checked: 56 fixes in all</li><li>ST-V games load from MAME sets</li></ul></div>
+      <div class="day"><h4>27 Nov</h4><ul><li>Whole-machine checks: 68000 idle skip, CD file scope, SCU DMA</li><li>The x86-64 recompiler</li><li>The 6Player, hidden frames, SLEEP's flags</li></ul></div>
+      <div class="day mark"><h4>28 Nov</h4><ul><li>Burning Rangers' rewritten pages</li><li>0.5.3, the first public release</li></ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">What changed, in order</h3>
+    <ul class="plain">
+      <li><b>The first fixes</b> were in the SH-2 recompiler and the SCU: TRAPA, writes to SR, branches in delay slots, the DSP's DMA. Three games needed an effect of the SH-2's cache modelled for them: Astal, Dark Savior and Dragon Force II.</li>
+      <li><b>Code the game writes over</b> is invalidated block by block. A changed word takes out only the blocks that hold it. This brought Marvel Super Heroes vs. Street Fighter and X-Men vs. Street Fighter to full speed.</li>
+      <li><b>Two DSP recompilers</b> for ARM64 followed, one for the SCU's DSP and one for the sound chip's effect DSP. With both, Grandia went from 13.4 to 9.0 ms a frame.</li>
+      <li><b>The sound model</b> was replaced. Yabause's old model is gone. The only model works per sample: it is d356's, as YabaSanshiro 1.20.55 brought it. Its levels and its effect DSP were made to agree with Mednafen's.</li>
+      <li><b>The CD drive</b> follows Mednafen's model: a state machine on the drive's own clock, with seeks timed by their distance.</li>
+      <li><b>The fork and the prune</b> removed the other front ends, the OpenGL renderers, the other CPU cores and the low-level CD block. About 1,370 files became 731.</li>
+      <li><b>Every VDP1 list is timed.</b> The per-game list of games that needed it is gone.</li>
+      <li><b>Builds for play</b> use profile guidance (PGO) and link-time optimisation (LTO). The profile comes from the 98 test games.</li>
+    </ul>
+    <div class="nums">
+      <div class="num"><b>13.4 → 9.0 ms</b><span>Grandia a frame with the two DSP recompilers (ARC-S, 1.104 GHz)</span></div>
+      <div class="num"><b>6,037 → 3,082</b><span>lines of scsp.c with the old sound model gone</span></div>
+      <div class="num"><b>~1,370 → 731</b><span>files in the tree after the prune</span></div>
+      <div class="num"><b>4–11 %</b><span>less time a frame in heavy 3D games with PGO and LTO (ARC-S, 1.104 GHz)</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">Subsystem by subsystem</h3>
+    <p>The same history, laid out by chip. Each row reads left to right: what Yabause had, what Yabadabadoo and elderica added, and what Yabanjin did up to 0.5.3. The later chapters explain the larger items.</p>
+    <div class="chipkey" aria-label="Chip key">
+      <span><i class="chip yab">kept</i> Yabause's</span>
+      <span><i class="chip inh">added</i> by Yabadabadoo or elderica</span>
+      <span><i class="chip add">added</i> by Yabanjin</span>
+      <span><i class="chip fix">fixed</i> by Yabanjin</span>
+      <span><i class="chip port">modelled</i> on another emulator</span>
+      <span><i class="chip gone">removed</i></span>
+      <span><i class="chip park">tried, not kept</i></span>
+    </div>
+    <div class="lanes">
+      <div class="lane head"><div>Subsystem</div><div>Yabause and its libretro port<small>2003–2025</small></div><div>Yabadabadoo and elderica<small>October – 5 November 2026</small></div><div>Yabanjin<small>15–28 November 2026</small></div></div>
+
+      <div class="lane">
+        <div class="sys">SH-2 CPUs<small>the two main processors</small></div>
+        <div data-stage="Yabause"><span class="chip yab">interpreter</span><span class="chip yab">Ari64's recompiler, 32-bit ARM (2009–11)</span><span class="chip yab">SH-2 cache model (YabaSanshiro's work)</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">ARM64 recompiler backend (elderica)</span><span class="chip inh">MAC.L fix from YabaSanshiro</span></div>
+        <div data-stage="Yabanjin"><span class="chip fix">TRAPA, SR writes, delay-slot branches, decoding bounds</span><span class="chip add">per-game cache effects: Astal, Dark Savior, Dragon Force II</span><span class="chip fix">20 faults found against Mednafen and Ymir, most in delay slots</span><span class="chip fix">SLEEP's flags; the divider's −2<sup>31</sup> / −1</span><span class="chip add">code writes handled per block: Marvel and X-Men vs. SF at full speed</span><span class="chip add">rewritten pages left unprotected for a second: Burning Rangers</span><span class="chip add">x86-64 backend, the ARM64 one with x86-64 instructions</span><span class="chip park">19 host registers: +0.07 %</span></div>
+      </div>
+
+      <div class="lane">
+        <div class="sys">68K<small>the sound CPU</small></div>
+        <div data-stage="Yabause"><span class="chip yab">Musashi 3.4 (2002)</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">sound CPU and SCSP on the second core</span><span class="chip inh">68K idle skipping</span></div>
+        <div data-stage="Yabanjin"><span class="chip fix">Musashi's BCD and division flags, its short branch</span><span class="chip fix">idle skipping exact against a run in full</span><span class="chip fix">queue waits yield after a spin</span><span class="chip park">split in test: 68K exact on the main thread, synthesis on the second core</span></div>
+      </div>
+
+      <div class="lane">
+        <div class="sys">SCU<small>DMA, timers, the DSP</small></div>
+        <div data-stage="Yabause"><span class="chip yab">SCU, DMA</span><span class="chip yab">DSP interpreter</span></div>
+        <div data-stage="Yabadabadoo, elderica"></div>
+        <div data-stage="Yabanjin"><span class="chip fix">DSP DMA steps, timer 1, DMA timing, DMA off the buses (Deep Fear)</span><span class="chip fix">DSP conditions, accumulator, MVI and counters as Mednafen has them</span><span class="chip fix">DMA exact to the byte, 27-bit addresses</span><span class="chip add">DSP recompiler for AArch64: Grandia's movies 6 ms a frame faster</span></div>
+      </div>
+
+      <div class="lane">
+        <div class="sys">SCSP<small>sound chip and its DSP</small></div>
+        <div data-stage="Yabause"><span class="chip gone">the old sound model</span><span class="chip yab">a per-sample model, off</span></div>
+        <div data-stage="Yabadabadoo, elderica"></div>
+        <div data-stage="Yabanjin"><span class="chip port">per-sample model from YabaSanshiro 1.20.55, the only one, levels and pans as Mednafen's</span><span class="chip port">effect DSP bit for bit as Mednafen's</span><span class="chip add">DSP recompiler for AArch64</span><span class="chip fix">loops, noise, FM and envelope edges as the chip</span><span class="chip add">interpolation between samples</span><span class="chip add">save states with the whole chip</span></div>
+      </div>
+
+      <div class="lane">
+        <div class="sys">CD block<small>drive and its controller</small></div>
+        <div data-stage="Yabause"><span class="chip yab">cs2.c, the command layer</span><span class="chip gone">SH-1 model and its 1 MB of buffers (2016)</span></div>
+        <div data-stage="Yabadabadoo, elderica"></div>
+        <div data-stage="Yabanjin"><span class="chip port">the drive on Mednafen's model</span><span class="chip fix">reports, reset, region, seek and pause, software reset (Leynos 2)</span><span class="chip fix">the file system's scope as Mednafen answers it</span><span class="chip add">cs2.c split by concern</span></div>
+      </div>
+
+      <div class="lane">
+        <div class="sys">VDP1<small>sprites and polygons</small></div>
+        <div data-stage="Yabause"><span class="chip yab">software rasteriser</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">worker threads, split by rows</span><span class="chip inh">lazy drawing</span><span class="chip inh">timing model: RAM read at the chip's time</span></div>
+        <div data-stage="Yabanjin"><span class="chip add">every list timed, its end too: Oshaberi Parodius, Exhumed, Metal Slug, Rockman X3, Dark Savior; no per-game list</span><span class="chip fix">lines, texture steps, Gouraud shading and zoom points as the chip draws them</span><span class="chip fix">erase window, plot-trigger lists</span></div>
+      </div>
+
+      <div class="lane">
+        <div class="sys">VDP2 and Titan<small>backgrounds and compositing</small></div>
+        <div data-stage="Yabause"><span class="chip yab">layer drawing (vidsoft)</span><span class="chip yab">Titan compositor (2012)</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">exact skip: an unchanged field isn't drawn again</span><span class="chip inh">layer-line reuse</span><span class="chip inh">render worker threads</span></div>
+        <div data-stage="Yabanjin"><span class="chip fix">per-line priorities and colour calculation, line scroll, colour-RAM coefficients</span><span class="chip fix">18 fixes against Mednafen and Ymir: rotation, scroll fractions, shadows, the colour offset</span><span class="chip add">pictures drawn in bands by three workers</span><span class="chip add">frames the frontend hides are not drawn</span><span class="chip park">compositing during the VBlank: a switch, off</span><span class="chip park">NEON compositing: dropped</span></div>
+      </div>
+
+      <div class="lane">
+        <div class="sys">Build and frontend<small>hosts, players, what ships</small></div>
+        <div data-stage="Yabause"><span class="chip gone">Qt, GTK and Windows front ends</span><span class="chip gone">OpenGL renderers, other CPU cores</span><span class="chip yab">libretro port</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">small-handheld tuning, version 0.4</span></div>
+        <div data-stage="Yabanjin"><span class="chip add">hard fork, libretro only, renamed</span><span class="chip add">Android and Linux x86-64 builds</span><span class="chip port">ST-V arcade games, after Mednafen's model</span><span class="chip add">the 6Player as Sega's, chosen from the disc's header</span><span class="chip add">PGO and LTO: 4–11 % in heavy games</span><span class="chip fix">saves written atomically, reset in place, threads ended at unload, fast math off</span></div>
+      </div>
+    </div>
+  </section>
+
+  <header class="chapter" id="picture">
+    <span class="n">3</span>
+    <h2>Drawing the picture</h2>
+    <p class="lede">The Saturn's VDP2 chip mixes up to six layers into a picture. This chapter is a design study of four ways to do that in software. One was inherited, one was tried and turned off, one ships, and one is the reference emulator's.</p>
+  </header>
+  <section>
+        <p>Each timeline is one frame in wall-clock time, drawn to the same scale. A shorter row means a shorter frame for the main thread. A Saturn frame starts at <b>VBlank-OUT</b>. 224 display lines follow. <b>VBlank-IN</b> marks the end of the display. Then come 38 VBlank lines until the next VBlank-OUT.</p>
+    <div class="key" aria-label="Colour key">
+      <span><i class="sw emu"></i>main thread emulating (SH-2s, SCU, sound sync)</span>
+      <span><i class="sw layer"></i>drawing layers (NBG0–3, RBG0, sprites)</span>
+      <span><i class="sw mix"></i>compositing: priority sort, blend, write the picture</span>
+      <span><i class="sw wait"></i>waiting</span>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">Whole-frame layers <span class="tag">inherited · replaced as the default</span></h3>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 252" role="img" aria-label="Whole-frame layers: layer threads draw whole-frame layers into 3.4 MB of RAM buffers; at VBlank-IN the main thread stops, waits for them, composites a share, and only then emulates the VBlank lines.">
+        <defs>
+          <pattern id="hatchA" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hl"/></pattern>
+          <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker>
+        </defs>
+        <text x="12" y="50" class="lane">Main thread</text>
+        <text x="12" y="98" class="lane">6 layer threads</text>
+        <text x="12" y="146" class="lane">5 compositing</text>
+        <text x="12" y="160" class="sub">threads</text>
+
+        <rect x="160" y="30" width="400" height="30" class="emu"/><text x="360" y="50" text-anchor="middle" class="bt">emulate display lines 0–224</text>
+        <rect x="560" y="30" width="50" height="30" fill="url(#hatchA)" class="waitbox"/><text x="585" y="50" text-anchor="middle" class="bt">wait</text>
+        <rect x="610" y="30" width="45" height="30" class="mix"/><text x="632" y="50" text-anchor="middle" class="bt">mix</text>
+        <rect x="655" y="30" width="25" height="30" fill="url(#hatchA)" class="waitbox"/>
+        <rect x="680" y="30" width="68" height="30" class="emu"/><text x="714" y="50" text-anchor="middle" class="bt">VBlank</text>
+        <path d="M675,14 L685,14 L680,22 z" class="acchead"/><text x="690" y="20" class="acc">picture out</text>
+
+        <rect x="160" y="78" width="450" height="30" class="layer"/><text x="385" y="98" text-anchor="middle" class="bt">draw each layer, whole frame</text>
+        <rect x="610" y="126" width="70" height="30" class="mix"/><text x="645" y="146" text-anchor="middle" class="bt">composite</text>
+
+        <rect x="400" y="180" width="300" height="28" class="store"/><text x="550" y="198" text-anchor="middle">RAM · 6 full-frame buffers · 3.4 MB</text>
+        <line x1="470" y1="108" x2="470" y2="178" class="arrow" marker-end="url(#arrA)"/><text x="477" y="150" class="sub">writes</text>
+        <line x1="645" y1="180" x2="645" y2="158" class="arrow" marker-end="url(#arrA)"/><text x="707" y="174" class="sub">reads back</text>
+
+        <line x1="160" y1="228" x2="770" y2="228" class="axis"/>
+        <line x1="160" y1="223" x2="160" y2="233" class="tick"/><text x="160" y="246" text-anchor="middle" class="sub">VBlank-OUT</text>
+        <line x1="560" y1="223" x2="560" y2="233" class="tick"/><text x="560" y="246" text-anchor="middle" class="sub">VBlank-IN</text>
+        <line x1="748" y1="223" x2="748" y2="233" class="tick"/><text x="748" y="246" text-anchor="middle" class="sub">next VBlank-OUT</text>
+      </svg>
+      </div>
+      <figcaption><b>The main thread stops at VBlank-IN.</b> It waits for the layer threads. It composites one share of the lines while five threads do the rest. Only then does it emulate the VBlank lines. Every layer goes through RAM in full: 6 × 560 KB written, then read back. In Radiant Silvergun that stop is 1.95 ms of waiting plus 2.5 ms of compositing a frame (profile build, ARC-S at 1.104 GHz).</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h3 class="sub">Compositing during the VBlank <span class="tag">tried · a switch, off</span></h3>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 252" role="img" aria-label="Compositing during the VBlank: the same layer drawing and RAM buffers, but compositing runs on the five threads while the main thread emulates the VBlank lines; the main thread waits only at the next VBlank-OUT, shortening the frame.">
+        <defs>
+          <pattern id="hatchB" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hl"/></pattern>
+          <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker>
+        </defs>
+        <text x="12" y="50" class="lane">Main thread</text>
+        <text x="12" y="98" class="lane">6 layer threads</text>
+        <text x="12" y="146" class="lane">5 compositing</text>
+        <text x="12" y="160" class="sub">threads</text>
+
+        <rect x="160" y="30" width="400" height="30" class="emu"/><text x="360" y="50" text-anchor="middle" class="bt">emulate display lines 0–224</text>
+        <rect x="560" y="30" width="50" height="30" fill="url(#hatchB)" class="waitbox"/><text x="585" y="50" text-anchor="middle" class="bt">wait</text>
+        <rect x="610" y="30" width="68" height="30" class="emu"/><text x="644" y="50" text-anchor="middle" class="bt">VBlank</text>
+        <rect x="678" y="30" width="16" height="30" fill="url(#hatchB)" class="waitbox"/>
+        <path d="M689,14 L699,14 L694,22 z" class="acchead"/><text x="704" y="20" class="acc">picture out</text>
+
+        <rect x="160" y="78" width="450" height="30" class="layer"/><text x="385" y="98" text-anchor="middle" class="bt">draw each layer, whole frame</text>
+        <rect x="610" y="126" width="84" height="30" class="mix"/><text x="652" y="146" text-anchor="middle" class="bt">composite</text>
+        <line x1="616" y1="70" x2="616" y2="124" class="accline" stroke-dasharray="3 3"/><text x="622" y="118" class="acc">starts, main goes on</text>
+
+        <rect x="400" y="180" width="300" height="28" class="store"/><text x="550" y="198" text-anchor="middle">RAM · 6 full-frame buffers · 3.4 MB</text>
+        <line x1="470" y1="108" x2="470" y2="178" class="arrow" marker-end="url(#arrB)"/><text x="477" y="150" class="sub">writes</text>
+        <line x1="652" y1="180" x2="652" y2="158" class="arrow" marker-end="url(#arrB)"/><text x="707" y="174" class="sub">reads back</text>
+
+        <line x1="160" y1="228" x2="770" y2="228" class="axis"/>
+        <line x1="160" y1="223" x2="160" y2="233" class="tick"/><text x="160" y="246" text-anchor="middle" class="sub">VBlank-OUT</text>
+        <line x1="560" y1="223" x2="560" y2="233" class="tick"/><text x="560" y="246" text-anchor="middle" class="sub">VBlank-IN</text>
+        <line x1="694" y1="223" x2="694" y2="233" class="tick"/><text x="694" y="246" text-anchor="middle" class="sub">next VBlank-OUT</text>
+        <line x1="748" y1="216" x2="748" y2="234" class="ghost"/><text x="800" y="221" text-anchor="middle" class="sub">the frame's end before</text>
+        <line x1="696" y1="212" x2="746" y2="212" class="accline"/><text x="721" y="206" text-anchor="middle" class="acc">saved</text>
+      </svg>
+      </div>
+      <figcaption><b>Compositing overlaps the VBlank lines.</b> VBlank-IN starts the five compositing threads and returns. The main thread emulates lines 225–262 and waits only at the next VBlank-OUT. The picture goes to the frontend in the same <code>retro_run</code> as before. The wait for the layer threads and the RAM traffic are unchanged, so the gain is bounded by the VBlank lines' share of the frame, about a seventh. Measured on the ARC-S at 1.104 GHz over thirteen heavy games: −1.2 % in plain builds. In play it tripled the audio that Marvel vs. SF drops in a heavy scene, so it stays off.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h3 class="sub">Bands <span class="tag live">ships</span></h3>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 262" role="img" aria-label="Bands: three workers each draw all layers for a band of lines and composite it at once, so the band's data stays in the shared cache; the picture is ready by VBlank-IN and the main thread does not stop.">
+        <defs>
+          <marker id="arrC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker>
+        </defs>
+        <text x="12" y="50" class="lane">Main thread</text>
+        <text x="12" y="112" class="lane">3 band workers</text>
+
+        <rect x="160" y="30" width="400" height="30" class="emu"/><text x="360" y="50" text-anchor="middle" class="bt">emulate display lines 0–224</text>
+        <rect x="560" y="30" width="68" height="30" class="emu"/><text x="594" y="50" text-anchor="middle" class="bt">VBlank</text>
+        <path d="M555,14 L565,14 L560,22 z" class="acchead"/><text x="570" y="20" class="acc">picture out</text>
+
+        <!-- worker 1 -->
+        <rect x="160" y="78" width="30" height="22" class="layer"/><rect x="190" y="78" width="14" height="22" class="mix"/>
+        <rect x="204" y="78" width="30" height="22" class="layer"/><rect x="234" y="78" width="14" height="22" class="mix"/>
+        <rect x="248" y="78" width="30" height="22" class="layer"/><rect x="278" y="78" width="14" height="22" class="mix"/>
+        <rect x="292" y="78" width="30" height="22" class="layer"/><rect x="322" y="78" width="14" height="22" class="mix"/>
+        <rect x="336" y="78" width="30" height="22" class="layer"/><rect x="366" y="78" width="14" height="22" class="mix"/>
+        <rect x="380" y="78" width="30" height="22" class="layer"/><rect x="410" y="78" width="14" height="22" class="mix"/>
+        <rect x="424" y="78" width="30" height="22" class="layer"/><rect x="454" y="78" width="14" height="22" class="mix"/>
+        <rect x="468" y="78" width="30" height="22" class="layer"/><rect x="498" y="78" width="14" height="22" class="mix"/>
+        <!-- worker 2 -->
+        <rect x="170" y="104" width="30" height="22" class="layer"/><rect x="200" y="104" width="14" height="22" class="mix"/>
+        <rect x="214" y="104" width="30" height="22" class="layer"/><rect x="244" y="104" width="14" height="22" class="mix"/>
+        <rect x="258" y="104" width="30" height="22" class="layer"/><rect x="288" y="104" width="14" height="22" class="mix"/>
+        <rect x="302" y="104" width="30" height="22" class="layer"/><rect x="332" y="104" width="14" height="22" class="mix"/>
+        <rect x="346" y="104" width="30" height="22" class="layer"/><rect x="376" y="104" width="14" height="22" class="mix"/>
+        <rect x="390" y="104" width="30" height="22" class="layer"/><rect x="420" y="104" width="14" height="22" class="mix"/>
+        <rect x="434" y="104" width="30" height="22" class="layer"/><rect x="464" y="104" width="14" height="22" class="mix"/>
+        <rect x="478" y="104" width="30" height="22" class="layer"/><rect x="508" y="104" width="14" height="22" class="mix"/>
+        <!-- worker 3 -->
+        <rect x="180" y="130" width="30" height="22" class="layer"/><rect x="210" y="130" width="14" height="22" class="mix"/>
+        <rect x="224" y="130" width="30" height="22" class="layer"/><rect x="254" y="130" width="14" height="22" class="mix"/>
+        <rect x="268" y="130" width="30" height="22" class="layer"/><rect x="298" y="130" width="14" height="22" class="mix"/>
+        <rect x="312" y="130" width="30" height="22" class="layer"/><rect x="342" y="130" width="14" height="22" class="mix"/>
+        <rect x="356" y="130" width="30" height="22" class="layer"/><rect x="386" y="130" width="14" height="22" class="mix"/>
+        <rect x="400" y="130" width="30" height="22" class="layer"/><rect x="430" y="130" width="14" height="22" class="mix"/>
+        <rect x="444" y="130" width="30" height="22" class="layer"/><rect x="474" y="130" width="14" height="22" class="mix"/>
+
+        <rect x="600" y="80" width="18" height="14" class="layer"/><text x="626" y="92">draw band k's layers</text>
+        <rect x="600" y="104" width="18" height="14" class="mix"/><text x="626" y="116">composite band k</text>
+        <text x="600" y="142" class="sub">as studied: 16-line bands, 14 a frame</text>
+
+        <rect x="160" y="184" width="360" height="28" class="store"/><text x="340" y="202" text-anchor="middle">shared cache · band buffers ≈ 240 KB</text>
+        <line x1="250" y1="154" x2="250" y2="182" class="arrow" marker-end="url(#arrC)" marker-start="url(#arrC)"/><text x="258" y="174" class="sub">stays in cache</text>
+
+        <line x1="160" y1="238" x2="770" y2="238" class="axis"/>
+        <line x1="160" y1="233" x2="160" y2="243" class="tick"/><text x="160" y="256" text-anchor="middle" class="sub">VBlank-OUT</text>
+        <line x1="560" y1="233" x2="560" y2="243" class="tick"/><text x="560" y="256" text-anchor="middle" class="sub">VBlank-IN</text>
+        <line x1="628" y1="233" x2="628" y2="243" class="tick"/><text x="628" y="256" text-anchor="middle" class="sub">next VBlank-OUT</text>
+      </svg>
+      </div>
+      <figcaption><b>Each band is drawn and composited while it is still in cache.</b> A worker takes a run of lines, draws every layer for them and composites them at once. Then it takes the next band. The emulation goes on meanwhile. The figure shows the study's 16-line bands, whose six layers take about 240 KB. To build it, every layer's drawing had to work on a range of lines.</figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>ms a frame</th><th class="n">No band workers</th><th class="n">Three band workers</th></tr></thead>
+        <tbody>
+          <tr><th>Panzer Dragoon Saga</th><td class="n">8.49</td><td class="n">6.61</td></tr>
+          <tr><th>Metal Slug</th><td class="n">6.26</td><td class="n">5.59</td></tr>
+          <tr><th>Fighters Megamix</th><td class="n">7.46</td><td class="n">6.84</td></tr>
+          <tr><th>Virtua Fighter 2</th><td class="n">9.76</td><td class="n">9.29</td></tr>
+          <tr><th>Grandia</th><td class="n">9.70</td><td class="n">9.31</td></tr>
+          <tr><th>Burning Rangers</th><td class="n">7.33</td><td class="n">7.08</td></tr>
+          <tr><th>Sega Rally</th><td class="n">6.94</td><td class="n">6.81</td></tr>
+          <tr><th>Daytona USA CE</th><td class="n">7.96</td><td class="n">7.93</td></tr>
+          <tr><th>Panzer Dragoon II</th><td class="n">7.13</td><td class="n">7.16</td></tr>
+          <tr><th>Duke Nukem 3D</th><td class="n">6.59</td><td class="n">6.69</td></tr>
+          <tr><th>Quake</th><td class="n">6.58</td><td class="n">6.70</td></tr>
+          <tr><th>Radiant Silvergun</th><td class="n">8.35</td><td class="n">8.55</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">ARC-S at 1.104 GHz, two runs each. The twelve games together: −4.3 %. The 98 test games give the same pictures as the renderer without bands. Where the bands lose, the emulation thread waits longer for the sound thread: seven threads are busy on four cores.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Mednafen's line renderer <span class="tag">reference · not built here</span></h3>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 236" role="img" aria-label="Mednafen: the main thread posts each line's VDP2 writes and a draw command to a queue; one render thread, a line behind, draws all layers for that line into 35 KB of line buffers and mixes it at once.">
+        <defs>
+          <marker id="arrD" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker>
+        </defs>
+        <text x="12" y="50" class="lane">Main thread</text>
+        <text x="12" y="64" class="sub">SH-2s, VDP1 too</text>
+        <text x="12" y="132" class="lane">1 render thread</text>
+
+        <rect x="160" y="30" width="400" height="30" class="emu"/>
+        <line x1="200" y1="30" x2="200" y2="60" class="sep"/><line x1="240" y1="30" x2="240" y2="60" class="sep"/><line x1="280" y1="30" x2="280" y2="60" class="sep"/>
+        <line x1="320" y1="30" x2="320" y2="60" class="sep"/><line x1="360" y1="30" x2="360" y2="60" class="sep"/><line x1="400" y1="30" x2="400" y2="60" class="sep"/>
+        <line x1="440" y1="30" x2="440" y2="60" class="sep"/><line x1="480" y1="30" x2="480" y2="60" class="sep"/><line x1="520" y1="30" x2="520" y2="60" class="sep"/>
+        <text x="180" y="50" text-anchor="middle" class="bt">0</text><text x="220" y="50" text-anchor="middle" class="bt">1</text><text x="260" y="50" text-anchor="middle" class="bt">2</text>
+        <text x="380" y="50" text-anchor="middle" class="bt">…</text><text x="540" y="50" text-anchor="middle" class="bt">224</text>
+        <rect x="560" y="30" width="68" height="30" class="emu"/><text x="594" y="50" text-anchor="middle" class="bt">VBlank</text>
+
+        <rect x="202" y="112" width="36" height="30" class="mix"/><rect x="242" y="112" width="36" height="30" class="mix"/><rect x="282" y="112" width="36" height="30" class="mix"/>
+        <rect x="322" y="112" width="36" height="30" class="mix"/><rect x="362" y="112" width="36" height="30" class="mix"/><rect x="402" y="112" width="36" height="30" class="mix"/>
+        <rect x="442" y="112" width="36" height="30" class="mix"/><rect x="482" y="112" width="36" height="30" class="mix"/><rect x="522" y="112" width="36" height="30" class="mix"/>
+        <rect x="562" y="112" width="36" height="30" class="mix"/>
+        <text x="220" y="132" text-anchor="middle" class="bt">0</text><text x="260" y="132" text-anchor="middle" class="bt">1</text><text x="580" y="132" text-anchor="middle" class="bt">224</text>
+        <path d="M593,96 L603,96 L598,104 z" class="acchead"/><text x="608" y="102" class="acc">picture out</text>
+
+        <line x1="200" y1="62" x2="216" y2="110" class="arrow" marker-end="url(#arrD)"/>
+        <line x1="240" y1="62" x2="256" y2="110" class="arrow" marker-end="url(#arrD)"/>
+        <line x1="280" y1="62" x2="296" y2="110" class="arrow" marker-end="url(#arrD)"/>
+        <text x="308" y="88" class="sub">queue: the line's VRAM and register writes, then “draw line n”</text>
+
+        <rect x="640" y="112" width="230" height="30" class="store"/><text x="755" y="132" text-anchor="middle">line buffers ≈ 35 KB</text>
+
+        <line x1="160" y1="178" x2="770" y2="178" class="axis"/>
+        <line x1="160" y1="173" x2="160" y2="183" class="tick"/><text x="160" y="196" text-anchor="middle" class="sub">VBlank-OUT</text>
+        <line x1="560" y1="173" x2="560" y2="183" class="tick"/><text x="560" y="196" text-anchor="middle" class="sub">VBlank-IN</text>
+        <line x1="628" y1="173" x2="628" y2="183" class="tick"/><text x="628" y="196" text-anchor="middle" class="sub">next VBlank-OUT</text>
+        <text x="160" y="222" class="sub">each render block: draw that line's layers, mix it, write it out</text>
+      </svg>
+      </div>
+      <figcaption><b>One line at a time, a line behind the emulation.</b> As the main thread finishes a line, it queues every VRAM and register write it made, then a draw command. The render thread replays the writes into its own copy. It draws all layers for that one line into small line buffers and mixes it straight away. It is the band design with a band of one line. It is exact for mid-frame changes, because each line sees the state as it was. The cost is elsewhere: Mednafen emulates the SH-2s and VDP1 cycle by cycle on the main thread, which needs a fast desktop CPU.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h3 class="sub">Where the layer pixels live</h3>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 160" role="img" aria-label="Working set per design on a log scale from 10 KB to 10 MB: Mednafen 35 KB, about L1 size; a 16-line band 240 KB, inside the 512 KB shared cache; whole-frame layers 3.4 MB, far past it, so they go through RAM.">
+        <line x1="241" y1="26" x2="241" y2="116" class="ghost"/><text x="241" y="18" text-anchor="middle" class="sub">L1 32 KB a core</text>
+        <line x1="530" y1="26" x2="530" y2="116" class="ghost"/><text x="530" y="18" text-anchor="middle" class="sub">shared cache 512 KB</text>
+
+        <rect x="120" y="34" width="131" height="18" class="mix"/><text x="259" y="47">Mednafen · one line · 35 KB</text>
+        <rect x="120" y="60" width="331" height="18" class="layer"/><text x="459" y="73">Bands · 16-line band · 240 KB</text>
+        <rect x="120" y="86" width="606" height="18" class="emu"/><text x="718" y="99" text-anchor="end" class="bt">Whole-frame layers · 3.4 MB</text>
+
+        <line x1="120" y1="122" x2="840" y2="122" class="axis"/>
+        <line x1="120" y1="117" x2="120" y2="127" class="tick"/><text x="120" y="142" text-anchor="middle" class="sub">10 KB</text>
+        <line x1="360" y1="117" x2="360" y2="127" class="tick"/><text x="360" y="142" text-anchor="middle" class="sub">100 KB</text>
+        <line x1="600" y1="117" x2="600" y2="127" class="tick"/><text x="600" y="142" text-anchor="middle" class="sub">1 MB</text>
+        <line x1="840" y1="117" x2="840" y2="127" class="tick"/><text x="840" y="142" text-anchor="middle" class="sub">10 MB</text>
+      </svg>
+      </div>
+      <figcaption><b>The RK3566's caches decide most of this.</b> Log scale. A 320×224 frame at 8 bytes a pixel is 560 KB per layer. Six layers are 3.4 MB, about seven times the shared cache. The whole-frame design writes it all to RAM and reads it all back each frame. A 16-line band of the same six layers fits with room to spare. Mednafen's single line is about the size of one core's L1.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h3 class="sub">Side by side</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>Whole-frame layers</th><th>Compositing during the VBlank</th><th>Bands</th><th>Mednafen</th></tr></thead>
+        <tbody>
+          <tr><th>Unit of work</th><td>a whole layer, whole frame</td><td>same</td><td>all layers of a band of lines</td><td>all layers of one line</td></tr>
+          <tr><th>Threads</th><td>6 layer, 5 compositing, plus the main thread's share</td><td>6 layer, 5 compositing</td><td>3 band workers</td><td>1 render thread</td></tr>
+          <tr><th>Layer data</th><td>3.4 MB, through RAM</td><td>3.4 MB, through RAM</td><td>≈ 240 KB for a 16-line band, in the shared cache</td><td>≈ 35 KB, in L1</td></tr>
+          <tr><th>Main thread at VBlank-IN</th><td>stops: waits for layers, composites</td><td>waits for layers, then emulates on while compositing runs</td><td>goes on; the workers draw while it emulates</td><td>never stops; it only queues lines</td></tr>
+          <tr><th>Mid-frame changes</th><td>registers captured per line; VRAM as at the frame's start</td><td>same</td><td>same</td><td>exact: every write replayed in order</td></tr>
+          <tr><th>Picture shows</th><td>the previous frame's display (a frame behind, like VDP1's)</td><td>same</td><td>same</td><td>the frame just emulated</td></tr>
+          <tr><th>Status</th><td>inherited; still the path on fewer than four cores</td><td>tried; a switch, off</td><td><b>ships:</b> the default on four cores or more</td><td>reference; not built here</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">One more idea was tried and dropped: NEON for the compositing loops, four pixels at a time. It was exact, and slower on the ARC-S in five of six games. Virtua Fighter 2's compositing went from 3.03 to 4.5 ms a frame.</p>
+  </section>
+
+  <header class="chapter" id="speed">
+    <span class="n">4</span>
+    <h2>Speed, build by build</h2>
+    <p class="lede">The new sound model and CD drive cost speed. This chapter follows each PGO build across those two rewrites on the ARC-S: what each change cost and what the work after it took back.</p>
+  </header>
+  <section>
+    <h3 class="sub">Across the sound and CD rewrites <span class="tag">ARC-S · 1.104 GHz locked · ms a frame</span></h3>
+    <figure class="speedfig">
+      <div class="scroll">
+      <svg viewBox="0 0 960 372" role="img" aria-label="Six-game mean frame time of each PGO build across the sound and CD rewrites: 47a00f41 6.69 ms; 0780e110 7.85 ms; 583e2d8f 7.83 ms; 0bf3b162 8.13 ms; 7158ea44 7.60 ms; 62bdc053 7.64 ms; 8910eeb6 7.57 ms; d569b453 7.13 ms. Lower is faster."><line x1="66" y1="267.7" x2="930" y2="267.7" class="grid"/><text x="58" y="271.7" text-anchor="end" class="sub">6.5 ms</text><line x1="66" y1="206.2" x2="930" y2="206.2" class="grid"/><text x="58" y="210.2" text-anchor="end" class="sub">7.0 ms</text><line x1="66" y1="144.7" x2="930" y2="144.7" class="grid"/><text x="58" y="148.7" text-anchor="end" class="sub">7.5 ms</text><line x1="66" y1="83.2" x2="930" y2="83.2" class="grid"/><text x="58" y="87.2" text-anchor="end" class="sub">8.0 ms</text><text x="8" y="20" class="sub">lower is faster</text><line x1="96.0" y1="244.7" x2="210.9" y2="101.4" class="seg cost"/><line x1="210.9" y1="101.4" x2="325.7" y2="104.1" class="seg flat"/><line x1="325.7" y1="104.1" x2="440.6" y2="66.8" class="seg cost"/><line x1="440.6" y1="66.8" x2="555.4" y2="132.4" class="seg gain"/><line x1="555.4" y1="132.4" x2="670.3" y2="127.5" class="seg flat"/><line x1="670.3" y1="127.5" x2="900.0" y2="189.8" class="seg gain"/><line x1="670.3" y1="127.5" x2="785.1" y2="135.9" class="seg side"/><text x="153.4" y="89.4" text-anchor="middle" class="delta"><tspan class="g cost">▲</tspan> +17.4 %</text><text x="268.3" y="87.4" text-anchor="middle" class="delta"><tspan class="g flat">•</tspan> −0.3 %</text><text x="383.1" y="54.8" text-anchor="middle" class="delta"><tspan class="g cost">▲</tspan> +3.9 %</text><text x="498.0" y="54.8" text-anchor="middle" class="delta"><tspan class="g gain">▼</tspan> −6.6 %</text><text x="612.9" y="115.5" text-anchor="middle" class="delta"><tspan class="g flat">•</tspan> +0.5 %</text><text x="785.1" y="121.9" text-anchor="middle" class="delta"><tspan class="g flat">•</tspan> −0.9 %</text><text x="805.1" y="188.6" text-anchor="middle" class="delta"><tspan class="g gain">▼</tspan> −6.6 %</text><circle cx="96.0" cy="244.7" r="5.5" class="pt"/><text x="96.0" y="266.7" text-anchor="middle" class="val">6.69</text><text x="96.0" y="310" text-anchor="middle" class="hash">47a00f41</text><text x="96.0" y="327" text-anchor="middle" class="sub">22 Nov</text><text x="96.0" y="343" text-anchor="middle" class="sub">before</text><circle cx="96.0" cy="244.7" r="18" class="hit" data-i="0" tabindex="0"/><circle cx="210.9" cy="101.4" r="5.5" class="pt"/><text x="210.9" y="310" text-anchor="middle" class="hash">0780e110</text><text x="210.9" y="327" text-anchor="middle" class="sub">22 Nov</text><text x="210.9" y="343" text-anchor="middle" class="sub">sound model</text><circle cx="210.9" cy="101.4" r="18" class="hit" data-i="1" tabindex="0"/><circle cx="325.7" cy="104.1" r="5.5" class="pt"/><text x="325.7" y="310" text-anchor="middle" class="hash">583e2d8f</text><text x="325.7" y="327" text-anchor="middle" class="sub">22 Nov</text><text x="325.7" y="343" text-anchor="middle" class="sub">CD drive</text><circle cx="325.7" cy="104.1" r="18" class="hit" data-i="2" tabindex="0"/><circle cx="440.6" cy="66.8" r="5.5" class="pt"/><text x="440.6" y="36.8" text-anchor="middle" class="val">8.13</text><text x="440.6" y="310" text-anchor="middle" class="hash">0bf3b162</text><text x="440.6" y="327" text-anchor="middle" class="sub">22 Nov</text><text x="440.6" y="343" text-anchor="middle" class="sub">game fixes</text><circle cx="440.6" cy="66.8" r="18" class="hit" data-i="3" tabindex="0"/><circle cx="555.4" cy="132.4" r="5.5" class="pt"/><text x="555.4" y="310" text-anchor="middle" class="hash">7158ea44</text><text x="555.4" y="327" text-anchor="middle" class="sub">23 Nov</text><text x="555.4" y="343" text-anchor="middle" class="sub">retrained</text><circle cx="555.4" cy="132.4" r="18" class="hit" data-i="4" tabindex="0"/><circle cx="670.3" cy="127.5" r="5.5" class="pt"/><text x="670.3" y="149.5" text-anchor="middle" class="val">7.64</text><text x="670.3" y="310" text-anchor="middle" class="hash">62bdc053</text><text x="670.3" y="327" text-anchor="middle" class="sub">23 Nov</text><text x="670.3" y="343" text-anchor="middle" class="sub">race check</text><circle cx="670.3" cy="127.5" r="18" class="hit" data-i="5" tabindex="0"/><circle cx="785.1" cy="135.9" r="5.5" class="pt hollow"/><text x="785.1" y="310" text-anchor="middle" class="hash">8910eeb6</text><text x="785.1" y="327" text-anchor="middle" class="sub">23 Nov</text><text x="785.1" y="343" text-anchor="middle" class="sub">VBlank mix</text><circle cx="785.1" cy="135.9" r="18" class="hit" data-i="6" tabindex="0"/><circle cx="900.0" cy="189.8" r="5.5" class="pt"/><text x="900.0" y="211.8" text-anchor="middle" class="val">7.13</text><text x="900.0" y="310" text-anchor="middle" class="hash">d569b453</text><text x="900.0" y="327" text-anchor="middle" class="sub">24 Nov</text><text x="900.0" y="343" text-anchor="middle" class="sub">speed work</text><circle cx="900.0" cy="189.8" r="18" class="hit" data-i="7" tabindex="0"/></svg>
+      </div>
+      <div class="tip" id="speed-tip" hidden></div>
+      <div class="key" aria-label="Line key">
+        <span><i class="sw2 cost"></i>slower than the build before</span>
+        <span><i class="sw2 gain"></i>faster</span>
+        <span><i class="sw2 flat"></i>within 1 %</span>
+        <span><i class="sw2 side"></i>tried, not kept (off the line)</span>
+      </div>
+      <figcaption><b>The sound model's cost, mostly earned back.</b> Each point is the mean of six games that every run timed: Burning Rangers, Fighters Megamix, Grandia, Panzer Dragoon II, Radiant Silvergun and Sega Rally. The per-sample sound model added 17.4 %. A profile that no longer matched the code added a little more. Two retrained profiles and two days of speed work bring the last build to 7.13 ms. That is 6.7 % over the core before both rewrites, with the new sound, the new CD drive and every fix in between. Hover or focus a point for its games.</figcaption>
+    </figure>
+    <div class="nums">
+      <div class="num"><b>+17.4 %</b><span>the per-sample sound model, six-game mean</span></div>
+      <div class="num"><b>−6.6 %</b><span>the last build against 62bdc053, six-game mean</span></div>
+      <div class="num"><b>−9.1 %</b><span>PGO against a plain build of the same code: 7.13 against 7.84 ms</span></div>
+      <div class="num"><b>7.27 → 6.79 ms</b><span>all 98 test games, 62bdc053 against 0bf3b162</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">What moved it</h3>
+    <div class="tablewrap">
+      <table class="steps">
+        <thead><tr><th>Build</th><th>What changed</th><th class="n">Six games</th><th class="n">Change</th><th>Where it went</th></tr></thead>
+        <tbody><tr><th><code>47a00f41</code></th><td>Before both rewrites: Yabause&#x27;s sound model and CD block, PGO on 21950a2f&#x27;s profile.</td><td class="n">6.69</td><td class="n chg">—</td><td>The reference.</td></tr><tr><th><code>0780e110</code></th><td>The per-sample sound model at Mednafen&#x27;s levels, its effect DSP bit for bit.</td><td class="n">7.85</td><td class="n chg"><span class="g cost">▲</span> +17.4 %</td><td>Every game slower: Sega Rally +2.36 ms, Panzer Dragoon II +1.49, Megamix +1.26, Silvergun +1.08. The profile was trained before this code existed.</td></tr><tr><th><code>583e2d8f</code></th><td>The CD drive on Mednafen&#x27;s model, with the sound model.</td><td class="n">7.83</td><td class="n chg"><span class="g flat">•</span> −0.3 %</td><td>No measurable cost.</td></tr><tr><th><code>0bf3b162</code></th><td>Deep Fear&#x27;s DMA fix, Leynos 2&#x27;s reset, a per-game VDP1 list (Metal Slug, Dark Savior); still 21950a2f&#x27;s profile.</td><td class="n">8.13</td><td class="n chg"><span class="g cost">▲</span> +3.9 %</td><td>Sega Rally +0.86 ms, Panzer Dragoon II +0.55; not traced to one change.</td></tr><tr><th><code>7158ea44</code></th><td>Every timed VDP1 list drawn at its end (no per-game list), fast math off, small speedups (−1.4 % on their own), a profile retrained on all 98 games.</td><td class="n">7.60</td><td class="n chg"><span class="g gain">▼</span> −6.6 %</td><td>All six faster. Virtua Fighter 2 +2.39 ms and Fighting Vipers +3.27 ms: the VDP1 timing&#x27;s race check.</td></tr><tr><th><code>62bdc053</code></th><td>The race check skipped for lists drawn at their start (fc4caa75).</td><td class="n">7.64</td><td class="n chg"><span class="g flat">•</span> +0.5 %</td><td>Virtua Fighter 2 and Fighting Vipers back, each about 0.2 ms over 0bf3b162. All 98 games: 7.27 → 6.79 ms against 0bf3b162 (−6.6 %).</td></tr><tr class="sidebuild"><th><code>8910eeb6</code></th><td>62bdc053&#x27;s code with compositing during the VBlank&#x27;s lines (0120e464).</td><td class="n">7.57</td><td class="n chg"><span class="g flat">•</span> −0.9 %</td><td>Grandia −0.22 ms. Turned off: in play it tripled the audio Marvel vs. SF drops.</td></tr><tr><th><code>d569b453</code></th><td>Profile retrained (source f5195737). Speed: silent sound slots skip their stages, the sound DSP recompiler&#x27;s sign extensions (Burning Rangers&#x27; DSP −35 %), the 68K idle skip in Marvel&#x27;s loop. Fixes: the TRAPA block end, jumps into delay slots (Leynos 2), Burning Rangers&#x27; fires, the sprite layer&#x27;s reuse, the disc LED.</td><td class="n">7.13</td><td class="n chg"><span class="g gain">▼</span> −6.6 %</td><td>Every game faster. Its last fixes (the fires, the reuse key, the stream rule) cost 0 to 2 % on 12 games, and 2.5 ms a frame in Burning Rangers&#x27; hangar, which the bench scene doesn&#x27;t reach (14.6 → 17.1 ms, plain builds).</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note">Change is against the build before on the line. For 8910eeb6 it is against 62bdc053, which it was built on. Each build was timed in its own session, two or three runs, alternated with the build it replaced. Runs of one core agree within about 0.05 ms. The headless bench plays each game's own scene and reports the emulator's work per shown frame. 16.7 ms is full speed.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Game by game</h3>
+    <div class="tablewrap">
+      <table class="games">
+        <thead><tr><th>ms a frame</th><th class="n"><code>47a00f41</code><small>before</small></th><th class="n"><code>0780e110</code><small>sound model</small></th><th class="n"><code>583e2d8f</code><small>CD drive</small></th><th class="n"><code>0bf3b162</code><small>game fixes</small></th><th class="n"><code>7158ea44</code><small>retrained</small></th><th class="n"><code>62bdc053</code><small>race check</small></th><th class="n"><code>8910eeb6</code><small>VBlank mix</small></th><th class="n"><code>d569b453</code><small>speed work</small></th></tr></thead>
+        <tbody><tr><th>Burning Rangers</th><td class="n">7.01</td><td class="n">7.36</td><td class="n">7.29</td><td class="n">7.33</td><td class="n">7.19</td><td class="n">7.24</td><td class="n">7.13</td><td class="n">6.88</td></tr><tr><th>Fighters Megamix</th><td class="n">6.32</td><td class="n">7.58</td><td class="n">7.64</td><td class="n">7.72</td><td class="n">7.50</td><td class="n">7.53</td><td class="n">7.58</td><td class="n">6.91</td></tr><tr><th>Grandia</th><td class="n">9.29</td><td class="n">9.74</td><td class="n">9.73</td><td class="n">9.88</td><td class="n">9.49</td><td class="n">9.51</td><td class="n">9.29</td><td class="n">8.93</td></tr><tr><th>Panzer Dragoon II</th><td class="n">5.53</td><td class="n">7.02</td><td class="n">7.10</td><td class="n">7.65</td><td class="n">6.82</td><td class="n">6.87</td><td class="n">6.81</td><td class="n">6.38</td></tr><tr><th>Radiant Silvergun</th><td class="n">7.20</td><td class="n">8.28</td><td class="n">8.21</td><td class="n">8.35</td><td class="n">7.97</td><td class="n">8.02</td><td class="n">8.03</td><td class="n">7.50</td></tr><tr><th>Sega Rally</th><td class="n">4.77</td><td class="n">7.13</td><td class="n">7.01</td><td class="n">7.87</td><td class="n">6.63</td><td class="n">6.67</td><td class="n">6.59</td><td class="n">6.20</td></tr><tr><th>Virtua Fighter 2</th><td class="n">8.41</td><td class="n">9.47</td><td class="n">9.39</td><td class="n">9.35</td><td class="n">11.74</td><td class="n">9.59</td><td class="n">9.57</td><td class="n">9.01</td></tr><tr><th>Fighting Vipers</th><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">10.03</td><td class="n">13.30</td><td class="n">10.24</td><td class="n">10.13</td><td class="n">–</td></tr><tr class="meanrow"><th>Mean of the six</th><td class="n">6.69</td><td class="n">7.85</td><td class="n">7.83</td><td class="n">8.13</td><td class="n">7.60</td><td class="n">7.64</td><td class="n">7.57</td><td class="n">7.13</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note">Virtua Fighter 2 and Fighting Vipers were not in every run (– where not timed).</p>
+  </section>
+
+  <section>
+    <p>The chart stops before the band renderer of chapter 3, which came next. So did block-by-block invalidation for Burning Rangers' rewritten code, which chapter 6 takes up.</p>
+  </section>
+
+  <header class="chapter" id="chips">
+    <span class="n">5</span>
+    <h2>Every chip checked against two references</h2>
+    <p class="lede">With the core playing its test games, six chips were checked one at a time against Mednafen and Ymir: the SH-2 and its recompiler, VDP2, VDP1, the SCSP's voices, the 68000 and the SCU DSP. Each chip has a harness that runs the same cases through all three emulators. Then the whole machine was checked.</p>
+  </header>
+  <section>
+    <div class="nums">
+      <div class="num"><b>56 fixes</b><span>in 14 commits by kind, across six chips; each fix's evidence is in its commit message</span></div>
+      <div class="num"><b>1 in 5 → 5 of 193,822</b><span>random SH-2 programs the recompiler ran otherwise than both references</span></div>
+      <div class="num"><b>269 → 125</b><span>of 1,090 VDP2 fields captured from the games, differing where both references agree</span></div>
+      <div class="num"><b>285 → 448</b><span>of 548 VDP1 command lists from 35 games drawn exactly as both references</span></div>
+      <div class="num"><b>14,840 → 3,739</b><span>68000 single-step tests failed of a million; 3,736 of the rest are the test set's alone</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">How a fault was found and a fix accepted</h3>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 960 278" role="img" aria-label="The method in two lanes. Find: test cases, random by class and captured from the 98 bench games, run through Yabanjin, Mednafen and Ymir; where the references agree Yabanjin must match, where they disagree the manuals and then MiSTer's RTL decide; a difference is shrunk to its shortest case. Accept: a branch per fix with its evidence, the 98 games under QEMU changing only the expected pictures, x86 instruction counts, timing on the ARC-S, then a commit by kind or the fix held back.">
+        <defs>
+          <marker id="arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker>
+        </defs>
+        <text x="5" y="18" class="lane">1 · Find a difference</text>
+        <rect x="5" y="30" width="170" height="100" rx="6" class="yab"/>
+        <text x="90" y="56" text-anchor="middle" class="bt">test cases</text>
+        <text x="90" y="76" text-anchor="middle" class="sub">random, class by class,</text>
+        <text x="90" y="92" text-anchor="middle" class="sub">and captured from the</text>
+        <text x="90" y="108" text-anchor="middle" class="sub">98 bench games</text>
+        <line x1="175" y1="80" x2="213" y2="80" class="arrow" marker-end="url(#arrR)"/>
+        <rect x="215" y="30" width="170" height="28" rx="5" class="ours"/><text x="300" y="49" text-anchor="middle" class="bt">Yabanjin, under QEMU</text>
+        <rect x="215" y="66" width="170" height="28" rx="5" class="yab"/><text x="300" y="85" text-anchor="middle" class="bt">Mednafen 1.32.1</text>
+        <rect x="215" y="102" width="170" height="28" rx="5" class="yab"/><text x="300" y="121" text-anchor="middle" class="bt">Ymir</text>
+        <line x1="385" y1="80" x2="423" y2="80" class="arrow" marker-end="url(#arrR)"/>
+        <rect x="425" y="30" width="250" height="100" rx="6" class="inh"/>
+        <text x="550" y="54" text-anchor="middle" class="bt">Mednafen and Ymir agree?</text>
+        <text x="440" y="82" class="sub">yes: Yabanjin must match them</text>
+        <text x="440" y="104" class="sub">no: the manuals decide, then</text>
+        <text x="440" y="120" class="sub">MiSTer's RTL</text>
+        <line x1="675" y1="80" x2="713" y2="80" class="arrow" marker-end="url(#arrR)"/>
+        <rect x="715" y="30" width="240" height="100" rx="6" class="yab"/>
+        <text x="835" y="64" text-anchor="middle" class="bt">a difference, shrunk</text>
+        <text x="835" y="84" text-anchor="middle" class="bt">to its shortest case</text>
+        <text x="835" y="108" text-anchor="middle" class="sub">the manual's page, both references</text>
+        <path d="M835,130 L835,152 L90,152 L90,176" class="arrow" marker-end="url(#arrR)"/>
+        <text x="460" y="146" text-anchor="middle" class="acc">a fix</text>
+        <text x="5" y="170" class="lane">2 · Accept it</text>
+        <rect x="5" y="178" width="170" height="86" rx="6" class="ours"/>
+        <text x="90" y="206" text-anchor="middle" class="bt">its own branch</text>
+        <text x="90" y="226" text-anchor="middle" class="sub">the evidence in</text>
+        <text x="90" y="242" text-anchor="middle" class="sub">its message</text>
+        <line x1="175" y1="221" x2="198" y2="221" class="arrow" marker-end="url(#arrR)"/>
+        <rect x="200" y="178" width="170" height="86" rx="6" class="yab"/>
+        <text x="285" y="206" text-anchor="middle" class="bt">98 games, QEMU</text>
+        <text x="285" y="226" text-anchor="middle" class="sub">only the expected</text>
+        <text x="285" y="242" text-anchor="middle" class="sub">pictures move</text>
+        <line x1="370" y1="221" x2="393" y2="221" class="arrow" marker-end="url(#arrR)"/>
+        <rect x="395" y="178" width="170" height="86" rx="6" class="yab"/>
+        <text x="480" y="206" text-anchor="middle" class="bt">x86 instructions</text>
+        <text x="480" y="226" text-anchor="middle" class="sub">over the captured</text>
+        <text x="480" y="242" text-anchor="middle" class="sub">states and lists</text>
+        <line x1="565" y1="221" x2="588" y2="221" class="arrow" marker-end="url(#arrR)"/>
+        <rect x="590" y="178" width="170" height="86" rx="6" class="yab"/>
+        <text x="675" y="206" text-anchor="middle" class="bt">ARC-S timing</text>
+        <text x="675" y="226" text-anchor="middle" class="sub">1.104 GHz locked,</text>
+        <text x="675" y="242" text-anchor="middle" class="sub">rounds interleaved</text>
+        <line x1="760" y1="221" x2="783" y2="221" class="arrow" marker-end="url(#arrR)"/>
+        <rect x="785" y="178" width="170" height="86" rx="6" class="ours"/>
+        <text x="870" y="206" text-anchor="middle" class="bt">a commit by kind</text>
+        <text x="870" y="226" text-anchor="middle" class="sub">or held back,</text>
+        <text x="870" y="242" text-anchor="middle" class="sub">or reworked</text>
+      </svg>
+      </div>
+      <figcaption><b>Two emulators that agree are the answer.</b> Each harness runs a case through Yabanjin and both references. Where Mednafen and Ymir agree, Yabanjin has to match them: dot for dot, sample for sample or register for register. A difference is shrunk to the shortest case that still shows it. Its fix lands on its own branch. A fix is kept only if the 98 games change where it says they should and nowhere else. Its cost on the ARC-S must be paid only in the games that use what it fixes.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h3 class="sub">The harnesses</h3>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>Harness</th><th>Chip</th><th>Against</th><th>What it runs</th></tr></thead>
+        <tbody>
+          <tr><th><code>sh2fuzz</code></th><td>SH-2, interpreter and recompiler</td><td>Mednafen's and Ymir's SH-2</td><td>Random programs and hand-written sets, registers and memory compared at the end; Ymir's divider and MAC vectors. A difference is shrunk to its shortest program. The recompiler's stress modes put junk in dead registers and take every cycle stub.</td></tr>
+          <tr><th><code>vdp2fuzz</code></th><td>VDP2 renderer</td><td>Mednafen, Ymir</td><td>Whole fields drawn from the same registers and memory: generated classes (line scroll, rotation, shadows, colour calculation, offsets…) and 1,090 states captured from the bench's games. Also: x86 instruction counts per state, and a two-field test for the line reuse.</td></tr>
+          <tr><th><code>vdp1fuzz</code></th><td>VDP1</td><td>Mednafen, Ymir</td><td>Command lists drawn into the framebuffer: generated classes (lines, polygons, scaled and distorted sprites, colour modes, end codes) and 582 lists captured from 35 games.</td></tr>
+          <tr><th><code>scspmdfn</code></th><td>SCSP voices</td><td>Mednafen's SCSP</td><td>The 32 slots sample by sample: loop modes, pitch, envelopes, FM by sounding slots, noise.</td></tr>
+          <tr><th><code>scudspmdfn</code>, <code>scudspfuzz</code></th><td>SCU DSP</td><td>Mednafen; its own interpreter</td><td>Random DSP programs by class; the recompiler against the interpreter in lockstep.</td></tr>
+          <tr><th><code>m68ktest</code></th><td>68000 (Musashi)</td><td>SingleStepTests 680x0</td><td>A million single instructions with registers and memory before and after.</td></tr>
+          <tr><th><code>sat-bench.py</code></th><td>the whole machine</td><td>the build before</td><td>The 98 test games under QEMU, the device's build: pictures every 300 frames, sound, endings. Each fix had to change only the pictures its own feature draws.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The harnesses and the test games are kept outside the repository: the games are commercial.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Order of authority</h3>
+    <ol class="auth">
+      <li><b>Mednafen and Ymir together.</b> Two emulators written apart, both from hardware tests. Where they agree, that is the chip.</li>
+      <li><b>The manuals,</b> where they disagree: Renesas' SH-1/SH-2 software manual, Hitachi's SH7604 hardware manual, Sega's VDP1, VDP2, SCU and SCSP manuals and technical bulletins. A 1994 Sega manual loses to two references that agree: it was written before the Saturn shipped.</li>
+      <li><b>MiSTer's RTL</b> as the tie-breaker: the chip described as logic. It settled the divider's −2<sup>31</sup> and the VDP1's table boundaries, and backed the VDP2's cell timing rule.</li>
+      <li><b>For the 68000,</b> Tom Harte's SingleStepTests, except where the test set alone disagrees with Motorola's manual, Musashi, Mednafen and Ymir.</li>
+      <li><b>For speed, the device.</b> x86 instruction counts first. They move up to 2&nbsp;% with code layout alone, so the ARC-S decides: plain builds with functions aligned to 64 bytes, the CPU locked at 1.104 GHz, rounds interleaved. A fix pays only where its feature is used. One with a cost and nothing to show for it is held back or reworked.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h3 class="sub">Every fix, chip by chip</h3>
+    <p class="note">Cost is on the ARC-S where it was timed (ms a frame, before → after); otherwise the x86 count, with "none" where the fix adds no work to a path a game takes. Games are those whose pictures or sound change in the 98-game bench. A bar at a row's left marks three fixes that were each timed on their own.</p>
+
+    <details class="chipsec" open>
+      <summary><span class="sumt">SH-2 and its recompiler</span><span class="sumn">20 fixes · 4 commits, and the stress modes</span></summary>
+      <div class="tablewrap">
+        <table class="fixes">
+          <thead><tr><th>Fix</th><th>What was wrong</th><th>Shown by</th><th>Games</th><th>Cost</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="5">Delay slots as the chip runs them</td></tr>
+            <tr><th>RTE pops PC and SR before its slot</th><td>The slot ran first, with the handler's SR and stack, and its writes to SR, T or R15 were lost to the pop (manual 6.1.51).</td><td>79 of the 177 recompiler differences in 1,000 random programs</td><td>Marvel vs. SF: seven RTEs with <code>rotl r14</code> in the slot</td><td>none</td></tr>
+            <tr><th>PC-relative loads in the slots of BT/S, BF/S and register jumps</th><td>Addressed from the slot, not the branch's target, except after BRA and BSR.</td><td>72 hand programs: 30 wrong → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>A MAC in a delay slot</th><td>MACH and MACL lost their dirty bits at the branch: the sum was never written back.</td><td>6 hand programs</td><td>Virtua Fighter 2, Fighting Vipers: their matrix sums written back</td><td>none</td></tr>
+            <tr><th>T in a slot assembled after its branch</th><td>The slot got no register for SR: NEGC, ADDC and compares read or wrote a wrong one.</td><td>4 of 4,796 random → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>JSR and BSRF give their slot the new PR</th><td>A slot that also changes the jump register read the old PR.</td><td>hand programs</td><td>—</td><td>none</td></tr>
+            <tr><th>A call's slot loading PR from a constant address</th><td>The return address overwrote the host pointer: a crash.</td><td>50 hand programs: 5 crashed → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>A branch into a delay slot</th><td>The slot's copy loaded neither SR nor the memory map: TAS.B crashed.</td><td>120 hand programs: 4 wrong → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>A jump whose slot reloads its register</th><td>RTEMP took the load's map register: a crash.</td><td>two random programs that crashed</td><td>—</td><td>none</td></tr>
+            <tr class="grp"><td colspan="5">Registers and constants</td></tr>
+            <tr><th>TAS.B, AND.B, OR.B, XOR.B at a constant address outside work RAM</th><td>Work RAM code emitted with no map register: a crash.</td><td>13 of 2,416 random crashed → 0</td><td>—</td><td>none</td></tr>
+            <tr><th><code>mov Rn,@-Rn</code> with a constant Rn</th><td>The decrement was skipped.</td><td>hand programs</td><td>—</td><td>none</td></tr>
+            <tr><th><code>mov @Rm+,Rm</code> with a constant Rm</th><td>Read 1, 2 or 4 bytes before the address.</td><td>5 of 6,392 random → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>A block's last instruction</th><td>Its liveness came from whatever block was compiled before it: the same code compiled differently by history.</td><td>7 of 4,796 random → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>DMULU.L and DMULS.L with no register for MACL</th><td>The product's low word went into SR's register.</td><td>704 hand programs: 14 wrong → 0</td><td>—</td><td>none</td></tr>
+            <tr class="grp"><td colspan="5">Register jumps, cycle counts and block links</td></tr>
+            <tr><th>A register jump forgets a target only the first pass saw</th><td>A live register counted as dead and was never stored.</td><td>8 hand programs: 5 wrong → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>A register jump's cycle stub reloads the jump's own register</th><td>After a slice ended there it jumped to junk: an endless loop.</td><td>a random program, shrunk</td><td>—</td><td>none</td></tr>
+            <tr><th>TRAPA reads the cycle count back</th><td>It added its cycles to another register's value: a slice cut short or run on.</td><td>8 of 3,270 random → 0</td><td>—</td><td>none</td></tr>
+            <tr><th><code>check_addr</code>'s expiry test in 32 bits</th><td>In 64 bits it passed for every block: a branch could link into code about to be freed.</td><td>read, not reproduced</td><td>—</td><td>none</td></tr>
+            <tr class="grp"><td colspan="5">The SH-2 itself, interpreter and recompiler</td></tr>
+            <tr><th>An invalid opcode stacks its own address</th><td>Both cores stacked the next one (hardware manual 4.5.4).</td><td>eight opcodes with a handler</td><td>—</td><td>none</td></tr>
+            <tr><th>The divider's exact −2<sup>31</sup> does not overflow</th><td>Overflow for every quotient of −2<sup>31</sup>, as Mednafen's. Ymir and MiSTer's divider say it fits.</td><td>Ymir's vectors 5,011 of 5,012 → all</td><td>—</td><td>none</td></tr>
+            <tr><th>The divider's interrupt level from the CPU's own IPRA</th><td>The slave took the master's.</td><td>read, not played</td><td>—</td><td>none</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The stress modes (<code>YAB_DRC_JUNK</code>, <code>YAB_DRC_STUBS</code>, <code>YAB_DRC_TINY</code>) compile nothing unless set. With junk and every stub taken, 97 of the 98 games give the same pictures; Whizz parts from frame 2,100. Timing, PGO+LTO with a profile of their own against the build before the checks: Quake −7.0&nbsp;%, Sega Rally −6.6&nbsp;%, Panzer Dragoon Saga −6.4&nbsp;%, Duke Nukem 3D −6.4&nbsp;%, X-Men vs. SF and Virtua Fighter 2 +0.8&nbsp;%. That gain is the profile's: the earlier build's profile no longer matched its source.</p>
+    </details>
+
+    <details class="chipsec">
+      <summary><span class="sumt">VDP2</span><span class="sumn">18 fixes · 4 commits</span></summary>
+      <div class="tablewrap">
+        <table class="fixes">
+          <thead><tr><th>Fix</th><th>What was wrong</th><th>Shown by</th><th>Games</th><th>Cost</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="5">Registers, the picture's size, cell timing</td></tr>
+            <tr><th>NTSC has no 256-line mode</th><td>VRESO 2 gave 256 lines on NTSC, the VBlank 6 lines instead of 38.</td><td>150 states: every NTSC size wrong → none</td><td>Die Hard Trilogy: 320×256 → 320×224</td><td>none</td></tr>
+            <tr><th>RAMCTL reads back</th><td>Read as 0: a game updating part of it lost the rest.</td><td>Sega Rally's and Dark Savior's captures</td><td>none yet (needed before the colour RAM mirror)</td><td>none</td></tr>
+            <tr><th>NBG2 and NBG3 a cell late by the cycle pattern</th><td>Done for one exact set of registers (Dracula X's); a rule now, covering Mednafen's whole list.</td><td>Megamix's five states and Daytona CCE's now equal both</td><td>Megamix's menus and HUD, Daytona CCE, SF Real Battle on Film, Real Bout Garou Densetsu, D&amp;D Collection, Sonic R (one picture)</td><td>none (x86 −0.45&nbsp;%)</td></tr>
+            <tr><th>The back screen at the new size after a resolution change</th><td>The first field drew it at the old size.</td><td>200 states: 62 → 0</td><td>NiGHTS' title, for a field</td><td>none: Burning Rangers 6.698 → 6.706</td></tr>
+            <tr class="grp"><td colspan="5">Scroll, line scroll and rotation as the chip sums them</td></tr>
+            <tr><th>A coefficient read stays inside VRAM</th><td>Coefficient mode 3 read past VRAM's end.</td><td>8 of 150 states crashed → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>Line scroll read by entry</th><td>With an interval, Y and zoom read X's value; the lines between reads drew one row; X wrapped at 1,024 dots.</td><td>4 classes: 80–127 of 200 → 0</td><td>Astra Superstars: the fights' background, smeared, is the snow scene</td><td>none</td></tr>
+            <tr><th>Rotation in the chip's ten bits of fraction</th><td>Sixteen bits: dots drifted along a line. Negative coordinates read as large ones; the coefficient table's start lost its fraction.</td><td>150 states each → 0</td><td>The arenas' floors in Virtua Fighter 2, Fighting Vipers, VF Kids; Death Crimson, Virtua Cop, Panzer Dragoon Saga, Ultraman, Final Fight Revenge, VF Remix</td><td>none</td></tr>
+            <tr><th>The rotation screen's screen-over modes</th><td>Modes 1 to 3 drawn as mode 0; mode 3 one dot off.</td><td>6–94&nbsp;% of dots → 0</td><td>Sonic R's far sea</td><td>none in mode 0</td></tr>
+            <tr><th>Scroll fractions with line scroll, in 1/256 dot</th><td>The scroll registers' and the line scroll table's fractions were dropped.</td><td>random classes → 0</td><td>Ultraman's title, Guardian Heroes, Albert Odyssey</td><td>none: Virtua Fighter 2 9.80 → 9.76</td></tr>
+            <tr><th>A rotation screen that is not turned keeps its fractions</th><td>A float step: the background shimmered by a dot as it zoomed.</td><td>18–55&nbsp;% of dots → 0</td><td>Soukyuu Gurentai's zoomed background</td><td>none (x86 +0.75&nbsp;%, with the two above)</td></tr>
+            <tr class="hl"><th>Scroll fractions on zoomed NBG0 and NBG1; moved rows reused</th><td>The fraction was left out on a zoomed axis: the background stood still, then jumped two dots. With it alone, Virtua Fighter 2 lost 8.5&nbsp;%; rows that moved are now copied from the last field's.</td><td>98 games equal the exact fraction; check mode: 0 misses over 375,091 fields</td><td>Virtua Fighter 2, Fighting Vipers, VF Kids, VF Remix, Soukyuu, Radiant Silvergun, Silhouette Mirage</td><td>VF2 9.701 → 9.376 (−3.4&nbsp;%), Vipers 10.173 → 9.797 (−3.7&nbsp;%), Sonic R +0.3&nbsp;%</td></tr>
+            <tr class="grp"><td colspan="5">Colour calculation, shadows, palettes and the colour offset</td></tr>
+            <tr><th>A shadow halves the dot</th><td>Darkened to 124/255: a step too dark on a dot in four.</td><td>SF Real Battle on Film: 1,076 dots</td><td>Astal, Gokujou Parodius, Princess Crown, SF Real Battle on Film</td><td>none</td></tr>
+            <tr><th>Sprite shadow dots by their data; the back screen's shadow</th><td>Four cases: shadows drawn black, self-shadowing sprites at full brightness, transparency by colour not data, BKSDEN ignored.</td><td>181 of 200 → 0 (with the next)</td><td>Soukyuu Gurentai's craft shadow themselves</td><td>a test a line (x86 +0.38&nbsp;% for three)</td></tr>
+            <tr><th>A 2,048-colour dot is transparent by its 11 palette bits</th><td>Only a zero word was transparent.</td><td>58–86 of 200 → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>A shadow and colour calculation on one dot</th><td>Darkened before mixing; mixed with the shadow's black.</td><td>106 of 150 → 0</td><td>—</td><td>a test a dot</td></tr>
+            <tr><th>The second screen's ratio for sprites, back and line screens</th><td>31:1 for two; the line screen's ratio the other way round.</td><td>121–139 of 150 → 0</td><td>no bench game</td><td>none</td></tr>
+            <tr><th>Colour calculation by the chip's 32nds</th><td>(8k+7)/255: the top dot about 3&nbsp;% heavier, a step on most blended dots.</td><td>172 of 200 → 7 (ratio 0)</td><td>The blended areas of 28 games, by one step</td><td>below zero (x86 −0.43&nbsp;%)</td></tr>
+            <tr class="hl"><th>The colour offset after colour calculation</th><td>Each layer added its offset before the mix: wrong where a channel clipped or two screens' offsets differ.</td><td>12 classes: 116–192 of 200 → 0; real states 197 → 181</td><td>Panzer Dragoon II's title (108,590 dots → 0), NiGHTS, Burning Rangers, Clockwork Knight 2, Daytona CCE, Soukyuu, 5 more</td><td>Daytona CCE 8.393 → 7.364 (−12.3&nbsp;%), Burning Rangers −3.7&nbsp;%, Soukyuu +1.6&nbsp;%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="chipsec">
+      <summary><span class="sumt">VDP1</span><span class="sumn">7 fixes · 2 commits</span></summary>
+      <div class="tablewrap">
+        <table class="fixes">
+          <thead><tr><th>Fix</th><th>What was wrong</th><th>Shown by</th><th>Games</th><th>Cost</th></tr></thead>
+          <tbody>
+            <tr><th>The command list: a link's low bits, the wrap, command 7</th><td>A link with its two low bits set read mid-table; the list ran past 512 KB; command 7 took its colour from the pattern.</td><td>16 lists → 0; 27 → 11</td><td>Dracula X, one dot</td><td>none</td></tr>
+            <tr><th>A scaled sprite's zoom point, axis by axis</th><td>Six values the manual leaves out drawn as two corners; an odd negative size halved the wrong way.</td><td>144 of 144 and 35 of 60 → all 384 as both</td><td>Golden Axe The Duel's mirrored sprites, a dot</td><td>none</td></tr>
+            <tr><th>64- and 128-colour dots by the whole byte; table boundaries</th><td>0x40, 0x80 transparent; every 0x3F dropped as an end code; 0xFF drawn as colour 127.</td><td>34–40 of 40 a class → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>Gouraud with half luminance and half transparency</th><td>Modes 6 and 7 mixed with the shading table, never the framebuffer: opaque.</td><td>0&nbsp;% of dots right → 100&nbsp;%</td><td>Death Crimson, Soviet Strike</td><td>none</td></tr>
+            <tr><th>Lines and quad sides step where their middle passes</th><td>A line stepped after each whole run: 30 dots and 1 where the chip draws 16 and 15.</td><td>95–100 of 100 a class → 0</td><td>Every slanted edge, 95 games; Sonic R's track without gaps</td><td>within 0.3&nbsp;% (Megamix 6.408 → 6.423)</td></tr>
+            <tr><th>Gouraud by the chip's whole-number steps</th><td>Never reached the far corner's level; half a level low on average.</td><td>25&nbsp;% of dots right → 100&nbsp;% (87&nbsp;% on slanted quads)</td><td>Shaded surfaces in 20 games</td><td>none seen (x86 +1.2&nbsp;%)</td></tr>
+            <tr class="hl"><th>Texture steps of scaled and distorted sprites</th><td>Each point took texel k × width / points: half a texel off along most lines, and the rows likewise.</td><td>Real lists exact 287 → 448 of 548; words off 1.71 M → 66 K</td><td>Textures in 95 games: Fighting Vipers, Quake, Sega Rally, Duke Nukem 3D, Panzer Dragoon II, Sonic R, Virtua Fighter 2</td><td>Daytona CCE −1.2&nbsp;%, Megamix −0.5&nbsp;%, Duke +0.5&nbsp;% (x86 −4.8&nbsp;%)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="chipsec">
+      <summary><span class="sumt">SCSP voices</span><span class="sumn">9 fixes · 2 commits</span></summary>
+      <div class="tablewrap">
+        <table class="fixes">
+          <thead><tr><th>Fix</th><th>What was wrong</th><th>Shown by</th><th>Games</th><th>Cost</th></tr></thead>
+          <tbody>
+            <tr><th>Loops by the chip's two steps</th><td>One-shots lost their last sample; a reverse loop ran forward then stuck; alternating loops a sample off at each end.</td><td>227–300 of 300 → 0</td><td>Every one-shot sound</td><td>none expected</td></tr>
+            <tr><th>The noise generator steps for every slot</th><td>It stepped for sounding slots only: with one slot playing, noise lost its low end (2&nbsp;% of its power below 2.75 kHz, against 13&nbsp;%).</td><td>41–46 of 300 → 0</td><td>Noise percussion</td><td>below zero; 16 KB</td></tr>
+            <tr><th>LPSLNK ends the attack a sample later</th><td>The decay began a sample early.</td><td>21 → 9 (the rest another fix's)</td><td>—</td><td>none</td></tr>
+            <tr><th>A noise slot without loop plays on</th><td>Cut after LEA samples, at once with LEA 0.</td><td>28 → 0</td><td>Noise voices set up without loop</td><td>none</td></tr>
+            <tr><th>The slot monitor reads where the last sample was read</th><td>The address past the loop end, or counting up in a reverse loop.</td><td>read by X-Men vs. SF's sound driver</td><td>X-Men vs. SF's driver reads it</td><td>none</td></tr>
+            <tr><th>A slot's output reaches the sound stack five slots on</th><td>Ten slots on: FM by a slot 5 to 9 before read two samples old.</td><td>67 of 300 → 0</td><td>FM instruments</td><td>below zero</td></tr>
+            <tr><th>The key-on sample leaves the envelope alone</th><td>A note at full level went to its decay a sample early.</td><td>9 of 600 → 0</td><td>—</td><td>none</td></tr>
+            <tr><th>Silence at envelope level 0x3C0, a sample later</th><td>At 0x3BF, tested twice: fading notes ended early, at full level with SDIR.</td><td>90 and 100 of 300 → 0</td><td>The tails of fading notes</td><td>none</td></tr>
+            <tr><th>A modulated slot's second sample by the next slot's fraction</th><td>The chip rounds it with the next slot's phase: the grit of its FM.</td><td>291 of 300 → 0 (with the stack)</td><td>FM instruments</td><td>next to none</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="chipsec">
+      <summary><span class="sumt">68000 and SCU DSP</span><span class="sumn">8 faults · 2 commits</span></summary>
+      <div class="tablewrap">
+        <table class="fixes">
+          <thead><tr><th>Fix</th><th>What was wrong</th><th>Shown by</th><th>Games</th><th>Cost</th></tr></thead>
+          <tbody>
+            <tr class="grp"><td colspan="5">68000: Musashi's own four</td></tr>
+            <tr><th>ABCD, SBCD, NBCD</th><td>Bytes with digits above 9, and V, unlike the chip.</td><td rowspan="4">SingleStepTests: 14,840 wrong → 3,739; of those, 3,736 are ASR cases where the test set alone disagrees with Motorola's manual, Musashi, Mednafen and Ymir</td><td rowspan="4">no picture changes in the bench</td><td rowspan="4">none</td></tr>
+            <tr><th>DIVS, DIVU on overflow</th><td>C left as it was; the chip clears it.</td></tr>
+            <tr><th>DIVS of 0x80000000 by −1</th><td>Quotient 0, no overflow; it is 2<sup>31</sup>, an overflow.</td></tr>
+            <tr><th>Bcc with displacement 0xFF</th><td>Taken as the 68020's long branch; on the 68000 it is a short one of −1.</td></tr>
+            <tr class="grp"><td colspan="5">SCU DSP: conditions, the accumulator, MVI and counters as Mednafen has them</td></tr>
+            <tr><th>The condition NZS</th><td>"Z clear or S clear", nearly always true; it is neither.</td><td rowspan="4">Conditions: only NZS wrong → none. Random programs: 1,499 → 1,078 (the rest left by choice, below). Recompiler against interpreter: 40,000 trials, none differ</td><td rowspan="4">no picture changes</td><td rowspan="4">next to none</td></tr>
+            <tr><th>The ALU's high word</th><td>Low-word operations changed AC's bits 32–47.</td></tr>
+            <tr><th>MVI to PL</th><td>Zero-extended; it is sign-extended to 48 bits.</td></tr>
+            <tr><th>Counter widths</th><td>CT0–CT3 kept 8 bits and indexed past their page; LOP kept 16. They have 6 and 12.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <h3 class="sub">What it means in play</h3>
+    <div class="play">
+      <div class="pcard"><h3>3D fighters</h3><p><b>Virtua Fighter 2 and Fighting Vipers:</b> matrix sums from a MAC in a delay slot written back. Arena floors in the chip's ten bits of fraction, zoomed backgrounds that drift a dot at a time, textures sampled as the chip samples them. The zoom fix makes both 3–4&nbsp;% faster.</p></div>
+      <div class="pcard"><h3>Polygons and textures</h3><p>Every slanted edge in 95 games moves by up to a dot to where the chip puts it; Sonic R's track has no gaps. Textures along each line are now the chip's texels: Quake, Duke Nukem 3D, Sega Rally, Panzer Dragoon II. Gouraud reaches its corners' levels.</p></div>
+      <div class="pcard"><h3>Backgrounds</h3><p>Astra Superstars' fights over the snow scene, no longer smeared. Ultraman's title and Guardian Heroes scroll by their fractions. Soukyuu Gurentai's zoomed background stops shimmering. Sonic R's far sea repeats the right cell.</p></div>
+      <div class="pcard"><h3>Light and colour</h3><p>Panzer Dragoon II's title wall is its real colour, and NiGHTS, Burning Rangers, Clockwork Knight 2 and Daytona CCE fade as the chip fades them. Shadows are halves, not 124/255. Blends are in the chip's 32nds: a step on most mixed dots in 28 games.</p></div>
+      <div class="pcard"><h3>Menus and screens</h3><p>Fighters Megamix's menus and HUD, Daytona CCE's and SF Real Battle on Film's text sit where the chip's cell timing puts them. Die Hard Trilogy shows 224 lines, as on an NTSC set. NiGHTS' title no longer flashes the old size for a field.</p></div>
+      <div class="pcard"><h3>Sound</h3><p>Noise percussion has its low end; FM instruments read their modulators on time and take the chip's grit; one-shot sounds keep their last sample; reverse and alternating loops turn where the chip turns them. X-Men vs. SF's driver reads the slot monitor right.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">Where the references disagree, and what was only read</h3>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>Case</th><th>Mednafen</th><th>Ymir</th><th>Decided by</th></tr></thead>
+        <tbody>
+          <tr><th>The divider's exact −2<sup>31</sup></th><td>overflow</td><td>fits</td><td>MiSTer's divider (590,000 divisions modelled from its RTL) and the hardware manual: fits</td></tr>
+          <tr><th>NBG2 and NBG3 a cell late</th><td>a list of register sets</td><td>a rule with more cases</td><td>a rule giving all of Mednafen's list and Ymir's results; three loading screens now centred, as Ymir draws them</td></tr>
+          <tr><th>A VDP1 colour table at an odd address</th><td>low bits dropped</td><td>kept</td><td>MiSTer and the manual: dropped</td></tr>
+          <tr><th>VDP1 mode 5, shading with shadow</th><td colspan="2">differ</td><td>left as it was</td></tr>
+          <tr><th>68000 ASR by a count above the size</th><td colspan="2">sign bit out, as Musashi and Motorola</td><td>the test set stands alone: left</td></tr>
+          <tr><th>SCSP: FM beside a reverse loop</th><td>marked unsure in its own code</td><td>—</td><td>left</td></tr>
+          <tr><th>SCSP: SBCTL on a waveform that ended</th><td>SBXOR × level</td><td>SBXOR unscaled</td><td>left (ours is silence)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Read in the code and fixed without a reproduction: <code>check_addr</code>'s expiry test (it needs the code buffer to wrap during a compile) and the slave's divider interrupt level (no test game enables it). RAMCTL reads back right but changes no picture yet.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Left open by the chip checks</h3>
+    <div class="open">
+      <div><h3>SH-2</h3><ul>
+        <li>An invalid opcode or branch in a delay slot is an illegal slot instruction on the chip (vector 6); neither core raises it.</li>
+        <li>A store over code later in the same block runs the old instruction until the block ends: 4 of the 5 random programs still wrong in 193,822.</li>
+      </ul></div>
+      <div><h3>VDP2</h3><ul>
+        <li>Colour calculation left on at ratio 0: Steamgear Mash, The Lost World, Saturn Bomberman's sprites a step off.</li>
+        <li>Colour RAM mode 1 in high resolution; extended colour calculation.</li>
+        <li>Soukyuu Gurentai +1.6&nbsp;% with the offset fix, its cause not established.</li>
+        <li>125 of the 1,090 real states still differ where both references agree.</li>
+      </ul></div>
+      <div><h3>VDP1</h3><ul>
+        <li>End codes on texels a shrink skips (52,167 words in the class).</li>
+        <li>A 64- or 128-colour dot of 0 with a colour bank of 0 is not written.</li>
+        <li>The filling dots of slanted Gouraud lines take a share of a step (87&nbsp;% right).</li>
+      </ul></div>
+      <div><h3>SCSP</h3><ul>
+        <li>KYONEX is taken a line at a time (2–3 samples); the chip takes it at the next sample.</li>
+        <li>Key off's envelope step; slots 26–31 leave the pipeline a sample later.</li>
+        <li>Noise with SDIR after its envelope ends; addresses past 512 KB wrap.</li>
+      </ul></div>
+      <div><h3>SCU DSP and 68000</h3><ul>
+        <li>DSP, by choice: V, LOP after a loop, a jump in a jump's slot, the D1 bus on its own counter, RA0 and WA0 through MVI, undocumented conditions.</li>
+        <li>68000: address errors (the core's Musashi is built without them); DIVU by zero's flags.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">Then the whole machine</h3>
+    <p>The chip checks compare one chip at a time. Four more checks ran the whole machine on the 98 test games.</p>
+    <ul class="plain">
+      <li><b>Shortcuts switched off.</b> Six speed shortcuts change no picture and no sound. The 68000's idle skipping did: ten games gave other sound and six gave other pictures. Four causes were found and fixed. In Virtua Fighter 2 the game clears its sound driver's stack under the running 68000, and the skip had put the old values back. The ten games now give the pictures and sound of a run in full, frame for frame.</li>
+      <li><b>The SH-2's idle skipping</b> changes timing in 14 games' pictures and 37 sounds. Nothing was found wrong, and it stays.</li>
+      <li><b>YabauseUT's hardware tests</b> ran on Yabanjin, Mednafen and Ymir. Both references pass the misaligned and indirect DMA tests, and Yabanjin failed them. The SCU's DMA now copies and fills to the byte, with 27-bit addresses.</li>
+      <li><b>The CD block's answers</b> were compared with Mednafen's on 46 discs. The file system's scope was one file short, and it differed in 10 games with more than 254 files. Cyberbots, Guardian Heroes, Panzer Dragoon II and Shining Force III are among them. It now answers as Mednafen's.</li>
+      <li><b>Raster effects.</b> A log listed the VDP2 registers that games change inside the picture. Albert Odyssey's fade, Sega Rally's colour offset and Need for Speed's cockpit are drawn.</li>
+      <li><b>Two smaller finds.</b> VDP1's registers start at zero. A save state's load no longer hands the CD block time ahead.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h3 class="sub">How much of the code changed</h3>
+    <div class="tablewrap">
+      <table class="code">
+        <thead><tr><th>Component</th><th class="n">Lines at the fork</th><th class="n">Rewritten or removed</th><th>Share</th><th class="n">Lines added to them</th><th class="n">New files</th><th class="n">The chip checks' +/−</th></tr></thead>
+        <tbody>
+          <tr><th>SH-2 recompiler (AArch64 and shared)</th><td class="n">12,172</td><td class="n">154</td><td><span class="meter"><i style="width:1.3%"></i></span> 1.3&nbsp;%</td><td class="n">1,129</td><td class="n">—</td><td class="n">+512 / −88</td></tr>
+          <tr><th>SH-2: interpreter, cache, divider</th><td class="n">9,292</td><td class="n">262</td><td><span class="meter"><i style="width:2.8%"></i></span> 2.8&nbsp;%</td><td class="n">137</td><td class="n">—</td><td class="n">+16 / −12</td></tr>
+          <tr><th>68000 (Musashi)</th><td class="n">16,520</td><td class="n">253</td><td><span class="meter"><i style="width:1.5%"></i></span> 1.5&nbsp;%</td><td class="n">120</td><td class="n">—</td><td class="n">+72 / −244</td></tr>
+          <tr><th>SCU and its DSP</th><td class="n">4,685</td><td class="n">562</td><td><span class="meter"><i style="width:12%"></i></span> 12.0&nbsp;%</td><td class="n">734</td><td class="n">1,024</td><td class="n">+44 / −44</td></tr>
+          <tr><th>SCSP and its DSP</th><td class="n">8,391</td><td class="n">4,849</td><td><span class="meter"><i style="width:57.8%"></i></span> 57.8&nbsp;%</td><td class="n">1,112</td><td class="n">2,444</td><td class="n">+167 / −163</td></tr>
+          <tr><th>CD block</th><td class="n">7,319</td><td class="n">2,739</td><td><span class="meter"><i style="width:37.4%"></i></span> 37.4&nbsp;%</td><td class="n">302</td><td class="n">2,974</td><td class="n">—</td></tr>
+          <tr><th>VDP1, the chip's side</th><td class="n">2,819</td><td class="n">70</td><td><span class="meter"><i style="width:2.5%"></i></span> 2.5&nbsp;%</td><td class="n">283</td><td class="n">—</td><td class="n">+14 / −8</td></tr>
+          <tr><th>VDP2, the chip's side</th><td class="n">2,357</td><td class="n">78</td><td><span class="meter"><i style="width:3.3%"></i></span> 3.3&nbsp;%</td><td class="n">181</td><td class="n">—</td><td class="n">+30 / −7</td></tr>
+          <tr><th>Renderer: vidsoft, Titan</th><td class="n">13,115</td><td class="n">1,277</td><td><span class="meter"><i style="width:9.7%"></i></span> 9.7&nbsp;%</td><td class="n">2,865</td><td class="n">—</td><td class="n">+1,729 / −822</td></tr>
+          <tr><th>libretro frontend</th><td class="n">8,436</td><td class="n">386</td><td><span class="meter"><i style="width:4.6%"></i></span> 4.6&nbsp;%</td><td class="n">610</td><td class="n">—</td><td class="n">—</td></tr>
+          <tr><th>Memory, SMPC, BIOS, the rest</th><td class="n">17,860</td><td class="n">561</td><td><span class="meter"><i style="width:3.1%"></i></span> 3.1&nbsp;%</td><td class="n">244</td><td class="n">122</td><td class="n">+2 / —</td></tr>
+          <tr class="meanrow"><th>All</th><td class="n">102,966</td><td class="n">11,191</td><td><span class="meter"><i style="width:10.9%"></i></span> 10.9&nbsp;%</td><td class="n">7,717</td><td class="n">6,564</td><td class="n">+2,586 / −1,388</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Counted on the files left after the prune: the code Yabanjin started from (elderica's a4b7c6e7) against the tree at the end of the chip checks, line endings ignored. The x86-64 backend's rewrite and the ST-V support came later and are not in these counts. "Rewritten or removed" is the fork's lines that a diff takes out; "new files" are the ones added since: the SCU and SCSP DSP recompilers and their AArch64 emitter, the per-sample SCSP ported from YabaSanshiro 1.20.55, and the CD block split by concern, its drive on Mednafen's model. Not counted: the 32-bit ARM, x86 and x64 recompiler back ends, 12,891 lines that no build used at that point, untouched; the 68000's generated opcode files; the bundled libraries. The SCSP's 58&nbsp;% is the old sound model's removal, the CD block's 37&nbsp;% its drive replaced. The chip checks took out 1,388 lines and added 2,586, two thirds of them in the renderer.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Speed before and after the chip checks <span class="tag">ARC-S · 1.104 GHz locked · ms a frame</span></h3>
+    <div class="nums">
+      <div class="num"><b>−4.8&nbsp;%</b><span>median of the fourteen timing games, after the checks against before</span></div>
+      <div class="num"><b>10.33 → 9.86 ms</b><span>Burning Rangers' hangar from the mission state, frames 600–1260</span></div>
+      <div class="num"><b>+1.5&nbsp;%</b><span>X-Men vs. SF, the one game slower</span></div>
+    </div>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>Game</th><th class="n">Before the checks</th><th class="n">After</th><th class="n">Change</th></tr></thead>
+        <tbody><tr><th>Daytona USA CE</th><td class="n">7.17</td><td class="n">6.35</td><td class="n">−11.4&nbsp;%</td></tr><tr><th>Sega Rally</th><td class="n">6.63</td><td class="n">6.04</td><td class="n">−8.9&nbsp;%</td></tr><tr><th>Panzer Dragoon Saga</th><td class="n">6.29</td><td class="n">5.79</td><td class="n">−7.9&nbsp;%</td></tr><tr><th>Quake</th><td class="n">6.51</td><td class="n">6.04</td><td class="n">−7.2&nbsp;%</td></tr><tr><th>Duke Nukem 3D</th><td class="n">6.49</td><td class="n">6.04</td><td class="n">−6.9&nbsp;%</td></tr><tr><th>Panzer Dragoon II</th><td class="n">6.79</td><td class="n">6.35</td><td class="n">−6.5&nbsp;%</td></tr><tr><th>Burning Rangers</th><td class="n">6.57</td><td class="n">6.23</td><td class="n">−5.2&nbsp;%</td></tr><tr><th>Radiant Silvergun</th><td class="n">7.79</td><td class="n">7.44</td><td class="n">−4.5&nbsp;%</td></tr><tr><th>Metal Slug</th><td class="n">4.92</td><td class="n">4.78</td><td class="n">−2.8&nbsp;%</td></tr><tr><th>Fighters Megamix</th><td class="n">6.28</td><td class="n">6.21</td><td class="n">−1.1&nbsp;%</td></tr><tr><th>Grandia</th><td class="n">8.64</td><td class="n">8.55</td><td class="n">−1.0&nbsp;%</td></tr><tr><th>Virtua Fighter 2</th><td class="n">8.66</td><td class="n">8.61</td><td class="n">−0.6&nbsp;%</td></tr><tr><th>Marvel vs. SF</th><td class="n">8.66</td><td class="n">8.66</td><td class="n">0.0&nbsp;%</td></tr><tr><th>X-Men vs. SF</th><td class="n">8.81</td><td class="n">8.94</td><td class="n">+1.5&nbsp;%</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note">The two PGO+LTO cores (b7b70689, b162a076), alternated A B A B with the frontend stopped and the screen off. The gain comes from three reworked fixes (the colour offset, VDP1's texture steps and the zoomed scroll fractions: Daytona CCE −12.3&nbsp;% on their own), from the build tuned for the Cortex-A55, and from a PGO profile taken on the checked code. In Burning Rangers' hangar the main thread's time still went to the code the game rewrites: <code>get_addr</code>, <code>invalidate_addr</code>, <code>invalidate_blocks</code> and the compares behind them. That is the next chapter.</p>
+  </section>
+
+  <header class="chapter" id="rangers">
+    <span class="n">6</span>
+    <h2>Burning Rangers, from a recorded play session</h2>
+    <p class="lede">Burning Rangers was the one test game that fell behind in play. The bench's short scene never showed it. A recorded play session did, and it became the measure for the fix.</p>
+  </header>
+  <section>
+    <h3 class="sub">What the game does</h3>
+    <p>Burning Rangers rewrites its own code. Its two vertex routines hold a patch area of nine instructions that sets the axes' order and signs. The game rewrites that area before each object, between eleven forms. Each routine also keeps three work variables a few words after its code, and stores to them for every vertex.</p>
+    <p>A recompiler protects pages that hold compiled code, so that it sees writes to them. Here the same two pages take code writes and thousands of data writes a frame.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">The first step: block by block</h3>
+    <p>At first each rewrite invalidated its page whole. That was about 100 page invalidations a frame, each walking about 800 entries. A fifth of the main thread went to it. Compiled blocks now keep the source range they were made from, and a changed code word takes out only the blocks that hold it. The hangar scene went from 12.99 to 11.78 ms a frame at 1.104 GHz.</p>
+    <p>It was not enough in play. With the camera on the back of the hangar, frames still came late.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">The recording</h3>
+    <p>A play session was recorded on the ARC-S: 24,426 frames of pad input from the boot through the menus into mission 1. A replay feeds the same input to any build, so two builds can be compared on the same play. Replayed headless with the clock locked at 1.104 GHz, the session took 14.91 ms a frame. Two stretches took over 23 ms. Seventeen of its 39 stretches of 600 frames were over 16.7 ms, the time a frame has at full speed.</p>
+    <p>Samples of the main thread showed where the time went. Half of it was the handling of rewritten code, not the game's code itself.</p>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>Main thread's samples, frames 20,400–22,200</th><th class="n">Before</th><th class="n">After</th></tr></thead>
+        <tbody>
+          <tr><th><code>get_addr</code>, finding a block's compiled form</th><td class="n">19.0 %</td><td class="n">5.9 %</td></tr>
+          <tr><th><code>invalidate_blocks</code>, walking a page's entries</th><td class="n">18.4 %</td><td class="n">none</td></tr>
+          <tr><th><code>verify_code</code>'s compares of a block with its source</th><td class="n">5.2 %</td><td class="n">7.1 %</td></tr>
+          <tr><th>The recompiled code itself</th><td class="n">19.2 %</td><td class="n">29.2 %</td></tr>
+          <tr><th>The VDP1 timing model</th><td class="n">4.5 %</td><td class="n">8.5 %</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The two pages lost their protection at 1,024 data stores a frame or 64 changed code words. Then <code>get_addr</code> gave it back at the next block it restored, 240 times a frame. The page's next store took it away again. Three pages' entries were walked for it, 64 times a frame.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">The fix</h3>
+    <p>A page that loses its protection whole to the game's writes now stays unprotected for a second. During that second its blocks compare their source on entry, and no store traps. The entry that <code>get_addr</code> finds moves to the head of its list.</p>
+    <figure>
+      <div class="scroll">
+<svg viewBox="0 0 960 300" role="img" aria-label="Burning Rangers, the recorded session replayed headless on the ARC-S at 1.104 GHz, ms a frame before and after: the whole session 14.91 to 10.97; mission 1 16.8 to 12.0; frames 18,001 to 18,600 23.59 to 14.81; frames 21,601 to 22,200 23.05 to 14.96. Full speed is 16.7 ms.">
+<text x="12" y="52" class="bar-lab">The whole session</text>
+<rect x="250" y="30" width="387.7" height="16" class="layer"/><text x="645.7" y="43" class="bv">14.91</text>
+<rect x="250" y="49" width="285.2" height="16" class="mix"/><text x="543.2" y="62" class="bv">10.97</text>
+<text x="12" y="108" class="bar-lab">Mission 1, from frame 5,400</text>
+<rect x="250" y="86" width="436.8" height="16" class="layer"/><text x="694.8" y="99" class="bv">16.8</text>
+<rect x="250" y="105" width="312.0" height="16" class="mix"/><text x="570.0" y="118" class="bv">12.0</text>
+<text x="12" y="164" class="bar-lab">Frames 18,001–18,600</text>
+<rect x="250" y="142" width="613.3" height="16" class="layer"/><text x="871.3" y="155" class="bv">23.59</text>
+<rect x="250" y="161" width="385.1" height="16" class="mix"/><text x="643.1" y="174" class="bv">14.81</text>
+<text x="12" y="220" class="bar-lab">Frames 21,601–22,200</text>
+<rect x="250" y="198" width="599.3" height="16" class="layer"/><text x="857.3" y="211" class="bv">23.05</text>
+<rect x="250" y="217" width="389.0" height="16" class="mix"/><text x="647.0" y="230" class="bv">14.96</text>
+<line x1="684.2" y1="18" x2="684.2" y2="252" class="limit"/><text x="684.2" y="14" text-anchor="middle" class="acc">16.7 ms, full speed</text>
+<line x1="250" y1="258" x2="900.0" y2="258" class="axis"/>
+<line x1="250.0" y1="253" x2="250.0" y2="263" class="tick"/><text x="250.0" y="278" text-anchor="middle" class="sub">0 ms</text>
+<line x1="380.0" y1="253" x2="380.0" y2="263" class="tick"/><text x="380.0" y="278" text-anchor="middle" class="sub">5 ms</text>
+<line x1="510.0" y1="253" x2="510.0" y2="263" class="tick"/><text x="510.0" y="278" text-anchor="middle" class="sub">10 ms</text>
+<line x1="640.0" y1="253" x2="640.0" y2="263" class="tick"/><text x="640.0" y="278" text-anchor="middle" class="sub">15 ms</text>
+<line x1="770.0" y1="253" x2="770.0" y2="263" class="tick"/><text x="770.0" y="278" text-anchor="middle" class="sub">20 ms</text>
+<line x1="900.0" y1="253" x2="900.0" y2="263" class="tick"/><text x="900.0" y="278" text-anchor="middle" class="sub">25 ms</text>
+</svg>
+      </div>
+      <div class="key" aria-label="Colour key">
+        <span><i class="sw layer"></i>before the fix</span>
+        <span><i class="sw mix"></i>after</span>
+      </div>
+      <figcaption><b>No stretch of the session is over a frame's time any more.</b> The recorded session replayed headless on the ARC-S, clock locked at 1.104 GHz, plain builds, ms a frame. Before the fix, 17 of the 39 stretches of 600 frames took more than 16.7 ms. After it, none does.</figcaption>
+    </figure>
+    <p>The twelve timing games stayed within 0.06 ms a frame. The 98 test games give the same pictures and sound under QEMU.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">In play</h3>
+    <p>The last measure is the recording replayed in play on the ARC-S, through the frontend, with the clock free up to 1.8 GHz. The frontend counts a resync each time the game falls more than four frames behind.</p>
+    <div class="nums">
+      <div class="num"><b>178–214 → 0</b><span>resyncs over the recorded session</span></div>
+      <div class="num"><b>11.8 → 7.55 ms</b><span>a frame over the recorded session</span></div>
+      <div class="num"><b>57.8–58.2 → 60.00</b><span>frames a second</span></div>
+      <div class="num"><b>22.3 → 1.3 %</b><span>of the frames over 16.7 ms</span></div>
+      <div class="num"><b>17.98 → 9.59 ms</b><span>a frame in the slowest minute</span></div>
+    </div>
+    <p>Heat was a suspect, and it was not the cause. The chip throttles as before: it spends 40 % of the time at 1.416 GHz, at 75 °C. The frame now fits at that clock. Capping the clock had done little for the build before.</p>
+    <p>What is left in this game: every block of the two pages still compares its source on entry, 6,600 compares a frame. MAC.L and MAC.W are calls into C, 4.3 % of the main thread. The VDP1 timing model's walk is 8.5 %.</p>
+  </section>
+
+  <header class="chapter" id="hosts">
+    <span class="n">7</span>
+    <h2>New hosts and players</h2>
+    <p class="lede">The last days before the release took the core beyond one handheld and one pad: a recompiler for x86-64 PCs, an Android build, Sega's six-player adapter, a cheaper fast forward and the ST-V arcade board.</p>
+  </header>
+  <section>
+    <h3 class="sub">The x86-64 recompiler</h3>
+    <p>Ari64's recompiler had an x86-64 backend of its own. It addressed its globals and its code in absolute 32 bits, so it could not be linked into a shared object. The shared code had also moved on with the ARM64 work.</p>
+    <p>The new backend is not that one brought forward. It is elderica's ARM64 backend rewritten with x86-64 instructions, behind the same interface. So the shared code takes the same paths on both hosts. It allocates the same registers and compiles the same blocks with the same cycle counts. A difference between the two hosts can only come from an instruction emitter.</p>
+    <ul class="plain">
+      <li><b>Registers.</b> The allocator's register numbers 0 to 12 map to x86-64 registers. x86-64 has six callee-saved registers where ARM64 lends the allocator nine, so a call into C keeps r8 and r9 around it.</li>
+      <li><b>Memory.</b> The 16 MB code buffer and the recompiler's variables are within 2 GB of each other. Jumps, calls and variable accesses are rip-relative. The core has no absolute relocations.</li>
+      <li><b>Flags.</b> ARM64's instructions mostly leave the flags alone, and x86's change them. A build switch reports any conditional jump emitted on stale flags. Over the 98 games it reported one place: SLEEP.</li>
+    </ul>
+    <p><b>SLEEP's flags.</b> SLEEP adds the block's cycles to the cycle count and branches on the sign. The add set no flags on ARM64, so the branch read what the instruction before had left. Each host acted on what its own instructions leave, so two hosts could part there. The add now sets the flags on every host. The BIOS has a SLEEP that is compiled in 27 of the 98 games.</p>
+    <p><b>The divider.</b> The SH-2's on-chip divider used the host's division. −2<sup>31</sup> / −1 gives −2<sup>31</sup> on ARM64 and a trap on x86, which ended the core. A divisor of −1 is now a negation on every host.</p>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>ms a frame, Intel i3-12100F</th><th class="n">Interpreter</th><th class="n">Recompiler</th><th class="n">Headroom at 60 fps</th></tr></thead>
+        <tbody>
+          <tr><th>Burning Rangers</th><td class="n">3.21</td><td class="n">1.16</td><td class="n">14×</td></tr>
+          <tr><th>Panzer Dragoon II</th><td class="n">2.69</td><td class="n">0.89</td><td class="n">19×</td></tr>
+          <tr><th>Radiant Silvergun</th><td class="n">1.42</td><td class="n">1.01</td><td class="n">16×</td></tr>
+          <tr><th>Marvel vs. SF</th><td class="n">3.74</td><td class="n">1.40</td><td class="n">12×</td></tr>
+          <tr><th>X-Men vs. SF</th><td class="n">3.01</td><td class="n">1.39</td><td class="n">12×</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">gcc 16, <code>-O3</code>, no PGO, every frame drawn. The SCU and SCSP DSPs run their interpreters on x86-64: their recompilers are for ARM64 only.</p>
+    <p>The checks: the 98 test games give the ARM64 build's pictures and sound. 20,000 random SH-2 programs run through both recompilers end in the same state bit for bit, one endless loop apart. Two differences are open, so a plain <code>make</code> on x86-64 still builds the interpreter and the recompiler takes <code>make DYNAREC=2</code>. Chapter 8 lists them.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Android</h3>
+    <p>The ARM64 code runs as it is on Android. An NDK build with the ARM64 recompiler plays in RetroArch on Android 16, on a Galaxy Tab A8: 60 fps, and Darius Gaiden at 240–280 fps in fast forward.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">The 6Player</h3>
+    <p>The 6Player is Sega's adapter for six pads on one port. The inherited code read it as connected only with two pads or more behind it. With one pad or none, the port answered as a pad plugged in directly. It now answers as the hardware does, whatever is behind it: six sockets, the empty ones marked empty. Each port counts its own players.</p>
+    <p>Port 1's option has a new default, Auto. A Saturn disc's boot header lists the peripherals the game supports. Auto connects the 6Player for a disc that lists it. Eight of the 98 test games do.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Fast forward's hidden frames</h3>
+    <p>A frontend in fast forward runs frames it never shows. It can say which, as each call begins. Yabanjin used to draw every hidden frame in full. Now a hidden frame's VDP2 screens are neither drawn nor composited. Nothing is emulated differently, so a shown frame's picture is drawn from the state it always was.</p>
+    <p>Two things are still drawn on hidden frames. VDP1's lists are, because games read them back. A field of a woven interlaced screen is, because the next picture holds its lines.</p>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>ms a frame, one frame in four shown</th><th class="n">Every frame drawn</th><th class="n">Hidden frames left out</th></tr></thead>
+        <tbody>
+          <tr><th>Batsugun</th><td class="n">6.17</td><td class="n">4.62</td></tr>
+          <tr><th>Duke Nukem 3D</th><td class="n">6.50</td><td class="n">5.04</td></tr>
+          <tr><th>Guardian Heroes</th><td class="n">6.47</td><td class="n">5.02</td></tr>
+          <tr><th>Radiant Silvergun</th><td class="n">8.35</td><td class="n">6.80</td></tr>
+          <tr><th>Fighters Megamix</th><td class="n">6.59</td><td class="n">5.90</td></tr>
+          <tr><th>Metal Slug</th><td class="n">5.29</td><td class="n">4.74</td></tr>
+          <tr><th>Panzer Dragoon Saga</th><td class="n">6.34</td><td class="n">5.80</td></tr>
+          <tr><th>Sega Rally</th><td class="n">6.58</td><td class="n">6.20</td></tr>
+          <tr><th>Panzer Dragoon II</th><td class="n">6.90</td><td class="n">6.50</td></tr>
+          <tr><th>Daytona USA CE</th><td class="n">6.99</td><td class="n">6.75</td></tr>
+          <tr><th>Grandia</th><td class="n">9.20</td><td class="n">9.14</td></tr>
+          <tr><th>Burning Rangers</th><td class="n">6.70</td><td class="n">6.66</td></tr>
+          <tr><th>Virtua Fighter 2 (woven)</th><td class="n">9.09</td><td class="n">9.09</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">ARC-S at 1.104 GHz. The screens are drawn on other cores, so the emulation thread saves their set-up, its own share of the drawing, the compositing and the copy out. The rest of a frame is the SH-2s and the sound. The check: the 98 games with turns of 1 to 8 frames hidden, 276,727 of 356,400 frames, give the pictures and sound of a run with none hidden.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">ST-V</h3>
+    <p>The ST-V is Sega's arcade board built on the Saturn. Its support is modelled on Mednafen 1.32.1's: the game table of 64 entries, the cartridge ROM, the I/O board, the EEPROM and Radiant Silvergun's protection counter.</p>
+    <ul class="plain">
+      <li>A game is a MAME-format zip. It is found in the table by its files' names and sizes. Where sets share a name, the CRC-32 of a first file's first 0x80 bytes decides.</li>
+      <li>The cabinet's BIOS comes from MAME's <code>stvbios.zip</code>, chosen by area.</li>
+      <li>The cabinet's controls come from the pad. The coin is on Select. Test and Service are on L3 and R3.</li>
+      <li>Vertical cabinets' games are turned a quarter left for the screen, as Mednafen shows them.</li>
+      <li>The ST-V BIOS issues the SMPC's SYSRES command at power-on and waits for it. The inherited code ignored that command. It now resets the system.</li>
+    </ul>
+    <p>On the ARC-S, Baku Baku takes 6.7 ms a frame, Radiant Silvergun 5.8 and Shienryu 7.6, with the clock free. Die Hard Arcade takes 13 ms at 1.104 GHz: it has a high-resolution rotation layer.</p>
+  </section>
+
+  <header class="chapter" id="release">
+    <span class="n">8</span>
+    <h2>0.5.3, the first public release</h2>
+    <p class="lede">0.5.3 is the first version made public. The versions before it were internal milestones on the way.</p>
+  </header>
+  <section>
+    <h3 class="sub">From the fork to 0.5.3</h3>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>Part</th><th>At the fork</th><th>In 0.5.3</th></tr></thead>
+        <tbody>
+          <tr><th>CD block</th><td>Yabause's cs2.c</td><td>The drive on Mednafen's model: reports, seeks, pauses, the software reset and the file system's scope</td></tr>
+          <tr><th>Sound</th><td>Yabause's old model; a per-sample one, off</td><td>The per-sample SCSP alone, at Mednafen's levels, with its effect DSP bit for bit; loops, noise, FM and envelope edges as the chip</td></tr>
+          <tr><th>DSP recompilers</th><td>interpreters</td><td>The SCU and SCSP DSPs compiled for ARM64: Grandia 13.4 → 9.0 ms a frame</td></tr>
+          <tr><th>Renderer</th><td>six layer threads through 3.4 MB of RAM</td><td>The band renderer with three workers (−4.3&nbsp;% on twelve games); lines and moved rows reused; VDP2's 18 fixes and VDP1's 7; hidden frames not drawn</td></tr>
+          <tr><th>SH-2 recompiler</th><td>elderica's ARM64 backend</td><td>Code writes handled block by block; rewritten pages left unprotected for a second; 20 faults fixed; stress modes for testing; an x86-64 backend</td></tr>
+          <tr><th>Controllers</th><td>the standard pad; a 6Player that needed two pads behind it</td><td>The standard pad and the 6Player as Sega's, chosen from the disc's header</td></tr>
+          <tr><th>Games</th><td>disc images</td><td>Disc images, <code>.m3u</code> lists for multi-disc games, and ST-V games from MAME-format zips</td></tr>
+          <tr><th>Build</th><td>-O3</td><td>PGO+LTO trained on the 98 test games (8–9&nbsp;% against a plain build), tuned for the Cortex-A55; Android and Linux x86-64 builds</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="sub">What is open</h3>
+    <div class="open">
+      <div><h3>Games</h3><ul>
+        <li>Marvel Super Heroes vs. Street Fighter runs just under full speed in fights on the ARC-S: 59.9 fps.</li>
+        <li>Waku Waku 7: shadows flicker at the start of a fight, voices sound brighter than on Mednafen, and the select music plays on over the pick's voice.</li>
+        <li>Die Hard Trilogy's loading screen shows a garbled title. The game plays on.</li>
+        <li>Discworld's studio logos run shorter than on Mednafen.</li>
+        <li>Theme Park's intro movie is cut short.</li>
+      </ul></div>
+      <div><h3>x86-64</h3><ul>
+        <li>Eight pictures of the recorded Burning Rangers session differ from the ARM64 build's: polygon edges are a dot off.</li>
+        <li>King of Fighters '96's sound varies from run to run.</li>
+        <li>Until both are explained, the recompiler is not the default there.</li>
+      </ul></div>
+      <div><h3>Fast forward and heat</h3><ul>
+        <li>Fast forward gains nothing on a woven interlaced screen: Virtua Fighter 2, Fighting Vipers. With the Bob deinterlacer, the hidden fields are skipped.</li>
+        <li>After half an hour of play the RK3566 sits near 70 °C and runs at 1.1–1.4 GHz. The core's part is headroom at those clocks.</li>
+      </ul></div>
+      <div><h3>ST-V</h3><ul>
+        <li>The EEPROM is not kept between starts, so high scores and settings reset.</li>
+        <li>The 315-5881 and 315-5838 chips are not modelled: Final Fight Revenge, Astra SuperStars, Decathlete, Steep Slope Sliders.</li>
+      </ul></div>
+      <div><h3>Controllers and regions</h3><ul>
+        <li>Controllers are the standard pad and the 6Player. Light-gun games run with a pad.</li>
+        <li>PAL is lightly tested: two games of the test set run at 50 Hz.</li>
+      </ul></div>
+      <div><h3>Save states</h3><ul>
+        <li>A save state belongs to the build that wrote it. Another build refuses it.</li>
+        <li>A state does not hold the size of the last picture. A state loaded while the display is off can give a black picture of another width, until the game turns the display on.</li>
+      </ul></div>
+    </div>
+    <p class="note">The repository's README lists every known issue and plan in a line each. NOTES.md holds what is known about each.</p>
+  </section>
+
+  <section>
+    <h3 class="sub">Planned</h3>
+    <ul class="plain">
+      <li>The SCU DSP recompiler: flags worked out only where they are read, and counters kept in host registers.</li>
+      <li>ST-V: the EEPROM kept as the game's save.</li>
+      <li>Windows: first the SH-2 interpreter, then the x86-64 recompiler with Win64's calling convention.</li>
+      <li>Recompiled code through a dual mapping, for hosts that refuse memory that is both writable and executable.</li>
+      <li>Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.</li>
+      <li>The fixes that apply to elderica's branch, offered there.</li>
+    </ul>
+  </section>
+
+  <header class="chapter" id="checks">
+    <span class="n">9</span>
+    <h2>How it is checked</h2>
+    <p class="lede">Every fix is one commit. It is checked on the bench, then played on the ARC-S.</p>
+  </header>
+  <section>
+    <h3 class="sub">References</h3>
+    <ul class="plain">
+      <li><b>Mednafen 1.32.1</b> is the reference for how the hardware behaves.</li>
+      <li><b>The manuals:</b> Hitachi's SH7604 hardware manual, Renesas' SH-2 software manual, and Sega's VDP1, VDP2, SCU and SCSP manuals, technical bulletins and developer newsletters.</li>
+      <li><b>MiSTer's Saturn core:</b> its FPGA logic, for timing and for what the manuals leave out.</li>
+      <li><b>Ymir:</b> a second emulator to compare with, and its game database.</li>
+      <li><b>YabauseUT's</b> hardware tests.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h3 class="sub">Tests</h3>
+    <ul class="plain">
+      <li><b>The bench:</b> 98 test games run without a screen. Their pictures and sound are compared with the previous build's. It runs on a PC, under QEMU with the ARM64 build, and on the ARC-S. Under QEMU a run repeats exactly.</li>
+      <li><b>Chip tests:</b> the same small programs run on Yabanjin and on Mednafen or Ymir, and the results must match. There is one for the SH-2, VDP1, VDP2, the SCU DSP, the SCSP and its DSP, and the 68000.</li>
+      <li><b>Long scripted play,</b> 30,000 frames, finds crashes the bench is too short for.</li>
+      <li><b>Recorded play</b> on the ARC-S is replayed on each new build to compare speed.</li>
+    </ul>
+    <p>The bench, the chip tests and the test games are kept outside the repository: the games are commercial.</p>
+  </section>
+
+  <section id="about">
+    <div class="about">
+      <h3 class="sub">About this page</h3>
+      <p>Yabanjin was built with AI assistance throughout. The code changes were written by AI coding agents working under its maintainer's direction, and tested on real hardware. This page was written the same way.</p>
+      <p>Yabanjin is an unofficial personal fork. It is not affiliated with or endorsed by the Yabause, Yabadabadoo or YabaSanshiro authors, elderica, the Mednafen or Ymir authors, or Anbernic. Please don't report Yabanjin problems to them.</p>
+      <p>Yabanjin is free software under the GNU General Public License, version 2 or later, like Yabause. Its credits are in the repository's README.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var data = [{"b": "47a00f41", "date": "22 Nov, morning", "name": "before", "side": false, "mean": 6.69, "chg": "\u2014", "games": [["Burning Rangers", 7.01], ["Fighters Megamix", 6.32], ["Grandia", 9.29], ["Panzer Dragoon II", 5.53], ["Radiant Silvergun", 7.2], ["Sega Rally", 4.77]]}, {"b": "0780e110", "date": "22 Nov", "name": "sound model", "side": false, "mean": 7.85, "chg": "+17.4 %", "games": [["Burning Rangers", 7.36], ["Fighters Megamix", 7.58], ["Grandia", 9.74], ["Panzer Dragoon II", 7.02], ["Radiant Silvergun", 8.28], ["Sega Rally", 7.13]]}, {"b": "583e2d8f", "date": "22 Nov", "name": "CD drive", "side": false, "mean": 7.83, "chg": "\u22120.3 %", "games": [["Burning Rangers", 7.29], ["Fighters Megamix", 7.64], ["Grandia", 9.73], ["Panzer Dragoon II", 7.1], ["Radiant Silvergun", 8.21], ["Sega Rally", 7.01]]}, {"b": "0bf3b162", "date": "22 Nov, evening", "name": "game fixes", "side": false, "mean": 8.13, "chg": "+3.9 %", "games": [["Burning Rangers", 7.33], ["Fighters Megamix", 7.72], ["Grandia", 9.88], ["Panzer Dragoon II", 7.65], ["Radiant Silvergun", 8.35], ["Sega Rally", 7.87]]}, {"b": "7158ea44", "date": "23 Nov", "name": "retrained", "side": false, "mean": 7.6, "chg": "\u22126.6 %", "games": [["Burning Rangers", 7.19], ["Fighters Megamix", 7.5], ["Grandia", 9.49], ["Panzer Dragoon II", 6.82], ["Radiant Silvergun", 7.97], ["Sega Rally", 6.63]]}, {"b": "62bdc053", "date": "23 Nov", "name": "race check", "side": false, "mean": 7.64, "chg": "+0.5 %", "games": [["Burning Rangers", 7.24], ["Fighters Megamix", 7.53], ["Grandia", 9.51], ["Panzer Dragoon II", 6.87], ["Radiant Silvergun", 8.02], ["Sega Rally", 6.67]]}, {"b": "8910eeb6", "date": "23 Nov", "name": "VBlank mix", "side": true, "mean": 7.57, "chg": "\u22120.9 %", "games": [["Burning Rangers", 7.13], ["Fighters Megamix", 7.58], ["Grandia", 9.29], ["Panzer Dragoon II", 6.81], ["Radiant Silvergun", 8.03], ["Sega Rally", 6.59]]}, {"b": "d569b453", "date": "24 Nov", "name": "speed work", "side": false, "mean": 7.13, "chg": "\u22126.6 %", "games": [["Burning Rangers", 6.88], ["Fighters Megamix", 6.91], ["Grandia", 8.93], ["Panzer Dragoon II", 6.38], ["Radiant Silvergun", 7.5], ["Sega Rally", 6.2]]}];
+  var fig = document.querySelector('.speedfig'), tip = document.getElementById('speed-tip');
+  if (!fig || !tip) return;
+  function show(el) {
+    var d = data[+el.getAttribute('data-i')];
+    var h = '<div><b>' + d.b + '</b> · ' + d.date + (d.side ? ' · not kept' : '') + '</div>';
+    h += '<div class="row"><span>mean of six</span><span>' + d.mean.toFixed(2) + ' ms</span></div>';
+    h += '<div class="row"><span>change</span><span>' + d.chg + '</span></div><hr style="border:0;border-top:1px solid var(--line);margin:6px 0">';
+    d.games.forEach(function (g) { h += '<div class="row"><span>' + g[0] + '</span><span>' + (g[1] == null ? '–' : g[1].toFixed(2)) + '</span></div>'; });
+    tip.innerHTML = h; tip.hidden = false;
+    var fr = fig.getBoundingClientRect(), r = el.getBoundingClientRect();
+    var x = r.left - fr.left + r.width / 2 + 14, y = r.top - fr.top - 10;
+    if (x + tip.offsetWidth > fig.clientWidth - 8) x = r.left - fr.left - tip.offsetWidth - 6;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+  }
+  function hide() { tip.hidden = true; }
+  fig.querySelectorAll('.hit').forEach(function (el) {
+    el.addEventListener('mouseenter', function () { show(el); });
+    el.addEventListener('focus', function () { show(el); });
+    el.addEventListener('mouseleave', hide);
+    el.addEventListener('blur', hide);
+  });
+})();
+</script>
+<script>
+(function () {
+  var b = document.getElementById('theme'), root = document.documentElement, order = ['auto', 'light', 'dark'];
+  if (!b) return;
+  function set(t) { if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t); b.textContent = 'theme: ' + t; }
+  var t = 'auto';
+  try { t = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  if (order.indexOf(t) < 0) t = 'auto';
+  set(t);
+  b.addEventListener('click', function () {
+    t = order[(order.indexOf(t) + 1) % 3]; set(t);
+    try { localStorage.setItem('theme', t); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
