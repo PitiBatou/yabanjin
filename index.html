@@ -235,6 +235,7 @@ svg .limit { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
     <li><a href="#hosts">7 Hosts</a></li>
     <li><a href="#release">8 0.5.3</a></li>
     <li><a href="#checks">9 Method</a></li>
+    <li><a href="#games">10 Test games</a></li>
   </ol>
   <button type="button" id="theme" aria-label="Switch colour theme">theme: auto</button>
 </div></nav>
@@ -330,7 +331,7 @@ svg .limit { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
       <li><b>The CD drive</b> follows Mednafen's model: a state machine on the drive's own clock, with seeks timed by their distance.</li>
       <li><b>The fork and the prune</b> removed the other front ends, the OpenGL renderers, the other CPU cores and the low-level CD block. About 1,370 files became 731.</li>
       <li><b>Every VDP1 list is timed.</b> The per-game list of games that needed it is gone.</li>
-      <li><b>Builds for play</b> use profile guidance (PGO) and link-time optimisation (LTO). The profile comes from the 98 test games.</li>
+      <li><b>Builds for play</b> use profile guidance (PGO) and link-time optimisation (LTO). The profile comes from the <a href="#games">98 test games</a>, chosen because Mednafen and Ymir single them out.</li>
     </ul>
     <div class="nums">
       <div class="num"><b>13.4 → 9.0 ms</b><span>Grandia a frame with the two DSP recompilers (ARC-S, 1.104 GHz)</span></div>
@@ -1339,12 +1340,205 @@ svg .limit { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
   <section>
     <h3 class="sub">Tests</h3>
     <ul class="plain">
-      <li><b>The bench:</b> 98 test games run without a screen. Their pictures and sound are compared with the previous build's. It runs on a PC, under QEMU with the ARM64 build, and on the ARC-S. Under QEMU a run repeats exactly.</li>
+      <li><b>The bench:</b> the <a href="#games">98 test games</a> run without a screen. Their pictures and sound are compared with the previous build's. It runs on a PC, under QEMU with the ARM64 build, and on the ARC-S. Under QEMU a run repeats exactly.</li>
       <li><b>Chip tests:</b> the same small programs run on Yabanjin and on Mednafen or Ymir, and the results must match. There is one for the SH-2, VDP1, VDP2, the SCU DSP, the SCSP and its DSP, and the 68000.</li>
       <li><b>Long scripted play,</b> 30,000 frames, finds crashes the bench is too short for.</li>
       <li><b>Recorded play</b> on the ARC-S is replayed on each new build to compare speed.</li>
     </ul>
     <p>The bench, the chip tests and the test games are kept outside the repository: the games are commercial.</p>
+  </section>
+
+  <header class="chapter" id="games">
+    <span class="n">10</span>
+    <h2>The 98 test games</h2>
+    <p class="lede">The bench runs these games on every build. They are the games Mednafen and Ymir single out, and the ones that broke along the way.</p>
+  </header>
+  <section>
+    <ul class="plain">
+      <li><b>Mednafen</b> keeps per-game tables in its code (<code>ss/db.cpp</code>): games that need its full SH-2 cache, its data cache, a cartridge, or a special hack.</li>
+      <li><b>Ymir</b> keeps a game database and developer notes on finicky games.</li>
+      <li>Every game either of them needs special handling for is here. Their other entries are FMV tearing, small glitches or Japanese-only titles.</li>
+      <li>The rest are games that broke while Yabanjin was made, and five heavy 3D games to measure speed.</li>
+    </ul>
+    <p>Each group is the part of the Saturn its games stress most. A source is given where a reference names the game.</p>
+    <details class="chipsec">
+      <summary><span class="sumt">SH-2s and the recompiler</span><span class="sumn">6 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Batsugun (Japan)</th><td>Input timing, and the master SH-2&#x27;s counting loop</td><td>—</td></tr>
+          <tr><th>Fighters Megamix (Japan)</th><td>Special handling in Mednafen</td><td>Mednafen</td></tr>
+          <tr><th>Madden NFL 97 (USA)</th><td>A redundant SSHON command</td><td>—</td></tr>
+          <tr><th>Marvel Super Heroes vs. Street Fighter (Japan)</th><td>Needs the 4 MB RAM cartridge. TRAPA, SR and DSP DMA in the recompiler, and long fights, where the code cache wraps</td><td>—</td></tr>
+          <tr><th>Thunderstrike 2 (USA)</th><td>Hangs before and during play without special handling of SH-2 DMA and VDP1</td><td>Mednafen</td></tr>
+          <tr><th>Virtua Fighter Remix (Japan) (6M)</th><td>Shared matrix stack between SH-2s</td><td>—</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">SH-2 cache</span><span class="sumn">29 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Albert Odyssey Gaiden - Legend of Eldean (Japan) (3M)</th><td>Needs the SH-2 cache</td><td>—</td></tr>
+          <tr><th>Area 51 (USA)</th><td>Hangs without the full SH-2 cache</td><td>Mednafen</td></tr>
+          <tr><th>Astal (USA)</th><td>Needs the SH-2 cache</td><td>—</td></tr>
+          <tr><th>Baku Baku Animal - World Zookeeper Contest (Europe)</th><td>Freezes playing FMVs from the Options menu without the SH-2 cache</td><td>Ymir</td></tr>
+          <tr><th>Clockwork Knight 2 - Pepperouchau&#x27;s Adventure (USA, Brazil)</th><td>Hangs after some FMVs without the full SH-2 cache</td><td>Mednafen</td></tr>
+          <tr><th>Creature Shock - Special Edition (USA) (Disc 1)</th><td>Crashes starting a level without the data cache</td><td>Mednafen</td></tr>
+          <tr><th>Dark Savior (USA)</th><td>Needs the SH-2 cache</td><td>—</td></tr>
+          <tr><th>Doraemon - Nobita to Fukkatsu no Hoshi (Japan)</th><td>Blank Game Over screen without the data cache</td><td>Mednafen</td></tr>
+          <tr><th>Dragon Ball Z - Idainaru Dragon Ball Densetsu (Japan)</th><td>Black screen after starting a new game without the SH-2 cache</td><td>Ymir</td></tr>
+          <tr><th>Gex (USA)</th><td>FMV glitches without the full cache</td><td>Mednafen</td></tr>
+          <tr><th>Grandia (Japan) (Disc 1) (4M)</th><td>Hangs at the end of disc 1 without the full cache; VDP1 swap timing; the backup RAM cartridge</td><td>Mednafen</td></tr>
+          <tr><th>House of the Dead, The (Japan)</th><td>Crashes on the gun calibration screen without the data cache</td><td>Mednafen</td></tr>
+          <tr><th>Lost World, The - Jurassic Park (USA)</th><td>Rock faces&#x27; graphics without the full cache</td><td>Mednafen</td></tr>
+          <tr><th>Magic Carpet (USA)</th><td>Hangs without the full SH-2 cache</td><td>Mednafen</td></tr>
+          <tr><th>Manx TT SuperBike (Japan)</th><td>Crashes in the optional intro movie without the cache</td><td>Mednafen</td></tr>
+          <tr><th>NiGHTS into Dreams... (Japan)</th><td>The slave SH-2 uses the cache data array</td><td>—</td></tr>
+          <tr><th>Policenauts (Japan) (Disc 1)</th><td>Flicker on disc 2 without the SH-2 cache; disc 1 boots the game</td><td>Mednafen</td></tr>
+          <tr><th>Policenauts (Japan) (Disc 2)</th><td>Flicker without the SH-2 cache</td><td>Mednafen</td></tr>
+          <tr><th>Soviet Strike (USA)</th><td>Flickering VDP1 graphics, tied to the SH-2 cache</td><td>Ymir</td></tr>
+          <tr><th>Space Jam (USA)</th><td>Crashes without the full cache</td><td>Mednafen</td></tr>
+          <tr><th>Steamgear Mash (Japan) (2M)</th><td>Partly flickering sprites without the SH-2 cache</td><td>Ymir</td></tr>
+          <tr><th>Super Puzzle Fighter II Turbo (USA)</th><td>Colour, brightness and other graphics without the data cache</td><td>Mednafen</td></tr>
+          <tr><th>Theme Park (Europe) (En,Fr,De,Es,Sv)</th><td>Hangs during an FMV without the data cache</td><td>Mednafen</td></tr>
+          <tr><th>Virtua Cop (Japan) (2M)</th><td>Hangs without the full SH-2 cache; a light-gun game, played with a pad</td><td>Mednafen</td></tr>
+          <tr><th>Virtua Fighter Kids (Japan)</th><td>FMVs and the CPU opponent, without the cache</td><td>Mednafen</td></tr>
+          <tr><th>Waku Waku 7 (Japan)</th><td>Needs the 1 MB RAM cartridge and the SH-2 cache</td><td>Ymir</td></tr>
+          <tr><th>Whizz (Japan)</th><td>Hangs at startup without the full cache; slow VDP1 drawing in play</td><td>Mednafen</td></tr>
+          <tr><th>Wipeout (USA)</th><td>Hangs leaving a race for the menu without the SH-2 cache</td><td>Mednafen</td></tr>
+          <tr><th>World Series Baseball (USA)</th><td>Game logic without the data cache</td><td>Mednafen</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">SCU: DMA, DSP, timers, bus</span><span class="sumn">7 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Deep Fear (Europe) (Disc 1)</th><td>Freezes after the &quot;April Fools!&quot; voice line with fast bus timings</td><td>Ymir</td></tr>
+          <tr><th>Dennou Senki - Virtual On - Cyber Troopers (Japan)</th><td>SCU DMA must stall the bus</td><td>—</td></tr>
+          <tr><th>Exhumed (Europe) (En,Fr,De,Es)</th><td>SCU DMA must stall the bus</td><td>—</td></tr>
+          <tr><th>Jung Rhythm (Japan)</th><td>SCU DMA must stall the bus</td><td>—</td></tr>
+          <tr><th>Resident Evil (USA)</th><td>Freezes on the title without bus timings</td><td>—</td></tr>
+          <tr><th>Spot Goes to Hollywood (USA)</th><td>Sprites from a poorly timed SCU DMA</td><td>—</td></tr>
+          <tr><th>Virtua Racing (Japan)</th><td>A DMA step of the SCU&#x27;s DSP</td><td>—</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">VDP1</span><span class="sumn">11 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Bug! (USA)</th><td>A 3D platformer</td><td>—</td></tr>
+          <tr><th>Dragon Ball Z - Shinbutouden (Japan)</th><td>Freezes after the SEGA logo if VDP1 runs too fast</td><td>—</td></tr>
+          <tr><th>Fighting Vipers (Japan) (Rev C)</th><td>The CPU opponent turns into a ghost statue without a per-game fix</td><td>Mednafen</td></tr>
+          <tr><th>Gokujou Parodius Da! Deluxe Pack (Japan) (Rev A)</th><td>VDP1&#x27;s erase window, and the player select</td><td>—</td></tr>
+          <tr><th>Princess Crown (Japan) (1M)</th><td>2D, many sprites</td><td>—</td></tr>
+          <tr><th>Rockman X3 (Japan) (2M)</th><td>VDP1 VRAM written while drawing</td><td>—</td></tr>
+          <tr><th>Sega Rally Championship Plus (Japan)</th><td>VDP1 swap before the list is ready, endless loop; heavy 3D</td><td>Ymir</td></tr>
+          <tr><th>Shining Force III (USA)</th><td>30 fps 3D (VDP1 draw timing), a long RPG, the backup RAM cartridge</td><td>—</td></tr>
+          <tr><th>Silhouette Mirage (Japan) (Rev A)</th><td>2D, many sprites</td><td>—</td></tr>
+          <tr><th>Sonic R (USA, Brazil)</th><td>VDP1 erase and swap mid-line; endless VDP1 list on a race&#x27;s first frame</td><td>Ymir</td></tr>
+          <tr><th>Virtua Fighter 2 (Japan) (Rev B) (39B)</th><td>VDP1 vertices sign-extended from 13 bits; 704x480</td><td>Ymir</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">VDP2</span><span class="sumn">6 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Dino Island (Japan)</th><td>A palette loaded by SCU DMA</td><td>—</td></tr>
+          <tr><th>Guardian Heroes (Japan) (3M)</th><td>2D with many sprites and VDP2 effects</td><td>—</td></tr>
+          <tr><th>Panzer Dragoon Saga (USA) (Disc 1)</th><td>Bad VDP2 window tables at name entry; rotation backgrounds</td><td>Ymir</td></tr>
+          <tr><th>Road &amp; Track Presents - The Need for Speed (USA)</th><td>RBG0&#x27;s priority changed mid-frame: the cockpit and the loading screens</td><td>—</td></tr>
+          <tr><th>Street Fighter - Real Battle on Film (Japan) (2M)</th><td>NBG1 priority changed mid-frame</td><td>—</td></tr>
+          <tr><th>Street Fighter Zero 2&#x27; (Japan)</th><td>VDP2 access cycles outside the rules</td><td>Ymir</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">CD block: seek, pacing, FMVs</span><span class="sumn">4 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Die Hard Trilogy (USA)</th><td>No cartridge: hangs at boot on VDP1&#x27;s draw end and a slave restart, and crashes with a RAM cartridge</td><td>Mednafen, YabaSanshiro</td></tr>
+          <tr><th>Discworld (Japan)</th><td>INTBACK must time out at VBlank IN</td><td>—</td></tr>
+          <tr><th>Dragon Force II - Kami Sarishi Daichi ni (Japan)</th><td>A jump to address 0 entering a 100 vs 100 battle</td><td>—</td></tr>
+          <tr><th>Lunar - Silver Star Story (Japan)</th><td>Clipped FMVs</td><td>—</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">SCSP and its DSP</span><span class="sumn">1 game</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Burning Rangers (Japan)</th><td>The slave SH-2&#x27;s idle loop, and speed</td><td>—</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">SMPC: input, multitap</span><span class="sumn">7 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Akumajou Dracula X - Gekka no Yasoukyoku (Japan) (2M)</th><td>Needs SMPC commands delayed</td><td>—</td></tr>
+          <tr><th>Death Crimson (Japan)</th><td>A light-gun game: shots counted as reloads without jitter; played with a pad</td><td>Ymir</td></tr>
+          <tr><th>Golden Axe - The Duel (USA)</th><td>Pads read in SH-2 direct mode</td><td>—</td></tr>
+          <tr><th>Rayman (Europe) (En,Fr,De) (1S)</th><td>SMPC interrupt pending while masked</td><td>—</td></tr>
+          <tr><th>Saturn Bomberman (Japan)</th><td>The multitap (four to ten players)</td><td>—</td></tr>
+          <tr><th>Soukyuu Gurentai (Japan) (Rev A)</th><td>Ignores the pad if INTBACK runs instantly</td><td>—</td></tr>
+          <tr><th>Virtual Hydlide (Japan) (2M)</th><td>Stuck on the SEGA logo if INTBACK runs instantly</td><td>—</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">Cartridges (RAM and ROM)</span><span class="sumn">22 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Astra Superstars (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Cyberbots - Fullmetal Madness (Japan) (2M)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Dungeons &amp; Dragons Collection (Japan) (Disc 1) (Tower of Doom)</th><td>Needs the 4 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Dungeons &amp; Dragons Collection (Japan) (Disc 2) (Shadow over Mystara)</th><td>Needs the 4 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Fighter&#x27;s History Dynamite (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Final Fight Revenge (Japan)</th><td>Needs the 4 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Gouketsuji Ichizoku 3 - Groove on Fight (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>King of Fighters &#x27;95, The (Japan) (1M)</th><td>Needs the 1 MB RAM cartridge and its ROM cartridge, chosen by product code</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>King of Fighters &#x27;96, The (Japan) (1M)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>King of Fighters &#x27;97, The (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Magical Night Dreams - Cotton 2 (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Marvel Super Heroes (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Metal Slug - Super Vehicle-001 (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Pocket Fighter (Japan)</th><td>Needs the 4 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Real Bout Garou Densetsu (Japan) (En,Ja,Es,Pt) (2M)</th><td>Needs the 1 MB RAM cartridge and no other</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Real Bout Garou Densetsu Special (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Samurai Spirits - Amakusa Kourin (Japan) (En,Ja,Es,Pt)</th><td>Needs the 1 MB RAM cartridge; the 4 MB one doesn&#x27;t work</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Samurai Spirits - Zankurou Musouken (Japan)</th><td>Needs the 1 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Street Fighter Zero 3 (Japan)</th><td>Needs the 4 MB RAM cartridge</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Ultraman - Hikari no Kyojin Densetsu (Japan)</th><td>Needs its ROM cartridge, chosen by product code</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>Vampire Savior (Japan)</th><td>Needs the 4 MB RAM cartridge; freezes after the Capcom logo</td><td>Mednafen, Ymir</td></tr>
+          <tr><th>X-Men vs. Street Fighter (Japan) (1M)</th><td>Needs the 4 MB RAM cartridge; back to the BIOS after the Capcom logo without bus timings</td><td>Mednafen, Ymir</td></tr>
+        </tbody>
+      </table></div>
+    </details>
+    <details class="chipsec">
+      <summary><span class="sumt">Speed baselines (3D)</span><span class="sumn">5 games</span></summary>
+      <div class="tablewrap"><table class="games-list">
+        <thead><tr><th>Game</th><th>What it checks</th><th>Named by</th></tr></thead>
+        <tbody>
+          <tr><th>Daytona USA - Circuit Edition (Japan)</th><td>3D speed baseline</td><td>—</td></tr>
+          <tr><th>Duke Nukem 3D (USA)</th><td>Heavy software 3D</td><td>—</td></tr>
+          <tr><th>Panzer Dragoon II Zwei (Japan)</th><td>3D speed baseline</td><td>—</td></tr>
+          <tr><th>Quake (USA)</th><td>Heavy software 3D</td><td>—</td></tr>
+          <tr><th>Radiant Silvergun (Japan)</th><td>Speed (slow in places)</td><td>—</td></tr>
+        </tbody>
+      </table></div>
+    </details>
   </section>
 
   <section id="about">
