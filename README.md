@@ -28,6 +28,18 @@ The other documents:
 - [DEVELOPMENT.md](DEVELOPMENT.md): how the core is built, how it is checked against the hardware's
   references, and what it changes chip by chip.
 - [NOTES.md](NOTES.md): what is known about each open problem.
+- [Design notes](https://pitibatou.github.io/yabanjin/): how Yabanjin was made, from the fork to
+  0.5.3, with the 98 test games and why each is in the set.
+
+## The name
+
+Yabanjin (野蛮人) means barbarian. The name is for the barbaric way it was developed: entirely with AI
+assistance, written by Claude Opus 5.5, with code reviews by Claude Fable 5.2. There is a method and a
+structure behind it all, described in the [design notes](https://pitibatou.github.io/yabanjin/).
+Still, it is the work of someone who cannot read or write a line of code, let alone understand the
+inner workings of the Saturn. It was driven by one goal: Saturn games at full speed, with high
+compatibility, on the RG ARC-S. It should be considered highly experimental, and its testing lacks
+depth.
 
 ## BIOS
 
@@ -66,6 +78,15 @@ Some listed games need a cartridge. The core chooses it by the game's product co
 
 A save state belongs to the build that wrote it. Another build refuses it. Across updates, a game's
 own saves are the ones to rely on.
+
+## Where it runs
+
+- **The Anbernic RG ARC-S**, where it is tuned and played.
+- **The TrimUI Brick**, briefly tested: it works decently there.
+- **It should also run on a Raspberry Pi 4**, maybe even a Pi 3, and on other handhelds with an
+  Allwinner H700. None of these has been tried.
+- **Android:** briefly tested on a Samsung Galaxy Tab A8. Its Unisoc T618 is the chip in many Anbernic
+  devices.
 
 ## License
 
