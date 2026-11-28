@@ -5,7 +5,7 @@ played, is the Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), as part of 
 for small handhelds) from elderica's `aarch64-dynarec` branch, which brings Ari64's SH-2 recompiler
 to ARM64. Our work starts after elderica's `a4b7c6e7`.
 
-Yabanjin is a hard fork: a libretro core only, it no longer follows its upstream, and code the
+Yabanjin is a hard fork: a libretro core only, it does not follow its upstream, and code the
 libretro core doesn't build (other front ends, renderers, CPU cores) is removed. The line it comes
 from: Yabause, with YabaSanshiro's work merged into it, then its libretro port, Yabadabadoo, then
 elderica's `aarch64-dynarec` branch of Yabadabadoo, then Yabanjin.
@@ -19,7 +19,7 @@ Mednafen's behaviour as the reference, and checked on the device.
 - `experimental`: the work, one fix a commit. Larger or riskier work is built on a branch of its
   own and merged once it has passed the headless bench (every test game, picture by picture and
   sound against the run before).
-- Releases (`vX.Y.Z`) are tagged after the core has passed the bench and Bap's play test on the
+- Releases (`vX.Y.Z`) are tagged after the core has passed the bench and a play test on the
   device; `dev` and `main` then move to the tag by fast-forward, never otherwise.
 - `upstream` (elderica's Yabadabadoo, with its `aarch64-dynarec` branch and ProRapSuperstarOriginalMaster's
   `main`) is fetched for reference, never merged. A fix taken from it is ported by hand, its commit
@@ -40,11 +40,29 @@ Each commit says what it changes, why, and what was checked.
   list. Code the game rewrites is invalidated block by block: a changed word takes out only the
   blocks holding it. A page whose writes take its protection whole stays without it for a second,
   its blocks comparing their source on entry, and the dirty block found moves to its list's head
-  (Burning Rangers' 3D routines, 0.5.3). The review against Mednafen and Ymir (`workbench/saturn/sh2fuzz`, 0.5.1):
+  (Burning Rangers' 3D routines, 0.5.3). Checked against Mednafen and Ymir (`workbench/saturn/sh2fuzz`, 0.5.1):
   delay slots as the chip runs them (RTE, PC-relative loads, a MAC's sum, PR and SR in slots),
   register jumps, cycle counts and block links, constants; stress modes for testing
   (`YAB_DRC_JUNK`, `YAB_DRC_STUBS`, `YAB_DRC_TINY`). SLEEP branches on the flags of its own cycle
-  count. An x86-64 backend after the ARM64 one, for Linux PCs ([PORTS.md](PORTS.md)).
+  count.
+- **The x86-64 backend** (`assem_x64.c`, `linkage_x64.s`, 0.5.3), for Linux PCs: the ARM64 backend
+  with x86-64 instructions, behind the same interface (`DRC_64`, defined by `assem_arm64.h` and
+  `assem_x64.h`), so the shared code takes the same paths on both hosts, allocates the same
+  registers and compiles the same blocks with the same cycle counts; a difference between the two
+  can only come from an emitter. The allocator's registers 0-12 are rax, rsi, rdx, rcx, rbx, rbp,
+  r12, r13, r14, r8, r15 (the cycle count), none, and r9; r10 is the temporary, rdi and r11 the
+  code generator's scratch. x86-64 has six callee-saved registers where ARM64 lends the allocator
+  nine, so `emit_call` keeps r8 and r9 around a call into C and copies rax to rdi. The code buffer
+  (16 MB) and `dynarec_local` are in the core's `.bss`, within 2 GB of each other: jumps, calls
+  and variable accesses are rip-relative, host pointers into guest memory are 64-bit immediates,
+  and the core is a position-independent shared object with no absolute relocations. The shared
+  code tests the flags only straight after `emit_cmpimm`, `emit_test`, `emit_testimm` or
+  `emit_addimm_and_set_flags`; `emit_add`, `emit_addimm`, `emit_mov`, `emit_movimm` and
+  `emit_zeroreg` keep them (lea and mov), and `-DX64_FLAGCHECK` reports a conditional jump emitted
+  on stale flags. The stack holds nothing of the generated code's: its pointer is a multiple of 16
+  there, so calls into C need no adjusting; the master's slice end is a jump with the return
+  address in r11, the slave's has it in r14. The 98 test games give the ARM64 build's pictures
+  and sound, the stress modes and `sh2fuzz`'s programs the same end states on both.
 - **SH-2:** cache data array reads return memory near the PC when no cache is modelled; invalid
   opcodes stack their own address; the divider's overflow results as Mednafen models them, -2^31
   as Ymir and MiSTer's divider, and -2^31 / -1 without the host's division (a trap on x86).
@@ -55,8 +73,19 @@ Each commit says what it changes, why, and what was checked.
 - **SCU:** timer 1's mode bit; the DSP's DMA steps (read and count-from-RAM forms); the DSP's
   conditions, accumulator, MVI and counters as Mednafen has them; the DSP's idle loop is not
   interpreted, and the rest with fewer writes and branches. On ARM64 hosts the DSP's programs are
-  recompiled (`scu_dsp_a64.c`, [DSP-JIT.md](DSP-JIT.md)): Grandia's movies 6 ms a frame faster at
-  1.104 GHz, Marvel's and X-Men's fights 1.4 ms. DMA addresses of 27 bits, copies and fills to the
+  recompiled (`scu_dsp_a64.c`, its encodings in `a64_emit.h`): one compiled body per program with
+  an entry point per PC, the eight most recent programs kept by their contents
+  (`scu_dsp_prog_gen` counts the writes to program RAM). The state stays in `ScuDsp`, loaded into
+  host registers on entry and stored at every exit and before every call into C (the DMA
+  commands, END and ENDI), so the interpreter takes over at any instruction boundary: a step with
+  SCU DMA active, a jump pending on entry, a jump in a delay slot, a counter written out of
+  range, an opcode the compiler doesn't know. Each instruction costs one step of the slice's
+  budget and the idle loop ends the slice, as in the interpreter, which stays the reference:
+  `YAB_DSPJIT_CHECK=1` runs each run of compiled code again by the interpreter and reports
+  differences, `YAB_SCU_DSP_JIT=0` turns the recompiler off, `YAB_DSPJIT_LOG=1` logs each
+  compile. On the ARC-S at 1.104 GHz Grandia's movie takes 10.68 ms a frame against the
+  interpreter's 16.69, a Marvel vs. SF fight 16.21 against 17.61, an X-Men vs. SF fight 13.65
+  against 15.11. DMA addresses of 27 bits, copies and fills to the
   byte; a DMA off the A, B and C buses, or within one bus, copies nothing; immediate DMA ends after
   the transfer's time, ticked every tenth of a line on either recompiler. Interrupts reach the
   master one at a time, the rest waiting in IST under IMS.
@@ -76,12 +105,14 @@ Each commit says what it changes, why, and what was checked.
 - **VDP2:** the line scroll table steps from line 0; a manual frame change ends VDP1's frame status
   (CEF) at VBlank-IN or VBlank-OUT, wherever it is taken; the sprite layer's priorities and colour
   calculation ratios are read per line; rotation coefficients come from colour RAM when CRKTE is set.
-  The review against Mednafen and Ymir (`vdp2fuzz`, 0.5.1): NTSC's 224 and 240 lines, RAMCTL read
+  Checked against Mednafen and Ymir (`vdp2fuzz`, 0.5.1): NTSC's 224 and 240 lines, RAMCTL read
   back, NBG2 and NBG3 a cell late, line scroll by entry, rotation in ten bits of fraction and its
   screen-over modes, scroll fractions in 1/256 dot, shadows, 2,048-colour transparency, blends in
   32nds, the colour offset after colour calculation. Pictures are drawn in bands of lines by three
   workers, each drawing and compositing its band while the emulation goes on; a frame the frontend
-  hides (`GET_AUDIO_VIDEO_ENABLE`) has its screens neither drawn nor composited.
+  hides (`GET_AUDIO_VIDEO_ENABLE`) has its screens neither drawn nor composited
+  (`Vdp2PictureShown`); VDP1's lists are drawn all the same, as games read them back, and so is a
+  field of a woven interlaced screen, whose lines the next picture holds.
 - **SCSP:** one sound model, per sample: d356's, as YabaSanshiro 1.20.55 brought it, made to agree
   with Mednafen's, its levels and output stage (DAC18B, the 27/32 analogue stage) included; loops,
   noise, FM, the sound stack, the slot monitor, the key-on sample and the envelope's edges as the
@@ -113,7 +144,8 @@ Each commit says what it changes, why, and what was checked.
 - **Build:** strict aliasing off and IEEE floating point (no fast math), so a build repeats a run;
   the ARC-S build tuned for the Cortex-A55; the crash log and stall handlers only in `DEV=1` builds.
 
-Open work is in [TODO.md](TODO.md).
+Plans and known issues are in [README.md](README.md); what is known about each open problem is
+in [NOTES.md](NOTES.md).
 
 ## Building for the ARC-S
 
@@ -128,7 +160,7 @@ docker run --rm -u "$(id -u):$(id -g)" -v plastron-work:/work:ro -v "$PWD":/src 
 The core is `yabause/src/libretro/yabanjin_libretro.so` (core info: `yabanjin_libretro.info`
 beside it). A plain `make` in the same folder builds it for the host: with the ARM64 SH-2
 recompiler where the compiler targets aarch64, the interpreter alone elsewhere; `make DYNAREC=2`
-on Linux x86-64 builds it with the x86-64 SH-2 recompiler ([PORTS.md](PORTS.md)). `make DEV=1`
+on Linux x86-64 builds it with the x86-64 SH-2 recompiler (Building for x86-64, below). `make DEV=1`
 adds the development switches: the crash log (`yabanjin_crash.log` in the save folder: the PC,
 registers and whether in recompiled code) and the stall handler.
 
@@ -155,6 +187,31 @@ A small change outside the hot code (a per-game list in `libretro.c`) can keep t
 `CC="...-gcc -Wno-error=coverage-mismatch"` makes GCC fall back to its own estimates for the
 functions whose lines moved, and warns which ones; anything in the emulation itself needs a new
 profile.
+
+## Building for x86-64
+
+In `yabause/src/libretro`, with the host's gcc on Linux:
+
+```sh
+make DYNAREC=2          # clean: make clean DYNAREC=2
+```
+
+The core is `yabanjin_libretro.so` with the x86-64 SH-2 recompiler, the default SH-2 core in that
+build as in the ARM64 ones (`YAB_SH2_INTERP=1` in the environment for the interpreter). A plain
+`make` builds the interpreter alone. The DSP recompilers are ARM64's only; their interpreters run
+here.
+
+On an Intel i3-12100F (gcc 16, `-O3`, no PGO), ms a frame after frame 600 of each game's bench
+run, the sound thread and the four worker threads on, every frame drawn; the interpreter is the
+same build in tenth-line slices:
+
+| Game | Interpreter | Recompiler | Recompiler against 16.7 ms |
+|---|---|---|---|
+| Burning Rangers | 3.21 | 1.16 | 14x |
+| Panzer Dragoon II | 2.69 | 0.89 | 19x |
+| Radiant Silvergun | 1.42 | 1.01 | 16x |
+| Marvel vs. SF | 3.74 | 1.40 | 12x |
+| X-Men vs. SF | 3.01 | 1.39 | 12x |
 
 ## Building for Android
 
