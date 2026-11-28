@@ -128,12 +128,11 @@ Their projects:
 
 ## About this project
 
-Yabanjin was built with AI assistance throughout. The code changes were written by AI coding agents
-working under its maintainer's direction, and tested on real hardware.
-
-It is an unofficial personal fork. It is not affiliated with or endorsed by the Yabause, Yabadabadoo
-or YabaSanshiro authors, elderica, the Mednafen or Ymir authors, or Anbernic. Please don't report
-Yabanjin problems to them.
+Yabanjin was built with AI assistance throughout: the code changes were written by AI coding agents
+(Anthropic's Claude Opus and Claude Fable, via Claude Code), working under its maintainer's
+direction, and tested on real hardware. It is an unofficial personal fork, not affiliated with or
+endorsed by the Yabause, Yabadabadoo or YabaSanshiro authors, elderica, the Mednafen or Ymir
+authors, or Anbernic. Please don't report Yabanjin problems to them.
 
 ## Plans
 
