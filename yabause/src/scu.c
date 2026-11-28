@@ -70,7 +70,7 @@ static struct
 static u32 scu_line_ticked;
 
 /* Set once ends can be ticked finer than a line: by ScuDecilineTick (the
-   ARM64 recompiler) or ScuExec every tenth of a line (the interpreter's
+   recompilers) or ScuExec every tenth of a line (the interpreter's
    deciline mode). Until then an end is sent at once, as before: due only at
    the line's end, a chain of short DMAs falls behind */
 static int scu_fine_ticks;
@@ -1601,11 +1601,11 @@ static void ScuDmaEndTick(u32 cycles)
          ScuDmaEndNow(level);
 }
 
-/* The recompiler's frame loop (linkage_arm64.s) runs ScuExec once a line but
-   the SH-2s in tenths of a line: it calls this after every tenth, so an end
-   due inside a line arrives in the next tenth, as a chain of short DMAs each
-   started from the last one's end needs (Marvel vs. Street Fighter's sprite
-   uploads). ScuExec then ticks only the rest of the line */
+/* The recompilers' frame loops (linkage_arm64.s, linkage_x64.s) run ScuExec
+   once a line but the SH-2s in tenths of a line: each calls this after every
+   tenth, so an end due inside a line arrives in the next tenth, as a chain of
+   short DMAs each started from the last one's end needs (Marvel vs. Street
+   Fighter's sprite uploads). ScuExec then ticks only the rest of the line */
 void ScuDecilineTick(u32 cycles)
 {
    scu_fine_ticks = 1;
