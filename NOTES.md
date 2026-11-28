@@ -20,6 +20,8 @@ second of sound. It runs in three places:
 
 ## Games that don't work or play wrong
 
+These were seen on builds before 0.5.3 and are still to check on it.
+
 - **Waku Waku 7, the shadows:**
   - ROUND 1 / FIGHT and the fighters' shadows flicker at the start of a fight.
   - The game draws the shadows on alternate frames: two lists, of 131 and 103 commands, with a
@@ -242,7 +244,8 @@ screen off.
     the rewritten blocks must switch between their forms as clean entries.
   - MAC.L and MAC.W are C calls (4.3 %).
   - The VDP1 timing model's walk is 8.5 %.
-- **Marvel Super Heroes vs. Street Fighter in play:** 59.9 fps from a mid-fight state.
+- **Marvel Super Heroes vs. Street Fighter in play:** 59.9 fps from a mid-fight state, measured
+  before 0.5.3's change for rewritten code pages.
   - The per-sample sound runs on the emulation thread, at 1.5 ms a frame.
   - The reason is the game's sound driver. It raises main CPU interrupts from the sound side
     (bit 5, the 68K's own request through MCIPD, every 20 frames or so). It also polls the slot

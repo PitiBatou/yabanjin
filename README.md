@@ -176,20 +176,11 @@ None of these is done.
 
 ## Known issues
 
-The findings behind each are in [NOTES.md](NOTES.md).
+These are confirmed on 0.5.3. [NOTES.md](NOTES.md) has the findings behind each, and the games
+seen playing wrong on earlier builds, still to check on this one.
 
-- Marvel Super Heroes vs. Street Fighter runs just under full speed in fights on the ARC-S
-  (59.9 fps).
 - Fast forward gains nothing on a woven interlaced screen (Virtua Fighter 2, Fighting Vipers).
   With the Bob deinterlacer, the hidden fields are skipped.
-- Waku Waku 7:
-  - Shadows flicker at the start of a fight.
-  - Voices sound brighter than on Mednafen.
-  - The select music plays on over the pick's voice.
-- Die Hard Trilogy's loading screen shows a garbled title. The game plays on.
-- Discworld's studio logos run shorter than on Mednafen, and their sounds are cut sooner.
-- Theme Park's intro movie is cut short.
-- X-Men vs. Street Fighter shows a narrow dark strip on Ryu's stage during a super.
 - ST-V:
   - High scores and settings reset at each start.
   - The 315-5881 and 315-5838 chips are not modelled (Final Fight Revenge, Astra SuperStars,
