@@ -334,62 +334,62 @@ svg .limit { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
       <span><i class="chip park">tried, not kept</i></span>
     </div>
     <div class="lanes">
-      <div class="lane head"><div>Subsystem</div><div>Yabause and its libretro port<small>2003–2025</small></div><div>Yabadabadoo and elderica<small>October – 5 November 2026</small></div><div>Yabanjin<small>to 0.5.3</small></div></div>
+      <div class="lane head"><div>Subsystem</div><div>Yabause and its libretro port<small>2003–2025</small></div><div>Yabadabadoo and elderica</div><div>Yabanjin<small>to 0.5.3</small></div></div>
 
       <div class="lane">
         <div class="sys">SH-2 CPUs<small>the two main processors</small></div>
         <div data-stage="Yabause"><span class="chip yab">interpreter</span><span class="chip yab">Ari64's recompiler, 32-bit ARM (2009–11)</span><span class="chip yab">SH-2 cache model (YabaSanshiro's work)</span></div>
         <div data-stage="Yabadabadoo, elderica"><span class="chip inh">ARM64 recompiler backend (elderica)</span><span class="chip inh">MAC.L fix from YabaSanshiro</span></div>
-        <div data-stage="Yabanjin"><span class="chip fix">TRAPA, SR writes, delay-slot branches, decoding bounds</span><span class="chip add">per-game cache effects: Astal, Dark Savior, Dragon Force II</span><span class="chip fix">20 faults found against Mednafen and Ymir, most in delay slots</span><span class="chip fix">SLEEP's flags; the divider's −2<sup>31</sup> / −1</span><span class="chip add">code writes handled per block: Marvel and X-Men vs. SF at full speed</span><span class="chip add">rewritten pages left unprotected for a second: Burning Rangers</span><span class="chip add">x86-64 backend, the ARM64 one with x86-64 instructions</span><span class="chip park">19 host registers: +0.07 %</span></div>
+        <div data-stage="Yabanjin"><span class="chip fix">TRAPA, status-register writes, branches in delay slots, and out-of-range opcodes fixed</span><span class="chip add">the CPU cache's effects, for the three games that rely on them: Astal, Dark Savior, Dragon Force II</span><span class="chip fix">20 instruction bugs found by comparing with Mednafen and Ymir, most in branch delay slots</span><span class="chip fix">SLEEP's flags; the hardware divider's result for −2<sup>31</sup> ÷ −1</span><span class="chip add">games that write over their own code: only the changed block is recompiled. Marvel and X-Men vs. SF at full speed</span><span class="chip add">a code page the game keeps rewriting goes unwatched for a second, and its blocks are checked on entry instead: Burning Rangers</span><span class="chip add">an x86-64 backend, ported from the ARM64 one</span><span class="chip park">more SH-2 state kept in host registers (19): 0.07 % faster, not kept</span></div>
       </div>
 
       <div class="lane">
         <div class="sys">68K<small>the sound CPU</small></div>
         <div data-stage="Yabause"><span class="chip yab">Musashi 3.4 (2002)</span></div>
-        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">sound CPU and SCSP on the second core</span><span class="chip inh">68K idle skipping</span></div>
-        <div data-stage="Yabanjin"><span class="chip fix">Musashi's BCD and division flags, its short branch</span><span class="chip fix">idle skipping exact against a run in full</span><span class="chip fix">queue waits yield after a spin</span><span class="chip park">split in test: 68K exact on the main thread, synthesis on the second core</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">the sound CPU and sound chip on a second CPU core</span><span class="chip inh">the sound CPU's idle loops skipped</span></div>
+        <div data-stage="Yabanjin"><span class="chip fix">bugs in Musashi (the 68000 emulator): BCD and division flags, short branches</span><span class="chip fix">idle skipping checked to give the same result as running every cycle</span><span class="chip fix">the thread waiting on the sound queue spins briefly, then gives up the core</span><span class="chip park">in test: the 68K run exactly on the main thread, with only sound synthesis on the second core</span></div>
       </div>
 
       <div class="lane">
         <div class="sys">SCU<small>DMA, timers, the DSP</small></div>
         <div data-stage="Yabause"><span class="chip yab">SCU, DMA</span><span class="chip yab">DSP interpreter</span></div>
         <div data-stage="Yabadabadoo, elderica"></div>
-        <div data-stage="Yabanjin"><span class="chip fix">DSP DMA steps, timer 1, DMA timing, DMA off the buses (Deep Fear)</span><span class="chip fix">DSP conditions, accumulator, MVI and counters as Mednafen has them</span><span class="chip fix">DMA exact to the byte, 27-bit addresses</span><span class="chip add">DSP recompiler for AArch64: Grandia's movies 6 ms a frame faster</span></div>
+        <div data-stage="Yabanjin"><span class="chip fix">the DSP's DMA address steps, timer 1, DMA timing, DMA to addresses on no bus (Deep Fear)</span><span class="chip fix">the DSP's condition flags, accumulator, MVI instruction and loop counters, as in Mednafen</span><span class="chip fix">DMA exact to the byte, 27-bit addresses</span><span class="chip add">the DSP's programs recompiled to ARM64: Grandia's movies 6 ms a frame faster</span></div>
       </div>
 
       <div class="lane">
         <div class="sys">SCSP<small>sound chip and its DSP</small></div>
-        <div data-stage="Yabause"><span class="chip gone">the old sound model</span><span class="chip yab">a per-sample model, off</span></div>
+        <div data-stage="Yabause"><span class="chip gone">the old sound model, removed</span><span class="chip yab">a second, per-sample model, unused</span></div>
         <div data-stage="Yabadabadoo, elderica"></div>
-        <div data-stage="Yabanjin"><span class="chip port">per-sample model from YabaSanshiro 1.20.55, the only one, levels and pans as Mednafen's</span><span class="chip port">effect DSP bit for bit as Mednafen's</span><span class="chip add">DSP recompiler for AArch64</span><span class="chip fix">loops, noise, FM and envelope edges as the chip</span><span class="chip add">interpolation between samples</span><span class="chip add">save states with the whole chip</span></div>
+        <div data-stage="Yabanjin"><span class="chip port">the per-sample model, now the only one, updated to d356's as in YabaSanshiro 1.20.55; volume and panning match Mednafen</span><span class="chip port">the effects DSP (reverb, echo) gives the same output as Mednafen's, bit for bit</span><span class="chip add">the effects DSP recompiled to ARM64</span><span class="chip fix">sample loops, noise, FM and envelope edge cases as the hardware does them</span><span class="chip add">interpolation between samples</span><span class="chip add">save states hold the sound chip's whole state</span></div>
       </div>
 
       <div class="lane">
         <div class="sys">CD block<small>drive and its controller</small></div>
-        <div data-stage="Yabause"><span class="chip yab">cs2.c, the command layer</span><span class="chip gone">SH-1 model and its 1 MB of buffers (2016)</span></div>
+        <div data-stage="Yabause"><span class="chip yab">cs2.c: the CD block's command interface</span><span class="chip gone">an emulation of the CD block's own SH-1 CPU and its 1 MB of buffers (2016), removed</span></div>
         <div data-stage="Yabadabadoo, elderica"></div>
-        <div data-stage="Yabanjin"><span class="chip port">the drive on Mednafen's model</span><span class="chip fix">reports, reset, region, seek and pause, software reset (Leynos 2)</span><span class="chip fix">the file system's scope as Mednafen answers it</span><span class="chip add">cs2.c split by concern</span></div>
+        <div data-stage="Yabanjin"><span class="chip port">the drive's mechanics (seek times, sector timing) rebuilt on Mednafen's model</span><span class="chip fix">status reports, reset, region check, seek and pause, software reset (Leynos 2)</span><span class="chip fix">the file commands cover the same range of files as Mednafen's</span><span class="chip add">cs2.c split into one file per job</span></div>
       </div>
 
       <div class="lane">
         <div class="sys">VDP1<small>sprites and polygons</small></div>
         <div data-stage="Yabause"><span class="chip yab">software rasteriser</span></div>
-        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">worker threads, split by rows</span><span class="chip inh">lazy drawing</span><span class="chip inh">timing model: RAM read at the chip's time</span></div>
-        <div data-stage="Yabanjin"><span class="chip add">every list timed, its end too: Oshaberi Parodius, Exhumed, Metal Slug, Rockman X3, Dark Savior; no per-game list</span><span class="chip fix">lines, texture steps, Gouraud shading and zoom points as the chip draws them</span><span class="chip fix">erase window, plot-trigger lists</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">worker threads, split by rows</span><span class="chip inh">drawing put off until the result is needed</span><span class="chip inh">a timing model: command RAM read when the chip would read it</span></div>
+        <div data-stage="Yabanjin"><span class="chip add">each command list's drawing time modelled, so games that wait for the end of drawing run right: Oshaberi Parodius, Exhumed, Metal Slug, Rockman X3, Dark Savior; no per-game list</span><span class="chip fix">lines, texture stepping, Gouraud shading and scaled sprites' anchor points as the chip draws them</span><span class="chip fix">the frame buffer's erase area; lists started by a plot trigger that never end</span></div>
       </div>
 
       <div class="lane">
         <div class="sys">VDP2 and Titan<small>backgrounds and compositing</small></div>
-        <div data-stage="Yabause"><span class="chip yab">layer drawing (vidsoft)</span><span class="chip yab">Titan compositor (2012)</span></div>
-        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">exact skip: an unchanged field isn't drawn again</span><span class="chip inh">layer-line reuse</span><span class="chip inh">render worker threads</span></div>
-        <div data-stage="Yabanjin"><span class="chip fix">per-line priorities and colour calculation, line scroll, colour-RAM coefficients</span><span class="chip fix">18 fixes against Mednafen and Ymir: rotation, scroll fractions, shadows, the colour offset</span><span class="chip add">pictures drawn in bands by three workers</span><span class="chip add">frames the frontend hides are not drawn</span><span class="chip park">compositing during the VBlank: a switch, off</span><span class="chip park">NEON compositing: dropped</span></div>
+        <div data-stage="Yabause"><span class="chip yab">layer drawing (vidsoft)</span><span class="chip yab">Titan, which merges the layers into the picture (2012)</span></div>
+        <div data-stage="Yabadabadoo, elderica"><span class="chip inh">an unchanged field isn't drawn again</span><span class="chip inh">a layer line that hasn't changed is reused</span><span class="chip inh">render worker threads</span></div>
+        <div data-stage="Yabanjin"><span class="chip fix">priorities and colour blending that change per line, line scroll, colour-RAM coefficients</span><span class="chip fix">18 bugs found by comparing with Mednafen and Ymir: rotation, sub-pixel scrolling, shadows, the colour offset</span><span class="chip add">pictures drawn in bands by three workers</span><span class="chip add">frames that fast forward skips are not drawn</span><span class="chip park">compositing during the vertical blank: tried, left as a switch, off</span><span class="chip park">SIMD (NEON) compositing: dropped</span></div>
       </div>
 
       <div class="lane">
         <div class="sys">Build and frontend<small>hosts, players, what ships</small></div>
         <div data-stage="Yabause"><span class="chip gone">Qt, GTK and Windows front ends</span><span class="chip gone">OpenGL renderers, other CPU cores</span><span class="chip yab">libretro port</span></div>
         <div data-stage="Yabadabadoo, elderica"><span class="chip inh">small-handheld tuning, version 0.4</span></div>
-        <div data-stage="Yabanjin"><span class="chip add">hard fork, libretro only, renamed</span><span class="chip add">Android and Linux x86-64 builds</span><span class="chip port">ST-V arcade games, after Mednafen's model</span><span class="chip add">the 6Player as Sega's, chosen from the disc's header</span><span class="chip add">PGO and LTO: 4–11 % in heavy games</span><span class="chip fix">saves written atomically, reset in place, threads ended at unload, fast math off</span></div>
+        <div data-stage="Yabanjin"><span class="chip add">hard fork, libretro only, renamed</span><span class="chip add">Android and Linux x86-64 builds</span><span class="chip port">ST-V arcade games, after Mednafen's model</span><span class="chip add">Sega's 6Player multitap, turned on by the game's disc header</span><span class="chip add">profile-guided and link-time optimisation: 4–11 % faster in heavy games</span><span class="chip fix">save files written atomically, reset without reloading, threads stopped when the core unloads, <code>-ffast-math</code> off</span></div>
       </div>
     </div>
   </section>
