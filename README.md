@@ -19,9 +19,10 @@ The line it comes from:
 As a hard fork, Yabanjin is a libretro core only. It does not follow its upstream. Code the libretro
 core doesn't build is removed: other front ends, renderers and CPU cores.
 
-The aim is the 2D library, and as much of the 3D one as the A55s allow, at full speed, without a GPU
-renderer. Games that stop, hang or play wrong on this base are fixed one at a time. Each fix takes
-Mednafen's behaviour as the reference and is checked on the device.
+The aim is to play as many games at full speed as the RG ARC-S's Cortex-A55s allow, without a GPU
+renderer. Yabadabadoo had already done most of the work, especially speed in 3D games, so our
+attention went to fixing 2D games. Each fix takes Mednafen's or Ymir's behaviour as the reference
+and is checked on the device. See the [design notes](https://pitibatou.github.io/yabanjin/).
 
 The other documents:
 
@@ -33,13 +34,13 @@ The other documents:
 
 ## The name
 
-Yabanjin (野蛮人) means barbarian. The name is for the barbaric way it was developed: entirely with AI
-assistance, written by Claude Opus 5.5, with code reviews by Claude Fable 5.2. There is a method and a
-structure behind it all, described in the [design notes](https://pitibatou.github.io/yabanjin/).
+Yabanjin (野蛮人) is Japanese for barbarian. It is for the barbaric way it was developed: entirely
+with AI assistance, written by Claude Opus 5.5, with code reviews by Claude Fable 5.2. There is a
+method and a structure behind it all, described in the [design notes](https://pitibatou.github.io/yabanjin/).
 Still, it is the work of someone who cannot read or write a line of code, let alone understand the
 inner workings of the Saturn. It was driven by one goal: Saturn games at full speed, with high
 compatibility, on the RG ARC-S. It should be considered highly experimental, and its testing lacks
-depth.
+any kind of depth: there have been no long play sessions.
 
 ## BIOS
 
@@ -81,12 +82,15 @@ own saves are the ones to rely on.
 
 ## Where it runs
 
-- **The Anbernic RG ARC-S**, where it is tuned and played.
-- **The TrimUI Brick**, briefly tested: it works decently there.
-- **It should also run on a Raspberry Pi 4**, maybe even a Pi 3, and on other handhelds with an
-  Allwinner H700. None of these has been tried.
-- **Android:** briefly tested on a Samsung Galaxy Tab A8. Its Unisoc T618 is the chip in many Anbernic
-  devices.
+The baseline is a Cortex-A53 or Cortex-A55 SoC, and anything above it:
+
+- **Rockchip RK3566:** the RG ARC-S, RG353V/VS, RGB30. Tested on the RG ARC-S only.
+- **Allwinner A133P:** the TrimUI Brick and TrimUI Smart Pro. Briefly tested on the Brick: it works
+  decently there.
+- **Allwinner H700:** the RG35XX H, RG35XX SP, RG34XX H and RG40XX V. None of these has been tried.
+- **Raspberry Pi 4,** maybe even a Pi 3.
+- **Unisoc T618, on Android:** tested on a Samsung Galaxy Tab A8. By extension, the Retroid Pocket 3+,
+  RG405M and RG405V, RG505 and RG Rotate should run it.
 
 ## License
 
