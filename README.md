@@ -133,13 +133,19 @@ Their notices are collected in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt
   - YabaSanshiro is a sibling fork, not this one's base. Its own recompiler
     (`sh2_dynarec_devmiyax`) is not used here.
 - **sh2d**, the SH-2 disassembler (`sh2d.c`), by Bart Trzynadlowski, public domain.
-- **Mednafen** by the Mednafen Team (GPL-2.0-or-later). The ST-V support is modelled on Mednafen
-  1.32.1's:
+- **Mednafen** by Ryphecha (GPL-2.0-or-later; its files' notices read "Mednafen Team"). It is the
+  first reference for how the hardware behaves. The ST-V support is modelled on Mednafen 1.32.1's:
   - `stv_db.h` is its game table (`ss/db.cpp`), with entries and order unchanged.
   - `stv.c` and `stv.h` follow its ST-V cartridge (`ss/cart/stv.cpp`), its I/O board
     (`ss/stvio.cpp`) and its AK93C45 EEPROM models.
   - Their headers carry the notice.
-- Hardware behaviour is checked against Mednafen and Ymir's notes and game database.
+- **Ymir** by StrikerX3 and its contributors: the second reference. Yabanjin's output, picture and
+  sound, is compared with Mednafen's and Ymir's. Ymir's notes on finicky games and Mednafen's game
+  database are where most of the test games come from.
+- **MiSTer's Saturn core** by Sergiy Dvodnenko (srg320). It rebuilds the Saturn's chips in FPGA logic,
+  so it shows the hardware's timing and what the manuals leave out. Where Mednafen and Ymir disagree,
+  it settles the question with the manuals. It gave the SH-2 divider's result for −2³¹ and the SCU
+  DSP's clocking and DMA timing.
 - The per-game cartridge list takes its product codes from both databases.
 - YabaSanshiro's comments pointed to the SSHON fix.
 
@@ -150,6 +156,8 @@ Their projects:
 - Yabadabadoo: https://github.com/ProRapSuperstarOriginalMaster/Yabadabadoo
 - elderica's branch: https://github.com/elderica/Yabadabadoo
 - Mednafen: https://mednafen.github.io/
+- Ymir: https://github.com/ymir-emu/Ymir
+- MiSTer's Saturn core: https://github.com/MiSTer-devel/Saturn_MiSTer
 
 ## About this project
 
