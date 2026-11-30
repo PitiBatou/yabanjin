@@ -311,6 +311,12 @@ screen off.
   - Moira (MIT, C++, vAmiga's core) is the alternative.
   - The 68K costs 0.2 ms a frame.
   - Bus-exact timing matters only with the 68K and the SCSP sharing sound RAM modelled.
+- **The bundled libraries:**
+  - libchdr reads CHDs compressed with zlib, LZMA or FLAC (`cdzl`, `cdlz`, `cdfl`). A CHD
+    compressed with Zstandard does not open.
+  - Its zlib is 1.2.11, its FLAC 1.3.3 and its LZMA SDK 19.00.
+  - libretro-common is the Yabause libretro port's copy. The core builds its file access, threads
+    and string helpers from it, and `libretro.h`.
 - **Fast forward:**
   - A woven interlaced screen is drawn in full on hidden frames. Virtua Fighter 2 and Fighting
     Vipers take 9.09 ms a frame either way. With Bob, its hidden fields are skipped.

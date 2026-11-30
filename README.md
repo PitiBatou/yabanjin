@@ -181,6 +181,7 @@ None of these is done.
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
 - Upstream Musashi's 68000 fixes.
+- Upstream libchdr, with its zlib, FLAC and LZMA, and Zstandard CHDs. Then libretro-common.
 - ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.
 - The fixes that apply to elderica's branch, offered there.
 
