@@ -106,9 +106,6 @@
 #include "scsp.h"
 #include "yui.h"   /* the sound output: YuiAudio* */
 #include "threads.h"
-#ifdef HAVE_MUSASHI
-#include "m68kmusashi.h"
-#endif
 #include "scspdsp.h"
 #if 0
 #include "windows/aviout.h"
@@ -200,7 +197,6 @@ static u32 cdda_out_left;                       // Bytes of CDDA left to output
 
 //////////////////////////////////////////////////////////////////////////////
 
-static int scsp_mute_flags = 0;
 
 ////////////////////////////////////////////////////////////////
 // Misc
@@ -231,11 +227,7 @@ static void M68KThreadStop (void);
    interpreter's loop does, at one queue entry a line instead of ten. They run
    one right after the other, so once one is an idle skip the rest are too
    (M68KMusashiIdleChain). */
-#ifdef HAVE_MUSASHI
 #define M68K_IDLE_CHAIN(on) M68KMusashiIdleChain(on)
-#else
-#define M68K_IDLE_CHAIN(on)
-#endif
 #define M68K_OWED_MAX 10
 u32 m68k_owed_decilines;
 u32 m68k_line_cycles[2] = { 716, 20 };
@@ -824,28 +816,6 @@ scsp_update_timer (u32 len)
 
 ////////////////////////////////////////////////////////////////
 // MIDI
-
-void
-scsp_midi_in_send (u8 data)
-{
-  if (scsp.midflag & SCSP_MIDI_IN_EMP)
-    {
-      scsp_sound_interrupt(0x8);
-      scsp_main_interrupt(0x8);
-    }
-
-  scsp.midflag &= ~SCSP_MIDI_IN_EMP;
-
-  if (scsp.midincnt > 3)
-    {
-      scsp.midflag |= SCSP_MIDI_IN_OVF;
-      return;
-    }
-
-  scsp.midinbuf[scsp.midincnt++] = data;
-
-  if (scsp.midincnt > 3) scsp.midflag |= SCSP_MIDI_IN_FUL;
-}
 
 void
 scsp_midi_out_send (u8 data)
@@ -2334,10 +2304,6 @@ static void new_scsp_run_samples(u32 n, u32 cdn, u32 start)
 //////////////////////////////////////////////////////////////////////////////
 
 // Waits for background execution to finish
-void
-M68KSync (void)
-{
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -2570,19 +2536,7 @@ M68KWriteNotify (u32 address, u32 size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void
-ScspMuteAudio (int flags)
-{
-  scsp_mute_flags |= flags;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void
-ScspUnMuteAudio (int flags)
-{
-  scsp_mute_flags &= ~flags;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -2606,11 +2560,9 @@ SoundSaveState (void ** stream)
   M68KJobWait();
   int offset;
 
-  offset = MemStateWriteHeader(stream, "SCSP", 5);
+  offset = MemStateWriteHeader(stream, "SCSP", 6);
 
-#ifdef HAVE_MUSASHI
   M68KMusashiIdleSync();
-#endif
 
   // The 68K: running, its registers, then the state outside them (both stack
   // pointers, stopped state, interrupt level)
@@ -2694,7 +2646,7 @@ SoundLoadState (const void * stream, int version, int size)
 {
   M68KJobWait();
 
-  if (version != 5)
+  if (version != 6)
     {
       // Not this layout: skipped (YabLoadStateStream refuses such states first)
       MemStateSetOffset(MemStateGetOffset() + size);

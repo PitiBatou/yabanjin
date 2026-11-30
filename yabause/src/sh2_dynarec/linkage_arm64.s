@@ -302,7 +302,6 @@ cc_interrupt_master:
 	lsl	w0, w0, #1 /* ScuExec takes SH2 cycles (it halves them itself) */
 	bl	ScuExec
 	ldaddr	x20, linecount_p
-	bl	M68KSync
 	ldaddr	x21, vblanklinecount_p
 	bl	Vdp2HBlankOUT
 	ldaddr	x22, maxlinecount_p
@@ -353,7 +352,6 @@ nextline:
 	cbnz	w1, newline
 nextframe:
 	str	w1, [x20] /* linecount=0 */
-	bl	M68KSync
 	ldr	w2, [x28, #DL_RCCOUNT]
 	add	x3, x28, #DL_RESTORE_CANDIDATE
 	ldaddr	x0, invalidate_count

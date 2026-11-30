@@ -342,14 +342,6 @@ void int_set_madrs(u32 input, u32 addr)
    scsp_dsp.madrs[addr] = input;
 }
 
-int ScspDspAssembleGetValue(char* instruction)
-{
-   char temp[512] = { 0 };
-   int value = 0;
-   sscanf(instruction, "%s %d", temp, &value);
-   return value;
-}
-
 void int_set_rbl_rbp(u32 rbl, u32 rbp)
 {
    scsp_dsp.rbl = rbl;

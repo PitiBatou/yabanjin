@@ -39,9 +39,6 @@
 #include "smpc.h"
 
 #include "m68kmusashi.h"
-#ifdef HAVE_MUSASHI
-#include "m68kmusashi.h"
-#endif
 #include "vidsoft.h"
 #include "libretro_core_options.h"
 #include "devsession.h"
@@ -812,9 +809,7 @@ size_t retro_serialize_size(void)
    /* States have no thumbnail (YabStateThumbnail), so this is the same before
     * the first retro_run() as in game: NextUI's minarch loads an auto-resume
     * state right after loading the game into a buffer of this size */
-   ScspMuteAudio(SCSP_MUTE_SYSTEM);
    YabSaveStateBuffer(NULL, &size);
-   ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
 
    return size;
 }
@@ -827,9 +822,7 @@ bool retro_serialize(void *data, size_t size)
    if (no_bios_screen)
       return false;
 
-   ScspMuteAudio(SCSP_MUTE_SYSTEM);
    int error = YabSaveStateBuffer (&buffer, &out_size);
-   ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
 
    if (error || out_size > size)
    {
@@ -860,9 +853,7 @@ bool retro_unserialize(const void *data, size_t size)
       if (total < size)
          size = total;
    }
-   ScspMuteAudio(SCSP_MUTE_SYSTEM);
    int error = YabLoadStateBuffer(data, size);
-   ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
 #ifdef YABANJIN_DEV
    if (!error)
       devsession_unserialize(data, size);
@@ -1120,12 +1111,10 @@ static void check_variables(void)
                              strcmp(var.value, "every_frame") == 0;
    Vdp2SetVdp1DrawEveryFrame(vdp1_every_frame_option);
 
-#ifdef HAVE_MUSASHI
    var.key = "yabanjin_m68k_idle_skip";
    var.value = NULL;
    m68k_idle_skip = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                       strcmp(var.value, "disabled") == 0);
-#endif
 
    var.key = "yabanjin_sound_thread";
    var.value = NULL;

@@ -405,7 +405,6 @@ void YabauseReset(void) {
 
 int YabauseExec(void) {
 
-	ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
 	YabauseEmulate();
 	return 0;
 }
@@ -516,7 +515,6 @@ int YabauseEmulate(void) {
 
       }  // if (yabsys.DecilineMode)
 
-      M68KSync();  // Wait for the previous iteration to finish
 
       if (!yabsys.DecilineMode || yabsys.DecilineCount == 10)
       {
@@ -558,7 +556,6 @@ int YabauseEmulate(void) {
 
    }
 
-   M68KSync();
    ScspFrameEnd();
 
    return 0;

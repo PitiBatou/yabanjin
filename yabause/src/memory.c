@@ -1421,12 +1421,10 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
       about to be replaced */
    Vdp2PictureBeforeLoad();
 
-   ScspMuteAudio(SCSP_MUTE_SYSTEM);
    
    if (MemStateCheckRetrieveHeader(stream, "CART", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    CartLoadState(stream, version, chunksize);
@@ -1434,7 +1432,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "CS2 ", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    Cs2LoadState(stream, version, chunksize);
@@ -1442,7 +1439,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "MSH2", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    SH2LoadState(MSH2, stream, version, chunksize);
@@ -1450,7 +1446,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "SSH2", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    SH2LoadState(SSH2, stream, version, chunksize);
@@ -1458,7 +1453,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "SCSP", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    SoundLoadState(stream, version, chunksize);
@@ -1466,7 +1460,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "SCU ", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    ScuLoadState(stream, version, chunksize);
@@ -1474,7 +1467,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "SMPC", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    SmpcLoadState(stream, version, chunksize);
@@ -1482,7 +1474,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "VDP1", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    Vdp1LoadState(stream, version, chunksize);
@@ -1490,7 +1481,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "VDP2", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    Vdp2LoadState(stream, version, chunksize);
@@ -1498,7 +1488,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (MemStateCheckRetrieveHeader(stream, "OTHR", &version, &chunksize) != 0)
    {
       // Revert back to old state here
-      ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
       return -3;
    }
    // Other data
@@ -1558,7 +1547,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    Vdp1TimeLoadState(stream, (int)size_stream);
    }
 
-   ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
 
    return 0;
 }

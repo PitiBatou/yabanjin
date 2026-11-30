@@ -342,7 +342,6 @@ cc_interrupt_master:
 	/*movw	r4, #:lower16:linecount_p*/
 	/*movt	r4, #:upper16:linecount_p*/
 	ldr	r4, .lcpptr
-	bl	M68KSync
 	/*movw	r5, #:lower16:vblanklinecount_p*/
 	/*movt	r5, #:upper16:vblanklinecount_p*/
 	ldr	r5, .vlcpptr
@@ -403,7 +402,6 @@ nextline:
 	bne	newline
 nextframe:
 	str	r1, [r4] /* linecount=0 */
-	bl	M68KSync
 	ldr	r2, [fp, #rccount-dynarec_local]
 	/*movw	r0, #:lower16:invalidate_count /* FIX: Put into dynarec_local? */
 	add	r3, fp, #restore_candidate-dynarec_local

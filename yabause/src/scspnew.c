@@ -68,87 +68,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "yabause.h"
 #include "scsp.h"
 #include "threads.h"
-#ifdef HAVE_MUSASHI
 #include "m68kmusashi.h"
-#endif
 #include "scspdsp.h"
 #include "scspnew.h"
 
-//0x30 to 0x3f only
-const u8 attack_rate_table[][4] =
-{
-   { 4,4,4,4 },//0x30
-   { 3,4,4,4 },
-   { 3,4,3,4 },
-   { 3,3,3,4 },
-
-   { 3,3,3,3 },
-   { 2,3,3,3 },
-   { 2,3,2,3 },
-   { 2,2,2,3 },
-
-   { 2,2,2,2 },
-   { 1,2,2,2 },
-   { 1,2,1,2 },
-   { 1,1,1,2 },
-
-   { 1,1,1,1 },//0x3c
-   { 1,1,1,1 },//0x3d
-   { 1,1,1,1 },//0x3e
-   { 1,1,1,1 },//0x3f
-};
-
-const u8 decay_rate_table[][4] =
-{
-   { 1,1,1,1 },//0x30
-   { 2,1,1,1 },
-   { 2,1,2,1 },
-   { 2,2,2,1 },
-
-   { 2,2,2,2 },
-   { 4,2,2,2 },
-   { 4,2,4,2 },
-   { 4,4,4,2 },
-
-   { 4,4,4,4 },
-   { 8,4,4,4 },
-   { 8,4,8,4 },
-   { 8,8,8,4 },
-
-   { 8,8,8,8 },//0x3c
-   { 8,8,8,8 },//0x3d
-   { 8,8,8,8 },//0x3e
-   { 8,8,8,8 },//0x3f
-};
-
-#define EFFECTIVE_RATE_END 0xffff
-
-//effective rate step table
-//settings 0x2 to 0x5, then repeats with bigger shifts
-//EFFECTIVE_RATE_END represents going back to the beginning of a row since
-//the number of steps is not the same for each setting
-#define MAKE_TABLE(SHIFT) \
-   { 8192 >> SHIFT, 4096 >> SHIFT, 4096 >> SHIFT, EFFECTIVE_RATE_END,EFFECTIVE_RATE_END,EFFECTIVE_RATE_END,EFFECTIVE_RATE_END, EFFECTIVE_RATE_END }, \
-   { 8192 >> SHIFT, 4096 >> SHIFT, 4096 >> SHIFT, 4096 >> SHIFT, 4096 >> SHIFT, 4096 >> SHIFT, 4096 >> SHIFT, EFFECTIVE_RATE_END }, \
-   { 4096 >> SHIFT, EFFECTIVE_RATE_END,EFFECTIVE_RATE_END,EFFECTIVE_RATE_END,EFFECTIVE_RATE_END, EFFECTIVE_RATE_END,EFFECTIVE_RATE_END , EFFECTIVE_RATE_END }, \
-   { 4096 >> SHIFT, 4096 >> SHIFT, 4096 >> SHIFT, 2048 >> SHIFT, 2048 >> SHIFT, EFFECTIVE_RATE_END, EFFECTIVE_RATE_END, EFFECTIVE_RATE_END },
-
-const u16 envelope_table[][8] =
-{
-   MAKE_TABLE(0)
-   MAKE_TABLE(1)
-   MAKE_TABLE(2)
-   MAKE_TABLE(3)
-   MAKE_TABLE(4)
-   MAKE_TABLE(5)
-   MAKE_TABLE(6)
-   MAKE_TABLE(7)
-   MAKE_TABLE(8) 
-   MAKE_TABLE(9)
-   MAKE_TABLE(10)
-   MAKE_TABLE(11)
-   MAKE_TABLE(12)
-};
 
 //unknown stored bits are unknown1-5
 
@@ -192,42 +115,6 @@ static INLINE u32 new_scsp_noise(u32 n)
    return ((b[0] | (b[1] << 8) | ((u32)b[2] << 16) | ((u32)b[3] << 24)) >> (n & 7)) & 0x1FFFF;
 }
 
-//samples per step through a 256 entry lfo table
-const int lfo_step_table[0x20] = {
-   0x3fc,//0
-   0x37c,//1
-   0x2fc,//2
-   0x27c,//3
-   0x1fc,//4
-   0x1bc,//5
-   0x17c,//6
-   0x13c,//7
-   0x0fc,//8
-   0x0bc,//9 
-   0x0dc,//0xa 
-   0x08c,//0xb
-   0x07c,//0xc
-   0x06c,//0xd
-   0x05c,//0xe
-   0x04c,//0xf
-
-   0x03c,//0x10
-   0x034,//0x11
-   0x02c,//0x12
-   0x024,//0x13
-   0x01c,//0x14
-   0x018,//0x15
-   0x014,//0x16
-   0x010,//0x17
-   0x00c,//0x18
-   0x00a,//0x19
-   0x008,//0x1a
-   0x006,//0x1b
-   0x004,//0x1c
-   0x003,//0x1d
-   0x002,//0x1e
-   0x001,//0x1f
-};
 
 struct PlfoTables plfo;
 
@@ -760,66 +647,8 @@ static void op7(struct Slot * slot, struct Scsp*s)
 {
    s->global_counter++;
 
-   // Record sample for debug waveform display (Issue #73)
-   // Only record when debug mode is active to avoid performance overhead
-
-   slot->state.sample_counter++;
 }
 
-struct DebugInstrument
-{
-   u32 sa;
-   int is_muted;
-};
-
-#define NUM_DEBUG_INSTRUMENTS 24
-
-struct DebugInstrument debug_instruments[NUM_DEBUG_INSTRUMENTS] = { 0 };
-int debug_instrument_pos = 0;
-
-void scsp_debug_search_instruments(const u32 sa, int* found, int * offset)
-{
-   int i = 0;
-   *found = 0;
-   for (i = 0; i < NUM_DEBUG_INSTRUMENTS; i++)
-   {
-      if (debug_instruments[i].sa == sa)
-      {
-         *found = 1;
-         break;
-      }
-   }
-
-   *offset = i;
-}
-
-void scsp_debug_add_instrument(u32 sa)
-{
-   int i = 0, found = 0, offset = 0;
-
-   if (debug_instrument_pos >= NUM_DEBUG_INSTRUMENTS)
-      return;
-
-   scsp_debug_search_instruments(sa, &found, &offset);
-
-   //new instrument discovered
-   if (!found)
-      debug_instruments[debug_instrument_pos++].sa = sa;
-}
-
-int scsp_debug_instrument_check_is_muted(u32 sa)
-{
-   int found = 0, offset = 0;
-   scsp_debug_search_instruments(sa, &found, &offset);
-
-   if (offset >= NUM_DEBUG_INSTRUMENTS)
-      return 0;
-
-   if (found && debug_instruments[offset].is_muted)
-      return 1;
-
-   return 0;
-}
 
 // Extended debug API (Issue #73)
 
@@ -830,10 +659,8 @@ void keyon(struct Slot * slot)
    if (slot->state.envelope == RELEASE )
    {
      slot->state.envelope = ATTACK;
-      slot->state.sample_counter = 0;
       slot->state.step_count = 0;
       slot->state.sample_offset = 0;
-      slot->state.envelope_steps_taken = 0;
       slot->state.lfo_pos = 0;
       slot->state.lfo_time_counter = 1; // non-zero so the first decrement triggers a reload
       slot->state.in_loop = 0;
@@ -904,8 +731,6 @@ void keyon(struct Slot * slot)
         slot->regs.efpan);
 #endif
 
-      if (new_scsp.debug_mode)
-         scsp_debug_add_instrument(slot->regs.sa);
    }
    //otherwise ignore
 }
@@ -1391,9 +1216,7 @@ u16 scsp_slot_read_word(struct Scsp *s, u32 addr)
 void new_scsp_reset(struct Scsp* s)
 {
    int slot_num;
-   int backDebug = s->debug_mode;
    memset(s, 0, sizeof(struct Scsp));
-   s->debug_mode = backDebug;
    new_scsp_noise_init();
    new_scsp_noise_base = 0;
 
@@ -1461,9 +1284,6 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
          s->slots[s4].state.output = 0;
       op6(&s->slots[(step_num - 5) & 0x1f], s);  /* level 2, sound stack write */
       op7(last, s);
-
-      if (s->debug_mode && scsp_debug_instrument_check_is_muted(last->regs.sa))
-         continue;
 
       if (last->state.output == 0)
          continue;

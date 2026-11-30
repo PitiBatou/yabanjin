@@ -94,8 +94,6 @@ struct SlotState
    s16 output;
    u16 attenuation;
    int step_count;
-   u32 sample_counter;
-   u32 envelope_steps_taken;
    s32 waveform_phase_value;
    s32 sample_offset;
    u32 read_addr;        /* the waveform address of the last sample read (16 bits; the monitor's CA) */
@@ -147,10 +145,6 @@ struct Scsp
    u16 sound_stack[64];
    struct Slot slots[32];
 
-   int debug_mode;
-
-   /* (unused: kept for the saved state's layout) */
-   s16 sound_stack_delayer[4];
    /* The slots run since the start, 32 a sample: the stack's place for op2 and op6 */
    u32 global_counter;
    u32 frame;

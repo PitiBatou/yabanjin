@@ -27,7 +27,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include <string.h>
 #include "m68kmusashi.h"
 #include "musashi/m68k.h"
-#include "m68kmusashi.h"
 #include "scsp.h"
 #include "musashi/m68kcpu.h"   /* defines uint: after the system headers */
 

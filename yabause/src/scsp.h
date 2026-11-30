@@ -28,16 +28,6 @@
 #include "memory.h"
 
 
-#define SCSP_MUTE_SYSTEM    1
-#define SCSP_MUTE_USER      2
-
-typedef struct
-{
-   u32 D[8];
-   u32 A[8];
-   u32 SR;
-   u32 PC;
-} m68kregs_struct;
 
 typedef struct
 {
@@ -76,8 +66,6 @@ void ScspConvert32uto16s(s32 *srcL, s32 *srcR, s16 *dst, u32 len);
 void ScspReceiveCDDA(const u8 *sector);
 int SoundSaveState(void ** stream);
 int SoundLoadState(const void * stream, int version, int size);
-void ScspMuteAudio(int flags);
-void ScspUnMuteAudio(int flags);
 /* the slot the monitor (CA/SGC/EG at 0x408) shows: MSLC */
 u32 ScspMonitorSlot(void);
 
@@ -99,7 +87,6 @@ void scsp_init(u8 *scsp_ram, void (*sint_hand)(u32), void (*mint_hand)(void));
 void scsp_shutdown(void);
 void scsp_reset(void);
 
-void scsp_midi_in_send(u8 data);
 void scsp_midi_out_send(u8 data);
 u8 scsp_midi_in_read(void);
 u8 scsp_midi_out_read(void);
@@ -112,7 +99,6 @@ u32 FASTCALL c68k_word_read(const u32 adr);
 void FASTCALL c68k_byte_write(const u32 adr, u32 data);
 void FASTCALL c68k_word_write(const u32 adr, u32 data);
 
-void M68KSync(void);
 void ScspFrameEnd(void);
 void M68KSetThreaded(int on);
 void M68KWriteNotify(u32 address, u32 size);

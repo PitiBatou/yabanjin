@@ -187,7 +187,6 @@ cc_interrupt_master:
 	add	$-12, %esp
 	push	%ebx
 	call	ScuExec
-	call	M68KSync
 	call	Vdp2HBlankOUT
 	call	ScspExec
 	mov	linecount_p, %ebx
@@ -257,7 +256,6 @@ nextframe:
 	call	Vdp2VBlankOUT
 	andl	$0, (%ebx) /* linecount = 0 */
 	call	finishline
-	call	M68KSync
 	mov	rccount, %esi
 	inc	%esi
 	andl	$0, invalidate_count

@@ -304,7 +304,6 @@ cc_interrupt_master:
 	mov	dynarec_local+DL_SCUCYCLES(%rip), %edi
 	add	%edi, %edi /* ScuExec takes SH2 cycles (it halves them itself) */
 	call	ScuExec@PLT
-	call	M68KSync@PLT
 	call	Vdp2HBlankOUT@PLT
 	call	ScspExec@PLT
 	mov	linecount_p(%rip), %r12 /* pointer to linecount */
@@ -349,7 +348,6 @@ nextline:
 	jne	newline
 nextframe:
 	movl	$0, (%r12) /* linecount=0 */
-	call	M68KSync@PLT
 	mov	dynarec_local+DL_RCCOUNT(%rip), %eax
 	lea	dynarec_local+DL_RESTORE_CANDIDATE(%rip), %rcx
 	inc	%eax
