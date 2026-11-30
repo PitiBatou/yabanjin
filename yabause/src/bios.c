@@ -990,7 +990,7 @@ static void FASTCALL BiosBUPRead(SH2_struct * sh)
 
    SH2GetRegisters(sh, &sh->regs);
 
-   LOG("BiosBUPRead\n", sh->regs.PR);
+   LOG("BiosBUPRead\n");
 
    ret = GetDeviceStats(sh->regs.R[4], &size, &addr, &blocksize);
 

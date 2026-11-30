@@ -660,6 +660,14 @@ void YuiErrorMsg(const char *string)
    crash_log_note(string);
 }
 
+void YuiLogDebug(const char *line)
+{
+   if (log_cb)
+      log_cb(RETRO_LOG_DEBUG, "%s", line);
+   else
+      fputs(line, stderr);
+}
+
 #ifdef YAB_PROFILE
 void YuiSwapBuffersBody(void);
 void YuiSwapBuffers(void) { YAB_PROF_BEGIN(PROF_OUTPUT); YuiSwapBuffersBody(); YAB_PROF_END(PROF_OUTPUT); }

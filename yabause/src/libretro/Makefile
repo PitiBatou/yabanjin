@@ -219,6 +219,15 @@ else
 	CXXFLAGS += -O3 -DNDEBUG
 endif
 
+# A chip's own log lines (debug.h), to the frontend's log at its debug level:
+# DEBUG_LOG="cd scsp vdp1 vdp2 smpc", or any of them. Meant with DEBUG=1.
+DEBUG_LOG_FLAGS_cd   = -DCDDEBUG
+DEBUG_LOG_FLAGS_scsp = -DSCSP_DEBUG
+DEBUG_LOG_FLAGS_vdp1 = -DVDP1_DEBUG
+DEBUG_LOG_FLAGS_vdp2 = -DVDP2_DEBUG
+DEBUG_LOG_FLAGS_smpc = -DSMPC_DEBUG
+CFLAGS += $(foreach c,$(DEBUG_LOG),$(DEBUG_LOG_FLAGS_$(c)))
+
 # Link-time and profile-guided optimisation (GCC; off by default).
 # LTO=1: whole-core optimisation at link time (LTO_JOBS parallel partitions).
 # PGO=gen: an instrumented core that writes its profile (.gcda files) under PGO_DIR when the

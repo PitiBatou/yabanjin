@@ -18,159 +18,61 @@
     Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 */
 
-/*! \file debug.c
-    \brief Debug logging functions.
-*/
+/* One log line: formatted in the caller's thread (the render and sound threads
+   log too) and handed to the port. A line the same as the last one of its
+   thread is counted, not sent: some lines sit on paths that run thousands of
+   times a frame. The count goes out before the next different line. */
 
 #include "debug.h"
+#include "yui.h"
 
 #include <stdarg.h>
-#include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
-//////////////////////////////////////////////////////////////////////////////
+#if defined(_MSC_VER)
+#define DEBUG_TLS __declspec(thread)
+#else
+#define DEBUG_TLS __thread
+#endif
 
-Debug * DebugInit(const char * n, DebugOutType t, char * s) {
-	Debug * d;
+static DEBUG_TLS char last_line[640];
+static DEBUG_TLS unsigned long last_repeats;
 
-        if ((d = (Debug *) malloc(sizeof(Debug))) == NULL)
-           return NULL;
+void DebugPrintf(const char *chip, const char *file, u32 line, const char *format, ...)
+{
+   char text[512];
+   char out[640];
+   const char *base = strrchr(file, '/');
+   size_t n;
+   va_list l;
 
-	d->output_type = t;
+   if (!base)
+      base = strrchr(file, '\\');
+   base = base ? base + 1 : file;
 
-        if ((d->name = strdup(n)) == NULL)
-        {
-           free(d);
-           return NULL;
-        }
+   va_start(l, format);
+   vsnprintf(text, sizeof(text), format, l);
+   va_end(l);
+   n = strlen(text);
+   while (n && (text[n - 1] == '\n' || text[n - 1] == '\r'))
+      text[--n] = '\0';
 
-	switch(t) {
-	case DEBUG_STREAM:
-                d->output.stream = fopen(s, "w");
-		break;
-	case DEBUG_STRING:
-		d->output.string = s;
-		break;
-	case DEBUG_STDOUT:
-		d->output.stream = stdout;
-		break;
-	case DEBUG_STDERR:
-		d->output.stream = stderr;
-		break;
-        case DEBUG_CALLBACK:
-                d->output.callback = (void  (*) (char*))s;
-	        break;
-	}
+   snprintf(out, sizeof(out), "%s%s%s:%lu: %s\n", chip, *chip ? " " : "", base,
+            (unsigned long)line, text);
 
-	return d;
+   if (!strcmp(out, last_line))
+   {
+      last_repeats++;
+      return;
+   }
+   if (last_repeats)
+   {
+      char note[64];
+      snprintf(note, sizeof(note), "(the line above repeated %lu more times)\n", last_repeats);
+      YuiLogDebug(note);
+      last_repeats = 0;
+   }
+   snprintf(last_line, sizeof(last_line), "%s", out);
+   YuiLogDebug(out);
 }
-
-//////////////////////////////////////////////////////////////////////////////
-
-void DebugDeInit(Debug * d) {
-        if (d == NULL)
-           return;
-
-	switch(d->output_type) {
-	case DEBUG_STREAM:
-                if (d->output.stream)
-                   fclose(d->output.stream);
-		break;
-	case DEBUG_STRING:
-	case DEBUG_STDOUT:
-	case DEBUG_STDERR:
-	case DEBUG_CALLBACK:
-		break;
-	}
-        if (d->name)
-           free(d->name);
-	free(d);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void DebugChangeOutput(Debug * d, DebugOutType t, char * s) {
-	if (t != d->output_type) {
-		if (d->output_type == DEBUG_STREAM)
-                {
-                   if (d->output.stream)
-			fclose(d->output.stream);
-                }
-		d->output_type = t;
-	}
-	switch(t) {
-	case DEBUG_STREAM:
-		d->output.stream = fopen(s, "w");
-		break;
-	case DEBUG_STRING:
-		d->output.string = s;
-		break;
-	case DEBUG_CALLBACK:
-                  d->output.callback = (void  (*) (char*))s;
-		  break;
-	case DEBUG_STDOUT:
-		d->output.stream = stdout;
-		break;
-	case DEBUG_STDERR:
-		d->output.stream = stderr;
-		break;
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void DebugPrintf(Debug * d, const char * file, u32 line, const char * format, ...) {
-  va_list l;
-  static char strtmp[512];
-  static int strhash;
-  
-  if (d == NULL)
-    return;
-  
-  va_start(l, format);
-  
-  switch(d->output_type) {
-  case DEBUG_STDOUT:
-  case DEBUG_STDERR:
-  case DEBUG_STREAM:
-    if (d->output.stream == NULL)
-      break;
-    fprintf(d->output.stream, "%s (%s:%ld): ", d->name, file, (long)line);
-    vfprintf(d->output.stream, format, l);
-    break;
-  case DEBUG_STRING:
-    {
-      int i;
-      if (d->output.string == NULL)
-	break;
-      
-      i = sprintf(d->output.string, "%s (%s:%ld): ", d->name, file, (long)line);
-      vsprintf(d->output.string + i, format, l);
-    }
-    break;
-  case DEBUG_CALLBACK:
-    {
-      int i;
-      int strnewhash = 0;
-      i = sprintf(strtmp, "%s (%s:%ld): ", d->name, file, (long)line);
-      i += vsprintf(strtmp + i, format, l);
-      for ( ; i>0 ; i-- ) strnewhash += (int)(strtmp[i]);
-      if ( strnewhash != strhash ) d->output.callback( strtmp );
-      strhash = strnewhash;
-    }
-    break;
-  }
-  
-  va_end(l);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-Debug * MainLog;
-
-//////////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////////
-

@@ -32,6 +32,10 @@
 /* If Yabause encounters any fatal errors, it sends the error text to this function */
 void YuiErrorMsg(const char *string);
 
+/* A debug build's log line (debug.c), ending in a newline: to the frontend's
+   log at its debug level, or to stderr when it gives none */
+void YuiLogDebug(const char *line);
+
 /* Tells the yui to exchange front and back video buffers. This may end
    up being moved to the Video Core. */
 void YuiSwapBuffers(void);

@@ -18,79 +18,59 @@
     Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 */
 
+/* Yabause's log lines, in a debug build only. Each reaches the frontend's log
+   at its debug level, through the port (YuiLogDebug), as
+   "CHIP file.c:line: text". LOG is on with DEBUG (make DEBUG=1). A chip's own
+   lines also need that chip's switch (make DEBUG_LOG="cd scsp vdp1 vdp2 smpc").
+   A release build has none of them. */
+
 #ifndef DEBUG_H
 #define DEBUG_H
 
 #include "core.h"
-#include <stdio.h>
 
-typedef enum { DEBUG_STRING, DEBUG_STREAM , DEBUG_STDOUT, DEBUG_STDERR, DEBUG_CALLBACK } DebugOutType;
+#if defined(__GNUC__)
+#define DEBUG_PRINTF_FORMAT __attribute__((format(printf, 4, 5)))
+#else
+#define DEBUG_PRINTF_FORMAT
+#endif
 
-typedef struct {
-	DebugOutType output_type;
-	union {
-		FILE * stream;
-		char * string;
-	        void  (*callback) (char*);
-	} output;
-	char * name;
-} Debug;
-
-Debug * DebugInit(const char *, DebugOutType, char *);
-void DebugDeInit(Debug *);
-
-void DebugChangeOutput(Debug *, DebugOutType, char *);
-
-void DebugPrintf(Debug *, const char *, u32, const char *, ...);
-
-extern Debug * MainLog;
+void DebugPrintf(const char *chip, const char *file, u32 line, const char *format, ...) DEBUG_PRINTF_FORMAT;
 
 #ifdef DEBUG
-#define LOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
+#define LOG(...) DebugPrintf("", __FILE__, __LINE__, __VA_ARGS__)
 #else
 #define LOG(...)
 #endif
 
 #ifdef CDDEBUG
-#define CDLOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
+#define CDLOG(...) DebugPrintf("CD", __FILE__, __LINE__, __VA_ARGS__)
 #else
 #define CDLOG(...)
 #endif
 
 #ifdef SCSP_DEBUG
-#define SCSPLOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
+#define SCSPLOG(...) DebugPrintf("SCSP", __FILE__, __LINE__, __VA_ARGS__)
 #else
 #define SCSPLOG(...)
 #endif
 
-#ifdef SCSPDSP_DEBUG
-#define SCSPDSPLOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
-#else
-#define SCSPDSPLOG(...)
-#endif
-
 #ifdef VDP1_DEBUG
-#define VDP1LOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
+#define VDP1LOG(...) DebugPrintf("VDP1", __FILE__, __LINE__, __VA_ARGS__)
 #else
 #define VDP1LOG(...)
 #endif
 
 #ifdef VDP2_DEBUG
-#define VDP2LOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
+#define VDP2LOG(...) DebugPrintf("VDP2", __FILE__, __LINE__, __VA_ARGS__)
 #else
 #define VDP2LOG(...)
 #endif
 
 #ifdef SMPC_DEBUG
-#define SMPCLOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
+#define SMPCLOG(...) DebugPrintf("SMPC", __FILE__, __LINE__, __VA_ARGS__)
 #else
 #define SMPCLOG(...)
-#endif
-
-#ifdef YGL_DEBUG
-#define YGLLOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
-#else
-#define YGLLOG(...)
 #endif
 
 #endif

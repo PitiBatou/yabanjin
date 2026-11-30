@@ -351,7 +351,7 @@ scsp_dma (void)
   u32 reg = scsp.drga & 0xFFE;
   const int to_ram = scsp.dmfl & 0x20, gate = scsp.dmfl & 0x40;
 
-  SCSPLOG ("scsp dma: ram %05lx %s reg %03lx, %lu words%s\n", mem, to_ram ? "<-" : "->",
+  SCSPLOG ("scsp dma: ram %05x %s reg %03x, %u words%s\n", mem, to_ram ? "<-" : "->",
            reg, len, gate ? " (zeros)" : "");
   while (len--)
     {
@@ -1042,7 +1042,7 @@ scsp_w_b (u32 a, u8 d)
       return;
     }
 
-  SCSPLOG("WARNING: scsp w_b to %08lx w/ %02x\n", a, d);
+  SCSPLOG("WARNING: scsp w_b to %08x w/ %02x\n", a, d);
 }
 
 ////////////////////////////////////////////////////////////////
@@ -1122,7 +1122,7 @@ scsp_w_w (u32 a, u16 d)
       return;
     }
 
-  SCSPLOG ("WARNING: scsp w_w to %08lx w/ %04x\n", a, d);
+  SCSPLOG ("WARNING: scsp w_w to %08x w/ %04x\n", a, d);
 }
 
 ////////////////////////////////////////////////////////////////
@@ -1166,7 +1166,7 @@ scsp_w_d (u32 a, u32 d)
       return;
     }
 
-  SCSPLOG ("WARNING: scsp w_d to %08lx w/ %08lx\n", a, d);
+  SCSPLOG ("WARNING: scsp w_d to %08x w/ %08x\n", a, d);
 }
 
 ////////////////////////////////////////////////////////////////
@@ -1195,7 +1195,7 @@ scsp_r_b (u32 a)
       return (a & 1) ? (w & 0xFF) : (w >> 8);
     }
 
-  SCSPLOG("WARNING: scsp r_b to %08lx\n", a);
+  SCSPLOG("WARNING: scsp r_b to %08x\n", a);
 
   return 0;
 }
@@ -1268,7 +1268,7 @@ scsp_r_w (u32 a)
 
     }
 
-  SCSPLOG ("WARNING: scsp r_w to %08lx\n", a);
+  SCSPLOG ("WARNING: scsp r_w to %08x\n", a);
 
   return 0;
 }
@@ -1303,7 +1303,7 @@ scsp_r_d (u32 a)
       return ((u32)scsp_r_w (a) << 16) | scsp_r_w (a + 2);
     }
 
-  SCSPLOG("WARNING: scsp r_d to %08lx\n", a);
+  SCSPLOG("WARNING: scsp r_d to %08x\n", a);
 
   return 0;
 }

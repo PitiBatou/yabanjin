@@ -291,7 +291,11 @@ Each commit says what it changes, why, and what was checked.
 - The crash log and stall handlers are only in `DEV=1` builds.
 - Yabause's desktop leftovers are gone: the movie recorder and frame advance, the game info reader,
   the COFF and ELF loader, the SH-2 tracer, the first profiler, and the functions no build calls.
-  `debug.c` stays for `make DEBUG=1`, and Musashi is kept whole.
+  Musashi is kept whole.
+- `make DEBUG=1` builds with `-O0 -g` and Yabause's log lines (`LOG`). Each line goes to the
+  frontend's log at its debug level, as `CHIP file.c:line: text`, or to stderr when the frontend
+  gives no log. A line repeated in a row is counted, not repeated. `DEBUG_LOG="cd scsp vdp1 vdp2
+  smpc"`, or any of them, adds those chips' own lines. A release build has none.
 - The emulator calls the libretro port by name, through `yui.h`, for sound, input and errors. The
   68000 is Musashi, called by name. No list of cores is searched at start.
 - Two tables remain, each for a choice made at run time:
