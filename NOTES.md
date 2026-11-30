@@ -370,6 +370,18 @@ screen off.
   interpreters run, exact. A port is a new emitter beside `a64_emit.h` with the same structure. It
   is worth it only if a desktop's fast forward needs it.
 
+## Robustness
+
+- **Zipped disc images:** the zip reader (`cd-libretro.c`) calls `exit()` on a malformed file, which
+  closes the frontend with the core.
+- **Save states:** `MemStateRead` copies without checking the state's size, and each section's size
+  field is trusted. A truncated or altered state is read past its buffer.
+- **The recompiler:** eleven internal checks ("this shouldn't happen") call `exit()`.
+- **The disc parsers** (`.cue`, `.ccd`, `.mds`) copy names into fixed buffers with `strcpy` and
+  `sscanf`.
+- **No sanitizer or fuzzer has run over the core.** The switches are there: `DEBUG_ASAN`,
+  `DEBUG_UBSAN` and `DEBUG_TSAN`.
+
 ## Play, beyond the bench
 
 - **A core kept loaded between games** (a frontend that never unloads one). Unmeasured on the

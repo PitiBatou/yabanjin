@@ -180,6 +180,8 @@ None of these is done.
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
 - Upstream Musashi's 68000 fixes.
+- A safety pass: errors in place of exits, save states read within their size, the bench under
+  the sanitizers, and fuzzers for the disc and state loaders.
 - Upstream libchdr, with its zlib, FLAC and LZMA, and Zstandard CHDs. Then libretro-common.
 - ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.
 - The fixes that apply to elderica's branch, offered there.
@@ -204,5 +206,7 @@ seen playing wrong on earlier builds, still to check on this one.
   after the SEGA logo.
 - A game can store over code that comes later in the same compiled block. The block then runs the
   old instruction until it is left. No game is known to do this.
+- A malformed zipped disc image closes the frontend.
+- A truncated or altered save state is read past its end.
 - A save state does not hold the size of the last picture. A state loaded while the display is off
   can give a black picture of another width, until the game turns the display on.
