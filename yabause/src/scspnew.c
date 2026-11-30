@@ -75,8 +75,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "scspdsp.h"
 #include "scspnew.h"
 
-
-
 //0x30 to 0x3f only
 const u8 attack_rate_table[][4] =
 {
@@ -155,11 +153,6 @@ const u16 envelope_table[][8] =
 
 //unknown stored bits are unknown1-5
 
-
-
-
-
-
 struct Scsp new_scsp;
 
 /* samples generated since the frame's output took the last ones (scsp.c) */
@@ -237,11 +230,7 @@ const int lfo_step_table[0x20] = {
    0x001,//0x1f
 };
 
-
-
 struct PlfoTables plfo;
-
-
 
 struct AlfoTables alfo;
 
@@ -441,11 +430,6 @@ static void op1(struct Slot * slot, u32 noise_at)
    new_scsp_run_lfo(slot);
 }
 
-int get_slot(struct Slot * slot, int mdsl)
-{
-   return (mdsl + slot->state.num) & 0x1f;
-}
-
 // Count trailing zeros, portable across GCC/Clang and MSVC.
 static inline unsigned new_scsp_ctz32(unsigned x)
 {
@@ -469,7 +453,6 @@ static u32 new_scsp_shortwave_mask(struct Slot * slot)
 
    return 0xFFFFFFFF;
 }
-
 
 //address pointer calculation
 //modulation data read
@@ -577,7 +560,6 @@ static void op2(struct Slot * slot, struct Scsp * s)
    /* the address this sample is read at, for the slot monitor (CA) */
    slot->state.read_addr = read_addr;
 }
-
 
 //waveform dram read
 static void op3(struct Slot * slot, u32 noise_at)
@@ -700,24 +682,6 @@ s32 get_rate(struct Slot * slot, int rate)
       return 0x3c;
 
    return result;
-}
-
-void do_decay(struct Slot * slot, int rate_in)
-{
-   int rate = get_rate(slot, rate_in);
-   int sample_mod_4 = slot->state.envelope_steps_taken & 3;
-   int decay_rate;
-
-   if (rate <= 0x30)
-      decay_rate = decay_rate_table[0][sample_mod_4];
-   else
-      decay_rate = decay_rate_table[rate - 0x30][sample_mod_4];
-
-   if (need_envelope_step(rate, slot->state.sample_counter, slot))
-   {
-      if (slot->state.attenuation < 0x3c0)
-         slot->state.attenuation += decay_rate;
-   }
 }
 
 //interpolation
@@ -908,18 +872,6 @@ void scsp_debug_add_instrument(u32 sa)
       debug_instruments[debug_instrument_pos++].sa = sa;
 }
 
-void scsp_debug_instrument_set_mute(u32 sa, int mute)
-{
-   int found = 0, offset = 0;
-   scsp_debug_search_instruments(sa, &found, &offset);
-
-   if (offset >= NUM_DEBUG_INSTRUMENTS)
-      return;
-
-   if (found)
-      debug_instruments[offset].is_muted = mute;
-}
-
 int scsp_debug_instrument_check_is_muted(u32 sa)
 {
    int found = 0, offset = 0;
@@ -934,40 +886,9 @@ int scsp_debug_instrument_check_is_muted(u32 sa)
    return 0;
 }
 
-void scsp_debug_instrument_get_data(int i, u32 * sa, int * is_muted)
-{
-   if(i >= NUM_DEBUG_INSTRUMENTS)
-      return;
-
-   *sa = debug_instruments[i].sa;
-   *is_muted = debug_instruments[i].is_muted;
-}
-
-void scsp_debug_set_mode(int mode)
-{
-   new_scsp.debug_mode = mode;
-}
-
-void scsp_debug_instrument_clear()
-{
-   debug_instrument_pos = 0;
-   memset(debug_instruments, 0, sizeof(struct DebugInstrument) * NUM_DEBUG_INSTRUMENTS);
-}
-
-void scsp_debug_get_envelope(int chan, int * env, int * state)
-{
-   *env = new_scsp.slots[chan].state.attenuation;
-   *state = new_scsp.slots[chan].state.envelope;
-}
-
-
 // Extended debug API (Issue #73)
 
-
-
 // Sample ring buffer for waveform display
-
-
 
 void keyon(struct Slot * slot)
 {
@@ -1532,32 +1453,6 @@ u16 scsp_slot_read_word(struct Scsp *s, u32 addr)
    return data;
 }
 
-void get_panning(int pan, int * pan_val_l, int * pan_val_r)
-{
-   if (pan & 0x10)
-   {
-      //negative values
-      *pan_val_l = 0;
-      *pan_val_r = pan & 0xf;
-   }
-   else
-   {
-      *pan_val_l = pan & 0xf;
-      *pan_val_r = 0;
-   }
-}
-
-int get_sdl_shift(int sdl)
-{
-   if (sdl == 0)
-      return 16;//-infinity
-   else return (7 - sdl);
-}
-
-
-
-
-
 void new_scsp_reset(struct Scsp* s)
 {
    int slot_num;
@@ -1580,7 +1475,6 @@ void new_scsp_reset(struct Scsp* s)
    new_scsp_outbuf_pos = 0;
    new_scsp_cycles = 0;
 }
-
 
 /* One sample: the effect DSP runs first, on the previous sample's mixes (as the chip and
    Mednafen order it), then the 32 slot steps (seven stages in a pipeline, each slot one stage

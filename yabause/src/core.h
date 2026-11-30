@@ -60,7 +60,6 @@
  #endif
 #endif
 
-
 #ifndef INLINE
 #ifdef _MSC_VER
 #define INLINE _inline
@@ -68,7 +67,6 @@
 #define INLINE inline
 #endif 
 #endif
-
 
 #ifdef HAVE_STDINT_H
 
@@ -126,13 +124,11 @@ typedef signed long long s64;
 
 #endif  // !HAVE_STDINT_H
 
-
 void MemStateWrite(void * ptr, size_t size, size_t nmemb, void ** stream);
 void MemStateWriteOffset(void * ptr, size_t size, size_t nmemb, void ** stream, int offset);
 int MemStateWriteHeader(void ** stream, const char *name, int version);
 int MemStateFinishHeader(void ** stream, int offset);
 void MemStateRead(void * ptr, size_t size, size_t nmemb, const void * stream);
-void MemStateReadOffset(void * ptr, size_t size, size_t nmemb, const void * stream, int offset);
 int MemStateCheckRetrieveHeader(const void * stream, const char *name, int *version, int *size);
 void MemStateSetOffset(int offset);
 int MemStateGetOffset();
@@ -216,7 +212,6 @@ static INLINE int StateCheckRetrieveHeader(FILE *fp, const char *name, int *vers
  * Any of these can be left undefined if there is no platform-specific
  * optimization for them; the defaults below will then be used instead.
  */
-
 
 #ifdef __GNUC__
 #ifdef HAVE_BUILTIN_BSWAP16

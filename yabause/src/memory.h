@@ -138,9 +138,6 @@ typedef struct
    u8 * mem;
 } T3Memory;
 
-T3Memory * T3MemoryInit(u32);
-void T3MemoryDeInit(T3Memory *);
-
 static INLINE u8 T3ReadByte(T3Memory * mem, u32 addr)
 {
 #ifdef WORDS_BIGENDIAN
@@ -359,9 +356,6 @@ static INLINE int T123Save(void * mem, u32 size, int type, const char *filename)
 
 typedef void Dummy;
 
-Dummy * DummyInit(u32);
-void DummyDeInit(Dummy *);
-
 static INLINE u8 DummyReadByte(Dummy UNUSED * d, u32 UNUSED a) { return 0; }
 static INLINE u16 DummyReadWord(Dummy UNUSED * d, u32 UNUSED a) { return 0; }
 static INLINE u32 DummyReadLong(Dummy UNUSED * d, u32 UNUSED a) { return 0; }
@@ -433,10 +427,6 @@ u32 val;
 #define SEARCHREL8BIT           (6 << 4)
 #define SEARCHREL16BIT          (7 << 4)
 
-result_struct *MappedMemorySearch(u32 startaddr, u32 endaddr, int searchtype,
-                                  const char *searchstr,
-                                  result_struct *prevresults, u32 *maxresults);
-
 int MappedMemoryLoad(SH2_struct *sh, const char *filename, u32 addr);
 int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size);
 void MappedMemoryLoadExec(const char *filename, u32 pc);
@@ -447,14 +437,11 @@ void FormatBackupRam(void *mem, u32 size);
 
 int YabSaveState(const char *filename);
 int YabLoadState(const char *filename);
-int YabSaveStateSlot(const char *dirpath, u8 slot);
-int YabLoadStateSlot(const char *dirpath, u8 slot);
 extern int YabStateThumbnail;
 int YabSaveStateStream(void ** stream);
 int YabLoadStateStream(const void * stream, size_t size_stream);
 int YabSaveStateBuffer(void **buffer, size_t *size);
 int YabLoadStateBuffer(const void *buffer, size_t size);
-
 
 u8 FASTCALL UnhandledMemoryReadByte(USED_IF_DEBUG u32 addr);
 u16 FASTCALL UnhandledMemoryReadWord(USED_IF_DEBUG u32 addr);
@@ -519,6 +506,5 @@ void FASTCALL BupRamMemoryWriteByte(SH2_struct *sh, u32 addr, u8 val);
 void FASTCALL BupRamMemoryWriteWord(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u16 val);
 void FASTCALL BupRamMemoryWriteLong(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u32 val);
 #endif
-
 
 #endif

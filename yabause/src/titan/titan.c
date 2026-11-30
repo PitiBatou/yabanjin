@@ -186,7 +186,6 @@ static INLINE u8 TitanGetBlue(u32 pixel) { return pixel & 0xFF; }
 static INLINE u32 TitanCreatePixel(u8 alpha, u8 red, u8 green, u8 blue) { return (alpha << 24) | (red << 16) | (green << 8) | blue; }
 #endif
 
-
 void set_layer_y(const int start_line, int * layer_y)
 {
    if (vdp2_interlace)
@@ -687,25 +686,6 @@ void TitanStopThreads(void)
       YabThreadStop(i);
 }
 
-int TitanDeInit()
-{
-   int i;
-
-   for(i = 0;i < 6;i++)
-      free(tt_context.vdp2framebuffer[i]);
-
-   for(i = 1;i < 4;i++)
-      free(tt_context.linescreen[i]);
-
-   for (i = 0; i < 2; i++)
-   {
-      free(tt_context.dot_linecolor[i]);
-      tt_context.dot_linecolor[i] = NULL;
-   }
-
-   return 0;
-}
-
 void TitanSetResolution(int width, int height)
 {
    int i;
@@ -713,12 +693,6 @@ void TitanSetResolution(int width, int height)
    tt_context.vdp2height = height;
    for (i = 0; i < 6; i++)
       tt_context.layer_dirtied[i] = 1;
-}
-
-void TitanGetResolution(int * width, int * height)
-{
-   *width = tt_context.vdp2width;
-   *height = tt_context.vdp2height;
 }
 
 void TitanSetLineColorCalc(u16 ccctl)
@@ -879,11 +853,6 @@ void TitanSetLineMaxPriority(int layer, int y, int maxprio)
    tt_context.line_maxprio[layer][TitanRow(layer, y)] = maxprio;
 }
 
-void TitanSetLayerDirty(int layer)
-{
-   tt_context.layer_dirtied[layer] = 1;
-}
-
 u32 TitanFrame(void)
 {
    return tt_context.frame;
@@ -945,19 +914,6 @@ void TitanPutPixel(int priority, s32 x, s32 y, u32 color, int linescreen, vdp2dr
          memset(row, 0, sizeof(struct PixelData) * tt_context.vdp2width);
       pd->pixel = color;
       pd->meta = TitanPackMeta(priority, linescreen, info->titan_shadow_type, info->titan_shadow_enabled);
-   }
-}
-
-void TitanPutHLine(int priority, s32 x, s32 y, s32 width, u32 color)
-{
-   if (priority == 0) return;
-
-   {
-      struct PixelData * buffer = &tt_context.vdp2framebuffer[priority][ (y * tt_context.vdp2width) + x];
-      int i;
-
-      for (i = 0; i < width; i++)
-         buffer[i].pixel = color;
    }
 }
 

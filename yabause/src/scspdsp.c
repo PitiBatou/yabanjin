@@ -26,7 +26,6 @@ struct ScspDsp scsp_dsp;
 
 struct ScspDspInterface dsp_inf;
 
-
 //saturate 24 bit signed integer
 static INLINE s32 saturate_24(s32 value)
 {
@@ -37,193 +36,6 @@ static INLINE s32 saturate_24(s32 value)
       value = (-8388608);
 
    return value;
-}
-
-/* One step as the hardware runs it, the reference for dsp_fast_exec (which
-   runs the program instead; dspbench in the workbench compares the two) */
-void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
-{
-   u16* sound_ram_16 = (u16*)sound_ram;
-   u64 mul_temp = 0;
-   int nofl = 0;
-   u32 x_temp = 0;
-   s32 y_extended = 0;
-   union ScspDspInstruction instruction;
-   u32 address = 0;
-   s32 shift_temp = 0;
-   instruction.all = scsp_dsp.mpro[addr];
-
-   nofl = (instruction.all >> 8) & 1;
-
-   if (instruction.part.ira <= 0x1f)
-      dsp->inputs = dsp->mems[instruction.part.ira & 0x1f];
-   else if (instruction.part.ira >= 0x20 && instruction.part.ira <= 0x2f)
-      dsp->inputs = ((s32)((u32)dsp->mixs[instruction.part.ira - 0x20] << 12)) >> 8;   /* MIXS wraps at 20 bits */
-   else if (instruction.part.ira == 0x30 || instruction.part.ira == 0x31)
-      dsp->inputs = dsp->exts[(instruction.part.ira - 0x30) & 1] * 256;   /* 16 bits into the 24-bit inputs (Mednafen: EXTS << 8) */
-
-   if (instruction.part.iwt)
-      dsp->mems[instruction.part.iwa] = dsp->mrd_value;
-
-   if (instruction.part.bsel == 0)
-   {
-      s32 temp_val = dsp->temp[(instruction.part.tra + dsp->mdec_ct) & 0x7f];
-
-      if (temp_val & 0x800000)
-         temp_val |= 0x3000000;//sign extend to 26 bits
-
-      dsp->b = temp_val;
-   }
-   else if (instruction.part.bsel == 1)
-      dsp->b = dsp->acc;
-
-   if (instruction.part.negb)
-      dsp->b = 0 - dsp->b;
-
-   if (instruction.part.zero)
-      dsp->b = 0;
-
-   if (instruction.part.xsel == 0)
-      dsp->x = dsp->temp[(instruction.part.tra + dsp->mdec_ct) & 0x7f];
-   else if (instruction.part.xsel == 1)
-      dsp->x = dsp->inputs;
-
-   if (instruction.part.ysel == 0)
-      dsp->y = dsp->frc_reg;
-   else if (instruction.part.ysel == 1)
-   {
-      dsp->y = dsp->coef[instruction.part.coef];
-
-      if (dsp->coef[instruction.part.coef] & 0x8000)
-         dsp->y |= 0xE000;
-   }
-   else if (instruction.part.ysel == 2)
-      dsp->y = (dsp->y_reg >> 11) & 0x1FFF;
-   else if (instruction.part.ysel == 3)
-      dsp->y = (dsp->y_reg >> 4) & 0xFFF;
-
-   y_extended = dsp->y;
-
-   if (dsp->y & (1 << 12))
-      y_extended |= 0xffffe000;
-
-   if (instruction.part.yrl)
-      dsp->y_reg = dsp->inputs;
-
-   shift_temp = 0;
-
-   if (instruction.part.shift == 0)
-      shift_temp = saturate_24(dsp->acc);
-   else if (instruction.part.shift == 1)
-      shift_temp = saturate_24(dsp->acc * 2);
-   else if (instruction.part.shift == 2)
-      shift_temp = (dsp->acc * 2) & 0xffffff;
-   else if (instruction.part.shift == 3)
-      shift_temp = dsp->acc & 0xffffff;
-
-   if (instruction.part.ewt)
-      dsp->efreg[instruction.part.ewa] = (shift_temp >> 8) & 0xffff;
-
-   x_temp = dsp->x;
-
-   if (dsp->x & 0x800000)
-      x_temp |= 0xff000000;
-
-   mul_temp = (u64)(s32)x_temp * (u64)y_extended;//prevent clipping
-   dsp->acc = (mul_temp >> 12) + dsp->b;
-   dsp->mul_out = (mul_temp >> 12);
-
-   /* the accumulator is 26 bits; the shifter saturates it to 24 (Mednafen, Ymir) */
-   dsp->acc &= 0x3ffffff;
-
-   if (dsp->acc & 0x2000000)
-      dsp->acc |= 0xfc000000;
-
-   if (instruction.part.twt)
-      dsp->temp[(instruction.part.twa + dsp->mdec_ct) & 0x7f] = shift_temp & 0xffffff;
-
-   dsp->shifted = dsp->acc & 0x3ffffff;
-
-   if (instruction.part.frcl)
-   {
-      if (instruction.part.shift == 3)
-         dsp->frc_reg = shift_temp & 0xFFF;
-      else
-         dsp->frc_reg = (shift_temp >> 11) & 0x1FFF;
-   }
-
-   address = dsp->madrs[instruction.part.masa];
-
-   if (instruction.part.table == 0)
-      address += dsp->mdec_ct;
-
-   if (instruction.part.adreb)
-      address += (u32)((s32)(dsp->adrs_reg << 20) >> 20);   /* ADRS is a signed 12-bit offset */
-
-   if (instruction.part.nxadr)
-      address += 1;
-
-   if (instruction.part.table == 0)
-   {
-      if (dsp->rbl == 0)
-         address &= 0x1fff;
-      else if (dsp->rbl == 1)
-         address &= 0x3fff;
-      else if (dsp->rbl == 2)
-         address &= 0x7fff;
-      else if (dsp->rbl == 3)
-         address &= 0xffff;
-   }
-   else if (instruction.part.table == 1)
-      address &= 0xffff;
-
-   address += (dsp->rbp << 11) * 2;
-
-   /* The address is 19 bits of words; sound RAM is the lower 0x40000: past
-      it a read gives 0 and a write is dropped, as in Mednafen (it indexed up
-      to 0x7FFFF words, past the 512 KB buffer, and wrote unmasked) */
-   if (dsp->need_read)
-   {
-      u16 temp = (dsp->io_addr & 0x40000) ? 0 : sound_ram_16[dsp->io_addr & 0x3ffff];
-      if (dsp->need_nofl)
-         dsp->mrd_value = temp << 8;
-      else
-         dsp->mrd_value = float_to_int(temp) & 0xffffff;
-      dsp->need_read = 0;
-      dsp->need_nofl = 0;
-   }
-
-   if (dsp->need_write)
-   {
-      if (!(dsp->io_addr & 0x40000))
-         sound_ram_16[dsp->io_addr & 0x3ffff] = dsp->write_data;
-      dsp->need_write = 0;
-   }
-
-   dsp->io_addr = address & 0x7ffff;
-
-   if (instruction.part.mrd)
-   {
-      dsp->need_read = 1;
-      dsp->need_nofl = nofl;
-   }
-
-   if (instruction.part.mwt)
-   {
-      dsp->need_write = 1;
-      if (nofl)
-         dsp->write_data = shift_temp >> 8;
-      else
-         dsp->write_data = int_to_float(shift_temp);
-   }
-
-   if (instruction.part.adrl)
-   {
-      if (instruction.part.shift == 3)
-         dsp->adrs_reg = (shift_temp >> 12) & 0xFFF;
-      else
-         dsp->adrs_reg = (u32)((s32)((u32)dsp->inputs << 8) >> 24) & 0xFFF;   /* INPUTS sign-extended from 24 bits */
-   }
 }
 
 //sign extended to 32 bits instead of 24
@@ -677,26 +489,6 @@ u64 ScspDspAssembleLine(char* line)
    return instruction.all;
 }
 
-void ScspDspAssembleFromFile(char * filename, u64* output)
-{
-   int i;
-   char line[1024] = { 0 };
-
-   FILE * fp = fopen(filename, "r");
-
-   if (!fp)
-   {
-      return;
-   }
-
-   for (i = 0; i < 128; i++)
-   {
-      char * result = fgets(line, sizeof(line), fp);
-      output[i] = ScspDspAssembleLine(line);
-   }
-   fclose(fp);
-}
-
 void ScspDspDisasm(u8 addr, char *outstring)
 {
    union ScspDspInstruction instruction;
@@ -880,26 +672,6 @@ void ScspDspDisasm(u8 addr, char *outstring)
       sprintf(outstring, "unknown3 %d", (int)(instruction.part.unknown3 & 3));
       outstring += strlen(outstring);
    }
-}
-
-void ScspDspDisassembleToFile(char * filename)
-{
-   int i;
-   FILE * fp = fopen(filename, "w");
-
-   if (!fp)
-   {
-      return;
-   }
-
-   for (i = 0; i < 128; i++)
-   {
-      char output[1024] = { 0 };
-      ScspDspDisasm(i, output);
-      fprintf(fp, "%s\n", output);
-   }
-
-   fclose(fp);
 }
 
 void int_set_rbl_rbp(u32 rbl, u32 rbp)

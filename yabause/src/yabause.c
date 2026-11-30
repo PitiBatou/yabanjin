@@ -24,7 +24,6 @@
     \brief Yabause main emulation functions and interface for the ports
 */
 
-
 #include <sys/types.h>
 #ifdef WIN32
 #include <windows.h>
@@ -68,9 +67,6 @@
 #if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
-
-
-
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -188,7 +184,6 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-
    if (ScuInit() != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("SCU"));
@@ -276,7 +271,6 @@ int YabauseInit(yabauseinit_struct *init)
 
    YabauseResetNoLoad();
 
-
    if (init->skip_load)
    {
 	   return 0;
@@ -296,7 +290,6 @@ int YabauseInit(yabauseinit_struct *init)
       }
    }
 
-
    if (yabsys.UseThreads)
    {
       int num = yabsys.NumThreads < 1 ? 1 : yabsys.NumThreads;
@@ -310,7 +303,6 @@ int YabauseInit(yabauseinit_struct *init)
       VIDSoftSetNumLayerThreads(0);
       VIDSoftSetNumPriorityThreads(0);
    }
-
 
    return 0;
 }
@@ -434,14 +426,6 @@ void YabauseReset(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void YabauseResetButton(void) {
-   // This basically emulates the reset button behaviour of the saturn. This
-   // is the better way of reseting the system since some operations (like
-   // backup ram access) shouldn't be interrupted and this allows for that.
-
-   SmpcResetButton();
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 int YabauseExec(void) {
@@ -555,7 +539,6 @@ int YabauseEmulate(void) {
             SH2Exec(SSH2, sh2cycles);
          PROFILE_STOP("SSH2");
 
-
          yabsys.DecilineCount++;
          if(yabsys.DecilineCount == 9)
          {
@@ -595,7 +578,6 @@ int YabauseEmulate(void) {
          if (yabsys.IsSSH2Running)
             SH2Exec(SSH2, decilinecycles);
          PROFILE_STOP("SSH2");
-
 
          PROFILE_START("SCU");
          ScuExec(sh2cycles);
@@ -662,8 +644,6 @@ int YabauseEmulate(void) {
 
    M68KSync();
    ScspFrameEnd();
-
-
 
    return 0;
 }
@@ -910,7 +890,6 @@ int YabauseQuickLoadGame(void)
       if ((size % 2048) != 0) 
          blocks++;
 
-
       // Figure out where to load the first program
       addr = (buffer[0xF0] << 24) |
              (buffer[0xF1] << 16) |
@@ -1048,7 +1027,6 @@ int YabauseQuickLoadGame(void)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
 
 #ifdef YAB_PROFILE
 #include <stdio.h>

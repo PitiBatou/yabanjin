@@ -484,7 +484,6 @@ void nullf(const char *format, ...) {}
 #define assem_debug nullf
 #define inv_debug nullf
 
-
 // The hash_table bin of a block's key (the SH-2 address; the slave's key is
 // address + 1). linkage_arm.s computes the same function in jump_vaddr,
 // jump_vaddr_slave and dyna_linker: keep them in step.
@@ -728,7 +727,6 @@ void sh2_clear_const(u32 *isconst,u32 *constmap,signed char reg)
   *isconst&=~(1<<reg);
 }
 
-
 // Least soon needed registers
 // Look at the next ten instructions and see which registers
 // will be used.  Try not to reallocate these.
@@ -928,7 +926,6 @@ int loop_reg(int i, int r, int hr)
   return hr;
 }
 
-
 // Allocate every register, preserving source/target regs
 void alloc_all(struct regstat *cur,int i)
 {
@@ -1124,18 +1121,6 @@ static INLINE void dirty_bounds(const struct ll_entry *e,pointer *start,pointer 
 }
 
 // Add to linked list only if there is not an existing record
-void ll_add_nodup(struct ll_entry **head,int vaddr,void *addr)
-{
-  struct ll_entry *ptr;
-  ptr=*head;
-  while(ptr!=NULL) {
-    if(ptr->vaddr==vaddr) {
-      return;
-    }
-    ptr=ptr->next;
-  }
-  ll_add(head,vaddr,addr);
-}
 
 // ll_add_nodup for a clean entry point, with the source range of its block
 static void ll_add_nodup_bounds(struct ll_entry **head,int vaddr,void *addr,pointer bstart,pointer bend)
@@ -1659,7 +1644,6 @@ void clean_blocks(u32 page)
     head=head->next;
   }
 }
-
 
 // The address a PC-relative instruction (MOV.W/MOV.L @(disp,PC), MOVA) at
 // index i computes from, as if it sat there: its own, except in the delay
@@ -2451,11 +2435,6 @@ void rlist()
   //  printf("f%d:%8x%8x ",i,((int*)reg_cop1_simple[i])[1],*((int*)reg_cop1_simple[i]));
   //printf("\n");
 }*/
-
-void enabletrace()
-{
-  tracedebug=1;
-}
 
 #if 0
 void memdebug(int i)
@@ -7941,7 +7920,6 @@ int sh2_recompile_block(int addr)
       break;
     }
   }
-
 
   /* Pass 2 - Register dependencies and branch targets */
 

@@ -32,7 +32,6 @@ extern CDInterface *CDCoreList[];
 
 //////////////////////////////////////////////////////////////////////////////
 
-
 //////////////////////////////////////////////////////////////////////////////
 
 /*!
@@ -475,72 +474,6 @@ void FASTCALL Cs2WriteLong(SH2_struct *sh, u32 addr, u32 val) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-/*!
- * Bulk Data Transfer from CD Block(as though 0x25818000 had been read that many times)
- * @param[out] dest  Destination memory pointer(uses type-1 memory layout) 
- * @param[in]  count Number of long's to copy over
- */
-void FASTCALL Cs2RapidCopyT1(void *dest, u32 count)
-{
-   u8 *dest8 = (u8 *) dest;
-
-   if (Cs2Area->datatranstype != CDB_DATATRANSTYPE_INVALID)
-   {
-      // Copy as many sectors as we have left, one sector at a time
-
-      while (count > 0 && Cs2Area->datanumsecttrans < Cs2Area->datasectstotrans)
-      {
-         const u8 *src = &Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->data[Cs2Area->datatransoffset];
-         const u32 size = Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->size;
-         const u32 max = size - Cs2Area->datatransoffset;
-         const u32 copy = (max < count*4) ? max : count*4;
-         memcpy(dest8, src, copy);
-         dest8 += copy;
-         count -= copy/4;
-         Cs2Area->datatransoffset += copy;
-         Cs2Area->cdwnum += copy;
-
-         // Update the sector index if we reached the end of the sector
-         if (Cs2Area->datatransoffset >= size)
-         {
-            Cs2Area->datatransoffset = 0;
-            Cs2Area->datanumsecttrans++;
-         }
-      }
-
-      // If we're in delete mode and we read through everything in memory,
-      // delete the sectors
-      if (Cs2Area->datatranstype == CDB_DATATRANSTYPE_GETDELSECTOR
-       && Cs2Area->datanumsecttrans >= Cs2Area->datasectstotrans)
-      {
-         u32 i;
-
-         Cs2Area->datatranstype = CDB_DATATRANSTYPE_INVALID;
-
-         for (i = Cs2Area->datatranssectpos; i < (Cs2Area->datatranssectpos+Cs2Area->datasectstotrans); i++)
-         {
-            Cs2FreeBlock(Cs2Area->datatranspartition->block[i]);
-            Cs2Area->datatranspartition->block[i] = NULL;
-            Cs2Area->datatranspartition->blocknum[i] = 0xFF;
-         }
-
-         Cs2SortBlocks(Cs2Area->datatranspartition);
-
-         Cs2Area->datatranspartition->size -= Cs2Area->cdwnum;
-         Cs2Area->datatranspartition->numblocks -= Cs2Area->datasectstotrans;
-
-         CDLOG("cs2\t: datatranspartition->size = %x\n", Cs2Area->datatranspartition->size);
-      }
-   }
-
-   if (count > 0)    
-   {
-      // We tried to copy more data than was stored, so fill the rest of
-      // the buffer with dummy data
-      memset(dest8, 0xCD, count*4);
-   }
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 /*!
@@ -904,7 +837,6 @@ void Cs2Reset(void) {
   Cs2Area->mpegstm[1].audchannum = Cs2Area->mpegstm[1].vidchannum = 0x00;
 }
 
-
 void Cs2ForceOpenTray() {
    if (Cs2Area && Cs2Area->cdi)
    {
@@ -1017,20 +949,6 @@ void Cs2Exec(u32 timing) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-/*!
- * Returns the number of (emulated) microseconds before the next sector will have been completely read in
- * \return microseconds
- */
-int Cs2GetTimeToNextSector(void) {
-   if ((Cs2Area->status & 0xF) != CDB_STAT_PLAY) {
-      return 0;
-   } else {
-      // Round up, since the caller wants to know when it'll be safe to check
-      int time = (Cs2Area->_periodictiming - Cs2Area->_periodiccycles + 2) / 3;
-      return time<0 ? 0 : time;
-   }
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

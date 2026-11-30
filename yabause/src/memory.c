@@ -51,8 +51,6 @@
 #include "yui.h"
 #include "movie.h"
 
-
-
 #include "vidsoft.h"
 
 #ifdef SH2_TRACE
@@ -64,7 +62,6 @@
 #endif
 
 //////////////////////////////////////////////////////////////////////////////
-
 
 u8 *HighWram;
 u8 *LowWram;
@@ -118,44 +115,11 @@ void T1MemoryDeInit(u8 * mem)
 
 //////////////////////////////////////////////////////////////////////////////
 
-T3Memory * T3MemoryInit(u32 size)
-{
-   T3Memory * mem;
-
-   if ((mem = (T3Memory *) calloc(1, sizeof(T3Memory))) == NULL)
-      return NULL;
-
-   if ((mem->base_mem = (u8 *) calloc(size, sizeof(u8))) == NULL)
-   {
-      free(mem);
-      return NULL;
-   }
-
-   mem->mem = mem->base_mem + size;
-
-   return mem;
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void T3MemoryDeInit(T3Memory * mem)
-{
-   free(mem->base_mem);
-   free(mem);
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-Dummy * DummyInit(UNUSED u32 s)
-{
-   return NULL;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void DummyDeInit(UNUSED Dummy * d)
-{
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1254,7 +1218,6 @@ void MappedMemoryLoadExec(const char *filename, u32 pc)
    SH2SetRegisters(MSH2, &MSH2->regs);
 }
 
-
 //////////////////////////////////////////////////////////////////////////////
 
 int LoadBios(const char *filename)
@@ -1335,11 +1298,6 @@ void MemStateRead(void * ptr, size_t size, size_t nmemb, const void * stream)
 {
    memcpy(ptr, (const char *)stream + MemStateCurrentOffset, size*nmemb);
    MemStateCurrentOffset += size*nmemb;
-}
-
-void MemStateReadOffset(void * ptr, size_t size, size_t nmemb, const void * stream, int offset)
-{
-   memcpy(ptr, (const char *)stream + offset, size*nmemb);
 }
 
 int MemStateCheckRetrieveHeader(const void * stream, const char *name, int *version, int *size) {
@@ -1826,7 +1784,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    YuiSwapBuffers();
 
-
    VIDCore->GetGlSize(&curroutputwidth, &curroutputheight);
    YuiSwapBuffers();
    free(buf);
@@ -1845,47 +1802,9 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int YabSaveStateSlot(const char *dirpath, u8 slot)
-{
-   char filename[512];
-
-   if (cdip == NULL)
-      return -1;
-
-#ifdef WIN32
-   sprintf(filename, "%s\\%s_%03d.yss", dirpath, cdip->itemnum, slot);
-#else
-   sprintf(filename, "%s/%s_%03d.yss", dirpath, cdip->itemnum, slot);
-#endif
-   return YabSaveState(filename);
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-int YabLoadStateSlot(const char *dirpath, u8 slot)
-{
-   char filename[512];
-
-   if (cdip == NULL)
-      return -1;
-
-#ifdef WIN32
-   sprintf(filename, "%s\\%s_%03d.yss", dirpath, cdip->itemnum, slot);
-#else
-   sprintf(filename, "%s/%s_%03d.yss", dirpath, cdip->itemnum, slot);
-#endif
-   return YabLoadState(filename);
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-static int MappedMemoryAddMatch(u32 addr, u32 val, int searchtype, result_struct *result, u32 *numresults)
-{
-   result[numresults[0]].addr = addr;
-   result[numresults[0]].val = val;
-   numresults[0]++;
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1921,259 +1840,5 @@ static INLINE int SearchIncrementAndCheckBounds(result_struct *prevresults,
 
 //////////////////////////////////////////////////////////////////////////////
 
-static int SearchString(u32 startaddr, u32 endaddr, int searchtype,
-                        const char *searchstr, result_struct *results,
-                        u32 *maxresults)
-{
-   u8 *buf=NULL;
-   u32 *buf32=NULL;
-   u32 buflen=0;
-   u32 counter;
-   u32 addr;
-   u32 numresults=0;
-
-   buflen=(u32)strlen(searchstr);
-
-   if ((buf32=(u32 *)malloc(buflen*sizeof(u32))) == NULL)
-      return 0;
-
-   buf = (u8 *)buf32;
-
-   // Copy string to buffer
-   switch (searchtype & 0x70)
-   {
-      case SEARCHSTRING:
-         strcpy((char *)buf, searchstr);
-         break;
-      case SEARCHREL8BIT:
-      case SEARCHREL16BIT:
-      {
-         char *text;
-         char *searchtext=strdup(searchstr);
-
-         // Calculate buffer length and read values into table
-         buflen = 0;
-         for (text=strtok((char *)searchtext, " ,"); text != NULL; text=strtok(NULL, " ,"))
-         {            
-            buf32[buflen] = strtoul(text, NULL, 0);
-            buflen++;
-         }
-         free(searchtext);
-
-         break;
-      }
-   }    
-
-   addr = startaddr;
-   counter = 0;
-
-   for (;;)
-   {
-      // Fetch byte/word/etc.
-      switch (searchtype & 0x70)
-      {
-         case SEARCHSTRING:
-         {
-            u8 val = MappedMemoryReadByteNocache(MSH2, addr);
-            addr++;
-
-            if (val == buf[counter])
-            {
-               counter++;
-               if (counter == buflen)
-                  MappedMemoryAddMatch(addr-buflen, val, searchtype, results, &numresults);
-            }
-            else
-               counter = 0;
-            break;
-         }
-         case SEARCHREL8BIT:
-         {
-            int diff;
-            u32 j;
-            u8 val2;
-            u8 val = MappedMemoryReadByteNocache(MSH2, addr);
-
-            for (j = 1; j < buflen; j++)
-            {
-               // grab the next value
-               val2 = MappedMemoryReadByteNocache(MSH2, addr+j);
-
-               // figure out the diff
-               diff = (int)val2 - (int)val;
-
-               // see if there's a match             
-               if (((int)buf32[j] - (int)buf32[j-1]) != diff)
-                  break;
-
-               if (j == (buflen - 1))
-                  MappedMemoryAddMatch(addr, val, searchtype, results, &numresults);
-
-               val = val2;
-            }
-
-            addr++;
-
-            break;
-         }
-         case SEARCHREL16BIT:
-         {
-            int diff;
-            u32 j;
-            u16 val2;
-            u16 val = MappedMemoryReadWordNocache(MSH2, addr);
-
-            for (j = 1; j < buflen; j++)
-            {
-               // grab the next value
-               val2 = MappedMemoryReadWordNocache(MSH2, addr+(j*2));
-
-               // figure out the diff
-               diff = (int)val2 - (int)val;
-
-               // see if there's a match             
-               if (((int)buf32[j] - (int)buf32[j-1]) != diff)
-                  break;
-
-               if (j == (buflen - 1))
-                  MappedMemoryAddMatch(addr, val, searchtype, results, &numresults);
-
-               val = val2;
-            }
-
-            addr+=2;
-            break;
-         }
-      }    
-
-      if (addr > endaddr || numresults >= maxresults[0])
-         break;
-   }
-
-   free(buf);
-   maxresults[0] = numresults;
-   return 1;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-result_struct *MappedMemorySearch(u32 startaddr, u32 endaddr, int searchtype,
-                                  const char *searchstr,
-                                  result_struct *prevresults, u32 *maxresults)
-{
-   u32 i=0;
-   result_struct *results;
-   u32 numresults=0;
-   unsigned long searchval = 0;
-   int issigned=0;
-   u32 addr;
-
-   if ((results = (result_struct *)malloc(sizeof(result_struct) * maxresults[0])) == NULL)
-      return NULL;
-
-   switch (searchtype & 0x70)
-   {
-      case SEARCHSTRING:
-      case SEARCHREL8BIT:
-      case SEARCHREL16BIT:
-      {
-         // String/8-bit relative/16-bit relative search(not supported, yet)
-         if (SearchString(startaddr, endaddr,  searchtype, searchstr,
-                          results, maxresults) == 0)
-         {
-            maxresults[0] = 0;
-            free(results);
-            return NULL;
-         }
-
-         return results;
-      }
-      case SEARCHHEX:         
-         sscanf(searchstr, "%08lx", &searchval);
-         break;
-      case SEARCHUNSIGNED:
-         searchval = (unsigned long)strtoul(searchstr, NULL, 10);
-         issigned = 0;
-         break;
-      case SEARCHSIGNED:
-         searchval = (unsigned long)strtol(searchstr, NULL, 10);
-         issigned = 1;
-         break;
-   }   
-
-   if (prevresults)
-   {
-      addr = prevresults[i].addr;
-      i++;
-   }
-   else
-      addr = startaddr;
-
-   // Regular value search
-   for (;;)
-   {
-       u32 val=0;
-       u32 newaddr;
-
-       // Fetch byte/word/etc.
-       switch (searchtype & 0x3)
-       {
-          case SEARCHBYTE:
-             val = MappedMemoryReadByteNocache(MSH2, addr);
-             // sign extend if neccessary
-             if (issigned)
-                val = (s8)val;
-
-             if (SearchIncrementAndCheckBounds(prevresults, maxresults, numresults, &i, addr+1, &newaddr, endaddr))
-                return results;
-             break;
-          case SEARCHWORD:
-             val = MappedMemoryReadWordNocache(MSH2, addr);
-             // sign extend if neccessary
-             if (issigned)
-                val = (s16)val;
-
-             if (SearchIncrementAndCheckBounds(prevresults, maxresults, numresults, &i, addr+2, &newaddr, endaddr))
-                return results;
-             break;
-          case SEARCHLONG:
-             val = MappedMemoryReadLongNocache(MSH2, addr);
-
-             if (SearchIncrementAndCheckBounds(prevresults, maxresults, numresults, &i, addr+4, &newaddr, endaddr))
-                return results;
-             break;
-          default:
-             maxresults[0] = 0; 
-             if (results)
-                free(results);
-             return NULL;
-       }
-
-       // Do a comparison
-       switch (searchtype & 0xC)
-       {
-          case SEARCHEXACT:
-             if (val == searchval)
-                MappedMemoryAddMatch(addr, val, searchtype, results, &numresults);
-             break;
-          case SEARCHLESSTHAN:
-             if ((!issigned && val < searchval) || (issigned && (signed)val < (signed)searchval))
-                MappedMemoryAddMatch(addr, val, searchtype, results, &numresults);
-             break;
-          case SEARCHGREATERTHAN:
-             if ((!issigned && val > searchval) || (issigned && (signed)val > (signed)searchval))
-                MappedMemoryAddMatch(addr, val, searchtype, results, &numresults);
-             break;
-          default:
-             maxresults[0] = 0;
-             if (results)
-                free(results);
-             return NULL;
-       }
-
-       addr = newaddr;
-   }
-
-   maxresults[0] = numresults;
-   return results;
-}

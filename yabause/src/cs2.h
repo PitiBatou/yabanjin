@@ -278,11 +278,9 @@ void FASTCALL 	Cs2WriteByte(SH2_struct *, u32, u8);
 void FASTCALL 	Cs2WriteWord(SH2_struct *, u32, u16);
 void FASTCALL 	Cs2WriteLong(SH2_struct *, u32, u32);
 
-void FASTCALL   Cs2RapidCopyT1(void *dest, u32 count);
 void FASTCALL   Cs2RapidCopyT2(void *dest, u32 count);
 
 void Cs2Exec(u32);
-int Cs2GetTimeToNextSector(void);
 void Cs2Execute(void);
 void Cs2Reset(void);
 void Cs2SetTiming(int);
@@ -302,7 +300,6 @@ void Cs2SeekDisc(void);                    // 0x11
 void Cs2ScanDisc(void);                    // 0x12
 void Cs2GetSubcodeQRW(void);               // 0x20
 void Cs2SetCDDeviceConnection(void);       // 0x30
-void Cs2GetCDDeviceConnection(void);       // 0x31
 void Cs2GetLastBufferDestination(void);    // 0x32
 void Cs2SetFilterRange(void);              // 0x40
 void Cs2GetFilterRange(void);              // 0x41

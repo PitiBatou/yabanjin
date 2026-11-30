@@ -106,7 +106,6 @@ void PerDeInit(void);
  * PerPadAdd() or PerMouseAdd() instead.
  */
 void * PerAddPeripheral(PortData_struct *port, int perid);
-int PerGetId(void * peripheral);
 void PerPortReset(void);
 /** @brief Connects a 6Player to the port, its six sockets empty.
  *
@@ -123,7 +122,6 @@ void PerKeyDown(u32 key);
 void PerKeyUp(u32 key);
 void PerSetKey(u32 key, u8 name, void * controller);
 void PerAxisValue(u32 key, u8 val);
-void PerAxisMove(u32 key, s32 dispx, s32 dispy);
 
 /** @defgroup pad Pad
  *
@@ -264,9 +262,7 @@ typedef struct
  * */
 
 PerAnalog_struct * PerWheelAdd(PortData_struct * port);
-PerAnalog_struct * PerMissionStickAdd(PortData_struct * port);
 PerAnalog_struct * Per3DPadAdd(PortData_struct * port);
-PerAnalog_struct * PerTwinSticksAdd(PortData_struct * port);
 
 void PerAxis1Value(PerAnalog_struct * analog, u32 val);
 void PerAxis2Value(PerAnalog_struct * analog, u32 val);
@@ -298,8 +294,6 @@ typedef struct
  * @param port can be either &PORTDATA1 or &PORTDATA2
  * @return pointer to a PerGun_struct or NULL if it fails
  * */
-
-PerGun_struct * PerGunAdd(PortData_struct * port);
 
 void PerGunTriggerPressed(PerGun_struct * gun);
 void PerGunTriggerReleased(PerGun_struct * gun);

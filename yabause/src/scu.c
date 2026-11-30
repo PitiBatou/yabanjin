@@ -950,18 +950,6 @@ int is_b_bus(u32 addr)
    return 0;
 }
 
-int is_cpu_bus(u32 addr)
-{
-   addr &= 0xFFFFFFF;
-
-   if (is_a_bus(addr))
-      return 0;
-   if (is_b_bus(addr))
-      return 0;
-
-   return 1;
-}
-
 int get_bus_type(u32 src, u32 dst)
 {
    u8 src_type_a = is_a_bus(src);
@@ -1015,7 +1003,6 @@ void scu_dma_sort_activate(struct QueuedDma *dma)
       }
    }
 }
-
 
 void scu_enqueue_dma(struct QueuedDma *dma, 
    u32 read_reg, u32 write_reg, u32 count_reg, u32 add_reg, u32 mode_reg, int level)
@@ -1327,43 +1314,6 @@ void scu_dma_tick_dsp(struct QueuedDma * dma)
       sc->ProgControlPort.part.T0 = 0;
 
       dma_finish(dma);
-   }
-}
-
-void get_write_add_from_b(struct QueuedDma * dma)
-{
-   switch (dma->add_setting)
-   {
-   case 0:
-      break;
-   case 1:
-      if ((dma->num_written % 8) == 0)
-         dma->write_address += 4;
-      break;
-   case 2:
-      if ((dma->num_written % 4) == 0)
-         dma->write_address += 4;
-      break;
-   case 3:
-      if ((dma->num_written % 4) == 0)
-         dma->write_address += 8;
-      break;
-   case 4:
-      if ((dma->num_written % 4) == 0)
-         dma->write_address += 16;
-      break;
-   case 5:
-      if ((dma->num_written % 4) == 0)
-         dma->write_address += 32;
-      break;
-   case 6:
-      if ((dma->num_written % 4) == 0)
-         dma->write_address += 64;
-      break;
-   case 7:
-      if ((dma->num_written % 4) == 0)
-         dma->write_address += 128;
-      break;
    }
 }
 
@@ -1972,33 +1922,6 @@ static INLINE void writeloadimdest(u8 num, u32 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static u32 readdmasrc(u8 num, u8 add)
-{
-   u32 val;
-
-   switch(num) {
-      case 0x0: // M0
-         val = ScuDsp->MD[0][ScuDsp->CT[0]];
-         ScuDsp->CT[0]+=add;
-         return val;
-      case 0x1: // M1
-         val = ScuDsp->MD[1][ScuDsp->CT[1]];
-         ScuDsp->CT[1]+=add;
-         return val;
-      case 0x2: // M2
-         val = ScuDsp->MD[2][ScuDsp->CT[2]];
-         ScuDsp->CT[2]+=add;
-         return val;
-      case 0x3: // M3
-         val = ScuDsp->MD[3][ScuDsp->CT[3]];
-         ScuDsp->CT[3]+=add;
-         return val;
-      default: break;
-   }
-
-   return 0;
-}
-
 int dsp_get_bus(u32 addr)
 {
    if (is_a_bus(addr))
@@ -2009,7 +1932,6 @@ int dsp_get_bus(u32 addr)
 
    return DSP_CPU_BUS;
 }
-
 
 void scu_insert_dsp_dma(struct QueuedDma *dma)
 {
@@ -2046,7 +1968,6 @@ void set_dsta(u32 addr)
    else if (is_b_bus(addr))
       ScuRegs->DSTA |= 0x600000;
 }
-
 
 // A DSP DMA read (bus to data RAM) steps the read address by 4 bytes when bit 1
 // of the add mode (instruction bit 16) is set, else not at all, on every bus,
@@ -2278,7 +2199,6 @@ void dsp_dma03(scudspregs_struct *sc, u32 inst)
 		}
 	}
 
-
 #if 0
    DestinationId = (inst >> 8) & 0x7;
 
@@ -2437,36 +2357,7 @@ void dsp_dma08(scudspregs_struct *sc, u32 inst)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void writedmadest(u8 num, u32 val, u8 add)
-{
-   switch(num) { 
-      case 0x0: // M0
-          ScuDsp->MD[0][ScuDsp->CT[0]] = val;
-          ScuDsp->CT[0]+=add;
-          return;
-      case 0x1: // M1
-          ScuDsp->MD[1][ScuDsp->CT[1]] = val;
-          ScuDsp->CT[1]+=add;
-          return;
-      case 0x2: // M2
-          ScuDsp->MD[2][ScuDsp->CT[2]] = val;
-          ScuDsp->CT[2]+=add;
-          return;
-      case 0x3: // M3
-          ScuDsp->MD[3][ScuDsp->CT[3]] = val;
-          ScuDsp->CT[3]+=add;
-          return;
-      case 0x4: // Program Ram
-          //LOG("scu\t: DMA Program writes not implemented\n");
-//          ScuDsp->ProgramRam[?] = val;
-//          ?? += add;
-          return;
-      default: break;
-   }
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
 
 /* Steps the counters the bus moves read through (MC0-MC3) */
 #define DSP_STEP_COUNTERS() \
@@ -2706,7 +2597,6 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
                default: break;
             }
 
-
             // Y-bus
             if ((instruction >> 17) & 0x4) 
             {
@@ -2729,7 +2619,6 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             }
 
             DSP_STEP_COUNTERS();
-
 
             // D1-bus
             switch ((instruction >> 12) & 0x3)
@@ -2978,11 +2867,9 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             break;
       }
 
-
 		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
 		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
      //dsp_trace_log("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
-
 
       dsp->PC++;
 
@@ -3543,71 +3430,7 @@ void ScuDspStep(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-int ScuDspSaveProgram(const char *filename) {
-   FILE *fp;
-   u32 i;
-   u8 *buffer;
-
-   if (!filename)
-      return -1;
-
-   if ((fp = fopen(filename, "wb")) == NULL)
-      return -1;
-
-   if ((buffer = (u8 *)malloc(sizeof(ScuDsp->ProgramRam))) == NULL)
-   {
-      fclose(fp);
-      return -2;
-   }
-
-   for (i = 0; i < 256; i++)
-   {
-      buffer[i * 4] = (u8)(ScuDsp->ProgramRam[i] >> 24);
-      buffer[(i * 4)+1] = (u8)(ScuDsp->ProgramRam[i] >> 16);
-      buffer[(i * 4)+2] = (u8)(ScuDsp->ProgramRam[i] >> 8);
-      buffer[(i * 4)+3] = (u8)ScuDsp->ProgramRam[i];
-   }
-
-   fwrite((void *)buffer, 1, sizeof(ScuDsp->ProgramRam), fp);
-   fclose(fp);
-   free(buffer);
-
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int ScuDspSaveMD(const char *filename, int num) {
-   FILE *fp;
-   u32 i;
-   u8 *buffer;
-
-   if (!filename)
-      return -1;
-
-   if ((fp = fopen(filename, "wb")) == NULL)
-      return -1;
-
-   if ((buffer = (u8 *)malloc(sizeof(ScuDsp->MD[num]))) == NULL)
-   {
-      fclose(fp);
-      return -2;
-   }
-
-   for (i = 0; i < 64; i++)
-   {
-      buffer[i * 4] = (u8)(ScuDsp->MD[num][i] >> 24);
-      buffer[(i * 4)+1] = (u8)(ScuDsp->MD[num][i] >> 16);
-      buffer[(i * 4)+2] = (u8)(ScuDsp->MD[num][i] >> 8);
-      buffer[(i * 4)+3] = (u8)ScuDsp->MD[num][i];
-   }
-
-   fwrite((void *)buffer, 1, sizeof(ScuDsp->MD[num]), fp);
-   fclose(fp);
-   free(buffer);
-
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -4077,7 +3900,6 @@ void FASTCALL ScuWriteLong(u32 addr, u32 val) {
    }
 }
 
-
 u8 FASTCALL Sh2ScuReadByte(SH2_struct *sh, u32 addr) {
    return ScuReadByte(addr);
 }
@@ -4296,7 +4118,6 @@ void ScuSendVBlankIN(void) {
    ScuChekIntrruptDMA(0);
 }
 
-
 //////////////////////////////////////////////////////////////////////////////
 
 void ScuSendVBlankOUT(void) {
@@ -4367,10 +4188,6 @@ void ScuSendSystemManager(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendPadInterrupt(void) {
-   SendInterrupt(0x48, 0x8, 0x0100, 0x00000100);
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void ScuSendLevel2DMAEnd(void) {
@@ -4404,75 +4221,27 @@ void ScuSendDrawEnd(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt00(void) {
-   SendInterrupt(0x50, 0x7, 0x8000, 0x00010000);
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt01(void) {
-   SendInterrupt(0x51, 0x7, 0x8000, 0x00020000);
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt02(void) {
-   SendInterrupt(0x52, 0x7, 0x8000, 0x00040000);
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt03(void) {
-   SendInterrupt(0x53, 0x7, 0x8000, 0x00080000);
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt04(void) {
-   SendInterrupt(0x54, 0x4, 0x8000, 0x00100000);
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt05(void) {
-   SendInterrupt(0x55, 0x4, 0x8000, 0x00200000);
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt06(void) {
-   SendInterrupt(0x56, 0x4, 0x8000, 0x00400000);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt07(void) {
-   SendInterrupt(0x57, 0x4, 0x8000, 0x00800000);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt08(void) {
-   SendInterrupt(0x58, 0x1, 0x8000, 0x01000000);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt09(void) {
-   SendInterrupt(0x59, 0x1, 0x8000, 0x02000000);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt10(void) {
-   SendInterrupt(0x5A, 0x1, 0x8000, 0x04000000);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt11(void) {
-   SendInterrupt(0x5B, 0x1, 0x8000, 0x08000000);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -4482,21 +4251,9 @@ void ScuSendExternalInterrupt12(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt13(void) {
-   SendInterrupt(0x5D, 0x1, 0x8000, 0x20000000);
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuSendExternalInterrupt14(void) {
-   SendInterrupt(0x5E, 0x1, 0x8000, 0x40000000);
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt15(void) {
-   SendInterrupt(0x5F, 0x1, 0x8000, 0x80000000);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

@@ -76,7 +76,6 @@ void YabauseDeInit(void);
 void YabauseSetDecilineMode(int on);
 void YabauseResetNoLoad(void);
 void YabauseReset(void);
-void YabauseResetButton(void);
 int YabauseExec(void);
 void YabauseStartSlave(void);
 void YabauseStopSlave(void);

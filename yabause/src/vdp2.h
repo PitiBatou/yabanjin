@@ -349,7 +349,6 @@ typedef struct {
   } LWTA1;
 #endif
 
-
    u16 SPCTL;  // 0x25F800E0
    u16 SDCTL;  // 0x25F800E2
    u16 CRAOFA; // 0x25F800E4
@@ -420,8 +419,6 @@ void Vdp2HBlankIN(void);
 void Vdp2HBlankOUT(void);
 void Vdp2VBlankOUT(void);
 void Vdp2SendExternalLatch(int hcnt, int vcnt);
-void SpeedThrottleEnable(void);
-void SpeedThrottleDisable(void);
 
 u8 FASTCALL     Vdp2ReadByte(u32);
 u16 FASTCALL    Vdp2ReadWord(u32);
@@ -440,12 +437,6 @@ void FASTCALL   Sh2Vdp2WriteLong(SH2_struct *, u32, u32);
 int Vdp2SaveState(void ** stream);
 int Vdp2LoadState(const void * stream, int version, int size);
 
-void ToggleNBG0(void);
-void ToggleNBG1(void);
-void ToggleNBG2(void);
-void ToggleNBG3(void);
-void ToggleRBG0(void);
-void ToggleFullScreen(void);
 void EnableAutoFrameSkip(void);
 void DisableAutoFrameSkip(void);
 /* Let the frontend decide frameskip; applies from the next VBlank-OUT.

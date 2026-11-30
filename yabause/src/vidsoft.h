@@ -30,10 +30,6 @@ extern VideoInterface_struct VIDSoft;
 /* per-pixel line colour for rotation screens (core option), see vidsoft.c */
 extern int vidsoft_rotation_dot_linecolor;
 
-void VIDSoftVdp2DrawScreen(int screen);
-
-void VIDSoftSetBilinear(int b); 
-
 void VIDSoftSetNumPriorityThreads(int num);
 
 void Vdp2GetInterlaceInfo(int * start_line, int * line_increment);

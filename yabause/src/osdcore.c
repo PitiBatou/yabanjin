@@ -179,21 +179,6 @@ int OSDUseBuffer(void)
    return OSD->UseBuffer();
 }
 
-void ToggleFPS()
-{
-   OSDToggle(OSDMSG_FPS);
-}
-
-int GetOSDToggle(void)
-{
-   return OSDIsVisible(OSDMSG_FPS);
-}
-
-void SetOSDToggle(int toggle)
-{
-   OSDSetVisible(OSDMSG_FPS, toggle);
-}
-
 void DisplayMessage(const char* str)
 {
    OSDPushMessage(OSDMSG_STATUS, 120, str);
@@ -236,8 +221,6 @@ int OSDDummyUseBuffer(void)
 {
    return 0;
 }
-
-
 
 static int OSDSoftInit(void);
 static void OSDSoftDeInit(void);

@@ -112,15 +112,12 @@ void M68KExecLastDeciline(void);   // the recompiler's line end: the owed chunks
 void ScspExec(void);
 void ScspConvert32uto16s(s32 *srcL, s32 *srcR, s16 *dst, u32 len);
 void ScspReceiveCDDA(const u8 *sector);
-void ScspReceiveMpeg (const u8 *samples, int len);
 int SoundSaveState(void ** stream);
 int SoundLoadState(const void * stream, int version, int size);
 void ScspMuteAudio(int flags);
 void ScspUnMuteAudio(int flags);
-void ScspSetVolume(int volume);
 /* the slot the monitor (CA/SGC/EG at 0x408) shows: MSLC */
 u32 ScspMonitorSlot(void);
-
 
 u8 FASTCALL ScspReadByte(u32 addr);
 void FASTCALL ScspWriteByte(u32 addr, u8 val);
@@ -165,10 +162,5 @@ int M68KDelCodeBreakpoint(u32 addr);
 m68kcodebreakpoint_struct *M68KGetBreakpointList(void);
 void M68KClearCodeBreakpoints(void);
 
-void scsp_debug_instrument_get_data(int i, u32 * sa, int * is_muted);
-void scsp_debug_instrument_set_mute(u32 sa, int mute);
-void scsp_debug_instrument_clear();
-void scsp_debug_get_envelope(int chan, int * env, int * state);
-void scsp_debug_set_mode(int mode);
 int ScspStallInfo(char *buf, int size);
 #endif

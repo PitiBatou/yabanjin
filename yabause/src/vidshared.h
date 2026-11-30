@@ -117,7 +117,6 @@ typedef struct
    s32 cob;
    int linescreen;
 
-
    int cellw_bits, cellh_bits;
    int mapwh;
    int planew, planew_bits, planeh, planeh_bits;
@@ -198,13 +197,10 @@ typedef struct
       int flipfunction;
    }pipe[2];
 
-
    /* the cell cache (screeninfo_struct's oldcell*) whose lookup the tile values above are from:
       a rotation screen has two, one per rotation parameter set, and one set of values */
    const void *tilesrc;
 } vdp2draw_struct;
-
-
 
 #define FP_SIZE 16
 typedef s32 fixed32;
@@ -272,7 +268,6 @@ void FASTCALL Vdp2NBG0PlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
 void FASTCALL Vdp2NBG1PlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
 void FASTCALL Vdp2NBG2PlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
 void FASTCALL Vdp2NBG3PlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
-void Vdp2ReadRotationTable(int which, vdp2rotationparameter_struct *parameter, Vdp2* regs, u8* ram);
 void Vdp2ReadRotationTableFP(int which, vdp2rotationparameterfp_struct *parameter, Vdp2* regs, u8* ram);
 void FASTCALL Vdp2ParameterAPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
 void FASTCALL Vdp2ParameterBPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
@@ -482,8 +477,6 @@ static INLINE void ReadPlaneSizeR(vdp2rotationparameter_struct *info, u16 reg)
 
 }
 
-
-
 static INLINE void ReadPlaneSize(vdp2draw_struct *info, u16 reg)
 {
    switch(reg & 0x3)
@@ -573,7 +566,6 @@ static INLINE void ReadLineScrollData(vdp2draw_struct *info, u16 mask, u32 tbl)
 	  info->lineinc = 0;
    }
 }
-
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -999,7 +991,6 @@ static INLINE void Vdp1ProcessSpritePixel(int type, u16 *pixel, int *shadow, int
 #define OVERMODE_SELPATNAME  1
 #define OVERMODE_TRANSE      2
 #define OVERMODE_512         3
-
 
 //////////////////////////////////////////////////////////////////////////////
 

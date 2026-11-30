@@ -81,7 +81,6 @@ int TitanClaimLayerLine(int layer, int y);
 /* Optional, after a fresh claim: no pixel in the line has a priority above
    maxprio (a claim alone assumes 7). Lets the compositor skip layers. */
 void TitanSetLineMaxPriority(int layer, int y, int maxprio);
-void TitanSetLayerDirty(int layer);
 /* A sprite layer line holds a dot that shadows itself: the line is composited dot by dot even
    when the frame takes the fast compositor, which knows no shadow */
 void TitanSetSpriteLineShadow(int y);
@@ -114,13 +113,11 @@ int TitanLineMaxPriority(int layer, int y);
 u32 TitanLayerHash(int layer);
 
 int TitanInit();
-int TitanDeInit();
 void TitanStopThreads(void);
 void TitanReleaseMemory(void);
 void TitanErase();
 
 void TitanSetResolution(int width, int height);
-void TitanGetResolution(int * width, int * height);
 
 void TitanSetBlendingMode(int blend_mode);
 /* CCCTL of every displayed line ORed together, when colour calculation
@@ -138,7 +135,6 @@ void TitanPutLineHLine(int linescreen, s32 y, u32 color);
 u32 *TitanGetDotLineColors(int n);
 
 void TitanPutPixel(int priority, s32 x, s32 y, u32 color, int linescreen, vdp2draw_struct* info);
-void TitanPutHLine(int priority, s32 x, s32 y, s32 width, u32 color);
 
 void TitanRender(pixel_t * dispbuffer);
 /* TitanRender on the priority threads alone, returning at once; TitanRenderWait waits for it (at

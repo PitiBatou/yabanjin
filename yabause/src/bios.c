@@ -556,43 +556,6 @@ static u32 FindSave(SH2_struct *sh, UNUSED u32 device, u32 stringaddr, u32 block
 
 //////////////////////////////////////////////////////////////////////////////
 
-static u32 FindSave2(SH2_struct *sh, UNUSED u32 device, const char *string, u32 blockoffset, u32 size, u32 addr, u32 blocksize)
-{
-   u32 i;
-
-   for (i = ((blockoffset * blocksize) << 1); i < (size << 1); i += (blocksize << 1))
-   {
-      // Find a block with the start of a save
-      if (((s8)sh->MappedMemoryReadByte(sh, addr + i + 1)) < 0)
-      {
-         int i3;
-
-         // See if string matches, or if there's no string to check, just copy
-         // the data over
-         for (i3 = 0; i3 < 11; i3++)
-         {            
-            if (sh->MappedMemoryReadByte(sh, addr+i+0x9+(i3*2)) != string[i3])
-            {
-               if (string[i3] == 0)
-                  // There's no string to match
-                  return ((i / blocksize) >> 1);
-               else
-                  // No Match, move onto the next block
-                  i3 = 12;
-            }
-            else
-            {
-               // Match
-               if (i3 == 10 || string[i3] == 0)
-                  return ((i / blocksize) >> 1);
-            }
-         }
-      }
-   }
-
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 static void DeleteSave(SH2_struct *sh, u32 addr, u32 blockoffset, u32 blocksize)
@@ -1709,167 +1672,11 @@ int FASTCALL BiosHandleFunc(SH2_struct * sh)
 
 //////////////////////////////////////////////////////////////////////////////
 
-deviceinfo_struct *BupGetDeviceList(int *numdevices)
-{
-   deviceinfo_struct *device;
-   int devicecount=1;
-
-   if ((CartridgeArea->cartid & 0xF0) == 0x20)
-      devicecount++;
-
-   if ((device = (deviceinfo_struct *)malloc(devicecount * sizeof(deviceinfo_struct))) == NULL)
-   {
-      *numdevices = 0;
-      return NULL;
-   }
-
-   *numdevices = devicecount;
-
-   device[0].id = 0;
-   sprintf(device[0].name, "Internal Backup RAM");
-
-   if ((CartridgeArea->cartid & 0xF0) == 0x20)
-   {
-      device[1].id = 1;
-      sprintf(device[1].name, "%d Mbit Backup RAM Cartridge", 1 << ((CartridgeArea->cartid & 0xF)+1));  
-   }
-
-   // For now it's only internal backup ram and cartridge, no floppy :(
-//   device[2].id = 2;
-//   sprintf(device[1].name, "Floppy Disk Drive");
-
-   return device;
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-int BupGetStats(SH2_struct *sh, u32 device, u32 *freespace, u32 *maxspace)
-{
-   u32 ret;
-   u32 size;
-   u32 addr;
-   u32 blocksize;
-
-   ret = GetDeviceStats(device, &size, &addr, &blocksize);
-
-   // Make sure there's a proper header, and return if there's any other errors
-   if (ret == 1 || CheckHeader(device) != 0)
-      return 0;
-
-   *maxspace = size / blocksize;
-   *freespace = GetFreeSpace(sh, device, size, addr, blocksize);
-
-   return 1;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-saveinfo_struct *BupGetSaveList(SH2_struct *sh, u32 device, int *numsaves)
-{
-   u32 ret;
-   u32 size;
-   u32 addr;
-   u32 blocksize;
-   saveinfo_struct *save;
-   int savecount=0;
-   u32 i, j;
-   u32 workaddr;
-
-   ret = GetDeviceStats(device, &size, &addr, &blocksize);
-
-   // Make sure there's a proper header, and return if there's any other errors
-   if (ret == 1 || CheckHeader(device) != 0)
-   {
-      *numsaves = 0;
-      return NULL;
-   }
-
-   for (i = ((2 * blocksize) << 1); i < (size << 1); i += (blocksize << 1))
-   {
-      // Find a block with the start of a save
-      if (((s8)sh->MappedMemoryReadByte(sh, addr + i + 1)) < 0)
-         savecount++;
-   }
-
-   if ((save = (saveinfo_struct *)malloc(savecount * sizeof(saveinfo_struct))) == NULL)
-   {
-      *numsaves = 0;
-      return NULL;
-   }
-
-   *numsaves = savecount;
-
-   savecount = 0;
-
-   for (i = ((2 * blocksize) << 1); i < (size << 1); i += (blocksize << 1))
-   {
-      // Find a block with the start of a save
-      if (((s8)sh->MappedMemoryReadByte(sh, addr + i + 1)) < 0)
-      {
-         workaddr = addr + i;
-
-         // Copy over filename
-         for (j = 0; j < 11; j++)
-            save[savecount].filename[j] = sh->MappedMemoryReadByte(sh, workaddr+0x9+(j * 2));
-         save[savecount].filename[11] = '\0';
-
-         // Copy over comment
-         for (j = 0; j < 10; j++)
-            save[savecount].comment[j] = sh->MappedMemoryReadByte(sh, workaddr+0x21+(j * 2));
-         save[savecount].comment[10] = '\0';
-
-         // Copy over language
-         save[savecount].language = sh->MappedMemoryReadByte(sh, workaddr+0x1F);
-
-         // Copy over Date(fix me)
-         save[savecount].year = 0;
-         save[savecount].month = 0;
-         save[savecount].day = 0;
-         save[savecount].hour = 0;
-         save[savecount].minute = 0;
-         save[savecount].week = 0;
-
-         // Copy over data size
-         save[savecount].datasize = (sh->MappedMemoryReadByte(sh, workaddr+0x3D) << 24) |
-                                    (sh->MappedMemoryReadByte(sh, workaddr+0x3F) << 16) |
-                                    (sh->MappedMemoryReadByte(sh, workaddr+0x41) << 8) |
-            sh->MappedMemoryReadByte(sh, workaddr+0x43);
-
-         // Calculate size in blocks
-         save[savecount].blocksize = CalcSaveSize(sh, workaddr+0x45, blocksize) + 1;
-         savecount++;
-      }
-   }
-
-   return save;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-int BupDeleteSave(SH2_struct *sh, u32 device, const char *savename)
-{
-   u32 ret;
-   u32 size;
-   u32 addr;
-   u32 blocksize;
-   u32 block;
-
-   ret = GetDeviceStats(device, &size, &addr, &blocksize);
-
-   // Make sure there's a proper header, and return if there's any other errors
-   if (ret == 1 || CheckHeader(device) != 0)
-      return -1;
-
-   // Let's find and delete the save game
-   if ((block = FindSave2(sh, device, savename, 2, size, addr, blocksize)) != 0)
-   {
-      // Delete old save
-      DeleteSave(sh, addr, block, blocksize);
-      return 0;
-   }
-
-   return -2;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1909,60 +1716,9 @@ void BupFormat(u32 device)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int BupCopySave(UNUSED u32 srcdevice, UNUSED u32 dstdevice, UNUSED const char *savename)
-{
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-int BupImportSave(UNUSED u32 device, const char *filename)
-{
-   FILE *fp;
-   long filesize;
-   u8 *buffer;
-   size_t num_read = 0;
-
-   if (!filename)
-      return -1;
-
-   if ((fp = fopen(filename, "rb")) == NULL)
-      return -1;
-
-   // Calculate file size
-   fseek(fp, 0, SEEK_END);
-   filesize = ftell(fp);
-
-   if (filesize <= 0)
-   {
-      YabSetError(YAB_ERR_FILEREAD, filename);
-      fclose(fp);
-      return -1;
-   }
-
-   fseek(fp, 0, SEEK_SET);
-
-   if ((buffer = (u8 *)malloc(filesize)) == NULL)
-   {
-      fclose(fp);
-      return -2;
-   }
-
-   num_read = fread((void *)buffer, 1, filesize, fp);
-   fclose(fp);
-
-   // Write save here
-
-   free(buffer);
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int BupExportSave(UNUSED u32 device, UNUSED const char *savename, UNUSED const char *filename)
-{
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

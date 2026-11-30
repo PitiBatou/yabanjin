@@ -487,7 +487,6 @@ void PerAxis1Value(PerAnalog_struct * analog, u32 val)
       else if (left_is_pressed && val >= 0x6a)
          analog->analogbits[0] |= ~0xBF;//release left
 
-
       if (val >= 0xab)
          analog->analogbits[0] &= 0x7F;//press right
       else if (right_is_pressed && val <= 0x95)
@@ -511,7 +510,6 @@ void PerAxis2Value(PerAnalog_struct * analog, u32 val)
          analog->analogbits[0] &= 0xEF;//press up
       else if (up_is_pressed && val >= 0x6a)
          analog->analogbits[0] |= ~0xEF;//release up
-
 
       if (val >= 0xa9)
          analog->analogbits[0] &= 0xDF;//press down
@@ -780,12 +778,6 @@ void * PerAddPeripheral(PortData_struct *port, int perid)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int PerGetId(void * peripheral)
-{
-   u8 * id = peripheral;
-   return *id;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void PerFlush(PortData_struct * port)
@@ -872,21 +864,6 @@ void PerAxisValue(u32 key, u8 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void PerAxisMove(u32 key, s32 dispx, s32 dispy)
-{
-   unsigned int i = 0;
-
-   while(i < perkeyconfigsize)
-   {
-      if (key == perkeyconfig[i].key)
-      {
-         if (perkeyconfig[i].base->MoveAxis)
-            perkeyconfig[i].base->MoveAxis(perkeyconfig[i].controller, dispx, dispy);
-      }
-      i++;
-   }
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void PerPortReset(void)
@@ -958,11 +935,6 @@ PerAnalog_struct * PerWheelAdd(PortData_struct * port)
 
 //////////////////////////////////////////////////////////////////////////////
 
-PerAnalog_struct * PerMissionStickAdd(PortData_struct * port)
-{
-   return PerAddPeripheral(port, PERMISSIONSTICK);
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 PerAnalog_struct * Per3DPadAdd(PortData_struct * port)
@@ -972,17 +944,7 @@ PerAnalog_struct * Per3DPadAdd(PortData_struct * port)
 
 //////////////////////////////////////////////////////////////////////////////
 
-PerAnalog_struct * PerTwinSticksAdd(PortData_struct * port)
-{
-   return PerAddPeripheral(port, PERTWINSTICKS);
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-PerGun_struct * PerGunAdd(PortData_struct * port)
-{
-   return PerAddPeripheral(port, PERGUN);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 // Dummy Interface

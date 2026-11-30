@@ -131,7 +131,6 @@ int scsp_dac18b = 0;
 
 ////////////////////////////////////////////////////////////////
 
-
 typedef struct scsp_t
 {
   u32 mem4b;            // 4mbit memory
@@ -186,7 +185,6 @@ static u8 scsp_reg[0x1000];
 
 static u8 *scsp_ccr;
 
-
 static scsp_t   scsp;                         // SCSP structure
 
 #define CDDA_NUM_BUFFERS	2*75
@@ -199,7 +197,6 @@ static u32 cdda_out_left;                       // Bytes of CDDA left to output
 
 ////////////////////////////////////////////////////////////////
 
-
 //////////////////////////////////////////////////////////////////////////////
 
 static int scsp_mute_flags = 0;
@@ -207,8 +204,6 @@ static int scsp_volume = 100;
 
 ////////////////////////////////////////////////////////////////
 // Misc
-
-
 
 ////////////////////////////////////////////////////////////////
 // Interrupts
@@ -340,7 +335,6 @@ scsp_sound_interrupt (u32 id)
 // Direct Memory Access
 u16 FASTCALL scsp_r_w (u32 a);
 void FASTCALL scsp_w_w (u32 a, u16 d);
-
 
 static void
 scsp_dma (void)
@@ -2548,24 +2542,6 @@ ScspReceiveCDDA (const u8 *sector)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScspReceiveMpeg (const u8 *samples, int len)
-{
-  memcpy(cddabuf.data+cdda_next_in, samples, len);
-
-  if (sizeof(cddabuf.data)-cdda_next_in <= len)
-     cdda_next_in = 0;
-  else
-     cdda_next_in += len;
-
-  cdda_out_left += len;
-
-  if (cdda_out_left > sizeof(cddabuf.data))
-    {
-      SCSPLOG ("WARNING: CDDA buffer overrun\n");
-      cdda_out_left = sizeof(cddabuf.data);
-    }
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void new_scsp_update_samples(s32 *bufL, s32 *bufR, int scspsoundlen)
@@ -2723,7 +2699,6 @@ ScspExec ()
      scsp_midi_in_send(data);
   }
 
-
   while (scsp.midoutcnt)
   {
      SNDCore->MidiOut(scsp_midi_out_read());
@@ -2803,14 +2778,6 @@ ScspUnMuteAudio (int flags)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-void
-ScspSetVolume (int volume)
-{
-  scsp_volume = volume;
-  if (SNDCore)
-    SNDCore->SetVolume (volume);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -3115,6 +3082,5 @@ SoundLoadState (const void * stream, int version, int size)
 
   return size;
 }
-
 
 //////////////////////////////////////////////////////////////////////////////

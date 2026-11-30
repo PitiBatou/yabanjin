@@ -745,19 +745,6 @@ void YuiErrorMsg(const char *string)
    crash_log_note(string);
 }
 
-void YuiSetVideoAttribute(int type, int val)
-{
-   if (log_cb)
-      log_cb(RETRO_LOG_INFO, "Yabause called back to YuSetVideoAttribute.\n");
-}
-
-int YuiSetVideoMode(int width, int height, int bpp, int fullscreen)
-{
-   if (log_cb)
-      log_cb(RETRO_LOG_INFO, "Yabause called, it wants to set width of %d and height of %d.\n", width, height);
-    return 0;
-}
-
 #ifdef YAB_PROFILE
 void YuiSwapBuffersBody(void);
 void YuiSwapBuffers(void) { YAB_PROF_BEGIN(PROF_OUTPUT); YuiSwapBuffersBody(); YAB_PROF_END(PROF_OUTPUT); }
@@ -818,7 +805,6 @@ void YuiSwapBuffers(void)
  * libretro implementation
  ************************************/
 
-static struct retro_system_av_info g_av_info;
 
 void retro_get_system_info(struct retro_system_info *info)
 {

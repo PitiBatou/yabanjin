@@ -36,8 +36,6 @@
 
 extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see VIDSoftVdp2DrawStart */
 
-
-
 #include "yui.h"
 #include "threads.h"
 #include "yabause.h"
@@ -73,9 +71,7 @@ static INLINE u32 COLSATSTRIPPRIORITY(u32 pixel) { return (0xFF000000 | pixel); 
 				(l & 0xFF000000)
 #endif
 
-
 int VIDSoftInit(void);
-int VIDSoftSetupGL(void);
 void VIDSoftDeInit(void);
 void VIDSoftResize(unsigned int, unsigned int, int);
 int VIDSoftIsFullscreen(void);
@@ -4409,7 +4405,6 @@ int VIDSoftInit(void)
    rbg0width = vdp2width = 320;
    vdp2height = 224;
 
-
    for (i = 0; i < 6; i++)
    {
       vidsoft_thread_context.draw_finished[i] = 1;
@@ -4444,17 +4439,7 @@ int VIDSoftInit(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void VIDSoftSetBilinear(int b)
-{
-   bilinear = b;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int VIDSoftSetupGL(void)
-{
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -5041,8 +5026,6 @@ static INLINE u32 alphablend16(u32 d, u32 s, u32 level)
 
 VDP1_TLS COLOR_PARAMS leftColumnColor;
 
-
-
 VDP1_TLS int currentPixel;
 VDP1_TLS int currentPixelIsVisible;
 VDP1_TLS int characterWidth;
@@ -5176,7 +5159,6 @@ static int gouraudAdjust( int color, int tableValue )
 
 	return color;
 }
-
 
 static int CheckDil(int y, Vdp1 * regs)
 {
@@ -6587,8 +6569,6 @@ static void gouraudTable(u8* ram, Vdp1* regs, vdp1cmd_struct * cmd)
 {
 	int gouraudTableAddress;
 
-
-
 	gouraudTableAddress = (((unsigned int)cmd->CMDGRDA) << 3);
 
    gouraudA.value = T1ReadWord(ram, gouraudTableAddress);
@@ -6726,7 +6706,6 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 
 	total = totalleft > totalright ? totalleft : totalright;
 
-
    if (cmd->CMDPMOD & (1 << 2)) {
 
 		gouraudTable(ram, regs, cmd);
@@ -6774,8 +6753,6 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 	for(ii = 0; ii < total; ii++) {
 
 		int xlinelength, ldx, ldy;
-
-
 
 		COLOR_PARAMS leftToRightStep = {0,0,0};
 
@@ -7301,7 +7278,6 @@ void VIDSoftVdp2DrawStart(void)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
 
 /* TitanPutPixel() for the sprite layer, writing through a per-line pointer
  * that is claimed (and cleared if stale) on the first pixel of the line */
@@ -7844,7 +7820,6 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
       VidsoftDrawSpriteBand(vdp2_regs, spr_window_mask, vdp1_front_framebuffer, vdp2_ram, vdp1_regs, vdp2_lines, color_ram, y0, y1);
 }
 
-
 /* The band workers' runs of lines (YAB_BAND_WORKERS) */
 static struct
 {
@@ -7913,7 +7888,6 @@ void VIDSoftCompositeFinish(void)
 
    if (OSDUseBuffer())
       OSDDisplayMessages(dispbuffer, vdp2width, vdp2height);
-
 
    YuiSwapBuffers();
 }
@@ -8236,32 +8210,6 @@ void VIDSoftVdp2DrawScreens(void)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-void VIDSoftVdp2DrawScreen(int screen)
-{
-   VIDSoftVdp2SetResolution(Vdp2Regs->TVMD);
-   VidsoftWaitForLayerThreads(); /* they may still read vidsoft_pal */
-   VidsoftBuildPalette(Vdp2ColorRam);
-
-   switch(screen)
-   {
-      case 0:
-         Vdp2DrawNBG0(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-         break;
-      case 1:
-         Vdp2DrawNBG1(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-         break;
-      case 2:
-         Vdp2DrawNBG2(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-         break;
-      case 3:
-         Vdp2DrawNBG3(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-         break;
-      case 4:
-         Vdp2DrawRBG0(Vdp2Lines, Vdp2Regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-         break;
-   }
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

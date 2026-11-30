@@ -329,7 +329,6 @@ typedef struct
    int numbacktrace;
 } backtrace_struct;
 
-
 #define BREAK_BYTEREAD  0x1
 #define BREAK_WORDREAD  0x2
 #define BREAK_LONGREAD  0x4
@@ -485,14 +484,9 @@ void FASTCALL SH2Exec(SH2_struct *context, u32 cycles);
 void SH2SendInterrupt(SH2_struct *context, u8 vector, u8 level);
 void SH2NMI(SH2_struct *context);
 void SH2Step(SH2_struct *context);
-int SH2StepOver(SH2_struct *context, void (*func)(void *, u32, void *));
-void SH2StepOut(SH2_struct *context, void (*func)(void *, u32, void *));
 
 int SH2TrackInfLoopInit(SH2_struct *context);
 void SH2TrackInfLoopDeInit(SH2_struct *context);
-void SH2TrackInfLoopStart(SH2_struct *context);
-void SH2TrackInfLoopStop(SH2_struct *context);
-void SH2TrackInfLoopClear(SH2_struct *context);
 
 void SH2GetRegisters(SH2_struct *context, sh2regs_struct * r);
 void SH2SetRegisters(SH2_struct *context, sh2regs_struct * r);
@@ -524,17 +518,8 @@ static INLINE void SH2HandleBreakpoints(SH2_struct *context)
    }
 }
 
-static void SH2BreakNow(SH2_struct *context)
-{
-   context->bp.breaknow = 1;
-}
-
-int SH2AddMemoryBreakpoint(SH2_struct *context, u32 addr, u32 flags);
-int SH2DelMemoryBreakpoint(SH2_struct *context, u32 addr);
-memorybreakpoint_struct *SH2GetMemoryBreakpointList(SH2_struct *context);
 void SH2ClearMemoryBreakpoints(SH2_struct *context);
 void SH2HandleBackTrace(SH2_struct *context);
-u32 *SH2GetBacktraceList(SH2_struct *context, int *size);
 void SH2HandleStepOverOut(SH2_struct *context);
 void SH2HandleTrackInfLoop(SH2_struct *context);
 

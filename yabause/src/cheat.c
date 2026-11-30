@@ -125,17 +125,6 @@ static int FindCheat(int type, u32 addr, u32 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int CheatChangeDescription(int type, u32 addr, u32 val, char *desc)
-{
-   int i;
-
-   if ((i = FindCheat(type, addr, val)) == -1)
-      // There is no matches, so let's bail
-      return -1;
-
-   return CheatChangeDescriptionByIndex(i, desc);
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 int CheatChangeDescriptionByIndex(int i, char *desc)
@@ -186,24 +175,6 @@ int CheatRemoveCodeByIndex(int i)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int CheatRemoveARCode(const char *code)
-{
-   unsigned long addr;
-   unsigned short val;
-   sscanf(code, "%08lX %04hX", &addr, &val);
-
-   switch (addr >> 28)
-   {
-      case 0x1:
-         return CheatRemoveCode(CHEATTYPE_WORDWRITE, addr & 0x0FFFFFFF, val);
-      case 0x3:
-         return CheatRemoveCode(CHEATTYPE_BYTEWRITE, addr & 0x0FFFFFFF, val);
-      case 0xD:
-         return CheatRemoveCode(CHEATTYPE_ENABLE, addr & 0x0FFFFFFF, val);
-      default: return -1;
-   }
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void CheatClearCodes(void)
@@ -214,17 +185,7 @@ void CheatClearCodes(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void CheatEnableCode(int index)
-{
-   cheatlist[index].enable = 1;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void CheatDisableCode(int index)
-{
-   cheatlist[index].enable = 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -268,123 +229,9 @@ void CheatDoPatches(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-cheatlist_struct *CheatGetList(int *cheatnum)
-{
-   if (cheatnum == NULL)
-      return NULL;
-
-   *cheatnum = numcheats;
-   return cheatlist;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-int CheatSave(const char *filename)
-{
-   FILE *fp;
-   int i;
-   int num;
-   IOCheck_struct check = { 0, 0 };
-
-   if (!filename)
-      return -1;
-
-   if ((fp = fopen(filename, "wb")) == NULL)
-      return -1;
-
-   fprintf(fp, "YCHT");
-   num = numcheats;
-#ifndef WORDS_BIGENDIAN
-   DoubleWordSwap(num);
-#endif
-   ywrite(&check, (void *)&num, sizeof(int), 1, fp);
-
-   for(i = 0; i < numcheats; i++)
-   {
-      u8 descsize;
-      cheatlist_struct cheat;
-
-      memcpy(&cheat, &cheatlist[i], sizeof(cheatlist_struct));
-#ifndef WORDS_BIGENDIAN
-      DoubleWordSwap(cheat.type);
-      DoubleWordSwap(cheat.addr);
-      DoubleWordSwap(cheat.val);
-      DoubleWordSwap(cheat.enable);
-#endif
-      ywrite(&check, (void *)&cheat.type, sizeof(int), 1, fp);
-      ywrite(&check, (void *)&cheat.addr, sizeof(u32), 1, fp);
-      ywrite(&check, (void *)&cheat.val, sizeof(u32), 1, fp);
-      descsize = (u8)strlen(cheatlist[i].desc)+1;
-      ywrite(&check, (void *)&descsize, sizeof(u8), 1, fp);
-      ywrite(&check, (void *)cheatlist[i].desc, sizeof(char), descsize, fp);
-      ywrite(&check, (void *)&cheat.enable, sizeof(int), 1, fp);
-   }
-
-   fclose (fp);
-
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int CheatLoad(const char *filename)
-{
-   FILE *fp;
-   int i;
-   char id[4];
-   char desc[256];
-   IOCheck_struct check = { 0, 0 };
-
-   if (!filename)
-      return -1;
-
-   if ((fp = fopen(filename, "rb")) == NULL)
-      return -1;
-
-   yread(&check, (void *)id, 1, 4, fp);
-   if (strncmp(id, "YCHT", 4) != 0)
-   {
-      fclose(fp);
-      return -2;
-   }
-
-   CheatClearCodes();
-
-   yread(&check, (void *)&numcheats, sizeof(int), 1, fp);
-#ifndef WORDS_BIGENDIAN
-   DoubleWordSwap(numcheats);
-#endif
-
-   if (numcheats >= cheatsize)
-   {
-      cheatlist = realloc(cheatlist, sizeof(cheatlist_struct) * (cheatsize * 2));
-      memset((void *)cheatlist, 0, sizeof(cheatlist_struct) * (cheatsize * 2));
-      cheatsize *= 2;
-   }
-
-   for(i = 0; i < numcheats; i++)
-   {
-      u8 descsize;
-
-      yread(&check, (void *)&cheatlist[i].type, sizeof(int), 1, fp);
-      yread(&check, (void *)&cheatlist[i].addr, sizeof(u32), 1, fp);
-      yread(&check, (void *)&cheatlist[i].val, sizeof(u32), 1, fp);
-      yread(&check, (void *)&descsize, sizeof(u8), 1, fp);
-      yread(&check, (void *)desc, sizeof(char), descsize, fp);
-      CheatChangeDescriptionByIndex(i, desc);
-      yread(&check, (void *)&cheatlist[i].enable, sizeof(int), 1, fp);
-#ifndef WORDS_BIGENDIAN
-      DoubleWordSwap(cheatlist[i].type);
-      DoubleWordSwap(cheatlist[i].addr);
-      DoubleWordSwap(cheatlist[i].val);
-      DoubleWordSwap(cheatlist[i].enable);
-#endif
-   }
-
-   fclose (fp);
-
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

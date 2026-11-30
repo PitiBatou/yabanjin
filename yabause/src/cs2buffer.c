@@ -48,18 +48,6 @@ void Cs2SetCDDeviceConnection(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-/*!
- * CD Block command <a href="http://wiki.yabause.org/index.php5?title=CDCommands#Get_CD_Device_Connection.280x31.29">Get CD Device Connection</a>
- */
-void Cs2GetCDDeviceConnection(void)
-{
-   Cs2Area->reg.CR1 = (Cs2Area->status << 8);
-   Cs2Area->reg.CR2 = 0;
-   Cs2Area->reg.CR3 = Cs2Area->outconcddevnum << 8; 
-   Cs2Area->reg.CR4 = 0;
-   Cs2Area->reg.HIRQ |= CDB_HIRQ_CMOK;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 /*!

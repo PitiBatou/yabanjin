@@ -68,9 +68,6 @@ extern OSD_struct OSDDummy;
 extern OSD_struct OSDSoft;
 
 /* defined for backward compatibility (used to be in vdp2.h) */
-void ToggleFPS(void);
-int  GetOSDToggle(void);
-void SetOSDToggle(int toggle);
 void DisplayMessage(const char* str);
 
 #endif
