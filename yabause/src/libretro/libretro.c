@@ -80,13 +80,6 @@ enum { FRAMESKIP_NONE, FRAMESKIP_AUTO, FRAMESKIP_AUTO_THRESHOLD, FRAMESKIP_FIXED
 static unsigned frameskip_type             = FRAMESKIP_NONE;
 static unsigned frameskip_threshold        = 33;
 static unsigned frameskip_interval         = 3;
-/* Skip VDP1 too on skipped frames (only the frame before a rendered one runs
- * it). Faster, but a skipped frame's frame change then shows a sprite buffer
- * that was never drawn: shown frames mix older polygons or FMV images with
- * current VDP2 layers. Off (default): rendered frames are identical to a run
- * without frameskip; VDP1 drawing is deferred and only what is shown is
- * drawn (vidsoft.c, VIDSoftVdp1LazyFrame). */
-static bool frameskip_sprites              = false;
 /* Deinterlacing: Bob shows the field just drawn (YuiSwapBuffers). The last
    frame handed over, which a dupe repeats; NULL until a game's first. */
 static bool deinterlace_bob                = false;
@@ -680,9 +673,7 @@ void YuiSwapBuffers(void)
    int current_width  = 320;
    int current_height = 240;
 
-   /* The dummy renderer of a skipped frame has no size of its own */
-   if (VidFrameDrawn())
-      VIDCore->GetGlSize(&current_width, &current_height);
+   VIDCore->GetGlSize(&current_width, &current_height);
 
    game_width  = current_width;
    game_height = current_height;
@@ -900,10 +891,6 @@ static void retro_audio_buff_status_cb(bool active, unsigned occupancy, bool und
 
 static void init_frameskip(void)
 {
-   /* The built-in frameskip measures wall-clock time and busy-waits when it
-    * thinks it is ahead; under a libretro frontend, pacing is the frontend's
-    * job, so it stays disabled and skipping is decided in retro_run(). */
-   DisableAutoFrameSkip();
    frameskip_counter = 0;
 
    if (frameskip_type != FRAMESKIP_NONE)
@@ -1056,11 +1043,6 @@ static void check_variables(void)
    frameskip_interval = 3;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
       frameskip_interval = strtol(var.value, NULL, 10);
-
-   var.key = "yabanjin_frameskip_sprites";
-   var.value = NULL;
-   frameskip_sprites = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
-                       !strcmp(var.value, "enabled");
 
    if (frameskip_type != prev_frameskip_type)
       init_frameskip();
@@ -2005,7 +1987,6 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.buppath              = bup_path;
    yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
-   yinit.frameskip            = 0; /* see init_frameskip() */
 #ifdef HAVE_THREADS
    yinit.usethreads           = 1;
    yinit.numthreads           = numthreads;
@@ -2339,10 +2320,9 @@ void retro_run(void)
 
    /* The mode set here is applied at this frame's VBlank-OUT and covers the
     * rendering shown during the next retro_run(). Skip decisions are made one
-    * frame ahead. With "Skip Polygon Drawing" (default) only the skipped
-    * frame that precedes a rendered one runs VDP1; games that change frames
-    * every 2nd frame or less can then show polygons 1-3 frames older than
-    * the VDP2 layers. Without it every skipped frame runs VDP1 (exact). */
+    * frame ahead. A skipped frame runs VDP1 and leaves its drawing for the
+    * frame shown (vidsoft.c, VIDSoftVdp1LazyFrame), so a shown frame is the
+    * one a run without frameskip shows. */
    if (frameskip_type != FRAMESKIP_NONE)
    {
       bool skip_next = frameskip_should_skip();
@@ -2350,11 +2330,11 @@ void retro_run(void)
       devsession_skip_decision(retro_audio_buff_active, retro_audio_buff_occupancy,
                                retro_audio_buff_underrun, skip_next);
 #endif
-      Vdp2SetExternalFrameSkipNext(!skip_next, !frameskip_sprites);
+      Vdp2SetExternalFrameSkipNext(!skip_next);
       if (!frameskip_skip_current)
          Vdp2SetExternalFrameSkip(VDP2_FRAMESKIP_NONE);
       else
-         Vdp2SetExternalFrameSkip(skip_next && frameskip_sprites ? VDP2_FRAMESKIP_ALL : VDP2_FRAMESKIP_VDP2_ONLY);
+         Vdp2SetExternalFrameSkip(VDP2_FRAMESKIP_VDP2_ONLY);
       frameskip_skip_current = skip_next;
    }
 

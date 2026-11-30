@@ -294,13 +294,13 @@ Each commit says what it changes, why, and what was checked.
   `debug.c` stays for `make DEBUG=1`, and Musashi is kept whole.
 - The emulator calls the libretro port by name, through `yui.h`, for sound, input and errors. The
   68000 is Musashi, called by name. No list of cores is searched at start.
-- Three tables remain, each for a choice made at run time:
+- Two tables remain, each for a choice made at run time:
   - `SH2Core`: the interpreter or the recompiler. `SH2IsRecompiled()` tells which.
   - `Cs2Area->cdi`: the disc image reader (`ISOCD`) or the reader with no disc (`DummyCD`: ST-V,
     or a disc that fails to open).
-  - `VIDCore`: the software renderer, or the dummy put in for a frame that Skip Polygon Drawing
-    leaves out. `VidFrameDrawn()` tells which. The dummy reads and writes the framebuffer as the
-    renderer does, and lists the renderer captured draw through its own functions.
+- `VIDCore` is the software renderer, the only one.
+- Frameskip leaves out only the backgrounds (VDP2) of a skipped frame. VDP1 runs every frame and
+  draws what a shown frame needs, so a shown frame is the one a run without frameskip shows.
 
 Plans and known issues are in [README.md](README.md). What is known about each open problem is in
 [NOTES.md](NOTES.md).

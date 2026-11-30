@@ -543,7 +543,7 @@ int Vdp1TimeDrawStart(void)
    int cover;
    if (vdp1time_inflight)
       Vdp1TimeFinish();
-   if (!Vdp1TimeMode() || !VidFrameDrawn())
+   if (!Vdp1TimeMode())
       return 0;
    cover = Vdp1TimeOpensWithClear();
    if (vdp1time_timed_end < 0)
@@ -900,15 +900,6 @@ void Vdp1TimeLoadState(const void *stream, int end)
       }
    }
 
-   if (!VidFrameDrawn())
-   {
-      /* nothing to draw it with here: end it now, as other lists */
-      if (!started)
-         Vdp1TimeShowStart();
-      Vdp1Regs->EDSR |= 2;
-      ScuSendDrawEnd();
-      return;
-   }
    {
       u8 *live = (u8 *)malloc(0x80000);
       const Vdp1 now = *Vdp1Regs;

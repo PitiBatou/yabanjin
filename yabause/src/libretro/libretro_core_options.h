@@ -98,20 +98,6 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "3"
    },
-   {
-      "yabanjin_frameskip_sprites",
-      "Frameskip: Skip Polygon Drawing",
-      NULL,
-      "Also skip drawing sprites and polygons (VDP1) on skipped frames. Faster in some games (Shining Force III), but shown frames can mix polygons or FMV images from an older frame with current backgrounds, which looks like stutter, rubber banding or jumpy video (most 3D games, sprite-based FMVs). 'Disabled' shows every rendered frame exactly as without frameskip, drawing only what is shown where it can.",
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled",  NULL },
-         { NULL, NULL },
-      },
-      "disabled"
-   },
 #if 0 /* removed: a real BIOS and the recompiler are required (Yabadabadoo) */
    {
       "yabanjin_force_hle_bios",

@@ -41,7 +41,6 @@ typedef struct
    const char *mpegpath;
    const char *cartpath;
    int videoformattype;
-   int frameskip;
    int usethreads;
    int numthreads;
    int skip_load;//skip loading in YabauseInit so tests can be run without a bios

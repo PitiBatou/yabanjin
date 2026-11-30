@@ -83,11 +83,7 @@ typedef struct
 } VideoInterface_struct;
 
 extern VideoInterface_struct *VIDCore;
-extern VideoInterface_struct VIDDummy;
 extern VideoInterface_struct VIDSoft;
-/* Whether this frame is drawn: VIDSoft in, not VIDDummy, which vdp2.c puts
-   in for a frame the frameskip leaves out */
-#define VidFrameDrawn() (VIDCore == &VIDSoft)
 
 extern u8 * Vdp1Ram;
 /* 4 KB pages of VDP1 RAM written since the render threads' copy was last

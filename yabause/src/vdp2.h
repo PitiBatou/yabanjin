@@ -388,7 +388,6 @@ typedef struct {
 } Vdp2Internal_struct;
 
 extern Vdp2Internal_struct Vdp2Internal;
-extern u64 lastticks;
 extern int vdp2_is_odd_frame;
 extern u32 vdp2_frame_number;
 extern Vdp2 Vdp2Lines[270];
@@ -436,15 +435,12 @@ void FASTCALL   Sh2Vdp2WriteLong(SH2_struct *, u32, u32);
 int Vdp2SaveState(void ** stream);
 int Vdp2LoadState(const void * stream, int version, int size);
 
-void EnableAutoFrameSkip(void);
-void DisableAutoFrameSkip(void);
 /* Let the frontend decide frameskip; applies from the next VBlank-OUT.
    -1 restores the built-in auto frameskip logic. */
 #define VDP2_FRAMESKIP_NONE      0 /* render normally */
 #define VDP2_FRAMESKIP_VDP2_ONLY 1 /* run VDP1, skip VDP2 rendering and output */
-#define VDP2_FRAMESKIP_ALL       2 /* skip all rendering */
 void Vdp2SetExternalFrameSkip(int mode);
-void Vdp2SetExternalFrameSkipNext(int next_shown, int lazy);
+void Vdp2SetExternalFrameSkipNext(int next_shown);
 /* A frontend's hidden frames (fast forward): see vdp2.c */
 void Vdp2PictureShown(int shown, int fields);
 void Vdp2SetPictureDefer(int defer);
@@ -457,7 +453,6 @@ void Vdp2ExactSkipVerifyPicture(const u16 *pic, int width, int height);
    reads changed since it was last drawn, its lines are kept (vdp2.c) */
 extern int vdp2_sprite_kept;
 extern u32 vdp2_exact_dupes;
-void Vdp2RestoreVideoCore(void);
 void Vdp2SetVdp1DrawEveryFrame(int every);
 extern int vdp2_skip_draw;
 

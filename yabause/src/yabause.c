@@ -215,9 +215,6 @@ int YabauseInit(yabauseinit_struct *init)
    YabauseChangeTiming(CLKTYPE_26MHZ);
    yabsys.DecilineMode = 1;
 
-   if (init->frameskip)
-      EnableAutoFrameSkip();
-
    if (init->biospath != NULL && strlen(init->biospath) && init->biospath_for_region)
    {
       const char *p;
@@ -642,7 +639,6 @@ void YabauseSetVideoFormat(int type) {
    yabsys.VBlankLineCount = Vdp2DisplayLines(Vdp2Regs->TVMD) + 1;
    ScspChangeVideoFormat(type);
    YabauseChangeTiming(yabsys.CurSH2FreqType);
-   lastticks = YabauseGetTicks();
 }
 
 //////////////////////////////////////////////////////////////////////////////

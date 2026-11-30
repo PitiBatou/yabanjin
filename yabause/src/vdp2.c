@@ -54,14 +54,11 @@ Vdp2 Vdp2Lines[270];
 static Vdp2 vdp2_vblank_regs;
 static int vdp2_vblank_regs_valid;
 
-static int autoframeskipenab=0;
-static int throttlespeed=0;
-/* Frontend-driven frameskip (Vdp2SetExternalFrameSkip): -1 = use the
-   built-in logic above, otherwise one of VDP2_FRAMESKIP_*. */
+/* Frontend-driven frameskip (Vdp2SetExternalFrameSkip): -1 = off, otherwise
+   one of VDP2_FRAMESKIP_*. */
 static int externalframeskip=-1;
-/* Frontend frameskip: is the next frame shown, and may skipped frames
-   defer their VDP1 drawing (exact mode)? See VIDSoftVdp1LazyFrame() */
-static int external_next_shown = 1, external_lazy = 0;
+/* Frontend frameskip: is the next frame shown? See VIDSoftVdp1LazyFrame() */
+static int external_next_shown = 1;
 /* Set while a frame only runs VDP1 (VDP2_FRAMESKIP_VDP2_ONLY); the video
    core then skips VDP2 layer rendering/compositing but still swaps the VDP1
    framebuffers, so the next rendered frame has up-to-date sprites. */
@@ -86,16 +83,11 @@ static int vdp2_frame_fields = 1;   /* every field of an interlaced picture is w
    the game asked for a change. Games running at 30 fps or less change every
    second frame or so; drawing at every VBlank-OUT redrew the same list into
    a buffer that was erased and drawn again before it was shown.
-   Set at VBlank-IN when a change happened, cleared when a real video core
-   draws: under frameskip the dummy core's draws don't count, so the change
-   is drawn in the next frame that renders. Starts at 1 so a loaded state
-   draws. */
+   Set at VBlank-IN when a change happened, cleared when VDP1 draws. Starts
+   at 1 so a loaded state draws. */
 static int vdp1_draw_pending = 1;
 static int vdp1_draw_every_frame = 0;  /* core option; YAB_VDP1_EVERYFRAME=0/1 overrides it for tests */
 static int vdp1_draw_env_checked = 0;
-/* The real video core while a skipped frame runs on VIDDummy */
-static VideoInterface_struct *vdp2_saved_vidcore = NULL;
-u64 lastticks=0;
 int vdp2_is_odd_frame = 0;
 u32 vdp2_frame_number = 0;  /* counts VBlank-OUTs */
 
@@ -514,13 +506,12 @@ void Vdp2VBlankIN(void) {
       }
    }
    VIDCore->Vdp2DrawEnd();
-   if (VidFrameDrawn())
    {
       extern void VidsoftKeepFrameEnd(void);
       VidsoftKeepFrameEnd();
    }
    Vdp2SpriteLayerVerify();
-   if (VidFrameDrawn() && vdp2_skip_draw != 1)
+   if (vdp2_skip_draw != 1)
       vdp2_picture_frame = vdp2_frame_number;
    /* this should be done after a frame change or a plot trigger */
    Vdp1Regs->COPR = 0;
@@ -646,7 +637,6 @@ int Vdp2DisplayLines(u16 tvmd) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -910,7 +900,7 @@ static void Vdp2SpriteLayerDecide(void)
 
    vdp2_sprite_kept = 0;
    sprreuse_decided = 0;
-   if (!VidFrameDrawn() || vdp2_skip_draw)
+   if (vdp2_skip_draw)
       return;
 
    if (sprreuse_mode < 0)
@@ -1038,7 +1028,7 @@ static void Vdp2PictureStart(void)
 {
    if (Vdp2Regs->TVMD & 0x8000) {
       Vdp2SpriteLayerDecide();
-      if (VidFrameDrawn() && !vdp2_skip_draw)
+      if (!vdp2_skip_draw)
       {
          extern void VidsoftKeepFrame(void);
          VidsoftKeepFrame();
@@ -1061,7 +1051,7 @@ void Vdp2PictureShown(int shown, int fields)
       return;
    vdp2_picture_waiting = 0;
    vdp2_skip_draw = Vdp2PictureSkipped();
-   if (VidFrameDrawn() && !vdp2_skip_draw)
+   if (!vdp2_skip_draw)
    {
       extern void VIDSoftVdp1LazyShown(void);
       VIDSoftVdp1LazyShown();
@@ -1100,12 +1090,10 @@ static void Vdp2FrameStart(int hidden_frames)
       interrupt) is taken here, before anything is drawn, as Beetle swaps at
       the first HBlank after the VBlank. Otherwise it waited for the next
       VBlank-IN while the list was drawn now: the sprites reached the screen
-      a field before the scroll and colour offsets written with the request.
-      Only for the software renderer (VIDDummy, "skip sprites too" frameskip,
-      keeps the old timing). */
+      a field before the scroll and colour offsets written with the request. */
    {
       int vblank_change = 0;
-      if (Vdp1External.changerequest && VidFrameDrawn())
+      if (Vdp1External.changerequest)
       {
          extern void VIDSoftVdp1SwapAtVBlankOut(void);
          Vdp1External.changerequest = 0;
@@ -1120,7 +1108,6 @@ static void Vdp2FrameStart(int hidden_frames)
       Vdp2LinesCatchUp(vblank_change);
    }
 
-   if (VidFrameDrawn())
    {
       extern void VIDSoftVdp1LazyFrame(int active, int shown, int next_shown, int draw_due);
       extern void VIDSoftVdp1LazyShown(void);
@@ -1144,7 +1131,7 @@ static void Vdp2FrameStart(int hidden_frames)
             VIDSoftVdp1LazyShown();
       }
       else
-         VIDSoftVdp1LazyFrame(externalframeskip >= 0 && external_lazy, externalframeskip <= VDP2_FRAMESKIP_NONE /* -1: frameskip off */,
+         VIDSoftVdp1LazyFrame(externalframeskip >= 0, externalframeskip <= VDP2_FRAMESKIP_NONE /* -1: frameskip off */,
                               external_next_shown, draw_due);
       if (hidden_frames != 1 && !vdp2_skip_draw)
          Vdp2ExactSkipDecide();
@@ -1163,7 +1150,7 @@ static void Vdp2FrameStart(int hidden_frames)
 
    {
       const int draw = Vdp1Regs->PTMR == 2 && (vdp1_draw_pending || vdp1_draw_every_frame);
-      if (draw && VidFrameDrawn())
+      if (draw)
          vdp1_draw_pending = 0;
 
       if (hidden_frames == 1)
@@ -1172,7 +1159,7 @@ static void Vdp2FrameStart(int hidden_frames)
          Vdp2PictureStart();
       if (draw) Vdp1Draw();
       /* the list wasn't finished yet: draw it again next frame */
-      if (draw && Vdp1ListIncomplete && VidFrameDrawn() && !vdp1_draw_every_frame)
+      if (draw && Vdp1ListIncomplete && !vdp1_draw_every_frame)
          vdp1_draw_pending = 1;
    }
 }
@@ -1186,20 +1173,12 @@ void Vdp2VBlankOUT(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2VBlankOUT
 #endif
-   if (VidFrameDrawn())
    {
       /* the picture composited since VBlank-IN, to the frontend before the next frame's layers */
       extern void VIDSoftCompositeFinish(void);
       VIDSoftCompositeFinish();
    }
    Vdp1TimeVBlankOut();
-   static int framestoskip = 0;
-   static int framesskipped = 0;
-   static int skipnextframe = 0;
-   static u64 curticks = 0;
-   static u64 diffticks = 0;
-   static u32 framecount = 0;
-   static u64 onesecondticks = 0;
 
    YabProfFrame();
 
@@ -1211,27 +1190,9 @@ void Vdp2VBlankOUT(void) {
 
    Vdp2Regs->TVSTAT = ((Vdp2Regs->TVSTAT & ~0x0008) & ~0x0002) | (vdp2_is_odd_frame << 1);
 
-   if (externalframeskip >= 0)
-   {
-      skipnextframe = externalframeskip == VDP2_FRAMESKIP_ALL;
-      vdp2_skip_draw = externalframeskip == VDP2_FRAMESKIP_VDP2_ONLY;
-      framestoskip = 0;
-   }
-   else
-      /* Frameskip was switched off: a VDP2_ONLY frame must not stay in
-         effect, or VDP2 never draws again (black screen, sound running) */
-      vdp2_skip_draw = 0;
-
-   if (skipnextframe && (! vdp2_saved_vidcore))
-   {
-      vdp2_saved_vidcore = VIDCore;
-      VIDCore = &VIDDummy;
-   }
-   else if (vdp2_saved_vidcore && (! skipnextframe))
-   {
-      VIDCore = vdp2_saved_vidcore;
-      vdp2_saved_vidcore = NULL;
-   }
+   /* frameskip switched off leaves no VDP2_ONLY frame in effect, or VDP2
+      would never draw again (black screen, sound running) */
+   vdp2_skip_draw = externalframeskip == VDP2_FRAMESKIP_VDP2_ONLY;
 
    /* With manual frame changes (FBCR's FCM) and none pending, the frame
       starts at the first HBlank after VBlank-OUT, where Mednafen swaps:
@@ -1247,78 +1208,14 @@ void Vdp2VBlankOUT(void) {
    {
       /* frames are being hidden: the picture's start waits for the next
          call's word (not a field that is drawn whatever the word) */
-      const int hidden_frames = vdp2_picture_defer && externalframeskip < 0 && VidFrameDrawn() &&
+      const int hidden_frames = vdp2_picture_defer && externalframeskip < 0 &&
                                 !(vdp2_frame_fields && ((Vdp2Regs->TVMD >> 6) & 3) == 3);
-      if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VidFrameDrawn())
+      if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest)
          vdp2_frame_start_deferred = 1 + hidden_frames;
       else
          Vdp2FrameStart(hidden_frames);
    }
 
-
-   if (!skipnextframe)
-   {
-      framesskipped = 0;
-
-      if (framestoskip > 0)
-         skipnextframe = 1;
-   }
-   else
-   {
-      framestoskip--;
-
-      if (framestoskip < 1)
-         skipnextframe = 0;
-      else
-         skipnextframe = 1;
-
-      framesskipped++;
-   }
-
-   // Do Frame Skip/Frame Limiting/Speed Throttling here
-   if (throttlespeed)
-   {
-      // Should really depend on how fast we're rendering the frames
-      if (framestoskip < 1)
-         framestoskip = 6;
-   }
-   else if (autoframeskipenab)
-   {
-      framecount++;
-
-      if (framecount > (yabsys.IsPal ? 50 : 60))
-      {
-         framecount = 1;
-         onesecondticks = 0;
-      }
-
-      curticks = YabauseGetTicks();
-      diffticks = curticks-lastticks;
-
-      if ((onesecondticks+diffticks) > ((yabsys.OneFrameTime * (u64)framecount) + (yabsys.OneFrameTime / 2)) &&
-          framesskipped < 9)
-      {
-         // Skip the next frame
-         skipnextframe = 1;
-
-         // How many frames should we skip?
-         framestoskip = 1;
-      }
-      else if ((onesecondticks+diffticks) < ((yabsys.OneFrameTime * (u64)framecount) - (yabsys.OneFrameTime / 2)))
-      {
-         // Check to see if we need to limit speed at all
-         for (;;)
-         {
-            curticks = YabauseGetTicks();
-            diffticks = curticks-lastticks;
-            if ((onesecondticks+diffticks) >= (yabsys.OneFrameTime * (u64)framecount))
-               break;
-         }
-      }
-
-      onesecondticks += diffticks;
-      lastticks = curticks;
-   }
 
    ScuSendVBlankOUT();
 #ifdef SH2_DYNAREC
@@ -1974,32 +1871,9 @@ int Vdp2LoadState(const void * stream, UNUSED int version, int size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void EnableAutoFrameSkip(void)
-{
-   autoframeskipenab = 1;
-   lastticks = YabauseGetTicks();
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-void DisableAutoFrameSkip(void)
-{
-   autoframeskipenab = 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-/* Put the real video core back if a skipped frame left VIDDummy in place,
-   e.g. before shutting video down: otherwise the real core's DeInit (which
-   stops its worker threads) would never run. */
-void Vdp2RestoreVideoCore(void)
-{
-   if (vdp2_saved_vidcore)
-   {
-      VIDCore = vdp2_saved_vidcore;
-      vdp2_saved_vidcore = NULL;
-   }
-}
 
 /* Draw VDP1 at every VBlank-OUT in plot trigger mode 2 (the old behaviour)
    instead of only after a frame change. Core option. */
@@ -2014,10 +1888,9 @@ void Vdp2SetExternalFrameSkip(int skip)
    externalframeskip = skip;
 }
 
-void Vdp2SetExternalFrameSkipNext(int next_shown, int lazy)
+void Vdp2SetExternalFrameSkipNext(int next_shown)
 {
    external_next_shown = next_shown;
-   external_lazy = lazy;
 }
 
 //////////////////////////////////////////////////////////////////////////////
