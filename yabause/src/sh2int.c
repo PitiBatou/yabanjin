@@ -35,10 +35,6 @@
 #include "yabause.h"
 #include "scu.h"
 
-#ifdef SH2_TRACE
-#include "sh2trace.h"
-#endif
-
 SH2Interface_struct SH2Interpreter = {
    SH2CORE_INTERPRETER,
    "SH2 Interpreter",
@@ -188,10 +184,6 @@ static u32 FASTCALL FetchInvalid(UNUSED u32 addr)
 
 static void FASTCALL SH2delay(SH2_struct * sh, u32 addr)
 {
-#ifdef SH2_TRACE
-   sh2_trace(sh, addr);
-#endif
-
    // Fetch Instruction
    if (yabsys.sh2_cache_enabled)
    {
@@ -2774,13 +2766,6 @@ static INLINE void SH2HandleInterrupts(SH2_struct *context)
 
 FASTCALL void SH2DebugInterpreterExec(SH2_struct *context, u32 cycles)
 {
-#ifdef SH2_TRACE
-   /* Avoid accumulating leftover cycles multiple times, since the trace
-    * code automatically adds state->cycles to the cycle accumulator when
-    * printing a trace line */
-   sh2_trace_add_cycles(-((s32)context->cycles));
-#endif
-
    SH2HandleInterrupts(context);
 
    while(context->cycles < cycles)
@@ -2792,10 +2777,6 @@ FASTCALL void SH2DebugInterpreterExec(SH2_struct *context, u32 cycles)
 #endif
 	
       SH2HandleBreakpoints(context);
-
-#ifdef SH2_TRACE
-      sh2_trace(context, context->regs.PC);
-#endif
 
 #ifdef SH2_UBC
       if (context->onchip.BBRA & (BBR_CPA_CPU | BBR_IDA_INST | BBR_RWA_READ)) // Break on cpu, instruction, read cycles
@@ -2866,9 +2847,6 @@ FASTCALL void SH2DebugInterpreterExec(SH2_struct *context, u32 cycles)
 #endif
    }
 
-#ifdef SH2_TRACE
-   sh2_trace_add_cycles(context->cycles);
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////

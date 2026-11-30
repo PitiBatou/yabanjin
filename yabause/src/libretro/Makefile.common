@@ -50,7 +50,6 @@ SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/sh2d.c \
 	$(SOURCE_DIR)/sh2idle.c \
 	$(SOURCE_DIR)/sh2int.c \
-	$(SOURCE_DIR)/sh2trace.c \
 	$(SOURCE_DIR)/smpc.c \
 	$(SOURCE_DIR)/stv.c
 
