@@ -26,6 +26,9 @@
 extern pixel_t *dispbuffer;
 
 extern VideoInterface_struct VIDSoft;
+/* The CPU's access to the VDP1 framebuffer, the dummy renderer's too */
+void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out);
+void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
 /* per-pixel line colour for rotation screens (core option), see vidsoft.c */
 extern int vidsoft_rotation_dot_linecolor;
 

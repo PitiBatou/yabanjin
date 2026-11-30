@@ -913,8 +913,6 @@ void VIDDummyVdp2DrawStart(void);
 void VIDDummyVdp2DrawEnd(void);
 void VIDDummyVdp2DrawScreens(void);
 void VIDDummyGetGlSize(int *width, int *height);
-void VIDDummVdp1ReadFrameBuffer(u32 type, u32 addr, void * out);
-void VIDDummVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
 void VIDDummyVdp2DispOff(void);
 
 VideoInterface_struct VIDDummy = {
@@ -932,8 +930,10 @@ VideoInterface_struct VIDDummy = {
    .Vdp1UserClipping        = VIDDummyVdp1UserClipping,
    .Vdp1SystemClipping      = VIDDummyVdp1SystemClipping,
    .Vdp1LocalCoordinate     = VIDDummyVdp1LocalCoordinate,
-   .Vdp1ReadFrameBuffer     = VIDDummVdp1ReadFrameBuffer,
-   .Vdp1WriteFrameBuffer    = VIDDummVdp1WriteFrameBuffer,
+   /* The framebuffer is memory: a skipped frame skips drawing, not the
+      CPU's reads and writes (Burning Rangers DMAs its fires out of it) */
+   .Vdp1ReadFrameBuffer     = VIDSoftVdp1ReadFrameBuffer,
+   .Vdp1WriteFrameBuffer    = VIDSoftVdp1WriteFrameBuffer,
    .Vdp2DrawStart           = VIDDummyVdp2DrawStart,
    .Vdp2DrawEnd             = VIDDummyVdp2DrawEnd,
    .Vdp2DrawScreens         = VIDDummyVdp2DrawScreens,
@@ -1061,15 +1061,7 @@ void VIDDummyGetGlSize(int *width, int *height)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void VIDDummVdp1ReadFrameBuffer(u32 type, u32 addr, void * out)
-{
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void VIDDummVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val)
-{
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
