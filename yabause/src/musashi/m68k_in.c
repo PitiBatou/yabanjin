@@ -712,10 +712,10 @@ moveq     32  .     .     0111...0........  ..........  U U U    4   4   2
 moves      8  .     .     0000111000......  A+-DXWL...  . S S    .  14   5
 moves     16  .     .     0000111001......  A+-DXWL...  . S S    .  14   5
 moves     32  .     .     0000111010......  A+-DXWL...  . S S    .  16   5
-muls      16  .     d     1100...111000...  ..........  U U U   54  32  27
-muls      16  .     .     1100...111......  A+-DXWLdxI  U U U   54  32  27
-mulu      16  .     d     1100...011000...  ..........  U U U   54  30  27
-mulu      16  .     .     1100...011......  A+-DXWLdxI  U U U   54  30  27
+muls      16  .     d     1100...111000...  ..........  U U U   38  32  27
+muls      16  .     .     1100...111......  A+-DXWLdxI  U U U   38  32  27
+mulu      16  .     d     1100...011000...  ..........  U U U   38  30  27
+mulu      16  .     .     1100...011......  A+-DXWLdxI  U U U   38  30  27
 mull      32  .     d     0100110000000...  ..........  . . U    .   .  43
 mull      32  .     .     0100110000......  A+-DXWLdxI  . . U    .   .  43
 nbcd       8  .     d     0100100000000...  ..........  U U U    6   6   6
@@ -7185,7 +7185,10 @@ M68KMAKE_OP(moveq, 32, ., .)
 M68KMAKE_OP(muls, 16, ., d)
 {
 	uint* r_dst = &DX;
-	uint res = MASK_OUT_ABOVE_32(MAKE_INT_16(DY) * MAKE_INT_16(MASK_OUT_ABOVE_16(*r_dst)));
+	uint src = MASK_OUT_ABOVE_16(DY);
+	uint res = MASK_OUT_ABOVE_32(MAKE_INT_16(src) * MAKE_INT_16(MASK_OUT_ABOVE_16(*r_dst)));
+
+	USE_CYCLES(m68ki_muls_cycles(src));
 
 	*r_dst = res;
 
@@ -7199,7 +7202,10 @@ M68KMAKE_OP(muls, 16, ., d)
 M68KMAKE_OP(muls, 16, ., .)
 {
 	uint* r_dst = &DX;
-	uint res = MASK_OUT_ABOVE_32(MAKE_INT_16(M68KMAKE_GET_OPER_AY_16) * MAKE_INT_16(MASK_OUT_ABOVE_16(*r_dst)));
+	uint src = M68KMAKE_GET_OPER_AY_16;
+	uint res = MASK_OUT_ABOVE_32(MAKE_INT_16(src) * MAKE_INT_16(MASK_OUT_ABOVE_16(*r_dst)));
+
+	USE_CYCLES(m68ki_muls_cycles(src));
 
 	*r_dst = res;
 
@@ -7213,7 +7219,10 @@ M68KMAKE_OP(muls, 16, ., .)
 M68KMAKE_OP(mulu, 16, ., d)
 {
 	uint* r_dst = &DX;
-	uint res = MASK_OUT_ABOVE_16(DY) * MASK_OUT_ABOVE_16(*r_dst);
+	uint src = MASK_OUT_ABOVE_16(DY);
+	uint res = src * MASK_OUT_ABOVE_16(*r_dst);
+
+	USE_CYCLES(m68ki_mulu_cycles(src));
 
 	*r_dst = res;
 
@@ -7227,7 +7236,10 @@ M68KMAKE_OP(mulu, 16, ., d)
 M68KMAKE_OP(mulu, 16, ., .)
 {
 	uint* r_dst = &DX;
-	uint res = M68KMAKE_GET_OPER_AY_16 * MASK_OUT_ABOVE_16(*r_dst);
+	uint src = M68KMAKE_GET_OPER_AY_16;
+	uint res = src * MASK_OUT_ABOVE_16(*r_dst);
+
+	USE_CYCLES(m68ki_mulu_cycles(src));
 
 	*r_dst = res;
 

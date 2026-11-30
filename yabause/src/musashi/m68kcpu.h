@@ -1496,6 +1496,29 @@ INLINE void m68ki_set_sr_noint(uint value)
 /* Set the status register but don't check for interrupts nor
  * change the stack pointer
  */
+/* MULU and MULS on the 68000 and 68010 take 38 cycles and 2 more for each 1
+   bit of the 16-bit operand (MULU), or for each 01 or 10 pair in it with a 0
+   added below its lowest bit (MULS), as the 68000 manual gives them. Later
+   CPUs take a fixed time, in the cycle table. */
+INLINE uint m68ki_bits_16(uint x)
+{
+	x = MASK_OUT_ABOVE_16(x);
+	x = x - ((x >> 1) & 0x5555);
+	x = (x & 0x3333) + ((x >> 2) & 0x3333);
+	x = (x + (x >> 4)) & 0x0f0f;
+	return (x + (x >> 8)) & 0x1f;
+}
+
+INLINE uint m68ki_mulu_cycles(uint src)
+{
+	return CPU_TYPE_IS_010_LESS(CPU_TYPE) ? m68ki_bits_16(src) << 1 : 0;
+}
+
+INLINE uint m68ki_muls_cycles(uint src)
+{
+	return CPU_TYPE_IS_010_LESS(CPU_TYPE) ? m68ki_bits_16(src ^ (src << 1)) << 1 : 0;
+}
+
 INLINE void m68ki_set_sr_noint_nosp(uint value)
 {
 	/* Mask out the "unimplemented" bits */
