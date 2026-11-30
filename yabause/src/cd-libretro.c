@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  src/cd-libretro.c: Iso functions for Libretro
     Copyright 2004-2008, 2013 Theo Berkau
     Copyright 2005 Joost Peters

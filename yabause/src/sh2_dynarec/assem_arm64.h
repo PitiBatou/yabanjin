@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /* The host registers are numbered as in assem_arm.h (0-12, the temporary is
    14) so the register allocator works the same way; assem_arm64.c maps the
    numbers to AArch64 registers:

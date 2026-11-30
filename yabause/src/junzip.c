@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 // JUnzip library by Joonas Pihlajamaa. See junzip.h for license and details.
 
 #include <stdio.h>

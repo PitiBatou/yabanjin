@@ -1,3 +1,4 @@
+/* Changed for Yabanjin in 2026; the git history records each change and its date. */
 /*  Copyright 2007-2008 Theo Berkau
 
     This file is part of Yabause.
