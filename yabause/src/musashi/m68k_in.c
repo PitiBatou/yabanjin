@@ -2208,6 +2208,10 @@ M68KMAKE_OP(bchg, 32, r, d)
 	uint* r_dst = &DY;
 	uint mask = 1 << (DX & 0x1f);
 
+	/* the 68000 takes 2 cycles less for a bit in the low word */
+	if(mask < 0x10000 && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+
 	FLAG_Z = *r_dst & mask;
 	*r_dst ^= mask;
 }
@@ -2228,6 +2232,10 @@ M68KMAKE_OP(bchg, 32, s, d)
 {
 	uint* r_dst = &DY;
 	uint mask = 1 << (OPER_I_8() & 0x1f);
+
+	/* the 68000 takes 2 cycles less for a bit in the low word */
+	if(mask < 0x10000 && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
 
 	FLAG_Z = *r_dst & mask;
 	*r_dst ^= mask;
@@ -2250,6 +2258,10 @@ M68KMAKE_OP(bclr, 32, r, d)
 	uint* r_dst = &DY;
 	uint mask = 1 << (DX & 0x1f);
 
+	/* the 68000 takes 2 cycles less for a bit in the low word */
+	if(mask < 0x10000 && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+
 	FLAG_Z = *r_dst & mask;
 	*r_dst &= ~mask;
 }
@@ -2270,6 +2282,10 @@ M68KMAKE_OP(bclr, 32, s, d)
 {
 	uint* r_dst = &DY;
 	uint mask = 1 << (OPER_I_8() & 0x1f);
+
+	/* the 68000 takes 2 cycles less for a bit in the low word */
+	if(mask < 0x10000 && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
 
 	FLAG_Z = *r_dst & mask;
 	*r_dst &= ~mask;
@@ -3052,6 +3068,10 @@ M68KMAKE_OP(bset, 32, r, d)
 	uint* r_dst = &DY;
 	uint mask = 1 << (DX & 0x1f);
 
+	/* the 68000 takes 2 cycles less for a bit in the low word */
+	if(mask < 0x10000 && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+
 	FLAG_Z = *r_dst & mask;
 	*r_dst |= mask;
 }
@@ -3072,6 +3092,10 @@ M68KMAKE_OP(bset, 32, s, d)
 {
 	uint* r_dst = &DY;
 	uint mask = 1 << (OPER_I_8() & 0x1f);
+
+	/* the 68000 takes 2 cycles less for a bit in the low word */
+	if(mask < 0x10000 && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
 
 	FLAG_Z = *r_dst & mask;
 	*r_dst |= mask;
