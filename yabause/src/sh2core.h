@@ -26,7 +26,6 @@
 #include "memory.h"
 #include "sh2cache.h"
 
-#define SH2CORE_DEFAULT     -1
 #define MAX_INTERRUPTS 50
 
 #ifdef MACH
@@ -302,7 +301,6 @@ typedef struct SH2Interface_struct SH2Interface_struct;
 
 struct SH2_struct
 {
-   struct SH2Interface_struct *core;
    enum SHMODELTYPE model;
 
    void *opcodes[0x10000];
@@ -354,24 +352,19 @@ struct SH2_struct
 
 };
 
+/* An SH-2 engine: the interpreter (sh2int.c) or the recompiler
+   (sh2_dynarec/), chosen at start (SH2Init). What the two do differently;
+   interrupts are the interpreter's in both. The recompiler runs whole frames
+   itself (YabauseDynarecOneFrameExec), so its Exec is never called. */
 struct SH2Interface_struct
 {
-   int id;
-   const char *Name;
-
    int (*Init)(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh);
    void (*DeInit)();
    void (*Reset)(SH2_struct *context);
    void FASTCALL (*Exec)(SH2_struct *context, u32 cycles);
 
    void (*GetRegisters)(SH2_struct *context, sh2regs_struct *regs);
-   u32 (*GetGPR)(SH2_struct *context, int num);
-   u32 (*GetSR)(SH2_struct *context);
-   u32 (*GetGBR)(SH2_struct *context);
    u32 (*GetVBR)(SH2_struct *context);
-   u32 (*GetMACH)(SH2_struct *context);
-   u32 (*GetMACL)(SH2_struct *context);
-   u32 (*GetPR)(SH2_struct *context);
    u32 (*GetPC)(SH2_struct *context);
 
    void (*SetRegisters)(SH2_struct *context, const sh2regs_struct *regs);
@@ -384,12 +377,7 @@ struct SH2Interface_struct
    void (*SetPR)(SH2_struct *context, u32 value);
    void (*SetPC)(SH2_struct *context, u32 value);
 
-   void (*SendInterrupt)(SH2_struct *context, u8 vector, u8 level);
-   int (*GetInterrupts)(SH2_struct *context,
-                        interrupt_struct interrupts[MAX_INTERRUPTS]);
-   void (*SetInterrupts)(SH2_struct *context, int num_interrupts,
-                         const interrupt_struct interrupts[MAX_INTERRUPTS]);
-
+   /* Code written over in RAM (SCU DMA, cheats); NULL where it needs nothing */
    void (*WriteNotify)(u32 start, u32 length);
 };
 
@@ -442,8 +430,12 @@ int SH2LoadState(SH2_struct *context, const void * stream, int version, int size
 
 u32 sh2_dma_access(u32 addr, u32 data, int is_read, int size);
 
+/* Whether the recompiler runs the SH-2s, rather than the interpreter */
 #if defined(SH2_DYNAREC)
 extern SH2Interface_struct SH2Dynarec;
+#define SH2IsRecompiled() (SH2Core == &SH2Dynarec)
+#else
+#define SH2IsRecompiled() 0
 #endif
 
 #endif

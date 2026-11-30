@@ -242,7 +242,7 @@ int YabauseInit(yabauseinit_struct *init)
    yabsys.usequickload = 0;
 
    #if defined(SH2_DYNAREC)
-   if(SH2Core->id==2) {
+   if (SH2IsRecompiled()) {
      sh2_dynarec_init();
    }
    #endif
@@ -460,7 +460,7 @@ int YabauseEmulate(void) {
    m68k_cycles_per_deciline = get_cycles_per_line_division(44100 * 256, frames, lines, 10);
    
    #if defined(SH2_DYNAREC)
-   if(SH2Core->id==2) {
+   if (SH2IsRecompiled()) {
      DynarecMapDataArrays();
      if (yabsys.IsPal)
        YabauseDynarecOneFrameExec(722,0); // m68kcycles,m68kcenticycles

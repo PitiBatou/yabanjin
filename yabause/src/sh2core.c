@@ -25,6 +25,7 @@
 
 #include <stdlib.h>
 #include "sh2core.h"
+#include "sh2int.h"   /* the interrupts, the interpreter's in both engines */
 #include "sh2divu.h"
 #include "yabprof.h"
 #include "debug.h"
@@ -47,7 +48,6 @@
 SH2_struct *MSH2=NULL;
 SH2_struct *SSH2=NULL;
 SH2Interface_struct *SH2Core=NULL;
-extern SH2Interface_struct *SH2CoreList[];
 
 void OnchipReset(SH2_struct *context);
 void FRTExec(SH2_struct *sh, u32 cycles);
@@ -85,7 +85,6 @@ void sh2_set_read_write_funcs(SH2_struct * sh)
 
 int SH2Init(int coreid)
 {
-   int i;
 
    // MSH2
    if ((MSH2 = (SH2_struct *)calloc(1, sizeof(SH2_struct))) == NULL)
@@ -107,29 +106,20 @@ int SH2Init(int coreid)
 
    sh2_set_read_write_funcs(SSH2);
 
-   // So which core do we want?
-   if (coreid == SH2CORE_DEFAULT)
-      coreid = 0; // Assume we want the first one
+   // The engine: the recompiler where the build has one and it was asked for
+#if defined(SH2_DYNAREC)
+   SH2Core = coreid == SH2CORE_DYNAREC ? &SH2Dynarec : &SH2Interpreter;
+#else
+   SH2Core = &SH2Interpreter;
+#endif
 
-   // Go through core list and find the id
-   for (i = 0; SH2CoreList[i] != NULL; i++)
-   {
-      if (SH2CoreList[i]->id == coreid)
-      {
-         // Set to current core
-         SH2Core = SH2CoreList[i];
-         break;
-      }
-   }
-
-   if ((SH2Core == NULL) || (SH2Core->Init(SHMT_SH2, MSH2, SSH2) != 0)) {
+   if (SH2Core->Init(SHMT_SH2, MSH2, SSH2) != 0) {
       free(MSH2);
       free(SSH2);
       MSH2 = SSH2 = NULL;
       return -1;
    }
 
-   MSH2->core = SSH2->core = SH2Core;
    return 0;
 }
 
@@ -159,7 +149,7 @@ void SH2DeInit()
 void SH2Reset(SH2_struct *context)
 {
    int i;
-   SH2Interface_struct *core=context->core;
+   SH2Interface_struct *core=SH2Core;
    
    // Reset general registers
    for (i = 0; i < 15; i++)
@@ -187,7 +177,7 @@ void SH2Reset(SH2_struct *context)
 
    // Reset Interrupts
    memset((void *)context->interrupts, 0, sizeof(interrupt_struct) * MAX_INTERRUPTS);
-   core->SetInterrupts(context, 0, context->interrupts);
+   SH2InterpreterSetInterrupts(context, 0, context->interrupts);
 
    // Core specific reset
    core->Reset(context);
@@ -201,7 +191,7 @@ void SH2Reset(SH2_struct *context)
 //////////////////////////////////////////////////////////////////////////////
 
 void SH2PowerOn(SH2_struct *context) {
-   SH2Interface_struct *core=context->core;
+   SH2Interface_struct *core=SH2Core;
    u32 VBR = core->GetVBR(context);
    core->SetPC(context, context->MappedMemoryReadLong(context, VBR));
    core->SetGPR(context, 15, context->MappedMemoryReadLong(context, VBR+4));
@@ -219,7 +209,7 @@ void FASTCALL SH2Exec(SH2_struct *context, u32 cycles)
 #undef SH2Exec
 #endif
 {
-   context->core->Exec(context, cycles);
+   SH2Core->Exec(context, cycles);
 
       FRTExec(context, cycles);
 
@@ -238,7 +228,7 @@ void FASTCALL SH2Exec(SH2_struct *context, u32 cycles)
 
 void SH2SendInterrupt(SH2_struct *context, u8 vector, u8 level)
 {
-   context->core->SendInterrupt(context, vector, level);
+   SH2InterpreterSendInterrupt(context, vector, level);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2140,7 +2130,7 @@ int SH2SaveState(SH2_struct *context, void ** stream)
       while ((div >>= 1) != 0)
          context->frc.shift++;
    }
-   context->NumberOfInterrupts = SH2Core->GetInterrupts(context, context->interrupts);
+   context->NumberOfInterrupts = SH2InterpreterGetInterrupts(context, context->interrupts);
    MemStateWrite((void *)context->interrupts, sizeof(interrupt_struct), MAX_INTERRUPTS, stream);
    MemStateWrite((void *)&context->NumberOfInterrupts, sizeof(u32), 1, stream);
    MemStateWrite((void *)context->AddressArray, sizeof(u32), 0x100, stream);
@@ -2180,7 +2170,7 @@ int SH2LoadState(SH2_struct *context, const void * stream, UNUSED int version, i
    }
    MemStateRead((void *)context->interrupts, sizeof(interrupt_struct), MAX_INTERRUPTS, stream);
    MemStateRead((void *)&context->NumberOfInterrupts, sizeof(u32), 1, stream);
-   SH2Core->SetInterrupts(context, context->NumberOfInterrupts, context->interrupts);
+   SH2InterpreterSetInterrupts(context, context->NumberOfInterrupts, context->interrupts);
    MemStateRead((void *)context->AddressArray, sizeof(u32), 0x100, stream);
    MemStateRead((void *)context->DataArray, sizeof(u8), 0x1000, stream);
    MemStateRead((void *)&context->delay, sizeof(u32), 1, stream);

@@ -36,39 +36,23 @@
 #include "scu.h"
 
 SH2Interface_struct SH2Interpreter = {
-   SH2CORE_INTERPRETER,
-   "SH2 Interpreter",
-
-   SH2InterpreterInit,
-   SH2InterpreterDeInit,
-   SH2InterpreterReset,
-   SH2InterpreterExec,
-
-   SH2InterpreterGetRegisters,
-   SH2InterpreterGetGPR,
-   SH2InterpreterGetSR,
-   SH2InterpreterGetGBR,
-   SH2InterpreterGetVBR,
-   SH2InterpreterGetMACH,
-   SH2InterpreterGetMACL,
-   SH2InterpreterGetPR,
-   SH2InterpreterGetPC,
-
-   SH2InterpreterSetRegisters,
-   SH2InterpreterSetGPR,
-   SH2InterpreterSetSR,
-   SH2InterpreterSetGBR,
-   SH2InterpreterSetVBR,
-   SH2InterpreterSetMACH,
-   SH2InterpreterSetMACL,
-   SH2InterpreterSetPR,
-   SH2InterpreterSetPC,
-
-   SH2InterpreterSendInterrupt,
-   SH2InterpreterGetInterrupts,
-   SH2InterpreterSetInterrupts,
-
-   NULL  // SH2WriteNotify not used
+   .Init         = SH2InterpreterInit,
+   .DeInit       = SH2InterpreterDeInit,
+   .Reset        = SH2InterpreterReset,
+   .Exec         = SH2InterpreterExec,
+   .GetRegisters = SH2InterpreterGetRegisters,
+   .GetVBR       = SH2InterpreterGetVBR,
+   .GetPC        = SH2InterpreterGetPC,
+   .SetRegisters = SH2InterpreterSetRegisters,
+   .SetGPR       = SH2InterpreterSetGPR,
+   .SetSR        = SH2InterpreterSetSR,
+   .SetGBR       = SH2InterpreterSetGBR,
+   .SetVBR       = SH2InterpreterSetVBR,
+   .SetMACH      = SH2InterpreterSetMACH,
+   .SetMACL      = SH2InterpreterSetMACL,
+   .SetPR        = SH2InterpreterSetPR,
+   .SetPC        = SH2InterpreterSetPC,
+   .WriteNotify  = NULL,
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2750,24 +2734,9 @@ void SH2InterpreterGetRegisters(SH2_struct *context, sh2regs_struct *regs)
 
 //////////////////////////////////////////////////////////////////////////////
 
-u32 SH2InterpreterGetGPR(SH2_struct *context, int num)
-{
-    return context->regs.R[num];
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-u32 SH2InterpreterGetSR(SH2_struct *context)
-{
-    return context->regs.SR.all;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-u32 SH2InterpreterGetGBR(SH2_struct *context)
-{
-    return context->regs.GBR;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -2778,24 +2747,9 @@ u32 SH2InterpreterGetVBR(SH2_struct *context)
 
 //////////////////////////////////////////////////////////////////////////////
 
-u32 SH2InterpreterGetMACH(SH2_struct *context)
-{
-    return context->regs.MACH;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-u32 SH2InterpreterGetMACL(SH2_struct *context)
-{
-    return context->regs.MACL;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-u32 SH2InterpreterGetPR(SH2_struct *context)
-{
-    return context->regs.PR;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

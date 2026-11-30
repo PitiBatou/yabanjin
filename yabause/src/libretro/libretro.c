@@ -655,14 +655,6 @@ void YuiAudioUpdate(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples)
 
 u32 YuiAudioSpace(void) { return audio_size; }
 
-SH2Interface_struct *SH2CoreList[] = {
-    &SH2Interpreter,
-#ifdef SH2_DYNAREC
-    &SH2Dynarec,
-#endif
-    NULL
-};
-
 
 CDInterface *CDCoreList[] = {
     &DummyCD,

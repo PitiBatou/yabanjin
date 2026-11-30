@@ -1674,7 +1674,7 @@ Sh2ScspBusWait (SH2_struct *sh, u32 cycles)
   if (sh2_dmac_active)
     return;
 #ifdef SH2_DYNAREC
-  if (SH2Core->id == SH2CORE_DYNAREC)
+  if (SH2IsRecompiled())
   {
     yab_bus_wait[sh != MSH2] += cycles;
     return;

@@ -9895,13 +9895,6 @@ u32 SH2DynarecGetPR(SH2_struct *context)
   else
     return slave_reg[PR];
 }
-u32 SH2DynarecGetGPR(SH2_struct *context, int num)
-{
-  if(context==MSH2) 
-    return master_reg[num];
-  else
-    return slave_reg[num];
-}
 
 u32 SH2DynarecGetPC(SH2_struct *context)
 {
@@ -10017,39 +10010,23 @@ void SH2DynarecWriteNotify(u32 start, u32 length) {
 }
 
 SH2Interface_struct SH2Dynarec = {
-   SH2CORE_DYNAREC,
-   "SH2 Dynamic Recompiler",
-
-   SH2DynarecInit,
-   SH2DynarecDeInit,
-   SH2DynarecReset,
-   SH2DynarecExec,
-
-   SH2DynarecGetRegisters,
-   SH2DynarecGetGPR,
-   SH2DynarecGetSR,
-   SH2DynarecGetGBR,
-   SH2DynarecGetVBR,
-   SH2DynarecGetMACH,
-   SH2DynarecGetMACL,
-   SH2DynarecGetPR,
-   SH2DynarecGetPC,
-
-   SH2DynarecSetRegisters,
-   SH2DynarecSetGPR,
-   SH2DynarecSetSR,
-   SH2DynarecSetGBR,
-   SH2DynarecSetVBR,
-   SH2DynarecSetMACH,
-   SH2DynarecSetMACL,
-   SH2DynarecSetPR,
-   SH2DynarecSetPC,
-
-   SH2InterpreterSendInterrupt,
-   SH2InterpreterGetInterrupts,
-   SH2InterpreterSetInterrupts,
-
-   SH2DynarecWriteNotify
+   .Init         = SH2DynarecInit,
+   .DeInit       = SH2DynarecDeInit,
+   .Reset        = SH2DynarecReset,
+   .Exec         = SH2DynarecExec,
+   .GetRegisters = SH2DynarecGetRegisters,
+   .GetVBR       = SH2DynarecGetVBR,
+   .GetPC        = SH2DynarecGetPC,
+   .SetRegisters = SH2DynarecSetRegisters,
+   .SetGPR       = SH2DynarecSetGPR,
+   .SetSR        = SH2DynarecSetSR,
+   .SetGBR       = SH2DynarecSetGBR,
+   .SetVBR       = SH2DynarecSetVBR,
+   .SetMACH      = SH2DynarecSetMACH,
+   .SetMACL      = SH2DynarecSetMACL,
+   .SetPR        = SH2DynarecSetPR,
+   .SetPC        = SH2DynarecSetPC,
+   .WriteNotify  = SH2DynarecWriteNotify,
 };
 
 u32 * decilinestop_p = &yabsys.DecilineStop;

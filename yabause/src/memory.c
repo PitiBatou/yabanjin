@@ -1510,7 +1510,7 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    // Work RAM is restored only now, after the SH2 states: the recompiler has
    // already compiled code at the restored PCs from the old RAM contents.
    // Drop all compiled code and re-resolve both CPUs' entry points.
-   if (SH2Core->id == SH2CORE_DYNAREC)
+   if (SH2IsRecompiled())
    {
       invalidate_all_pages();
       SH2Core->SetPC(MSH2, SH2Core->GetPC(MSH2));
