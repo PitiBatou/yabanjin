@@ -621,14 +621,20 @@ int get_oper_cycles(opcode_struct* op, int ea_mode, int cpu_type)
 				return op->cycles[cpu_type] + g_clr_cycle_table[ea_mode][size];
 		}
 
-		/* ASG: added these cases -- immediate modes take 2 extra cycles here */
-		if(cpu_type == CPU_TYPE_000 && ea_mode == EA_MODE_I &&
+		/* ASG: added these cases -- immediate modes take 2 extra cycles here.
+		   Only in long operations, as for a register source (the 68000
+		   manual's footnote; Mednafen) */
+		if(cpu_type == CPU_TYPE_000 && ea_mode == EA_MODE_I && op->size == 32 &&
 		   ((strcmp(op->name, "add") == 0 && strcmp(op->spec_proc, "er") == 0) ||
 			strcmp(op->name, "adda")   == 0                                    ||
 			(strcmp(op->name, "and") == 0 && strcmp(op->spec_proc, "er") == 0) ||
 			(strcmp(op->name, "or") == 0 && strcmp(op->spec_proc, "er") == 0)  ||
 			(strcmp(op->name, "sub") == 0 && strcmp(op->spec_proc, "er") == 0) ||
 			strcmp(op->name, "suba")   == 0))
+			return op->cycles[cpu_type] + g_ea_cycle_table[ea_mode][cpu_type][size] + 2;
+
+		/* BTST Dn,#: a bit tested in an immediate operand takes 2 more (Mednafen) */
+		if(cpu_type == CPU_TYPE_000 && ea_mode == EA_MODE_I && strcmp(op->name, "btst") == 0)
 			return op->cycles[cpu_type] + g_ea_cycle_table[ea_mode][cpu_type][size] + 2;
 
 		if(strcmp(op->name, "jmp") == 0)
