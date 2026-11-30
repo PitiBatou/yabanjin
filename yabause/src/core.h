@@ -133,58 +133,6 @@ int MemStateCheckRetrieveHeader(const void * stream, const char *name, int *vers
 void MemStateSetOffset(int offset);
 int MemStateGetOffset();
 
-typedef struct {
-	unsigned int size;
-	unsigned int done;
-} IOCheck_struct;
-
-static INLINE void ywrite(IOCheck_struct * check, void * ptr, size_t size, size_t nmemb, FILE * stream) {
-   check->done += (unsigned int)fwrite(ptr, size, nmemb, stream);
-   check->size += (unsigned int)nmemb;
-}
-
-static INLINE void yread(IOCheck_struct * check, void * ptr, size_t size, size_t nmemb, FILE * stream) {
-   check->done += (unsigned int)fread(ptr, size, nmemb, stream);
-   check->size += (unsigned int)nmemb;
-}
-
-static INLINE int StateCheckRetrieveHeader(FILE *fp, const char *name, int *version, int *size) {
-   char id[4];
-   size_t ret;
-
-   if ((ret = fread((void *)id, 1, 4, fp)) != 4)
-      return -1;
-
-   if (strncmp(name, id, 4) != 0)
-      return -2;
-
-   if ((ret = fread((void *)version, 4, 1, fp)) != 1)
-      return -1;
-
-   if (fread((void *)size, 4, 1, fp) != 1)
-      return -1;
-
-   return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-// Terrible, but I'm not sure how to do the equivalent in inline
-#ifdef HAVE_C99_VARIADIC_MACROS
-#define AddString(s, ...) \
-   { \
-      sprintf(s, __VA_ARGS__); \
-      s += strlen(s); \
-   }
-#else
-#define AddString(s, r...) \
-   { \
-      sprintf(s, ## r); \
-      s += strlen(s); \
-   }
-#endif
-
-//////////////////////////////////////////////////////////////////////////////
 
 #ifndef _
 #define _(a) (a)

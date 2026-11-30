@@ -268,7 +268,7 @@ extern u8 Cs2DiscActivity;
 extern ip_struct * cdip;
 
 int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath);
-int Cs2ChangeCDCore(int coreid, const char *cdpath);
+void Cs2ChangeCDCore(int coreid, const char *cdpath);
 void Cs2DeInit(void);
 
 u8 FASTCALL 	Cs2ReadByte(SH2_struct *, u32);

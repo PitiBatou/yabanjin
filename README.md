@@ -107,7 +107,6 @@ Bundled third-party code keeps its own license:
 - libchdr, zlib, LZMA SDK and FLAC (`yabause/src/libchdr`);
 - Musashi (`yabause/src/musashi`);
 - JUnzip (`yabause/src/junzip.c`);
-- the sh2d disassembler (`yabause/src/sh2d.c`, public domain);
 - libretro-common (`yabause/src/libretro/libretro-common`).
 
 The ST-V support (`yabause/src/stv.c`, `stv.h`, `stv_db.h`) is modelled on Mednafen's, under the
@@ -132,7 +131,6 @@ Their notices are collected in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt
     That is its `scsp.cpp`, GPL-2.0-or-later in its header. devMiyax's notice is kept.
   - YabaSanshiro is a sibling fork, not this one's base. Its own recompiler
     (`sh2_dynarec_devmiyax`) is not used here.
-- **sh2d**, the SH-2 disassembler (`sh2d.c`), by Bart Trzynadlowski, public domain.
 - **Mednafen** by Ryphecha (GPL-2.0-or-later; its files' notices read "Mednafen Team"). It is the
   first reference for how the hardware behaves. The ST-V support is modelled on Mednafen 1.32.1's:
   - `stv_db.h` is its game table (`ss/db.cpp`), with entries and order unchanged.

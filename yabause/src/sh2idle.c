@@ -25,7 +25,6 @@
 #include "sh2core.h"
 #include "sh2idle.h"
 #include "sh2int.h"
-#include "sh2d.h"
 #include "memory.h"
 
 #define MAX_CYCLE_CHECK 14
@@ -573,15 +572,7 @@ void FASTCALL SH2idleCheck(SH2_struct *context, u32 cycles) {
     static u32 oldLoopBegin[2][2] = {{0,0},{0,0}};
 
     if (( !~bDet )&&(loopBegin!=oldLoopBegin[context==MSH2][0])&&(loopBegin!=oldLoopBegin[context==MSH2][1])) {
-      char lineBuf[64];
-      u32 offset,end;
       printf( "New %s idle loop at %X -- %X\n", (context==MSH2)?"master":"slave", (int)loopBegin, (int)loopEnd );
-      if ( loopEnd > loopBegin ) { offset = loopBegin; end = loopEnd; }
-      else { offset = loopEnd; end = loopBegin; }
-      for ( ; offset <= end ; offset+=2 ) {
-        SH2Disasm(offset, MappedMemoryReadWord(offset), 0, lineBuf);
-        printf( "%s\n", lineBuf );
-      }
       oldLoopBegin[context==MSH2][1] = oldLoopBegin[context==MSH2][0];
       oldLoopBegin[context==MSH2][0] = loopBegin;
     }

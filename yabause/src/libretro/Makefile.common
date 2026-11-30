@@ -42,7 +42,6 @@ SOURCES_C := $(SOURCE_DIR)/bios.c \
 	$(SOURCE_DIR)/scu_dsp_a64.c \
 	$(SOURCE_DIR)/sh2cache.c \
 	$(SOURCE_DIR)/sh2core.c \
-	$(SOURCE_DIR)/sh2d.c \
 	$(SOURCE_DIR)/sh2idle.c \
 	$(SOURCE_DIR)/sh2int.c \
 	$(SOURCE_DIR)/smpc.c \

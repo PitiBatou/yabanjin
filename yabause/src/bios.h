@@ -26,27 +26,6 @@
 
 #include "sh2core.h"
 
-typedef struct
-{
-   char filename[12];
-   char comment[11];
-   u8 language;
-   u8 year;
-   u8 month;
-   u8 day;
-   u8 hour;
-   u8 minute;
-   u8 week;
-   u32 datasize;
-   u16 blocksize;
-} saveinfo_struct;
-
-typedef struct
-{
-   u8 id;
-   char name[32];
-} deviceinfo_struct;
-
 void BiosInit(void);
 int FASTCALL BiosHandleFunc(SH2_struct * sh);
 

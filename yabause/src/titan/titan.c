@@ -1402,12 +1402,3 @@ static void TitanRenderAll(pixel_t * dispbuffer, int async)
    }
 }
 
-#ifdef WORDS_BIGENDIAN
-#else
-void TitanWriteColor(pixel_t * dispbuffer, s32 bufwidth, s32 x, s32 y, u32 color)
-{
-   int pos = (y * bufwidth) + x;
-   pixel_t * buffer = dispbuffer + pos;
-   *buffer = color;
-}
-#endif

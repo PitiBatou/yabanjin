@@ -576,8 +576,6 @@ void FASTCALL Cs2RapidCopyT2(void *dest, u32 count)
  * \return 0 on success, < 0 on error
  */
 int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath) {
-   int ret;
-
    if ((Cs2Area = (Cs2 *) malloc(sizeof(Cs2))) == NULL)
       return -1;
    memset(Cs2Area, 0, sizeof(*Cs2Area));
@@ -586,8 +584,7 @@ int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath) 
    Cs2Area->mpegpath = mpegpath;
    Cs2Area->cdi=NULL;
 
-   if ((ret = Cs2ChangeCDCore(coreid, cdpath)) != 0)
-      return ret;
+   Cs2ChangeCDCore(coreid, cdpath);
 
    Cs2Reset();
 
@@ -604,7 +601,7 @@ int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath) 
  * @param[in]  coreid   CD core id to use for emulating cd device
  * @param[in]  cdpath   Path to cd device
  */
-int Cs2ChangeCDCore(int coreid, const char *cdpath)
+void Cs2ChangeCDCore(int coreid, const char *cdpath)
 {
    // Make sure the old reader is freed
    if (Cs2Area->cdi != NULL)
@@ -626,8 +623,6 @@ int Cs2ChangeCDCore(int coreid, const char *cdpath)
    Cs2Area->isdiskchanged = 1;
    Cs2Area->status = CDB_STAT_PAUSE;
    SmpcRecheckRegion();
-
-   return 0;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -806,10 +801,8 @@ void Cs2ForceOpenTray() {
 };
 
 int Cs2ForceCloseTray( int coreid, const char * cdpath ) {
-   int ret = 0;
    if (Cs2Area == NULL) return -1;
-   if ((ret = Cs2ChangeCDCore(coreid, cdpath)) != 0)
-      return ret;
+   Cs2ChangeCDCore(coreid, cdpath);
 
    Cs2Reset();
 
@@ -1682,7 +1675,6 @@ u8 Cs2GetRegionID(void)
  */
 int Cs2SaveState(void ** stream) {
    int offset, i;
-   IOCheck_struct check = { 0, 0 };
 
    // This is mostly kludge, but it will have to do until I have time to rewrite it all
 
@@ -1879,7 +1871,6 @@ static void Cs2RepairPartitions(void)
 
 int Cs2LoadState(const void * stream, int version, int size) {
    int i, i2;
-   IOCheck_struct check = { 0, 0 };
 
    // This is mostly kludge, but it will have to do until I have time to rewrite it all
 

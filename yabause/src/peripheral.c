@@ -25,33 +25,6 @@
 #include "debug.h"
 #include "peripheral.h"
 
-const char * PerPadNames[] =
-{
-"Up",
-"Right",
-"Down",
-"Left",
-"R",
-"L",
-"Start",
-"A",
-"B",
-"C",
-"X",
-"Y",
-"Z",
-NULL
-};
-
-const char * PerMouseNames[] =
-{
-"A",
-"B",
-"C",
-"Start",
-NULL
-};
-
 PortData_struct PORTDATA1;
 PortData_struct PORTDATA2;
 
@@ -61,7 +34,6 @@ typedef struct {
 	void (*Press)(void *);
 	void (*Release)(void *);
    void (*SetAxisValue)(void *, u32);
-   void (*MoveAxis)(void *, s32, s32);
 } PerBaseConfig_struct;
 
 typedef struct {
@@ -72,7 +44,6 @@ typedef struct {
 
 #define PERCB(func) ((void (*) (void *)) func)
 #define PERVALCB(func) ((void (*) (void *, u32)) func)
-#define PERMOVECB(func) ((void (*) (void *, s32, s32)) func)
 
 PerBaseConfig_struct perpadbaseconfig[] = {
 	{ PERPAD_UP, PERCB(PerPadUpPressed), PERCB(PerPadUpReleased), NULL, NULL },
@@ -95,7 +66,7 @@ PerBaseConfig_struct permousebaseconfig[] = {
 	{ PERMOUSE_MIDDLE, PERCB(PerMouseMiddlePressed), PERCB(PerMouseMiddleReleased), NULL, NULL },
 	{ PERMOUSE_RIGHT, PERCB(PerMouseRightPressed), PERCB(PerMouseRightReleased), NULL, NULL },
 	{ PERMOUSE_START, PERCB(PerMouseStartPressed), PERCB(PerMouseStartReleased), NULL, NULL },
-	{ PERMOUSE_AXIS, NULL, NULL, NULL, PERMOVECB(PerMouseMove) },
+	{ PERMOUSE_AXIS, NULL, NULL, NULL },
 };
 
 PerBaseConfig_struct peranalogbaseconfig[] = {
@@ -111,7 +82,7 @@ PerBaseConfig_struct peranalogbaseconfig[] = {
 PerBaseConfig_struct pergunbaseconfig[] = {
 	{ PERGUN_TRIGGER, PERCB(PerGunTriggerPressed), PERCB(PerGunTriggerReleased), NULL, NULL },
 	{ PERGUN_START, PERCB(PerGunStartPressed), PERCB(PerGunStartReleased), NULL, NULL },
-	{ PERGUN_AXIS, NULL, NULL, NULL, PERMOVECB(PerGunMove) },
+	{ PERGUN_AXIS, NULL, NULL, NULL },
 };
 
 static u32 perkeyconfigsize = 0;

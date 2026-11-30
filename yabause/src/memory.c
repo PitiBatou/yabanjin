@@ -1547,7 +1547,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    Vdp1TimeLoadState(stream, (int)size_stream);
    }
 
-
    return 0;
 }
 
@@ -1558,36 +1557,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 //////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
-
-static INLINE int SearchIncrementAndCheckBounds(result_struct *prevresults,
-                                                u32 *maxresults,
-                                                u32 numresults, u32 *i,
-                                                u32 inc, u32 *newaddr,
-                                                u32 endaddr)
-{
-   if (prevresults)
-   {
-      if (i[0] >= maxresults[0])
-      {
-         maxresults[0] = numresults;
-         return 1;
-      }
-      newaddr[0] = prevresults[i[0]].addr;
-      i[0]++;
-   }
-   else
-   {
-      newaddr[0] = inc;
-
-      if (newaddr[0] > endaddr || numresults >= maxresults[0])
-      {
-         maxresults[0] = numresults;
-         return 1;
-      }
-   }
-
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

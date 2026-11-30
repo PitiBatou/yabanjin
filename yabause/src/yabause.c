@@ -48,11 +48,6 @@
 #include "vdp2.h"
 #include "yui.h"
 #include "bios.h"
-#if defined(_MSC_VER) || !defined(HAVE_SYS_TIME_H)
-#include <time.h>
-#else
-#include <sys/time.h>
-#endif
 
 #if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
@@ -62,7 +57,6 @@
 
 yabsys_struct yabsys;
 const char *bupfilename = NULL;
-u64 tickfreq;
 
 #define SCSP_FRACTIONAL_BITS 20
 u32 saved_scsp_cycles = 0;//fixed point
@@ -515,7 +509,6 @@ int YabauseEmulate(void) {
 
       }  // if (yabsys.DecilineMode)
 
-
       if (!yabsys.DecilineMode || yabsys.DecilineCount == 10)
       {
          // HBlankOUT
@@ -607,30 +600,11 @@ void YabauseStopSlave(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-u64 YabauseGetTicks(void) {
-#ifdef WIN32
-   u64 ticks;
-   QueryPerformanceCounter((LARGE_INTEGER *)&ticks);
-   return ticks;
-#elif defined(HAVE_GETTIMEOFDAY)
-   struct timeval tv;
-   gettimeofday(&tv, NULL);
-   return (u64)tv.tv_sec * 1000000 + tv.tv_usec;
-#endif
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void YabauseSetVideoFormat(int type) {
    yabsys.IsPal = type;
    yabsys.MaxLineCount = type ? 313 : 263;
-#ifdef WIN32
-   QueryPerformanceFrequency((LARGE_INTEGER *)&yabsys.tickfreq);
-#elif defined(HAVE_GETTIMEOFDAY)
-   yabsys.tickfreq = 1000000;
-#endif
-   yabsys.OneFrameTime =
-      type ? (yabsys.tickfreq / 50) : (yabsys.tickfreq * 1001 / 60000);
    Vdp2Regs->TVSTAT = (Vdp2Regs->TVSTAT & ~0x1) | (type & 0x1);
    /* the lines a TVMD displays follow the standard */
    yabsys.VBlankLineCount = Vdp2DisplayLines(Vdp2Regs->TVMD) + 1;

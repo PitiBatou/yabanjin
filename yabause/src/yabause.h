@@ -69,7 +69,6 @@ void YabauseReset(void);
 int YabauseExec(void);
 void YabauseStartSlave(void);
 void YabauseStopSlave(void);
-u64 YabauseGetTicks(void);
 void YabauseSetVideoFormat(int type);
 void YabauseSpeedySetup(void);
 int YabauseQuickLoadGame(void);
@@ -93,8 +92,6 @@ typedef struct
    u8 UseThreads;
    int NumThreads;
    u8 IsSSH2Running;
-   u64 OneFrameTime;
-   u64 tickfreq;
    int emulatebios;
    int usequickload;
    int use_sh2_dma_timing;

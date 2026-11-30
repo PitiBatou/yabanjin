@@ -51,12 +51,6 @@
 extern PortData_struct PORTDATA1;
 extern PortData_struct PORTDATA2;
 
-#define PERSF_ALL       (0xFFFFFFFF)
-#define PERSF_KEY       (1 << 0)
-#define PERSF_BUTTON    (1 << 1)
-#define PERSF_HAT       (1 << 2)
-#define PERSF_AXIS      (1 << 3)
-#define PERSF_MOUSEMOVE (1 << 4)
 
 /** @brief Adds a peripheral
  *
@@ -99,7 +93,6 @@ void PerAxisValue(u32 key, u8 val);
 #define PERPAD_Y	11
 #define PERPAD_Z	12
 
-extern const char * PerPadNames[14];
 
 typedef struct
 {
@@ -164,7 +157,6 @@ void PerPadLTriggerReleased(PerPad_struct * pad);
 #define PERMOUSE_START	16
 #define PERMOUSE_AXIS	17
 
-extern const char * PerMouseNames[5];
 
 typedef struct
 {

@@ -71,32 +71,12 @@ static INLINE u32 COLSATSTRIPPRIORITY(u32 pixel) { return (0xFF000000 | pixel); 
 				(l & 0xFF000000)
 #endif
 
-int VIDSoftInit(void);
-void VIDSoftDeInit(void);
-int VIDSoftVdp1Reset(void);
-void VIDSoftVdp1DrawStart(void);
-void VIDSoftVdp1DrawEnd(void);
-void VIDSoftVdp1NormalSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
-void VIDSoftVdp1ScaledSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
-void VIDSoftVdp1DistortedSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
-void VIDSoftVdp1PolylineDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
-void VIDSoftVdp1LineDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
-void VIDSoftVdp1UserClipping(u8 * ram, Vdp1 * regs);
-void VIDSoftVdp1SystemClipping(u8 * ram, Vdp1 * regs);
-void VIDSoftVdp1LocalCoordinate(u8 * ram, Vdp1 * regs);
-void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out);
-void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
-void VIDSoftVdp2DrawStart(void);
-void VIDSoftVdp2DrawEnd(void);
 void VIDSoftCompositeFinish(void);
-void VIDSoftVdp2DrawScreens(void);
 void VIDSoftVdp2SetResolution(u16 TVMD);
-void VIDSoftGetGlSize(int *width, int *height);
 void VIDSoftVdp1SwapFrameBuffer(void);
 void VIDSoftVdp1EraseFrameBuffer(Vdp1* regs, u8 * back_framebuffer);
 void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * sprite_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram);
 int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width); /* vidsoftsprite8.c */
-void VIDSoftVdp2DispOff(void);
 
 pixel_t *dispbuffer=NULL;
 u8 *vdp1framebuffer[2]= { NULL, NULL };
@@ -119,11 +99,9 @@ int vdp2width;
 int rbg0width = 0;
 int vdp2height;
 
-extern int VideoUseGL;
 int vdp2_x_hires = 0;
 int vdp2_interlace = 0;
 static int rbg0height = 0;
-int bilinear = 0;
 int vidsoft_num_layer_threads = 0;
 
 /* Bring a render thread's copy of VDP1 or VDP2 RAM up to date: only the

@@ -290,7 +290,6 @@ void ScuSendLevel0DMAEnd(void);
 void ScuSendDMAIllegal(void);
 void ScuSendDrawEnd(void);
 
-void ScuDspDisasm(u8 addr, char *outstring);
 int ScuSaveState(void ** stream);
 int ScuLoadState(const void * stream, int version, int size);
 

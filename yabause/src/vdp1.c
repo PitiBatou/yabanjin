@@ -52,7 +52,6 @@ static int vdp1_plot_draw;   /* a plot trigger write is starting this list */
 int Vdp1FakeClipX2, Vdp1FakeClipY2;
 
 static int video_started;   /* VideoInit ran: VideoDeInit frees the renderer */
-int VideoUseGL = 1;
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -792,55 +791,6 @@ int Vdp1LoadState(const void * stream, UNUSED int version, int size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-#if defined WORDS_BIGENDIAN
-#define SAT2YAB1(alpha,temp)		(alpha | (temp & 0x7C00) << 1 | (temp & 0x3E0) << 14 | (temp & 0x1F) << 27)
-#else
-#define SAT2YAB1(alpha,temp)		(alpha << 24 | (temp & 0x1F) << 3 | (temp & 0x3E0) << 6 | (temp & 0x7C00) << 9)
-#endif
-
-#if defined WORDS_BIGENDIAN
-#define SAT2YAB2(alpha,dot1,dot2)       (((dot2 & 0xFF) << 24) | ((dot2 & 0xFF00) << 8) | ((dot1 & 0xFF) << 8) | alpha)
-#else
-#define SAT2YAB2(alpha,dot1,dot2)       (alpha << 24 | ((dot1 & 0xFF) << 16) | (dot2 & 0xFF00) | (dot2 & 0xFF))
-#endif
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE int CheckEndcode(int dot, int endcode, int *code)
-{
-   if (dot == endcode)
-   {
-      code[0]++;
-      if (code[0] == 2)
-      {
-         code[0] = 0;
-         return 2;
-      }
-      return 1;
-   }
-
-   return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE int DoEndcode(int count, u32 *charAddr, u32 **textdata, int width, int xoff, int oddpixel, int pixelsize)
-{
-   if (count > 1)
-   {
-      float divisor = (float)(8 / pixelsize);
-
-      if(divisor != 0)
-         charAddr[0] += (int)((float)(width - xoff + oddpixel) / divisor);
-      memset(textdata[0], 0, sizeof(u32) * (width - xoff));
-      textdata[0] += (width - xoff);
-      return 1;
-   }
-   else
-      *textdata[0]++ = 0;
-
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

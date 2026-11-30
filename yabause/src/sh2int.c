@@ -2644,21 +2644,6 @@ void SH2InterpreterReset(UNUSED SH2_struct *context)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE void SH2UBCInterrupt(SH2_struct *context, u32 flag)
-{
-   if (15 > context->regs.SR.part.I) // Since UBC's interrupt are always level 15
-   {
-      context->regs.R[15] -= 4;
-      context->MappedMemoryWriteLong(context, context->regs.R[15], context->regs.SR.all);
-      context->regs.R[15] -= 4;
-      context->MappedMemoryWriteLong(context, context->regs.R[15], context->regs.PC);
-      context->regs.SR.part.I = 15;
-      context->regs.PC = context->MappedMemoryReadLong(context, context->regs.VBR + (12 << 2));
-      LOG("interrupt successfully handled\n");
-   }
-   context->onchip.BRCR |= flag;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 static INLINE void SH2HandleInterrupts(SH2_struct *context)

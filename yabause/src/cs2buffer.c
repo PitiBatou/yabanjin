@@ -718,7 +718,6 @@ void Cs2PutSectorData(void) {
      else
      {
          // Allocate buffer
-         IOCheck_struct check = { 0, 0 };
          partition_struct *putpartition = &Cs2Area->partition[psdbufno];
          u32 i;
 

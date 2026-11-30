@@ -130,68 +130,6 @@ static INLINE void T2WriteLong(u8 * mem, u32 addr, u32 val)
 #endif
 }
 
-/* Type 3 Memory, faster for long (32 bits) accesses */
-
-typedef struct
-{
-   u8 * base_mem;
-   u8 * mem;
-} T3Memory;
-
-static INLINE u8 T3ReadByte(T3Memory * mem, u32 addr)
-{
-#ifdef WORDS_BIGENDIAN
-	return mem->mem[addr];
-#else
-	return (mem->mem - addr - 1)[0];
-#endif
-}
-
-static INLINE u16 T3ReadWord(T3Memory * mem, u32 addr)
-{
-#ifdef WORDS_BIGENDIAN
-        return *((u16 *) (mem->mem + addr));
-#else
-	return ((u16 *) (mem->mem - addr - 2))[0];
-#endif
-}
-
-static INLINE u32 T3ReadLong(T3Memory * mem, u32 addr)
-{
-#ifdef WORDS_BIGENDIAN
-	return *((u32 *) (mem->mem + addr));
-#else
-	return ((u32 *) (mem->mem - addr - 4))[0];
-#endif
-}
-
-static INLINE void T3WriteByte(T3Memory * mem, u32 addr, u8 val)
-{
-#ifdef WORDS_BIGENDIAN
-	mem->mem[addr] = val;
-#else
-	(mem->mem - addr - 1)[0] = val;
-#endif
-}
-
-static INLINE void T3WriteWord(T3Memory * mem, u32 addr, u16 val)
-{
-#ifdef WORDS_BIGENDIAN
-	*((u16 *) (mem->mem + addr)) = val;
-#else
-	((u16 *) (mem->mem - addr - 2))[0] = val;
-#endif
-}
-
-static INLINE void T3WriteLong(T3Memory * mem, u32 addr, u32 val)
-{
-#ifdef WORDS_BIGENDIAN
-	*((u32 *) (mem->mem + addr)) = val;
-#else
-	((u32 *) (mem->mem - addr - 4))[0] = val;
-#endif
-}
-
 static INLINE int T123Load(void * mem, u32 size, int type, const char *filename)
 {
    FILE *fp;
@@ -245,12 +183,6 @@ static INLINE int T123Load(void * mem, u32 size, int type, const char *filename)
             T2WriteByte((u8 *) mem, i, buffer[i]);
          break;
       }
-      case 3:
-      {
-         for (i = 0; i < filesize; i++)
-            T3WriteByte((T3Memory *) mem, i, buffer[i]);
-         break;
-      }
       default:
       {
          free(buffer);
@@ -300,12 +232,6 @@ static INLINE int T123Save(void * mem, u32 size, int type, const char *filename)
             buffer[i] = T2ReadByte((u8 *) mem, i);
          break;
       }
-      case 3:
-      {
-         for (i = 0; i < size; i++)
-            buffer[i] = T3ReadByte((T3Memory *) mem, i);
-         break;
-      }
       default:
       {
          free(buffer);
@@ -352,18 +278,6 @@ static INLINE int T123Save(void * mem, u32 size, int type, const char *filename)
    return 0;
 }
 
-/* Dummy memory, always returns 0 */
-
-typedef void Dummy;
-
-static INLINE u8 DummyReadByte(Dummy UNUSED * d, u32 UNUSED a) { return 0; }
-static INLINE u16 DummyReadWord(Dummy UNUSED * d, u32 UNUSED a) { return 0; }
-static INLINE u32 DummyReadLong(Dummy UNUSED * d, u32 UNUSED a) { return 0; }
-
-static INLINE void DummyWriteByte(Dummy UNUSED * d, u32 UNUSED a, u8 UNUSED v) {}
-static INLINE void DummyWriteWord(Dummy UNUSED * d, u32 UNUSED a, u16 UNUSED v) {}
-static INLINE void DummyWriteLong(Dummy UNUSED * d, u32 UNUSED a, u32 UNUSED v) {}
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -406,26 +320,6 @@ typedef void (FASTCALL *writelongfunc)(SH2_struct *, u32, u32);
 typedef u8 (FASTCALL *readbytefunc)(SH2_struct *, u32);
 typedef u16 (FASTCALL *readwordfunc)(SH2_struct *, u32);
 typedef u32 (FASTCALL *readlongfunc)(SH2_struct *, u32);
-
-typedef struct {
-u32 addr;
-u32 val;
-} result_struct;
-
-#define SEARCHBYTE              0
-#define SEARCHWORD              1
-#define SEARCHLONG              2
-
-#define SEARCHEXACT             (0 << 2)
-#define SEARCHLESSTHAN          (1 << 2)
-#define SEARCHGREATERTHAN       (2 << 2)
-
-#define SEARCHUNSIGNED          (0 << 4)
-#define SEARCHSIGNED            (1 << 4)
-#define SEARCHHEX               (2 << 4)
-#define SEARCHSTRING            (3 << 4)
-#define SEARCHREL8BIT           (6 << 4)
-#define SEARCHREL16BIT          (7 << 4)
 
 int LoadBios(const char *filename);
 int LoadBackupRam(const char *filename);

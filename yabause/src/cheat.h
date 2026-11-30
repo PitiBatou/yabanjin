@@ -40,7 +40,6 @@ typedef struct
    int type;
    u32 addr;
    u32 val;
-   char *desc;
    int enable;
 } cheatlist_struct;
 

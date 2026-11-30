@@ -474,7 +474,6 @@ void load_needed_regs(signed char i_regmap[],signed char next_regmap[]);
 void load_regs_entry(int t);
 void load_all_consts(signed char regmap[],u32 dirty,int i);
 
-int tracedebug=0;
 
 //#define DEBUG_CYCLE_COUNT 1
 
@@ -9834,12 +9833,6 @@ void DynarecSlaveHandleInterrupts()
   //printf("DynarecSlaveHandleInterrupts pc=%x ip=%x\n",slave_pc,(int)slave_ip);
   //printf("master_cc=%d slave_cc=%d\n",master_cc,slave_cc);
 }
-
-void SH2InterpreterSendInterrupt(SH2_struct *context, u8 level, u8 vector);
-int SH2InterpreterGetInterrupts(SH2_struct *context,
-                                interrupt_struct interrupts[MAX_INTERRUPTS]);
-void SH2InterpreterSetInterrupts(SH2_struct *context, int num_interrupts,
-                                 const interrupt_struct interrupts[MAX_INTERRUPTS]);
 
 int SH2DynarecInit(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh) {return 0;}
 

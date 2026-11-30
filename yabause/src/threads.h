@@ -29,9 +29,6 @@
 // Thread IDs
 enum {
    YAB_THREAD_SCSP = 0,
-   YAB_THREAD_GDBSTUBCLIENT,
-   YAB_THREAD_GDBSTUBLISTENER,
-   YAB_THREAD_OPENAL,
    YAB_THREAD_VIDSOFT_LAYER_NBG3,
    YAB_THREAD_VIDSOFT_LAYER_NBG2,
    YAB_THREAD_VIDSOFT_LAYER_NBG1,
@@ -84,8 +81,6 @@ void YabThreadYield(void);
 
 // YabThreadSleep:  Put the current thread to sleep.
 void YabThreadSleep(void);
-
-// YabThreadSleep:  Put the specified thread to sleep.
 
 // YabThreadWake:  Wake up the given thread if it is asleep.  A wake that
 // arrives while the thread is still running is remembered, so the thread's

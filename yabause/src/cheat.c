@@ -30,10 +30,6 @@ cheatlist_struct *cheatlist=NULL;
 int numcheats=0;
 int cheatsize;
 
-#define DoubleWordSwap(x) x = (((x & 0xFF000000) >> 24) + \
-                              ((x & 0x00FF0000) >> 8) + \
-                              ((x & 0x0000FF00) << 8) + \
-                              ((x & 0x000000FF) << 24));
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -66,7 +62,6 @@ int CheatAddCode(int type, u32 addr, u32 val)
    cheatlist[numcheats].type = type;
    cheatlist[numcheats].addr = addr;
    cheatlist[numcheats].val = val;
-   cheatlist[numcheats].desc = NULL;
    cheatlist[numcheats].enable = 1;
    numcheats++;
 
@@ -118,13 +113,6 @@ int CheatAddARCode(const char *code)
 
 int CheatRemoveCodeByIndex(int i)
 {
-   // If there's a description, free the memory.
-   if (cheatlist[i].desc)
-   {
-      free(cheatlist[i].desc);
-      cheatlist[i].desc = NULL;
-   }
-
    // Move all entries one forward
    for (; i < numcheats-1; i++)
       memcpy(&cheatlist[i], &cheatlist[i+1], sizeof(cheatlist_struct));
