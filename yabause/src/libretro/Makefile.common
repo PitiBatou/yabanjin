@@ -26,7 +26,6 @@ SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/bios.c \
 	$(SOURCE_DIR)/cd-libretro.c \
 	$(SOURCE_DIR)/cheat.c \
-	$(SOURCE_DIR)/coffelf.c \
 	$(SOURCE_DIR)/cs0.c \
 	$(SOURCE_DIR)/cs1.c \
 	$(SOURCE_DIR)/cs2.c \

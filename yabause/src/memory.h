@@ -427,9 +427,7 @@ u32 val;
 #define SEARCHREL8BIT           (6 << 4)
 #define SEARCHREL16BIT          (7 << 4)
 
-int MappedMemoryLoad(SH2_struct *sh, const char *filename, u32 addr);
 int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size);
-void MappedMemoryLoadExec(const char *filename, u32 pc);
 
 int LoadBios(const char *filename);
 int LoadBackupRam(const char *filename);

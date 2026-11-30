@@ -34,7 +34,6 @@
 #endif
 
 #include "memory.h"
-#include "coffelf.h"
 #include "cs0.h"
 #include "cs1.h"
 #include "cs2.h"
@@ -1104,50 +1103,6 @@ void FASTCALL MappedMemoryWriteLongNocache(SH2_struct *sh, u32 addr, u32 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int MappedMemoryLoad(SH2_struct *sh, const char *filename, u32 addr)
-{
-   FILE *fp;
-   long filesize;
-   u8 *buffer;
-   u32 i;
-   size_t num_read = 0;
-
-   if (!filename)
-      return -1;
-
-   if ((fp = fopen(filename, "rb")) == NULL)
-      return -1;
-
-   // Calculate file size
-   fseek(fp, 0, SEEK_END);
-   filesize = ftell(fp);
-
-   if (filesize <= 0)
-   {
-      YabSetError(YAB_ERR_FILEREAD, filename);
-      fclose(fp);
-      return -1;//error
-   }
-
-   fseek(fp, 0, SEEK_SET);
-
-   if ((buffer = (u8 *)malloc(filesize)) == NULL)
-   {
-      fclose(fp);
-      return -2;
-   }
-
-   num_read = fread((void *)buffer, 1, filesize, fp);
-   fclose(fp);
-
-   for (i = 0; i < filesize; i++)
-      MappedMemoryWriteByteNocache(sh, addr+i, buffer[i]);
-
-   free(buffer);
-
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size)
@@ -1179,43 +1134,6 @@ int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-void MappedMemoryLoadExec(const char *filename, u32 pc)
-{
-   char *p;
-   size_t i;
-
-   if ((p = strrchr(filename, '.')))
-   {
-      p = strdup(p);
-      for (i = 0; i < strlen(p); i++)
-         p[i] = toupper(p[i]);
-      if (strcmp(p, ".COF") == 0 || strcmp(p, ".COFF") == 0)
-      {
-         MappedMemoryLoadCoff(filename);
-         free(p);
-         return;
-      }
-      else if(strcmp(p, ".ELF") == 0)
-      {
-         MappedMemoryLoadElf(filename);
-         free(p);
-         return;
-      }
-
-      free(p);
-   }
-
-   YabauseResetNoLoad();
-
-   // Setup the vector table area, etc.
-   YabauseSpeedySetup();
-
-   MappedMemoryLoad(MSH2, filename, pc);
-   SH2GetRegisters(MSH2, &MSH2->regs);
-   MSH2->regs.PC = pc;
-   SH2SetRegisters(MSH2, &MSH2->regs);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
