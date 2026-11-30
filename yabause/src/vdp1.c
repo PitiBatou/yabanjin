@@ -478,6 +478,10 @@ void FASTCALL Sh2Vdp1WriteLong(SH2_struct *sh, u32 addr, UNUSED u32 val) {
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* Draws a list for the software renderer, on its threads or inline. It calls
+   the renderer's own functions, not VIDCore: vdp2.c swaps VIDCore for the
+   dummy on a frame the frameskip leaves out, while a list captured on a drawn
+   frame may still be drawing. */
 void Vdp1DrawCommands(u8 * ram, Vdp1 * regs, u8* back_framebuffer)
 {
    u16 command = T1ReadWord(ram, regs->addr);
@@ -491,40 +495,40 @@ void Vdp1DrawCommands(u8 * ram, Vdp1 * regs, u8* back_framebuffer)
       if (!(command & 0x4000)) { // if (!skip)
          switch (command & 0x000F) {
          case 0: // normal sprite draw
-            VIDCore->Vdp1NormalSpriteDraw(ram, regs, back_framebuffer);
+            VIDSoft.Vdp1NormalSpriteDraw(ram, regs, back_framebuffer);
             break;
          case 1: // scaled sprite draw
-            VIDCore->Vdp1ScaledSpriteDraw(ram, regs, back_framebuffer);
+            VIDSoft.Vdp1ScaledSpriteDraw(ram, regs, back_framebuffer);
             break;
          case 2: // distorted sprite draw
          case 3: /* this one should be invalid, but some games
                  (Hardcore 4x4 for instance) use it instead of 2 */
-            VIDCore->Vdp1DistortedSpriteDraw(ram, regs, back_framebuffer);
+            VIDSoft.Vdp1DistortedSpriteDraw(ram, regs, back_framebuffer);
             break;
          case 4: // polygon draw
-            VIDCore->Vdp1PolygonDraw(ram, regs, back_framebuffer);
+            VIDSoft.Vdp1PolygonDraw(ram, regs, back_framebuffer);
             break;
          case 5: // polyline draw
          case 7: // undocumented mirror
-            VIDCore->Vdp1PolylineDraw(ram, regs, back_framebuffer);
+            VIDSoft.Vdp1PolylineDraw(ram, regs, back_framebuffer);
             break;
          case 6: // line draw
-            VIDCore->Vdp1LineDraw(ram, regs, back_framebuffer);
+            VIDSoft.Vdp1LineDraw(ram, regs, back_framebuffer);
             break;
          case 8: // user clipping coordinates
          case 11: // undocumented mirror
-            VIDCore->Vdp1UserClipping(ram, regs);
+            VIDSoft.Vdp1UserClipping(ram, regs);
             break;
          case 9: // system clipping coordinates
-            VIDCore->Vdp1SystemClipping(ram, regs);
+            VIDSoft.Vdp1SystemClipping(ram, regs);
             break;
          case 10: // local coordinate
-            VIDCore->Vdp1LocalCoordinate(ram, regs);
+            VIDSoft.Vdp1LocalCoordinate(ram, regs);
             break;
          default: // Abort
             VDP1LOG("vdp1\t: Bad command: %x\n", command);
             regs->EDSR |= 2;
-            VIDCore->Vdp1DrawEnd();
+            VIDSoft.Vdp1DrawEnd();
             regs->LOPR = regs->addr >> 3;
             regs->COPR = regs->addr >> 3;
             VDP1RLOG(Vdp1LogEntryEnd(ram, regs->addr, commandCounter));
