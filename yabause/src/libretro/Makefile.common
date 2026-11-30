@@ -34,10 +34,8 @@ SOURCES_C := $(SOURCE_DIR)/bios.c \
 	$(SOURCE_DIR)/cs2mpeg.c \
 	$(SOURCE_DIR)/debug.c \
 	$(SOURCE_DIR)/error.c \
-	$(SOURCE_DIR)/japmodem.c \
 	$(SOURCE_DIR)/m68kcore.c \
 	$(SOURCE_DIR)/memory.c \
-	$(SOURCE_DIR)/netlink.c \
 	$(SOURCE_DIR)/peripheral.c \
 	$(SOURCE_DIR)/scspdsp.c \
 	$(SOURCE_DIR)/scsp_dsp_a64.c \

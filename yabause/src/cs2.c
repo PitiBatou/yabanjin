@@ -569,16 +569,14 @@ void FASTCALL Cs2RapidCopyT2(void *dest, u32 count)
 //////////////////////////////////////////////////////////////////////////////
 
 /*!
- * CS2 region Initialization. Sets up CD Core, Netlink, and JP Modem(if they're enabled)
+ * CS2 region Initialization. Sets up the CD core
  * @param[in]  carttype   Type of Cartridge connected(if any)
  * @param[in]  coreid     CD core id to use for emulating cd device
  * @param[in]  cdpath     Path to cd device
  * @param[in]  mpegpath   Path to MPEG ROM
- * @param[in]  modemip    Netlink/JP Modem IP to connect to or receive data from
- * @param[in]  modemport  Netlink/JP Modem Port to connect to or receive data from
  * \return 0 on success, < 0 on error
  */
-int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath, const char *modemip, const char *modemport) {
+int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath) {
    int ret;
 
    if ((Cs2Area = (Cs2 *) malloc(sizeof(Cs2))) == NULL)
@@ -593,18 +591,6 @@ int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath, 
       return ret;
 
    Cs2Reset();
-
-   // If Modem is connected, set the registers
-   if(Cs2Area->carttype == CART_NETLINK)
-   {
-      if ((ret = NetlinkInit(modemip, modemport)) != 0)
-         return ret;
-   }
-   else if (Cs2Area->carttype == CART_JAPMODEM)
-   {
-      if ((ret = JapModemInit(modemip, modemport)) != 0)
-         return ret;
-   }
 
    if ((cdip = (ip_struct *) calloc(sizeof(ip_struct), 1)) == NULL)
       return -1;
@@ -676,11 +662,6 @@ void Cs2DeInit(void) {
          Cs2Area->cdi->DeInit();
       }
 
-      if(Cs2Area->carttype == CART_NETLINK)
-         NetlinkDeInit();
-      else if (Cs2Area->carttype == CART_JAPMODEM)
-         JapModemDeInit();
-
       free(Cs2Area);
    }
    Cs2Area = NULL;
@@ -693,7 +674,7 @@ void Cs2DeInit(void) {
 //////////////////////////////////////////////////////////////////////////////
 
 /*!
- * CS2 region reset. Puts the CD Block in a sane state, resets MPEG card, Netlink and JP Modem(if enabled)
+ * CS2 region reset. Puts the CD Block in a sane state and resets the MPEG card
  */
 void Cs2Reset(void) {
   u32 i, i2;
@@ -941,11 +922,6 @@ void Cs2Exec(u32 timing) {
          Cs2PeriodicReport();
       }
    }
-
-   if(Cs2Area->carttype == CART_NETLINK)
-      NetlinkExec(timing);
-   else if (Cs2Area->carttype == CART_JAPMODEM)
-      JapModemExec(timing);
 }
 
 //////////////////////////////////////////////////////////////////////////////

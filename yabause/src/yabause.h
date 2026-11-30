@@ -44,8 +44,6 @@ typedef struct
    const char *buppath;
    const char *mpegpath;
    const char *cartpath;
-   const char *modemip;
-   const char *modemport;
    int videoformattype;
    int frameskip;
    int usethreads;

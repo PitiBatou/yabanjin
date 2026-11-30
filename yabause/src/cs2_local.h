@@ -33,8 +33,6 @@
 #include "yabprof.h"
 #include "debug.h"
 #include "error.h"
-#include "japmodem.h"
-#include "netlink.h"
 #include "scsp.h"
 #include "scu.h"
 #include "smpc.h"

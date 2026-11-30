@@ -28,8 +28,6 @@
 #include <stdio.h>
 #include "cs0.h"
 #include "error.h"
-#include "japmodem.h"
-#include "netlink.h"
 
 cartridge_struct *CartridgeArea;
 
@@ -1199,13 +1197,6 @@ int CartInit(const char * filename, int type)
          CartridgeArea->Cs0WriteLong = &DRAM32MBITCs0WriteLong;
          break;
       }
-      case CART_NETLINK:
-      {
-         CartridgeArea->cartid = 0xFF;
-         CartridgeArea->Cs2ReadByte = &NetlinkReadByte;
-         CartridgeArea->Cs2WriteByte = &NetlinkWriteByte;
-         break;
-      }
       case CART_ROM16MBIT: // 16 Mbit Rom Cart
       {
          if ((CartridgeArea->rom = T1MemoryInit(0x200000)) == NULL)
@@ -1224,25 +1215,6 @@ int CartInit(const char * filename, int type)
          CartridgeArea->Cs0WriteByte = &ROM16MBITCs0WriteByte;
          CartridgeArea->Cs0WriteWord = &ROM16MBITCs0WriteWord;
          CartridgeArea->Cs0WriteLong = &ROM16MBITCs0WriteLong;
-         break;
-      }
-      case CART_JAPMODEM: // Sega Saturn Modem(Japanese)
-      {
-         CartridgeArea->cartid = 0xFF;
-
-         CartridgeArea->Cs0ReadByte = &JapModemCs0ReadByte;
-         CartridgeArea->Cs0ReadWord = &JapModemCs0ReadWord;
-         CartridgeArea->Cs0ReadLong = &JapModemCs0ReadLong;
-
-         CartridgeArea->Cs1ReadByte = &JapModemCs1ReadByte;
-         CartridgeArea->Cs1ReadWord = &JapModemCs1ReadWord;
-         CartridgeArea->Cs1ReadLong = &JapModemCs1ReadLong;
-         CartridgeArea->Cs1WriteByte = &JapModemCs1WriteByte;
-         CartridgeArea->Cs1WriteWord = &JapModemCs1WriteWord;
-         CartridgeArea->Cs1WriteLong = &JapModemCs1WriteLong;
-
-         CartridgeArea->Cs2ReadByte = &JapModemCs2ReadByte;
-         CartridgeArea->Cs2WriteByte = &JapModemCs2WriteByte;
          break;
       }
       case CART_USBDEV: // USB Dev Cartridge
