@@ -2059,7 +2059,6 @@ void do_miniht_insert(u32 return_address,int rt,int temp) {
 
 void wb_valid(signed char pre[],signed char entry[],u32 dirty_pre,u32 dirty,u64 u)
 {
-  //if(dirty_pre==dirty) return;
   int hr,reg;
   for(hr=0;hr<HOST_REGS;hr++) {
     if(hr!=EXCLUDE_REG) {

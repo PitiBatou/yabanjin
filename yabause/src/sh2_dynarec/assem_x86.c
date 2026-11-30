@@ -153,7 +153,6 @@ void get_bounds(pointer addr,u32 *start,u32 *end)
   u8 *ptr=(u8 *)addr;
   assert(ptr[5]==0xB8);
   u32 source=*(u32 *)(ptr+6);
-  //u32 copy=*(u32 *)(ptr+11);
   u32 len=*(u32 *)(ptr+16);
   assert(ptr[20]==0xE8); // call instruction
   if(start) *start=source;
@@ -252,7 +251,6 @@ void alloc_reg(struct regstat *cur,int i,signed char reg)
   memset(hsn,10,sizeof(hsn));
   int j;
   lsn(hsn,i,&preferred_reg);
-  //printf("hsn(%x): %d %d %d %d %d %d %d\n",start+i*4,hsn[cur->regmap[0]&63],hsn[cur->regmap[1]&63],hsn[cur->regmap[2]&63],hsn[cur->regmap[3]&63],hsn[cur->regmap[5]&63],hsn[cur->regmap[6]&63],hsn[cur->regmap[7]&63]);
   if(i>0) {
     // Don't evict the cycle count at entry points, otherwise the entry
     // stub will have to write it.
@@ -376,7 +374,6 @@ void alloc_reg_temp(struct regstat *cur,int i,signed char reg)
   memset(hsn,10,sizeof(hsn));
   int j;
   lsn(hsn,i,&preferred_reg);
-  //printf("hsn: %d %d %d %d %d %d %d\n",hsn[cur->regmap[0]&63],hsn[cur->regmap[1]&63],hsn[cur->regmap[2]&63],hsn[cur->regmap[3]&63],hsn[cur->regmap[5]&63],hsn[cur->regmap[6]&63],hsn[cur->regmap[7]&63]);
   if(i>0) {
     // Don't evict the cycle count at entry points, otherwise the entry
     // stub will have to write it.
@@ -1316,21 +1313,18 @@ void emit_cmp(int rs,int rt)
 }
 void emit_set_gz32(int rs, int rt)
 {
-  //assem_debug("set_gz32\n");
   emit_cmpimm(rs,1);
   emit_movimm(1,rt);
   emit_cmovl(&const_zero,rt);
 }
 void emit_set_nz32(int rs, int rt)
 {
-  //assem_debug("set_nz32\n");
   emit_cmpimm(rs,1);
   emit_movimm(1,rt);
   emit_sbbimm(0,rt);
 }
 void emit_set_gz64_32(int rsh, int rsl, int rt)
 {
-  //assem_debug("set_gz64\n");
   emit_set_gz32(rsl,rt);
   emit_test(rsh,rsh);
   emit_cmovne(&const_one,rt);
@@ -1338,13 +1332,11 @@ void emit_set_gz64_32(int rsh, int rsl, int rt)
 }
 void emit_set_nz64_32(int rsh, int rsl, int rt)
 {
-  //assem_debug("set_nz64\n");
   emit_or_and_set_flags(rsh,rsl,rt);
   emit_cmovne(&const_one,rt);
 }
 void emit_set_if_less32(int rs1, int rs2, int rt)
 {
-  //assem_debug("set if less (%%%s,%%%s),%%%s\n",regname[rs1],regname[rs2],regname[rt]);
   if(rs1!=rt&&rs2!=rt) emit_zeroreg(rt);
   emit_cmp(rs1,rs2);
   if(rs1==rt||rs2==rt) emit_movimm(0,rt);
@@ -1352,7 +1344,6 @@ void emit_set_if_less32(int rs1, int rs2, int rt)
 }
 void emit_set_if_carry32(int rs1, int rs2, int rt)
 {
-  //assem_debug("set if carry (%%%s,%%%s),%%%s\n",regname[rs1],regname[rs2],regname[rt]);
   if(rs1!=rt&&rs2!=rt) emit_zeroreg(rt);
   emit_cmp(rs1,rs2);
   if(rs1==rt||rs2==rt) emit_movimm(0,rt);
@@ -1360,7 +1351,6 @@ void emit_set_if_carry32(int rs1, int rs2, int rt)
 }
 void emit_set_if_less64_32(int u1, int l1, int u2, int l2, int rt)
 {
-  //assem_debug("set if less64 (%%%s,%%%s,%%%s,%%%s),%%%s\n",regname[u1],regname[l1],regname[u2],regname[l2],regname[rt]);
   assert(u1!=rt);
   assert(u2!=rt);
   emit_cmp(l1,l2);
@@ -1371,7 +1361,6 @@ void emit_set_if_less64_32(int u1, int l1, int u2, int l2, int rt)
 }
 void emit_set_if_carry64_32(int u1, int l1, int u2, int l2, int rt)
 {
-  //assem_debug("set if carry64 (%%%s,%%%s,%%%s,%%%s),%%%s\n",regname[u1],regname[l1],regname[u2],regname[l2],regname[rt]);
   assert(u1!=rt);
   assert(u2!=rt);
   emit_cmp(l1,l2);
@@ -1399,7 +1388,6 @@ void emit_sh2tstimm(int s, int imm, int sr, int temp)
   assert(temp>=0);
   emit_orimm(sr,1,sr);
   emit_testimm(s,imm);
-  //emit_addimm(sr,-1,temp);
   assem_debug("lea -1(%%%s),%%%s\n",regname[sr],regname[temp]);
   output_byte(0x8D);
   output_modrm(1,sr,temp);
@@ -2003,16 +1991,6 @@ void emit_writeword_indexed(int rt, int addr, int rs)
     output_w32(addr);
   }
 }
-#if 0
-void emit_writeword_map(int rt, int addr, int map)
-{
-  if(map<0) {
-    emit_writeword(rt, addr+(int)rdram-0x80000000);
-  } else {
-    emit_writeword_indexed(rt, addr+(int)rdram-0x80000000, map);
-  }
-}
-#endif
 void emit_writeword_indexed_map(int rt, int addr, int rs, int map, int temp)
 {
   if(map<0) emit_writeword_indexed(rt, addr, rs);
@@ -2060,16 +2038,6 @@ void emit_writehword_indexed(int rt, int addr, int rs)
     output_w32(addr);
   }
 }
-#if 0
-void emit_writehword_map(int rt, int addr, int map)
-{
-  if(map<0) {
-    emit_writehword(rt, addr+(int)rdram-0x80000000);
-  } else {
-    emit_writehword_indexed(rt, addr+(int)rdram-0x80000000, map);
-  }
-}
-#endif
 void emit_writehword_indexed_map(int rt, int addr, int rs, int map, int temp)
 {
   if(map<0) emit_writeword_indexed(rt, addr, rs);
@@ -2132,16 +2100,6 @@ void emit_writebyte_indexed(int rt, int addr, int rs)
     emit_xchg(EAX,rt);
   }
 }
-#if 0
-void emit_writebyte_map(int rt, int addr, int map)
-{
-  if(map<0) {
-    emit_writebyte(rt, addr+(int)rdram-0x80000000);
-  } else {
-    emit_writebyte_indexed(rt, addr+(int)rdram-0x80000000, map);
-  }
-}
-#endif
 void emit_writebyte_indexed_map(int rt, int addr, int rs, int map, int temp)
 {
   if(map<0) emit_writebyte_indexed(rt, addr, rs);
@@ -2453,14 +2411,6 @@ void emit_prefetch(void *addr)
   output_w32((int)addr);
 }
 
-/*void emit_submem(int r,int addr)
-{
-  assert(r>=0&&r<8);
-  assem_debug("sub %x,%%%s\n",addr,regname[r]);
-  output_byte(0x2B);
-  output_modrm(0,5,r);
-  output_w32((int)addr);
-}*/
 void emit_subfrommem(int addr,int r)
 {
   assert(r>=0&&r<8);
@@ -2785,9 +2735,7 @@ void emit_extjump(pointer addr, int target)
     addr++;
   }
   emit_movimm(target,EAX);
-  //emit_movimm(target|slave,EAX);
   emit_movimm(addr,EBX);
-  //assert(addr>=0x7000000&&addr<0x7FFFFFF);
 //DEBUG >
 #ifdef DEBUG_CYCLE_COUNT
   emit_readword((int)&last_count,ECX);
@@ -2823,53 +2771,6 @@ void do_readstub(int n)
   if(rs!=EAX) emit_mov(rs,EAX);
   if(type==LOADB_STUB) emit_xorimm(EAX,1,EAX);
 
-  //if(i_regmap[HOST_CCREG]==CCREG) emit_storereg(CCREG,HOST_CCREG);//DEBUG
-  /*if(i_regmap[HOST_CCREG]==CCREG) {
-    emit_addimm(HOST_CCREG,CLOCK_DIVIDER*(stubs[n][6]),HOST_CCREG);
-    output_byte(0x03);
-    output_modrm(1,4,HOST_CCREG);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    //emit_writeword(HOST_CCREG,(int)&MSH2->cycles);
-    emit_writeword(HOST_CCREG,slave?(int)&SSH2->cycles:(int)&MSH2->cycles);
-    output_byte(0x2B);
-    output_modrm(1,4,HOST_CCREG);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    emit_addimm(HOST_CCREG,-CLOCK_DIVIDER*(stubs[n][6]),HOST_CCREG);
-  }
-  if(i_regmap[HOST_CCREG]!=CCREG) {
-    emit_loadreg(CCREG,ECX);
-    emit_addimm(ECX,CLOCK_DIVIDER*(stubs[n][6]),ECX);
-    output_byte(0x03);
-    output_modrm(1,4,ECX);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    //emit_writeword(ECX,(int)&MSH2->cycles);
-    emit_writeword(ECX,slave?(int)&SSH2->cycles:(int)&MSH2->cycles);
-  }
-  /*
-  int temp;
-  int cc=get_reg(i_regmap,CCREG);
-  if(cc<0) {
-    if(addr==HOST_CCREG)
-    {
-      cc=0;temp=1;
-      assert(cc!=HOST_CCREG);
-      assert(temp!=HOST_CCREG);
-      emit_loadreg(CCREG,cc);
-    }
-    else
-    {
-      cc=HOST_CCREG;
-      emit_loadreg(CCREG,cc);
-      temp=!addr;
-    }
-  }
-  else
-  {
-    temp=!addr;
-  }*/
   if(type==LOADB_STUB)
     emit_call((int)MappedMemoryReadByteNocache);
   if(type==LOADW_STUB)
@@ -2927,15 +2828,9 @@ void do_readstub(int n)
 void inline_readstub(int type, int i, u32 addr, signed char regmap[], int target, int adj, u32 reglist)
 {
   assem_debug("inline_readstub\n");
-  //int rs=get_reg(regmap,target);
   int rt=get_reg(regmap,target);
-  //if(rs<0) rs=get_reg(regmap,-1);
   if(rt<0) rt=get_reg(regmap,-1);
-  //rt=get_reg(i_regmap,rt1[i]==TBIT?-1:rt1[i]);
   assert(rt>=0);
-  //if(addr<0) addr=rt;
-  //if(addr<0) addr=get_reg(i_regmap,-1);
-  //assert(addr>=0);
   save_regs(reglist);
   emit_movimm(addr,EAX);
   if(type==LOADB_STUB)
@@ -2992,59 +2887,6 @@ void do_writestub(int n)
     }
   }
   else if(rt!=EDX) emit_mov(rt,EDX);
-  //if(type==STOREB_STUB) emit_xorimm(EAX,1,EAX); // WriteInvalidateByteSwapped does this
-  
-  //if(i_regmap[HOST_CCREG]==CCREG) emit_storereg(CCREG,HOST_CCREG);//DEBUG
-  /*if(i_regmap[HOST_CCREG]==CCREG) {
-    emit_addimm(HOST_CCREG,CLOCK_DIVIDER*(stubs[n][6]),HOST_CCREG);
-    output_byte(0x03);
-    output_modrm(1,4,HOST_CCREG);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    //emit_writeword(HOST_CCREG,(int)&MSH2->cycles);
-    emit_writeword(HOST_CCREG,slave?(int)&SSH2->cycles:(int)&MSH2->cycles);
-    output_byte(0x2B);
-    output_modrm(1,4,HOST_CCREG);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    emit_addimm(HOST_CCREG,-CLOCK_DIVIDER*(stubs[n][6]),HOST_CCREG);
-  }
-  if(i_regmap[HOST_CCREG]!=CCREG) {
-    emit_loadreg(CCREG,ECX);
-    emit_addimm(ECX,CLOCK_DIVIDER*(stubs[n][6]),ECX);
-    output_byte(0x03);
-    output_modrm(1,4,ECX);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    //emit_writeword(ECX,(int)&MSH2->cycles);
-    emit_writeword(ECX,slave?(int)&SSH2->cycles:(int)&MSH2->cycles);
-  }
-  //ds=i_regs!=&regs[i];
-  //int real_rs=get_reg(i_regmap,rs2[i]);
-  //if(!ds) load_all_consts(regs[i].regmap_entry,regs[i].was32,regs[i].wasdirty&~(1<<addr)&(real_rs<0?-1:~(1<<real_rs)),i);
-  //wb_dirtys(i_regs->regmap_entry,i_regs->was32,i_regs->wasdirty&~(1<<addr)&(real_rs<0?-1:~(1<<real_rs)));
-  
-  /*int temp;
-  int cc=get_reg(i_regmap,CCREG);
-  if(cc<0) {
-    if(addr==HOST_CCREG)
-    {
-      cc=0;temp=1;
-      assert(cc!=HOST_CCREG);
-      assert(temp!=HOST_CCREG);
-      emit_loadreg(CCREG,cc);
-    }
-    else
-    {
-      cc=HOST_CCREG;
-      emit_loadreg(CCREG,cc);
-      temp=!addr;
-    }
-  }
-  else
-  {
-    temp=!addr;
-  }*/
   if(type==STOREB_STUB)
     emit_call((int)WriteInvalidateByteSwapped);
   if(type==STOREW_STUB)
@@ -3059,9 +2901,7 @@ void do_writestub(int n)
 void inline_writestub(int type, int i, u32 addr, signed char regmap[], int target, int adj, u32 reglist)
 {
   assem_debug("inline_writestub\n");
-  //int rs=get_reg(regmap,-1);
   int rt=get_reg(regmap,target);
-  //assert(rs>=0);
   assert(rt>=0);
   save_regs(reglist);
   // "FASTCALL" api: address in eax, data in edx
@@ -3087,9 +2927,7 @@ void do_rmwstub(int n)
   u32 reglist=stubs[n][7];
   signed char *i_regmap=i_regs->regmap;
   int addr=get_reg(i_regmap,AGEN1+(i&1));
-  //int rt=get_reg(i_regmap,rs1[i]);
   assert(rs>=0);
-  //assert(rt>=0);
   if(addr<0) addr=get_reg(i_regmap,-1);
   assert(addr>=0);
   save_regs(reglist);
@@ -3099,29 +2937,6 @@ void do_rmwstub(int n)
   if(rs==EAX||rs==ECX||rs==EDX)
     emit_writeword_indexed(rs,0,ESP);
   
-  //if(i_regmap[HOST_CCREG]==CCREG) emit_storereg(CCREG,HOST_CCREG);//DEBUG
-  /*if(i_regmap[HOST_CCREG]==CCREG) {
-    emit_addimm(HOST_CCREG,CLOCK_DIVIDER*(stubs[n][6]),HOST_CCREG);
-    output_byte(0x03);
-    output_modrm(1,4,HOST_CCREG);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    emit_writeword(HOST_CCREG,(int)&MSH2->cycles);
-    output_byte(0x2B);
-    output_modrm(1,4,HOST_CCREG);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    emit_addimm(HOST_CCREG,-CLOCK_DIVIDER*(stubs[n][6]),HOST_CCREG);
-  }
-  if(i_regmap[HOST_CCREG]!=CCREG) {
-    emit_loadreg(CCREG,ECX);
-    emit_addimm(ECX,CLOCK_DIVIDER*(stubs[n][6]),ECX);
-    output_byte(0x03);
-    output_modrm(1,4,ECX);
-    output_sib(0,4,4);
-    output_byte(12+16);
-    emit_writeword(ECX,(int)&MSH2->cycles);
-  }*/
   emit_call((int)MappedMemoryReadByteNocache);
   emit_mov(EAX,EDX);
   if(rs==EAX||rs==ECX||rs==EDX)
@@ -3135,11 +2950,9 @@ void do_rmwstub(int n)
   if(type==RMWO_STUB)
     emit_orimm(EDX,imm[i],EDX);
   if(type==RMWT_STUB) { // TAS.B
-    //emit_writeword_indexed(EDX,0,ESP);
     emit_writeword(EDX,(pointer)&rmw_temp);
     emit_orimm(EDX,0x80,EDX);
   }
-  //emit_call((int)MappedMemoryWriteByte);
   emit_call((int)WriteInvalidateByte);
   
   restore_regs(reglist);
@@ -3149,12 +2962,6 @@ void do_rmwstub(int n)
     sr=get_reg(i_regs->regmap,SR);
     assert(sr>=0); // Liveness analysis?
     emit_andimm(sr,~1,sr);
-    //assem_debug("cmp $%d,%d+%%%s\n",1,-16,regname[ESP]);
-    //output_byte(0x80);
-    //output_modrm(1,4,7);
-    //output_sib(0,4,4);
-    //output_byte(-16);
-    //output_byte(1);
     emit_cmpmem_imm_byte((pointer)&rmw_temp,1);
     emit_adcimm(0,sr);
   }
@@ -3195,10 +3002,6 @@ int do_dirty_stub(int i)
 int do_map_r(int s,int ar,int map,int cache,int x,int a,int shift,int c,u32 addr)
 {
   if(c) {
-    /*if(can_direct_read(addr)) {
-      emit_readword((int)(memory_map+(addr>>12)),map);
-    }
-    else*/
       return -1; // No mapping
   }
   else {
@@ -3206,8 +3009,6 @@ int do_map_r(int s,int ar,int map,int cache,int x,int a,int shift,int c,u32 addr
     emit_shrimm(map,12,map);
     // Schedule this while we wait on the load
     if(x) emit_xorimm(s,x,ar);
-    //if(shift>=0) emit_lea8(s,shift);
-    //if(~a) emit_andimm(s,a,ar);
     emit_movmem_indexedx4((int)memory_map,map,map);
   }
   return map;
@@ -3239,7 +3040,6 @@ int do_map_w(int s,int ar,int map,int cache,int x,int c,u32 addr)
   }
   else {
     if(s!=map) emit_mov(s,map);
-    //if(s!=ar) emit_mov(s,ar);
     emit_shrimm(map,12,map);
     // Schedule this while we wait on the load
     if(x) emit_xorimm(s,x,ar);
@@ -3264,7 +3064,6 @@ void gen_tlb_addr_w(int ar, int map) {
 
 // We don't need this for x86
 void generate_map_const(u32 addr,int reg) {
-  // void *mapaddr=memory_map+(addr>>12);
 }
 
 /* Special assem */
@@ -3294,7 +3093,6 @@ void do_miniht_jump(int rs,int rh,int ht) {
 
 void do_miniht_insert(int return_address,int rt,int temp) {
   emit_movimm(return_address,rt); // PC into link register
-  //emit_writeword_imm(return_address,(int)&mini_ht[(return_address&0xFF)>>8][0]);
   if(slave) emit_writeword(rt,(int)&mini_ht_slave[(return_address&0xFF)>>3][0]);
   else emit_writeword(rt,(int)&mini_ht_master[(return_address&0xFF)>>3][0]);
   add_to_linker((int)out,return_address,1);
@@ -3304,7 +3102,6 @@ void do_miniht_insert(int return_address,int rt,int temp) {
 
 void wb_valid(signed char pre[],signed char entry[],u32 dirty_pre,u32 dirty,u64 u)
 {
-  //if(dirty_pre==dirty) return;
   int hr,reg,new_hr;
   for(hr=0;hr<HOST_REGS;hr++) {
     if(hr!=EXCLUDE_REG) {
