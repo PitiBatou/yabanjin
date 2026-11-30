@@ -403,10 +403,11 @@ extern struct CellScrollData cell_scroll_data[270];
 
 // struct for Vdp2 part that shouldn't be saved
 typedef struct {
-   int disptoggle;
+   int disptoggle;   /* the background layers shown (Vdp2SetLayersShown) */
 } Vdp2External_struct;
 
 extern Vdp2External_struct Vdp2External;
+void Vdp2SetLayersShown(int mask);
 
 int Vdp2Init(void);
 void Vdp2DeInit(void);

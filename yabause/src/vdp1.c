@@ -238,6 +238,15 @@ void FASTCALL Sh2Vdp1FrameBufferWriteLong(SH2_struct *sh, u32 addr, u32 val) {
 
 Vdp1 * Vdp1Regs;
 Vdp1External_struct Vdp1External;
+static int vdp1_sprites_shown = 1;   /* Vdp1SetSpritesShown */
+
+/* Whether the picture shows the sprite layer (a debug build's option,
+   libretro.c). VDP1 draws either way: only the picture changes. */
+void Vdp1SetSpritesShown(int on)
+{
+   vdp1_sprites_shown = on;
+   Vdp1External.disptoggle = on;
+}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -253,7 +262,7 @@ int Vdp1Init(void) {
       return -1;
    VDP1_RAM_MARK_ALL();
 
-   Vdp1External.disptoggle = 1;
+   Vdp1External.disptoggle = vdp1_sprites_shown;
 
    return 0;
 }
@@ -658,11 +667,6 @@ void Vdp1Draw(void)
 #endif
 {
    int later;
-   if (!Vdp1External.disptoggle)
-   {
-      Vdp1NoDraw();
-      return;
-   }
 
    Vdp1Regs->addr = 0;
    Vdp1ListIncomplete = 0;
@@ -705,23 +709,6 @@ void Vdp1Draw(void)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-void Vdp1NoDraw(void) {
-   VDP1RLOG(Vdp1LogNoDraw("display-off"));
-   // beginning of a frame (ST-013-R3-061694 page 53)
-   // BEF <- CEF
-   // CEF <- 0
-   Vdp1Regs->EDSR >>= 1;
-   /* this should be done after a frame change or a plot trigger */
-   Vdp1Regs->COPR = 0;
-
-   Vdp1FakeDrawCommands(Vdp1Ram, Vdp1Regs);
-
-   // we set two bits to 1
-   Vdp1Regs->EDSR |= 2;
-   ScuSendDrawEnd();
-   Vdp1External.manualchange = 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -862,7 +849,6 @@ static INLINE int DoEndcode(int count, u32 *charAddr, u32 **textdata, int width,
 //////////////////////////////////////////////////////////////////////////////
 // Dummy Video Interface
 //////////////////////////////////////////////////////////////////////////////
-
 
 //////////////////////////////////////////////////////////////////////////////
 

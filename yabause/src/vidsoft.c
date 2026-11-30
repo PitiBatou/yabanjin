@@ -98,7 +98,6 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * sprite_window_mask, u8* vdp1_front
 int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width); /* vidsoftsprite8.c */
 void VIDSoftVdp2DispOff(void);
 
-
 pixel_t *dispbuffer=NULL;
 u8 *vdp1framebuffer[2]= { NULL, NULL };
 u8 *vdp1frontframebuffer;
@@ -346,14 +345,6 @@ void Vdp1LogDrawEnd(const char *end, u32 visits)
    vdp1log_len = 0;
 }
 
-void Vdp1LogNoDraw(const char *why)
-{
-   if (!Vdp1LogOpen() || vdp1log_frame < vdp1log_lo || vdp1log_frame > vdp1log_hi)
-      return;
-   pthread_mutex_lock(&vdp1log_mx);
-   fprintf(vdp1log_fp, "N %d %s\n", vdp1log_frame, why);
-   pthread_mutex_unlock(&vdp1log_mx);
-}
 #else
 #define VDP1W(l) l
 #define VDP1RLOG_WHY(s) ((void)0)

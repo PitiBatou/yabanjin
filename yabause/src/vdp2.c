@@ -48,6 +48,16 @@ u8 * Vdp2ColorRam;
 Vdp2 * Vdp2Regs;
 Vdp2Internal_struct Vdp2Internal;
 Vdp2External_struct Vdp2External;
+static int vdp2_layers_shown = 0xFF;   /* Vdp2SetLayersShown */
+
+/* The background layers the picture shows, a bit each as BGON's: NBG0-3
+   (0x1-0x8), RBG0 (0x10), RBG1 (0x20). A debug build's options (libretro.c);
+   the game runs as ever. */
+void Vdp2SetLayersShown(int mask)
+{
+   vdp2_layers_shown = mask;
+   Vdp2External.disptoggle = mask;
+}
 
 struct CellScrollData cell_scroll_data[270];
 Vdp2 Vdp2Lines[270];
@@ -456,7 +466,7 @@ void Vdp2Reset(void) {
    Vdp2Internal.ColorMode = 0;
    vdp2_vblank_regs_valid = 0;
 
-   Vdp2External.disptoggle = 0xFF;
+   Vdp2External.disptoggle = vdp2_layers_shown;
 }
 
 //////////////////////////////////////////////////////////////////////////////

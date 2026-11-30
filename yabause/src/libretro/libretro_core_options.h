@@ -354,6 +354,106 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "disabled"
    },
 #endif
+#ifdef DEBUG
+   {
+      "yabanjin_debug_show_nbg0",
+      "Show NBG0 (Debug)",
+      NULL,
+      "Debug builds only. Hides the first normal background from the picture, to see which layer draws what. The game runs as ever.",
+      NULL,
+      NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   {
+      "yabanjin_debug_show_nbg1",
+      "Show NBG1 (Debug)",
+      NULL,
+      "Debug builds only. Hides the second normal background from the picture, to see which layer draws what. The game runs as ever.",
+      NULL,
+      NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   {
+      "yabanjin_debug_show_nbg2",
+      "Show NBG2 (Debug)",
+      NULL,
+      "Debug builds only. Hides the third normal background from the picture, to see which layer draws what. The game runs as ever.",
+      NULL,
+      NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   {
+      "yabanjin_debug_show_nbg3",
+      "Show NBG3 (Debug)",
+      NULL,
+      "Debug builds only. Hides the fourth normal background from the picture, to see which layer draws what. The game runs as ever.",
+      NULL,
+      NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   {
+      "yabanjin_debug_show_rbg0",
+      "Show RBG0 (Debug)",
+      NULL,
+      "Debug builds only. Hides the first rotation background from the picture, to see which layer draws what. The game runs as ever.",
+      NULL,
+      NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   {
+      "yabanjin_debug_show_rbg1",
+      "Show RBG1 (Debug)",
+      NULL,
+      "Debug builds only. Hides the second rotation background from the picture, to see which layer draws what. The game runs as ever.",
+      NULL,
+      NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+   {
+      "yabanjin_debug_show_sprites",
+      "Show Sprites (Debug)",
+      NULL,
+      "Debug builds only. Hides the sprite and polygon layer (VDP1) from the picture, to see which layer draws what. The game runs as ever.",
+      NULL,
+      NULL,
+      {
+         { "enabled",  NULL },
+         { "disabled", NULL },
+         { NULL, NULL },
+      },
+      "enabled"
+   },
+#endif
    { NULL, NULL, NULL, NULL, NULL, NULL, {{0}}, NULL },
 };
 

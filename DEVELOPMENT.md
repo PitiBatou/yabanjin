@@ -296,6 +296,8 @@ Each commit says what it changes, why, and what was checked.
   frontend's log at its debug level, as `CHIP file.c:line: text`, or to stderr when the frontend
   gives no log. A line repeated in a row is counted, not repeated. `DEBUG_LOG="cd scsp vdp1 vdp2
   smpc"`, or any of them, adds those chips' own lines. A release build has none.
+- A `DEBUG=1` build also has the options Show NBG0 to Show RBG1 and Show Sprites. Each hides that
+  layer from the picture only: VDP1 draws and the game runs as ever.
 - The emulator calls the libretro port by name, through `yui.h`, for sound, input and errors. The
   68000 is Musashi, called by name. No list of cores is searched at start.
 - Two tables remain, each for a choice made at run time:

@@ -1132,6 +1132,29 @@ static void check_variables(void)
    M68KSetThreaded(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      strcmp(var.value, "disabled") == 0));
 
+#ifdef DEBUG
+   {
+      /* the layer options: BGON's bits, then the sprite layer */
+      static const char *const layers[] = { "nbg0", "nbg1", "nbg2", "nbg3", "rbg0", "rbg1" };
+      char key[40];
+      int i, mask = 0;
+      for (i = 0; i < 6; i++)
+      {
+         snprintf(key, sizeof(key), "yabanjin_debug_show_%s", layers[i]);
+         var.key = key;
+         var.value = NULL;
+         if (!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
+               !strcmp(var.value, "disabled")))
+            mask |= 1 << i;
+      }
+      Vdp2SetLayersShown(mask | 0xC0);
+      var.key = "yabanjin_debug_show_sprites";
+      var.value = NULL;
+      Vdp1SetSpritesShown(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
+                            !strcmp(var.value, "disabled")));
+   }
+#endif
+
    var.key = "yabanjin_deinterlace";
    var.value = NULL;
    deinterlace_bob = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&

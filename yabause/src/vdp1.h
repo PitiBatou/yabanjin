@@ -24,7 +24,6 @@
 
 #include "memory.h"
 
-
 typedef struct {
    u16 TVMR;
    u16 FBCR;
@@ -54,8 +53,6 @@ typedef struct {
    u16 userclipX2;
    u16 userclipY2;
 } Vdp1;
-
-
 
 extern u8 * Vdp1Ram;
 /* 4 KB pages of VDP1 RAM written since the render threads' copy was last
@@ -120,7 +117,6 @@ void Vdp1LogDrawBegin(u8 *ram, Vdp1 *regs, u8 *back_framebuffer);
 void Vdp1LogEntryBegin(void);
 void Vdp1LogEntryEnd(u8 *ram, u32 addr, u32 idx);
 void Vdp1LogDrawEnd(const char *end, u32 visits);
-void Vdp1LogNoDraw(const char *why);
 #define VDP1RLOG(x) x
 #else
 #define VDP1RLOG(x)
@@ -130,13 +126,14 @@ extern Vdp1 * Vdp1Regs;
 
 // struct for Vdp1 part that shouldn't be saved
 typedef struct {
-   int disptoggle;
+   int disptoggle;     /* the sprite layer shown (Vdp1SetSpritesShown) */
    int manualerase;
    int manualchange;
    int changerequest;  // FBCR asked for a frame change since the last VBlank-IN
 } Vdp1External_struct;
 
 extern Vdp1External_struct Vdp1External;
+void Vdp1SetSpritesShown(int on);
 
 typedef struct
 {
@@ -180,7 +177,6 @@ void FASTCALL	Sh2Vdp1WriteWord(SH2_struct *, u32, u16);
 void FASTCALL	Sh2Vdp1WriteLong(SH2_struct *, u32, u32);
 
 void Vdp1Draw(void);
-void Vdp1NoDraw(void);
 void FASTCALL Vdp1ReadCommand(vdp1cmd_struct *cmd, u32 addr, u8* ram);
 
 /* A command's coordinate as VDP1 reads it: 13 bits, signed */
