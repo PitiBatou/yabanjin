@@ -328,9 +328,8 @@ The core is `yabause/src/libretro/yabanjin_libretro.so`. Its core info file,
 A plain `make` in the same folder builds the core for the host:
 
 - Where the compiler targets aarch64, it has the ARM64 SH-2 recompiler.
+- Where it targets x86-64, the x86-64 SH-2 recompiler (Building for x86-64, below).
 - Elsewhere, it has the interpreter alone.
-- On Linux x86-64, `make DYNAREC=2` builds it with the x86-64 SH-2 recompiler (Building for
-  x86-64, below).
 
 `make DEV=1` adds the development switches:
 
@@ -375,11 +374,11 @@ new profile.
 In `yabause/src/libretro`, with the host's gcc on Linux:
 
 ```sh
-make DYNAREC=2          # clean: make clean DYNAREC=2
+make                    # clean: make clean
 ```
 
 This builds `yabanjin_libretro.so` with the x86-64 SH-2 recompiler. To run the SH-2 interpreter
-instead, set `YAB_SH2_INTERP=1`. A plain `make`, without `DYNAREC=2`, builds the interpreter only.
+instead, set `YAB_SH2_INTERP=1`. `make DYNAREC=0` builds the interpreter only.
 The SCU and SCSP DSPs run their interpreters here: their recompilers are for ARM64 only.
 
 Speed on an Intel i3-12100F, in ms a frame (gcc 16, `-O3`, no PGO, every frame drawn):

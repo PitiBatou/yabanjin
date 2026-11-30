@@ -61,7 +61,7 @@ The Makefile is in `yabause/src/libretro`.
 - **For the ARC-S:** `make platform=arcs`, with RikuGame's toolchain (DEVELOPMENT.md, Building for
   the ARC-S).
 - **For the host:** `make`. This is `platform=unix`. On an ARM64 host it includes the ARM64
-  recompiler. On Linux x86-64, `make DYNAREC=2` includes the x86-64 recompiler.
+  recompiler, and on Linux x86-64 the x86-64 recompiler.
 - **For Android:** `ndk-build` in `yabause/src/libretro/jni`.
 
 The core is `yabanjin_libretro.so`. Its core info file is `yabanjin_libretro.info`, beside the
@@ -176,7 +176,6 @@ None of these is done.
   Win64's calling convention.
 - Removal of everything that no build compiles or calls. The 32-bit ARM and x86 recompiler backends
   come first.
-- The x86-64 recompiler as the default of a plain `make` on Linux x86-64.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.

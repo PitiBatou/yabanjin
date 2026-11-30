@@ -3,15 +3,12 @@ DEBUG = 0
 DEBUG_ASAN = 0
 DEBUG_UBSAN = 0
 DEBUG_TSAN = 0
-HAVE_SSE = 1
 FASTMATH = 0
 DYNAREC = 0
 HAVE_THREADS = 1
 USE_RGB_565 = 1
-HAVE_UWP = 0
 HAVE_SYS_PARAM_H = 1
 HAVE_FSEEKO = 0
-ARCH_IS_LINUX = 0
 ARCH_IS_WINDOWS = 0
 # compression libraries
 ENABLE_ZLIB = 1
@@ -70,13 +67,11 @@ ifneq (,$(findstring unix,$(platform)))
 	else
 		SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
 	endif
-	#DYNAREC = 2
 	ifneq (,$(findstring Haiku,$(shell uname -s)))
 		LDFLAGS += -lroot
 	else
 		FLAGS += -pthread
 		LDFLAGS += -pthread
-		ARCH_IS_LINUX = 1
 	endif
 
 	# ARM
@@ -89,32 +84,24 @@ ifneq (,$(findstring unix,$(platform)))
 		FLAGS += -marm
 		ifneq (,$(findstring neon,$(platform)))
 			FLAGS += -mfpu=neon
-			HAVE_NEON = 1
 		endif
 		ifneq (,$(findstring softfloat,$(platform)))
 			FLAGS += -mfloat-abi=softfp
 		else ifneq (,$(findstring hardfloat,$(platform)))
 			FLAGS += -mfloat-abi=hard
 		endif
-		HAVE_SSE = 0
 		FLAGS += -DARM
 	endif
 
 	# aarch64 (the compiler's target, so a cross build counts too): the ARM64 SH-2 recompiler
 	ifneq ($(findstring aarch64,$(shell $(CC) -dumpmachine)),)
-		HAVE_SSE = 0
 		FLAGS += -DARM
 		DYNAREC = 4
 	endif
 
-	# riscv64
-	ifneq ($(findstring riscv64,$(shell uname -a)),)
-		HAVE_SSE = 0
-	endif
-	
-	# loong64
-	ifneq ($(findstring loongarch64,$(shell uname -m)),)
-		HAVE_SSE = 0
+	# x86-64 (likewise the compiler's target): the x86-64 SH-2 recompiler
+	ifneq ($(findstring x86_64,$(shell $(CC) -dumpmachine)),)
+		DYNAREC = 2
 	endif
 
 # The Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), built with RikuGame's Buildroot
@@ -130,9 +117,7 @@ else ifeq ($(platform), arcs)
 	FLAGS += -pthread -fomit-frame-pointer
 	FLAGS += -mcpu=cortex-a55
 	LDFLAGS += -pthread
-	HAVE_SSE = 0
 	DYNAREC = 4
-	ARCH_IS_LINUX = 1
 
 # Windows
 else
@@ -143,7 +128,6 @@ else
 	LDFLAGS += -static-libgcc -static-libstdc++ -lwinmm
 	HAVE_FSEEKO = 1
 	ARCH_IS_WINDOWS = 1
-	#DYNAREC = 2
 
 endif
 
@@ -166,14 +150,12 @@ FLAGS += $(fpic)
 INCFLAGS := $(foreach dir,$(INCLUDE_DIRS),-I$(dir))
 
 WARNINGS :=
-FLAGS += $(INCFLAGS) $(ENDIANNESS_DEFINES) -DSIZEOF_DOUBLE=8 $(WARNINGS)
+FLAGS += $(INCFLAGS) $(ENDIANNESS_DEFINES) $(WARNINGS)
 
 CXXFLAGS += $(FLAGS)
 CFLAGS += $(FLAGS)
 
 CFLAGS += -std=gnu99
-
-CXXFLAGS += -std=gnu++99
 
 OBJOUT   = -o
 LINKOUT  = -o 
@@ -183,31 +165,33 @@ LD = $(CXX)
 ifeq ($(DEBUG_ASAN), 1)
 	DEBUG = 1
 	DEBUG_UBSAN = 0
-	FLAGS += -lasan -fsanitize=address
-	LDFLAGS += -lasan -fsanitize=address
+	FLAGS += -fsanitize=address
+	LDFLAGS += -fsanitize=address
 endif
 
 ifeq ($(DEBUG_UBSAN), 1)
 	DEBUG = 1
-	FLAGS += -lubsan -fsanitize=undefined
-	LDFLAGS += -lubsan -fsanitize=undefined
+	FLAGS += -fsanitize=undefined
+	LDFLAGS += -fsanitize=undefined
 endif
 
 ifeq ($(DEBUG_TSAN), 1)
 	DEBUG = 1
-	FLAGS += -ltsan -fsanitize=thread
-	LDFLAGS += -ltsan -fsanitize=thread
+	FLAGS += -fsanitize=thread
+	LDFLAGS += -fsanitize=thread
 endif
 
 ifeq ($(FASTMATH), 1)
 	FLAGS += -ffast-math
 endif
 
-ifeq ($(HAVE_SSE),1)
-	FLAGS += -mfpmath=sse
+# 32-bit x86 does its doubles in SSE2, not the x87's 80-bit registers, so a build repeats a run
+# (x86-64 does so already)
+ifneq ($(filter i386 i486 i586 i686,$(firstword $(subst -, ,$(shell $(CC) -dumpmachine)))),)
+	FLAGS += -msse2 -mfpmath=sse
 endif
 
-# The memory helpers (memory.h: T1/T2/T3 reads and writes) read byte buffers as
+# The memory helpers (memory.h: T1/T2 reads and writes) read byte buffers as
 # 16- and 32-bit words; without this, -O3 and LTO may assume they can't alias
 FLAGS += -fno-strict-aliasing
 

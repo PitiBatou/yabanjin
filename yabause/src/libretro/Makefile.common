@@ -148,11 +148,7 @@ SOURCES_C += $(LIBRETRO_COMM_DIR)/streams/file_stream.c \
 			$(LIBRETRO_COMM_DIR)/lists/dir_list.c \
 			$(LIBRETRO_COMM_DIR)/file/retro_dirent.c
 	endif
-	ifeq ($(HAVE_UWP), 1)
-		SOURCES_CXX += $(LIBRETRO_COMM_DIR)/vfs/vfs_implementation_uwp.cpp
-	else
-		SOURCES_C += $(LIBRETRO_COMM_DIR)/vfs/vfs_implementation.c
-	endif
+	SOURCES_C += $(LIBRETRO_COMM_DIR)/vfs/vfs_implementation.c
 endif
 
 ifeq ($(HAVE_THREADS),1)
