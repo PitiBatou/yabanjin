@@ -155,7 +155,7 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   if (VideoInit(init->vidcoretype) != 0)
+   if (VideoInit() != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("Video"));
       return -1;

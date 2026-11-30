@@ -29,7 +29,6 @@
 typedef struct
 {
    int sh2coretype;
-   int vidcoretype;
    int cdcoretype;
    int carttype;
    u8 regionid;

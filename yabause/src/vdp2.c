@@ -514,13 +514,13 @@ void Vdp2VBlankIN(void) {
       }
    }
    VIDCore->Vdp2DrawEnd();
-   if (VIDCore->id == 2 /* VIDCORE_SOFT */)
+   if (VidFrameDrawn())
    {
       extern void VidsoftKeepFrameEnd(void);
       VidsoftKeepFrameEnd();
    }
    Vdp2SpriteLayerVerify();
-   if (VIDCore->id == 2 /* VIDCORE_SOFT */ && vdp2_skip_draw != 1)
+   if (VidFrameDrawn() && vdp2_skip_draw != 1)
       vdp2_picture_frame = vdp2_frame_number;
    /* this should be done after a frame change or a plot trigger */
    Vdp1Regs->COPR = 0;
@@ -910,7 +910,7 @@ static void Vdp2SpriteLayerDecide(void)
 
    vdp2_sprite_kept = 0;
    sprreuse_decided = 0;
-   if (VIDCore->id != 2 /* VIDCORE_SOFT */ || vdp2_skip_draw)
+   if (!VidFrameDrawn() || vdp2_skip_draw)
       return;
 
    if (sprreuse_mode < 0)
@@ -1038,7 +1038,7 @@ static void Vdp2PictureStart(void)
 {
    if (Vdp2Regs->TVMD & 0x8000) {
       Vdp2SpriteLayerDecide();
-      if (VIDCore->id == 2 /* VIDCORE_SOFT */ && !vdp2_skip_draw)
+      if (VidFrameDrawn() && !vdp2_skip_draw)
       {
          extern void VidsoftKeepFrame(void);
          VidsoftKeepFrame();
@@ -1061,7 +1061,7 @@ void Vdp2PictureShown(int shown, int fields)
       return;
    vdp2_picture_waiting = 0;
    vdp2_skip_draw = Vdp2PictureSkipped();
-   if (VIDCore->id == 2 /* VIDCORE_SOFT */ && !vdp2_skip_draw)
+   if (VidFrameDrawn() && !vdp2_skip_draw)
    {
       extern void VIDSoftVdp1LazyShown(void);
       VIDSoftVdp1LazyShown();
@@ -1105,7 +1105,7 @@ static void Vdp2FrameStart(int hidden_frames)
       keeps the old timing). */
    {
       int vblank_change = 0;
-      if (Vdp1External.changerequest && VIDCore->id == 2 /* VIDCORE_SOFT */)
+      if (Vdp1External.changerequest && VidFrameDrawn())
       {
          extern void VIDSoftVdp1SwapAtVBlankOut(void);
          Vdp1External.changerequest = 0;
@@ -1120,7 +1120,7 @@ static void Vdp2FrameStart(int hidden_frames)
       Vdp2LinesCatchUp(vblank_change);
    }
 
-   if (VIDCore->id == 2 /* VIDCORE_SOFT */)
+   if (VidFrameDrawn())
    {
       extern void VIDSoftVdp1LazyFrame(int active, int shown, int next_shown, int draw_due);
       extern void VIDSoftVdp1LazyShown(void);
@@ -1163,7 +1163,7 @@ static void Vdp2FrameStart(int hidden_frames)
 
    {
       const int draw = Vdp1Regs->PTMR == 2 && (vdp1_draw_pending || vdp1_draw_every_frame);
-      if (draw && VIDCore->id != VIDCORE_DUMMY)
+      if (draw && VidFrameDrawn())
          vdp1_draw_pending = 0;
 
       if (hidden_frames == 1)
@@ -1172,7 +1172,7 @@ static void Vdp2FrameStart(int hidden_frames)
          Vdp2PictureStart();
       if (draw) Vdp1Draw();
       /* the list wasn't finished yet: draw it again next frame */
-      if (draw && Vdp1ListIncomplete && VIDCore->id != VIDCORE_DUMMY && !vdp1_draw_every_frame)
+      if (draw && Vdp1ListIncomplete && VidFrameDrawn() && !vdp1_draw_every_frame)
          vdp1_draw_pending = 1;
    }
 }
@@ -1186,7 +1186,7 @@ void Vdp2VBlankOUT(void) {
 #ifdef YAB_PROFILE
 #undef Vdp2VBlankOUT
 #endif
-   if (VIDCore->id == 2 /* VIDCORE_SOFT */)
+   if (VidFrameDrawn())
    {
       /* the picture composited since VBlank-IN, to the frontend before the next frame's layers */
       extern void VIDSoftCompositeFinish(void);
@@ -1247,9 +1247,9 @@ void Vdp2VBlankOUT(void) {
    {
       /* frames are being hidden: the picture's start waits for the next
          call's word (not a field that is drawn whatever the word) */
-      const int hidden_frames = vdp2_picture_defer && externalframeskip < 0 && VIDCore->id == 2 /* VIDCORE_SOFT */ &&
+      const int hidden_frames = vdp2_picture_defer && externalframeskip < 0 && VidFrameDrawn() &&
                                 !(vdp2_frame_fields && ((Vdp2Regs->TVMD >> 6) & 3) == 3);
-      if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VIDCore->id == 2 /* VIDCORE_SOFT */)
+      if ((Vdp1Regs->FBCR & 2) && !Vdp1External.changerequest && VidFrameDrawn())
          vdp2_frame_start_deferred = 1 + hidden_frames;
       else
          Vdp2FrameStart(hidden_frames);

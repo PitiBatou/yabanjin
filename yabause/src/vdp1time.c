@@ -543,7 +543,7 @@ int Vdp1TimeDrawStart(void)
    int cover;
    if (vdp1time_inflight)
       Vdp1TimeFinish();
-   if (!Vdp1TimeMode() || VIDCore->id != 2 /* VIDCORE_SOFT */)
+   if (!Vdp1TimeMode() || !VidFrameDrawn())
       return 0;
    cover = Vdp1TimeOpensWithClear();
    if (vdp1time_timed_end < 0)
@@ -900,7 +900,7 @@ void Vdp1TimeLoadState(const void *stream, int end)
       }
    }
 
-   if (VIDCore == NULL || VIDCore->id != 2 /* VIDCORE_SOFT */)
+   if (!VidFrameDrawn())
    {
       /* nothing to draw it with here: end it now, as other lists */
       if (!started)

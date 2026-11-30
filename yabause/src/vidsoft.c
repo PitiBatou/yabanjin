@@ -73,8 +73,6 @@ static INLINE u32 COLSATSTRIPPRIORITY(u32 pixel) { return (0xFF000000 | pixel); 
 
 int VIDSoftInit(void);
 void VIDSoftDeInit(void);
-void VIDSoftResize(unsigned int, unsigned int, int);
-int VIDSoftIsFullscreen(void);
 int VIDSoftVdp1Reset(void);
 void VIDSoftVdp1DrawStart(void);
 void VIDSoftVdp1DrawEnd(void);
@@ -89,7 +87,6 @@ void VIDSoftVdp1SystemClipping(u8 * ram, Vdp1 * regs);
 void VIDSoftVdp1LocalCoordinate(u8 * ram, Vdp1 * regs);
 void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out);
 void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
-int VIDSoftVdp2Reset(void);
 void VIDSoftVdp2DrawStart(void);
 void VIDSoftVdp2DrawEnd(void);
 void VIDSoftCompositeFinish(void);
@@ -100,41 +97,32 @@ void VIDSoftVdp1SwapFrameBuffer(void);
 void VIDSoftVdp1EraseFrameBuffer(Vdp1* regs, u8 * back_framebuffer);
 void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * sprite_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram);
 int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width); /* vidsoftsprite8.c */
-void VIDSoftGetNativeResolution(int *width, int *height, int*interlace);
 void VIDSoftVdp2DispOff(void);
 
 VideoInterface_struct VIDSoft = {
-VIDCORE_SOFT,
-"Software Video Interface",
-VIDSoftInit,
-VIDSoftDeInit,
-VIDSoftResize,
-VIDSoftIsFullscreen,
-VIDSoftVdp1Reset,
-VIDSoftVdp1DrawStart,
-VIDSoftVdp1DrawEnd,
-VIDSoftVdp1NormalSpriteDraw,
-VIDSoftVdp1ScaledSpriteDraw,
-VIDSoftVdp1DistortedSpriteDraw,
-//for the actual hardware, polygons are essentially identical to distorted sprites
-//the actual hardware draws using diagonal lines, which is why using half-transparent processing
-//on distorted sprites and polygons is not recommended since the hardware overdraws to prevent gaps
-//thus, with half-transparent processing some pixels will be processed more than once, producing moire patterns in the drawn shapes
-VIDSoftVdp1DistortedSpriteDraw,
-VIDSoftVdp1PolylineDraw,
-VIDSoftVdp1LineDraw,
-VIDSoftVdp1UserClipping,
-VIDSoftVdp1SystemClipping,
-VIDSoftVdp1LocalCoordinate,
-VIDSoftVdp1ReadFrameBuffer,
-VIDSoftVdp1WriteFrameBuffer,
-VIDSoftVdp2Reset,
-VIDSoftVdp2DrawStart,
-VIDSoftVdp2DrawEnd,
-VIDSoftVdp2DrawScreens,
-VIDSoftGetGlSize,
-VIDSoftGetNativeResolution,
-VIDSoftVdp2DispOff
+   .Init                    = VIDSoftInit,
+   .DeInit                  = VIDSoftDeInit,
+   .Vdp1Reset               = VIDSoftVdp1Reset,
+   .Vdp1DrawStart           = VIDSoftVdp1DrawStart,
+   .Vdp1DrawEnd             = VIDSoftVdp1DrawEnd,
+   .Vdp1NormalSpriteDraw    = VIDSoftVdp1NormalSpriteDraw,
+   .Vdp1ScaledSpriteDraw    = VIDSoftVdp1ScaledSpriteDraw,
+   .Vdp1DistortedSpriteDraw = VIDSoftVdp1DistortedSpriteDraw,
+   /* Polygons are distorted sprites on the hardware too: it draws both in diagonal
+      lines and overdraws to leave no gaps, so half-transparency on either makes moire */
+   .Vdp1PolygonDraw         = VIDSoftVdp1DistortedSpriteDraw,
+   .Vdp1PolylineDraw        = VIDSoftVdp1PolylineDraw,
+   .Vdp1LineDraw            = VIDSoftVdp1LineDraw,
+   .Vdp1UserClipping        = VIDSoftVdp1UserClipping,
+   .Vdp1SystemClipping      = VIDSoftVdp1SystemClipping,
+   .Vdp1LocalCoordinate     = VIDSoftVdp1LocalCoordinate,
+   .Vdp1ReadFrameBuffer     = VIDSoftVdp1ReadFrameBuffer,
+   .Vdp1WriteFrameBuffer    = VIDSoftVdp1WriteFrameBuffer,
+   .Vdp2DrawStart           = VIDSoftVdp2DrawStart,
+   .Vdp2DrawEnd             = VIDSoftVdp2DrawEnd,
+   .Vdp2DrawScreens         = VIDSoftVdp2DrawScreens,
+   .GetGlSize               = VIDSoftGetGlSize,
+   .Vdp2DispOff             = VIDSoftVdp2DispOff,
 };
 
 pixel_t *dispbuffer=NULL;
@@ -4493,17 +4481,7 @@ void VIDSoftDeInit(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static int IsFullscreen = 0;
-
-void VIDSoftResize(unsigned int w, unsigned int h, int on)
-{
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int VIDSoftIsFullscreen(void) {
-   return IsFullscreen;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -7169,11 +7147,6 @@ void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int VIDSoftVdp2Reset(void)
-{
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 /* Sets vidsoft_cc_lines (see there) from the displayed lines of Vdp2Lines and
@@ -8358,13 +8331,6 @@ void VIDSoftGetGlSize(int *width, int *height)
       *width = vdp2width;
       *height = vdp2height;
    }
-}
-
-void VIDSoftGetNativeResolution(int *width, int *height, int* interlace)
-{
-   *width = vdp2width;
-   *height = vdp2height;
-   *interlace = vdp2_interlace;
 }
 
 void VIDSoftVdp2DispOff()

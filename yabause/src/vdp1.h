@@ -24,8 +24,6 @@
 
 #include "memory.h"
 
-#define VIDCORE_DEFAULT         -1
-#define VIDCORE_DUMMY           0
 
 typedef struct {
    u16 TVMR;
@@ -59,12 +57,8 @@ typedef struct {
 
 typedef struct
 {
-   int id;
-   const char *Name;
    int (*Init)(void);
    void (*DeInit)(void);
-   void (*Resize)(unsigned int, unsigned int, int);
-   int (*IsFullscreen)(void);
    // VDP1 specific
    int (*Vdp1Reset)(void);
    void (*Vdp1DrawStart)(void);
@@ -81,17 +75,19 @@ typedef struct
    void(*Vdp1ReadFrameBuffer)(u32 type, u32 addr, void * out);
    void(*Vdp1WriteFrameBuffer)(u32 type, u32 addr, u32 val);
    // VDP2 specific
-   int (*Vdp2Reset)(void);
    void (*Vdp2DrawStart)(void);
    void (*Vdp2DrawEnd)(void);
    void (*Vdp2DrawScreens)(void);
    void (*GetGlSize)(int *width, int *height);
-   void (*GetNativeResolution)(int *width, int *height, int * interlace);
    void(*Vdp2DispOff)(void);
 } VideoInterface_struct;
 
 extern VideoInterface_struct *VIDCore;
 extern VideoInterface_struct VIDDummy;
+extern VideoInterface_struct VIDSoft;
+/* Whether this frame is drawn: VIDSoft in, not VIDDummy, which vdp2.c puts
+   in for a frame the frameskip leaves out */
+#define VidFrameDrawn() (VIDCore == &VIDSoft)
 
 extern u8 * Vdp1Ram;
 /* 4 KB pages of VDP1 RAM written since the render threads' copy was last
@@ -197,8 +193,7 @@ typedef struct
 
 int Vdp1Init(void);
 void Vdp1DeInit(void);
-int VideoInit(int coreid);
-int VideoChangeCore(int coreid);
+int VideoInit(void);
 void VideoDeInit(void);
 void Vdp1Reset(void);
 

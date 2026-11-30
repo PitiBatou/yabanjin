@@ -53,7 +53,6 @@ int Vdp1FakeClipX2, Vdp1FakeClipY2;
 u8 * Vdp1FrameBuffer;
 
 VideoInterface_struct *VIDCore=NULL;
-extern VideoInterface_struct *VIDCoreList[];
 int VideoUseGL = 1;
 
 //////////////////////////////////////////////////////////////////////////////
@@ -310,37 +309,12 @@ void Vdp1DeInit(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-int VideoInit(int coreid) {
-   return VideoChangeCore(coreid);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-int VideoChangeCore(int coreid)
+int VideoInit(void)
 {
-   int i;
-
-   // Make sure the old core is freed
+   // Make sure the old renderer is freed
    VideoDeInit();
 
-   // So which core do we want?
-   if (coreid == VIDCORE_DEFAULT)
-      coreid = 0; // Assume we want the first one
-
-   // Go through core list and find the id
-   for (i = 0; VIDCoreList[i] != NULL; i++)
-   {
-      if (VIDCoreList[i]->id == coreid)
-      {
-         // Set to current core
-         VIDCore = VIDCoreList[i];
-         break;
-      }
-   }
-
-   if (VIDCore == NULL)
-      return -1;
-
+   VIDCore = &VIDSoft;
    if (VIDCore->Init() != 0)
       return -1;
 
@@ -923,8 +897,6 @@ static INLINE int DoEndcode(int count, u32 *charAddr, u32 **textdata, int width,
 //////////////////////////////////////////////////////////////////////////////
 int VIDDummyInit(void);
 void VIDDummyDeInit(void);
-void VIDDummyResize(unsigned int, unsigned int, int);
-int VIDDummyIsFullscreen(void);
 int VIDDummyVdp1Reset(void);
 void VIDDummyVdp1DrawStart(void);
 void VIDDummyVdp1DrawEnd(void);
@@ -937,44 +909,36 @@ void VIDDummyVdp1LineDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
 void VIDDummyVdp1UserClipping(u8 * ram, Vdp1 * regs);
 void VIDDummyVdp1SystemClipping(u8 * ram, Vdp1 * regs);
 void VIDDummyVdp1LocalCoordinate(u8 * ram, Vdp1 * regs);
-int VIDDummyVdp2Reset(void);
 void VIDDummyVdp2DrawStart(void);
 void VIDDummyVdp2DrawEnd(void);
 void VIDDummyVdp2DrawScreens(void);
 void VIDDummyGetGlSize(int *width, int *height);
 void VIDDummVdp1ReadFrameBuffer(u32 type, u32 addr, void * out);
 void VIDDummVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
-void VIDDummyGetNativeResolution(int *width, int * height, int *interlace);
 void VIDDummyVdp2DispOff(void);
 
 VideoInterface_struct VIDDummy = {
-VIDCORE_DUMMY,
-"Dummy Video Interface",
-VIDDummyInit,
-VIDDummyDeInit,
-VIDDummyResize,
-VIDDummyIsFullscreen,
-VIDDummyVdp1Reset,
-VIDDummyVdp1DrawStart,
-VIDDummyVdp1DrawEnd,
-VIDDummyVdp1NormalSpriteDraw,
-VIDDummyVdp1ScaledSpriteDraw,
-VIDDummyVdp1DistortedSpriteDraw,
-VIDDummyVdp1PolygonDraw,
-VIDDummyVdp1PolylineDraw,
-VIDDummyVdp1LineDraw,
-VIDDummyVdp1UserClipping,
-VIDDummyVdp1SystemClipping,
-VIDDummyVdp1LocalCoordinate,
-VIDDummVdp1ReadFrameBuffer,
-VIDDummVdp1WriteFrameBuffer,
-VIDDummyVdp2Reset,
-VIDDummyVdp2DrawStart,
-VIDDummyVdp2DrawEnd,
-VIDDummyVdp2DrawScreens,
-VIDDummyGetGlSize,
-VIDDummyGetNativeResolution,
-VIDDummyVdp2DispOff,
+   .Init                    = VIDDummyInit,
+   .DeInit                  = VIDDummyDeInit,
+   .Vdp1Reset               = VIDDummyVdp1Reset,
+   .Vdp1DrawStart           = VIDDummyVdp1DrawStart,
+   .Vdp1DrawEnd             = VIDDummyVdp1DrawEnd,
+   .Vdp1NormalSpriteDraw    = VIDDummyVdp1NormalSpriteDraw,
+   .Vdp1ScaledSpriteDraw    = VIDDummyVdp1ScaledSpriteDraw,
+   .Vdp1DistortedSpriteDraw = VIDDummyVdp1DistortedSpriteDraw,
+   .Vdp1PolygonDraw         = VIDDummyVdp1PolygonDraw,
+   .Vdp1PolylineDraw        = VIDDummyVdp1PolylineDraw,
+   .Vdp1LineDraw            = VIDDummyVdp1LineDraw,
+   .Vdp1UserClipping        = VIDDummyVdp1UserClipping,
+   .Vdp1SystemClipping      = VIDDummyVdp1SystemClipping,
+   .Vdp1LocalCoordinate     = VIDDummyVdp1LocalCoordinate,
+   .Vdp1ReadFrameBuffer     = VIDDummVdp1ReadFrameBuffer,
+   .Vdp1WriteFrameBuffer    = VIDDummVdp1WriteFrameBuffer,
+   .Vdp2DrawStart           = VIDDummyVdp2DrawStart,
+   .Vdp2DrawEnd             = VIDDummyVdp2DrawEnd,
+   .Vdp2DrawScreens         = VIDDummyVdp2DrawScreens,
+   .GetGlSize               = VIDDummyGetGlSize,
+   .Vdp2DispOff             = VIDDummyVdp2DispOff,
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -992,16 +956,7 @@ void VIDDummyDeInit(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void VIDDummyResize(UNUSED unsigned int i, UNUSED unsigned int j, UNUSED int on)
-{
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int VIDDummyIsFullscreen(void)
-{
-   return 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1078,11 +1033,6 @@ void VIDDummyVdp1LocalCoordinate(u8 * ram, Vdp1 * regs)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int VIDDummyVdp2Reset(void)
-{
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void VIDDummyVdp2DrawStart(void)
@@ -1122,13 +1072,6 @@ void VIDDummVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-void VIDDummyGetNativeResolution(int *width, int * height, int * interlace)
-{
-   *width = 0;
-   *height = 0;
-   *interlace = 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

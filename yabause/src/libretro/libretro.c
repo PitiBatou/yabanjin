@@ -656,12 +656,6 @@ void YuiAudioUpdate(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples)
 u32 YuiAudioSpace(void) { return audio_size; }
 
 
-VideoInterface_struct *VIDCoreList[] = {
-    //&VIDDummy,
-    &VIDSoft,
-    NULL
-};
-
 #pragma mark Yabause Callbacks
 
 static void crash_log_note(const char *string);
@@ -686,11 +680,8 @@ void YuiSwapBuffers(void)
    int current_width  = 320;
    int current_height = 240;
 
-   /* Test if VIDCore valid AND NOT the
-    * Dummy Interface (or at least VIDCore->id != 0).
-    * Avoid calling GetGlSize if Dummy/ID = 0 is selected
-    */
-   if (VIDCore && VIDCore->id)
+   /* The dummy renderer of a skipped frame has no size of its own */
+   if (VidFrameDrawn())
       VIDCore->GetGlSize(&current_width, &current_height);
 
    game_width  = current_width;
@@ -2002,7 +1993,6 @@ bool retro_load_game(const struct retro_game_info *info)
          log_cb(RETRO_LOG_WARN, "SH2 dynarec needs a real BIOS, using the interpreter\n");
    }
 #endif
-   yinit.vidcoretype          = VIDCORE_SOFT;
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
    if (stv_game)

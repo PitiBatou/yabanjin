@@ -22,7 +22,6 @@
 
 #include "vdp1.h"
 
-#define VIDCORE_SOFT   2
 
 extern pixel_t *dispbuffer;
 
