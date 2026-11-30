@@ -1308,6 +1308,15 @@ int main(int argc, char **argv)
 	if((g_input_file=fopen(g_input_filename, "rt")) == NULL)
 		perror_exit("can't open %s for input", g_input_filename);
 
+	/* The generated sources say, as m68k_in.c does, that they were changed for Yabanjin */
+	{
+		static const char marker[] = "/* Changed for Yabanjin in 2026; the git history records each change and its date. */\n";
+		fputs(marker, g_table_file);
+		fputs(marker, g_ops_ac_file);
+		fputs(marker, g_ops_dm_file);
+		fputs(marker, g_ops_nz_file);
+	}
+
 
 	/* Get to the first section of the input file */
 	section_id[0] = 0;
