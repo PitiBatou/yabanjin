@@ -391,6 +391,7 @@ void m68k_op_divs_16_d(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -428,6 +429,7 @@ void m68k_op_divs_16_ai(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -465,6 +467,7 @@ void m68k_op_divs_16_pi(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -502,6 +505,7 @@ void m68k_op_divs_16_pd(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -539,6 +543,7 @@ void m68k_op_divs_16_di(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -576,6 +581,7 @@ void m68k_op_divs_16_ix(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -613,6 +619,7 @@ void m68k_op_divs_16_aw(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -650,6 +657,7 @@ void m68k_op_divs_16_al(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -687,6 +695,7 @@ void m68k_op_divs_16_pcdi(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -724,6 +733,7 @@ void m68k_op_divs_16_pcix(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -761,6 +771,7 @@ void m68k_op_divs_16_i(void)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -796,8 +807,12 @@ void m68k_op_divu_16_d(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -823,8 +838,12 @@ void m68k_op_divu_16_ai(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -850,8 +869,12 @@ void m68k_op_divu_16_pi(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -877,8 +900,12 @@ void m68k_op_divu_16_pd(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -904,8 +931,12 @@ void m68k_op_divu_16_di(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -931,8 +962,12 @@ void m68k_op_divu_16_ix(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -958,8 +993,12 @@ void m68k_op_divu_16_aw(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -985,8 +1024,12 @@ void m68k_op_divu_16_al(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -1012,8 +1055,12 @@ void m68k_op_divu_16_pcdi(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -1039,8 +1086,12 @@ void m68k_op_divu_16_pcix(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -1066,8 +1117,12 @@ void m68k_op_divu_16_i(void)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{

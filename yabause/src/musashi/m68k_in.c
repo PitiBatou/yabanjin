@@ -558,10 +558,10 @@ cptrapcc  32  .     .     1111...001111...  ..........  . . U    .   .   4  unem
 dbt       16  .     .     0101000011001...  ..........  U U U   12  12   6
 dbf       16  .     .     0101000111001...  ..........  U U U   12  12   6
 dbcc      16  .     .     0101....11001...  ..........  U U U   12  12   6
-divs      16  .     d     1000...111000...  ..........  U U U  158 122  56
-divs      16  .     .     1000...111......  A+-DXWLdxI  U U U  158 122  56
-divu      16  .     d     1000...011000...  ..........  U U U  140 108  44
-divu      16  .     .     1000...011......  A+-DXWLdxI  U U U  140 108  44
+divs      16  .     d     1000...111000...  ..........  U U U    4 122  56
+divs      16  .     .     1000...111......  A+-DXWLdxI  U U U    4 122  56
+divu      16  .     d     1000...011000...  ..........  U U U    4 108  44
+divu      16  .     .     1000...011......  A+-DXWLdxI  U U U    4 108  44
 divl      32  .     d     0100110001000...  ..........  . . U    .   .  84
 divl      32  .     .     0100110001......  A+-DXWLdxI  . . U    .   .  84
 eor        8  .     d     1011...100000...  ..........  U U U    4   4   2
@@ -4355,6 +4355,7 @@ M68KMAKE_OP(divs, 16, ., d)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -4392,6 +4393,7 @@ M68KMAKE_OP(divs, 16, ., .)
 
 	if(src != 0)
 	{
+		USE_CYCLES(m68ki_div_cycles(*r_dst, MASK_OUT_ABOVE_16(src), 1));
 		/* the one quotient the host cannot divide: 2^31, an overflow like the others */
 		if((uint32)*r_dst == 0x80000000 && src == -1)
 		{
@@ -4427,8 +4429,12 @@ M68KMAKE_OP(divu, 16, ., d)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{
@@ -4454,8 +4460,12 @@ M68KMAKE_OP(divu, 16, ., .)
 
 	if(src != 0)
 	{
-		uint quotient = *r_dst / src;
-		uint remainder = *r_dst % src;
+		uint quotient;
+		uint remainder;
+
+		USE_CYCLES(m68ki_div_cycles(*r_dst, src, 0));
+		quotient = *r_dst / src;
+		remainder = *r_dst % src;
 
 		if(quotient < 0x10000)
 		{

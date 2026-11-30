@@ -1519,6 +1519,73 @@ INLINE uint m68ki_muls_cycles(uint src)
 	return CPU_TYPE_IS_010_LESS(CPU_TYPE) ? m68ki_bits_16(src ^ (src << 1)) << 1 : 0;
 }
 
+/* DIVU and DIVS on the 68000 take a time that depends on the operands: the
+   chip's own division, step by step, as Mednafen counts it (all but the
+   opcode fetch, which the cycle table has), but for DIVS's late overflow,
+   below. Other CPUs take the table's. */
+INLINE uint m68ki_div_cycles(uint dividend, uint divisor, int sdiv)
+{
+	uint cycles = 4;
+	uint divisor_sl16;
+	uint tmp;
+	int neg_quotient = 0;
+	int neg_remainder = 0;
+	int carry = 0;
+	int i;
+
+	if(!CPU_TYPE_IS_000(CPU_TYPE))
+		return 0;
+
+	dividend = MASK_OUT_ABOVE_32(dividend);
+	divisor = MASK_OUT_ABOVE_16(divisor);
+	if(sdiv)
+	{
+		neg_quotient = ((dividend >> 31) ^ (divisor >> 15)) & 1;
+		if(dividend & 0x80000000)
+		{
+			dividend = MASK_OUT_ABOVE_32(0 - dividend);
+			neg_remainder = 1;
+			cycles += 2;
+		}
+		if(divisor & 0x8000)
+			divisor = MASK_OUT_ABOVE_16(0 - divisor);
+	}
+
+	divisor_sl16 = divisor << 16;
+	if(dividend >= divisor_sl16)
+		return cycles + 2 + (sdiv ? 6 : 0);   /* overflow, found before dividing */
+
+	/* A signed quotient out of range is found as early, with the first
+	   quotient bit (SingleStepTests' 680x0 set; Mednafen divides on and takes
+	   the full time) */
+	if(sdiv && dividend / divisor > (uint)(0x7FFF + neg_quotient))
+		return cycles + 2 + 6;
+
+	if(sdiv)
+		cycles += 14 + ((neg_remainder || neg_quotient) ? 2 : 0) + ((neg_remainder && neg_quotient) ? 2 : 0);
+
+	tmp = dividend;
+	for(i = 0; i < 16; i++)
+	{
+		int low_bit;
+
+		cycles += 4;
+		if(!carry)
+		{
+			cycles += 2;
+			carry = tmp >= divisor_sl16;
+		}
+		if(carry)
+			tmp = MASK_OUT_ABOVE_32(tmp - divisor_sl16);
+		else
+			cycles += 2;
+		low_bit = carry;
+		carry = (tmp >> 31) & 1;
+		tmp = MASK_OUT_ABOVE_32((tmp << 1) | low_bit);
+	}
+	return cycles;
+}
+
 INLINE void m68ki_set_sr_noint_nosp(uint value)
 {
 	/* Mask out the "unimplemented" bits */
