@@ -123,6 +123,7 @@ Each commit says what it changes, why, and what was checked.
 - -2^31 / -1 is worked out without the host's division, which traps on x86.
 
 **SMPC**
+- The clock is the host's time.
 - A peripheral-only INTBACK answers at once.
 - The clock change keeps its VBlanks pending.
 - SSHON leaves a running slave alone.
@@ -247,6 +248,8 @@ Each commit says what it changes, why, and what was checked.
 
 **Save states and saves**
 - A state keeps the sound chip's whole state.
+- The state's header is version 4: the signature, the byte order, the version and the size. The
+  VDP1's timing section ends the state.
 - A state belongs to the build that wrote it. A state from an earlier format is refused. No build
   promises to load another's.
 - Backup RAM is written a second after the game writes it, atomically.
@@ -286,6 +289,9 @@ Each commit says what it changes, why, and what was checked.
 - Strict aliasing is off and floating point is IEEE (no fast math), so a build repeats a run.
 - The ARC-S build is tuned for the Cortex-A55.
 - The crash log and stall handlers are only in `DEV=1` builds.
+- Yabause's desktop leftovers are gone: the movie recorder and frame advance, the game info reader,
+  the COFF and ELF loader, the SH-2 tracer, the first profiler, and the functions no build calls.
+  `debug.c` stays for `make DEBUG=1`, and Musashi is kept whole.
 
 Plans and known issues are in [README.md](README.md). What is known about each open problem is in
 [NOTES.md](NOTES.md).
