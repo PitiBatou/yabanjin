@@ -182,7 +182,6 @@ None of these is done.
 - Upstream Musashi's 68000 fixes.
 - A safety pass: errors in place of exits, save states read within their size, the bench under
   the sanitizers, and fuzzers for the disc and state loaders.
-- Upstream libretro-common.
 - ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.
 - The fixes that apply to elderica's branch, offered there.
 

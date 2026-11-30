@@ -387,8 +387,8 @@ with its entries and order unchanged, its ST-V cartridge (ss/cart/stv.cpp), I/O 
 Copyright (C) Mednafen Team. Licensed under the GNU General Public License version 2 or (at your
 option) any later version, as Yabanjin (yabause/COPYING).
 
----- libretro-common (src/libretro/libretro-common) ----
-Copyright  (C) 2010-2020 The RetroArch team
+---- libretro-common (src/libretro/libretro-common), from https://github.com/libretro/libretro-common at ae22debd: the files the core builds with ----
+Copyright (C) 2010-2026 The RetroArch team
 
 
 Permission is hereby granted, free of charge,
