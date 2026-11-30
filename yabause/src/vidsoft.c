@@ -7886,9 +7886,6 @@ void VIDSoftCompositeFinish(void)
       }
    }
 
-   if (OSDUseBuffer())
-      OSDDisplayMessages(dispbuffer, vdp2width, vdp2height);
-
    YuiSwapBuffers();
 }
 

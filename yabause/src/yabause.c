@@ -49,7 +49,6 @@
 #include "vdp2.h"
 #include "yui.h"
 #include "bios.h"
-#include "osdcore.h"
 #if defined(_MSC_VER) || !defined(HAVE_SYS_TIME_H)
 #include <time.h>
 #else
@@ -225,12 +224,6 @@ int YabauseInit(yabauseinit_struct *init)
 
    if (init->frameskip)
       EnableAutoFrameSkip();
-
-#ifdef YAB_PORT_OSD
-   OSDChangeCore(init->osdcoretype);
-#else
-   OSDChangeCore(OSDCORE_DEFAULT);
-#endif
 
    if (init->biospath != NULL && strlen(init->biospath) && init->biospath_for_region)
    {

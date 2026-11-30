@@ -50,7 +50,6 @@ typedef struct
    int frameskip;
    int usethreads;
    int numthreads;
-   int osdcoretype;
    int skip_load;//skip loading in YabauseInit so tests can be run without a bios
    int use_sh2_dma_timing;
    int use_scu_dma_timing;

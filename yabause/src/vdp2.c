@@ -39,7 +39,6 @@
 #include "smpc.h"
 #include "vdp1.h"
 #include "yabause.h"
-#include "osdcore.h"
 #include "titan/titan.h"
 
 u8 * Vdp2Ram;
@@ -97,7 +96,6 @@ static int vdp1_draw_env_checked = 0;
 /* The real video core while a skipped frame runs on VIDDummy */
 static VideoInterface_struct *vdp2_saved_vidcore = NULL;
 u64 lastticks=0;
-static int fps;
 int vdp2_is_odd_frame = 0;
 u32 vdp2_frame_number = 0;  /* counts VBlank-OUTs */
 
@@ -649,22 +647,6 @@ int Vdp2DisplayLines(u16 tvmd) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void FPSDisplay(void)
-{
-   static int fpsframecount = 0;
-   static u64 fpsticks;
-
-   OSDPushMessage(OSDMSG_FPS, 1, "%02d/%02d FPS", fps, yabsys.IsPal ? 50 : 60);
-   fpsframecount++;
-   if(YabauseGetTicks() >= fpsticks + yabsys.tickfreq)
-   {
-      fps = fpsframecount;
-      fpsframecount = 0;
-      fpsticks = YabauseGetTicks();
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1273,7 +1255,6 @@ void Vdp2VBlankOUT(void) {
          Vdp2FrameStart(hidden_frames);
    }
 
-   FPSDisplay();
 
    if (!skipnextframe)
    {
@@ -1982,10 +1963,6 @@ int Vdp2LoadState(const void * stream, UNUSED int version, int size)
 
    return size;
 }
-
-//////////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 

@@ -1401,7 +1401,6 @@ int YabSaveStateStream(void ** stream)
 
    free(buf);
 
-   OSDPushMessage(OSDMSG_STATUS, 150, "STATE SAVED");
 
    return 0;
 }
@@ -1662,7 +1661,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
 
-   OSDPushMessage(OSDMSG_STATUS, 150, "STATE LOADED");
 
    return 0;
 }

@@ -2112,7 +2112,6 @@ bool retro_load_game(const struct retro_game_info *info)
    }
    reported_pal = yabsys.IsPal;  /* the frontend asks for the AV info after loading */
    init_frameskip();
-   OSDChangeCore(OSDCORE_DUMMY);
    YabauseSetDecilineMode(deciline_mode);
 
    log_cb(RETRO_LOG_DEBUG, "Enabling cheevos\n");

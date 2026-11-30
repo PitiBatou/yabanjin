@@ -24,7 +24,6 @@
 
 #include "memory.h"
 /* This include is not *needed*, it's here to avoid breaking ports */
-#include "osdcore.h"
 
 extern u8 * Vdp2Ram;
 /* 4 KB pages of VDP2 RAM written since the render threads' copy was last
