@@ -315,10 +315,12 @@ screen off.
     - Virtual IRQ lines, and the interrupt level cleared by a reset: the SCSP holds its line
       across a 68000 reset.
     - A reset's 40 cycles (6eb0d06): Mednafen charges the two vector reads, about 16.
-  - SingleStepTests' 680x0 set (workbench `m68ktest`) still finds:
-    - ASR's flags wrong in 3,700 tests (byte, word and long);
-    - DIVU and DIVS at a fixed time, where Mednafen's depends on the operands;
-    - TAS, CHK and the long ADDA, SUBA, ADD and SUB forms a few cycles off.
+  - SingleStepTests' 680x0 set (workbench `m68ktest`) gives every instruction's cycles as Musashi
+    does, but for:
+    - ADDQ.L and SUBQ.L to an address register: the set gives 6, the manual and Mednafen 8. Musashi
+      keeps 8.
+    - ASR's flags in 3,700 tests, all a shift by the operand's size or more of a negative value. The
+      manual and Mednafen give Musashi's.
   - RESET takes 132 cycles; Mednafen's takes 128. On the Saturn it resets the 68000 itself, as in
     Mednafen.
   - Moira (MIT, C++, vAmiga's core) is the alternative.

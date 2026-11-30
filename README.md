@@ -179,7 +179,6 @@ None of these is done.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
-- The 68000's ASR flags, and its division, TAS and CHK timing (SingleStepTests).
 - A safety pass: errors in place of exits, save states read within their size, the bench under
   the sanitizers, and fuzzers for the disc and state loaders.
 - ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.

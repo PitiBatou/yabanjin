@@ -247,6 +247,9 @@ Each commit says what it changes, why, and what was checked.
   reports what it ran. NOTES.md says which were left out, and why.
 - MULU and MULS take the manual's time: 38 cycles and 2 for each 1 bit (MULU) or 01/10 pair (MULS)
   of the operand.
+- DIVU and DIVS take a time by the operands, counted as Mednafen counts it.
+- TAS, CHK's trap, the long ALU forms, the bit operations on a register and the immediate operands
+  take the 68000's cycles. SingleStepTests' 680x0 set checks them (NOTES.md says where it differs).
 - Its address space is as Mednafen's: nothing at 0x80000-0xFFFFF, and a halt above 0x1FFFFF.
 - Idle loops are skipped. That includes a driver that polls the slot monitor. The skip is exact
   against a run in full.
