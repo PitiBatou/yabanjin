@@ -46,42 +46,42 @@ typedef struct {
 #define PERVALCB(func) ((void (*) (void *, u32)) func)
 
 PerBaseConfig_struct perpadbaseconfig[] = {
-	{ PERPAD_UP, PERCB(PerPadUpPressed), PERCB(PerPadUpReleased), NULL, NULL },
-	{ PERPAD_RIGHT, PERCB(PerPadRightPressed), PERCB(PerPadRightReleased), NULL, NULL },
-	{ PERPAD_DOWN, PERCB(PerPadDownPressed), PERCB(PerPadDownReleased), NULL, NULL },
-	{ PERPAD_LEFT, PERCB(PerPadLeftPressed), PERCB(PerPadLeftReleased), NULL, NULL },
-	{ PERPAD_RIGHT_TRIGGER, PERCB(PerPadRTriggerPressed), PERCB(PerPadRTriggerReleased), NULL, NULL },
-	{ PERPAD_LEFT_TRIGGER, PERCB(PerPadLTriggerPressed), PERCB(PerPadLTriggerReleased), NULL, NULL },
-	{ PERPAD_START, PERCB(PerPadStartPressed), PERCB(PerPadStartReleased), NULL, NULL },
-	{ PERPAD_A, PERCB(PerPadAPressed), PERCB(PerPadAReleased), NULL, NULL },
-	{ PERPAD_B, PERCB(PerPadBPressed), PERCB(PerPadBReleased), NULL, NULL },
-	{ PERPAD_C, PERCB(PerPadCPressed), PERCB(PerPadCReleased), NULL, NULL },
-	{ PERPAD_X, PERCB(PerPadXPressed), PERCB(PerPadXReleased), NULL, NULL },
-	{ PERPAD_Y, PERCB(PerPadYPressed), PERCB(PerPadYReleased), NULL, NULL },
-	{ PERPAD_Z, PERCB(PerPadZPressed), PERCB(PerPadZReleased), NULL, NULL },
+	{ PERPAD_UP, PERCB(PerPadUpPressed), PERCB(PerPadUpReleased), NULL },
+	{ PERPAD_RIGHT, PERCB(PerPadRightPressed), PERCB(PerPadRightReleased), NULL },
+	{ PERPAD_DOWN, PERCB(PerPadDownPressed), PERCB(PerPadDownReleased), NULL },
+	{ PERPAD_LEFT, PERCB(PerPadLeftPressed), PERCB(PerPadLeftReleased), NULL },
+	{ PERPAD_RIGHT_TRIGGER, PERCB(PerPadRTriggerPressed), PERCB(PerPadRTriggerReleased), NULL },
+	{ PERPAD_LEFT_TRIGGER, PERCB(PerPadLTriggerPressed), PERCB(PerPadLTriggerReleased), NULL },
+	{ PERPAD_START, PERCB(PerPadStartPressed), PERCB(PerPadStartReleased), NULL },
+	{ PERPAD_A, PERCB(PerPadAPressed), PERCB(PerPadAReleased), NULL },
+	{ PERPAD_B, PERCB(PerPadBPressed), PERCB(PerPadBReleased), NULL },
+	{ PERPAD_C, PERCB(PerPadCPressed), PERCB(PerPadCReleased), NULL },
+	{ PERPAD_X, PERCB(PerPadXPressed), PERCB(PerPadXReleased), NULL },
+	{ PERPAD_Y, PERCB(PerPadYPressed), PERCB(PerPadYReleased), NULL },
+	{ PERPAD_Z, PERCB(PerPadZPressed), PERCB(PerPadZReleased), NULL },
 };
 
 PerBaseConfig_struct permousebaseconfig[] = {
-	{ PERMOUSE_LEFT, PERCB(PerMouseLeftPressed), PERCB(PerMouseLeftReleased), NULL, NULL },
-	{ PERMOUSE_MIDDLE, PERCB(PerMouseMiddlePressed), PERCB(PerMouseMiddleReleased), NULL, NULL },
-	{ PERMOUSE_RIGHT, PERCB(PerMouseRightPressed), PERCB(PerMouseRightReleased), NULL, NULL },
-	{ PERMOUSE_START, PERCB(PerMouseStartPressed), PERCB(PerMouseStartReleased), NULL, NULL },
+	{ PERMOUSE_LEFT, PERCB(PerMouseLeftPressed), PERCB(PerMouseLeftReleased), NULL },
+	{ PERMOUSE_MIDDLE, PERCB(PerMouseMiddlePressed), PERCB(PerMouseMiddleReleased), NULL },
+	{ PERMOUSE_RIGHT, PERCB(PerMouseRightPressed), PERCB(PerMouseRightReleased), NULL },
+	{ PERMOUSE_START, PERCB(PerMouseStartPressed), PERCB(PerMouseStartReleased), NULL },
 	{ PERMOUSE_AXIS, NULL, NULL, NULL },
 };
 
 PerBaseConfig_struct peranalogbaseconfig[] = {
-	{ PERANALOG_AXIS1, NULL, NULL, PERVALCB(PerAxis1Value), NULL },
-	{ PERANALOG_AXIS2, NULL, NULL, PERVALCB(PerAxis2Value), NULL },
-	{ PERANALOG_AXIS3, NULL, NULL, PERVALCB(PerAxis3Value), NULL },
-	{ PERANALOG_AXIS4, NULL, NULL, PERVALCB(PerAxis4Value), NULL },
-	{ PERANALOG_AXIS5, NULL, NULL, PERVALCB(PerAxis5Value), NULL },
-	{ PERANALOG_AXIS6, NULL, NULL, PERVALCB(PerAxis6Value), NULL },
-	{ PERANALOG_AXIS7, NULL, NULL, PERVALCB(PerAxis7Value), NULL },
+	{ PERANALOG_AXIS1, NULL, NULL, PERVALCB(PerAxis1Value) },
+	{ PERANALOG_AXIS2, NULL, NULL, PERVALCB(PerAxis2Value) },
+	{ PERANALOG_AXIS3, NULL, NULL, PERVALCB(PerAxis3Value) },
+	{ PERANALOG_AXIS4, NULL, NULL, PERVALCB(PerAxis4Value) },
+	{ PERANALOG_AXIS5, NULL, NULL, PERVALCB(PerAxis5Value) },
+	{ PERANALOG_AXIS6, NULL, NULL, PERVALCB(PerAxis6Value) },
+	{ PERANALOG_AXIS7, NULL, NULL, PERVALCB(PerAxis7Value) },
 };
 
 PerBaseConfig_struct pergunbaseconfig[] = {
-	{ PERGUN_TRIGGER, PERCB(PerGunTriggerPressed), PERCB(PerGunTriggerReleased), NULL, NULL },
-	{ PERGUN_START, PERCB(PerGunStartPressed), PERCB(PerGunStartReleased), NULL, NULL },
+	{ PERGUN_TRIGGER, PERCB(PerGunTriggerPressed), PERCB(PerGunTriggerReleased), NULL },
+	{ PERGUN_START, PERCB(PerGunStartPressed), PERCB(PerGunStartReleased), NULL },
 	{ PERGUN_AXIS, NULL, NULL, NULL },
 };
 
