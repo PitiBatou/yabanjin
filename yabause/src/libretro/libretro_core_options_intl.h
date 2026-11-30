@@ -42,8 +42,6 @@ extern "C" {
 
 #define YABAUSE_FRAMESKIP_LABEL_AR NULL
 #define YABAUSE_FRAMESKIP_INFO_0_AR NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_AR NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_AR NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_AR NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_AR NULL
 #define OPTION_VAL_1M_RAM_AR NULL
@@ -64,20 +62,6 @@ struct retro_core_option_v2_definition option_defs_ar[] = {
       YABAUSE_FRAMESKIP_LABEL_AR,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_AR,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_AR,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_AR,
       NULL,
       NULL,
       {
@@ -158,8 +142,6 @@ struct retro_core_options_v2 options_ar = {
 
 #define YABAUSE_FRAMESKIP_LABEL_AST NULL
 #define YABAUSE_FRAMESKIP_INFO_0_AST NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_AST NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_AST NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_AST NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_AST NULL
 #define OPTION_VAL_1M_RAM_AST "RAM de 1 MB"
@@ -180,20 +162,6 @@ struct retro_core_option_v2_definition option_defs_ast[] = {
       YABAUSE_FRAMESKIP_LABEL_AST,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_AST,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_AST,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_AST,
       NULL,
       NULL,
       {
@@ -274,8 +242,6 @@ struct retro_core_options_v2 options_ast = {
 
 #define YABAUSE_FRAMESKIP_LABEL_CA NULL
 #define YABAUSE_FRAMESKIP_INFO_0_CA NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_CA NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_CA NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_CA NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_CA NULL
 #define OPTION_VAL_1M_RAM_CA NULL
@@ -296,20 +262,6 @@ struct retro_core_option_v2_definition option_defs_ca[] = {
       YABAUSE_FRAMESKIP_LABEL_CA,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_CA,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_CA,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_CA,
       NULL,
       NULL,
       {
@@ -390,8 +342,6 @@ struct retro_core_options_v2 options_ca = {
 
 #define YABAUSE_FRAMESKIP_LABEL_CHS "跳帧"
 #define YABAUSE_FRAMESKIP_INFO_0_CHS NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_CHS NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_CHS NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_CHS NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_CHS NULL
 #define OPTION_VAL_1M_RAM_CHS NULL
@@ -412,20 +362,6 @@ struct retro_core_option_v2_definition option_defs_chs[] = {
       YABAUSE_FRAMESKIP_LABEL_CHS,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_CHS,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_CHS,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_CHS,
       NULL,
       NULL,
       {
@@ -506,8 +442,6 @@ struct retro_core_options_v2 options_chs = {
 
 #define YABAUSE_FRAMESKIP_LABEL_CHT "跳幀"
 #define YABAUSE_FRAMESKIP_INFO_0_CHT "設定跳幀以提高效能。"
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_CHT "強制 HLE BIOS (需要重新啟動)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_CHT "使用高級模擬基本輸入輸出系統(BIOS)。不推薦開啟，產生的問題多於解決的問題。"
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_CHT "擴充卡槽 (需要重新啟動)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_CHT "模擬擴充卡槽。部分遊戲可使用加速卡提高效能。"
 #define OPTION_VAL_1M_RAM_CHT "1MB 加速卡"
@@ -528,20 +462,6 @@ struct retro_core_option_v2_definition option_defs_cht[] = {
       YABAUSE_FRAMESKIP_LABEL_CHT,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_CHT,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_CHT,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_CHT,
       NULL,
       NULL,
       {
@@ -622,8 +542,6 @@ struct retro_core_options_v2 options_cht = {
 
 #define YABAUSE_FRAMESKIP_LABEL_CS NULL
 #define YABAUSE_FRAMESKIP_INFO_0_CS "Přeskočení snímků pro zlepšení výkonu."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_CS "Force HLE BIOS (ptřebný restart)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_CS "Použijte systém BIOS s vysokou úrovní emulace. Nedoporučuje se, protože způsobuje více problémů, než kolik jich řeší."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_CS "Add-on Cartridge (potřebný restart)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_CS "Emulujte přídavnou rozšiřující kazetu RAM. Některé hry to vyžadují, zatímco u několika dalších se zlepší výkon."
 #define OPTION_VAL_1M_RAM_CS NULL
@@ -644,20 +562,6 @@ struct retro_core_option_v2_definition option_defs_cs[] = {
       YABAUSE_FRAMESKIP_LABEL_CS,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_CS,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_CS,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_CS,
       NULL,
       NULL,
       {
@@ -738,8 +642,6 @@ struct retro_core_options_v2 options_cs = {
 
 #define YABAUSE_FRAMESKIP_LABEL_CY NULL
 #define YABAUSE_FRAMESKIP_INFO_0_CY NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_CY NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_CY NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_CY NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_CY NULL
 #define OPTION_VAL_1M_RAM_CY NULL
@@ -760,20 +662,6 @@ struct retro_core_option_v2_definition option_defs_cy[] = {
       YABAUSE_FRAMESKIP_LABEL_CY,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_CY,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_CY,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_CY,
       NULL,
       NULL,
       {
@@ -854,8 +742,6 @@ struct retro_core_options_v2 options_cy = {
 
 #define YABAUSE_FRAMESKIP_LABEL_DA NULL
 #define YABAUSE_FRAMESKIP_INFO_0_DA NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_DA NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_DA NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_DA NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_DA NULL
 #define OPTION_VAL_1M_RAM_DA NULL
@@ -876,20 +762,6 @@ struct retro_core_option_v2_definition option_defs_da[] = {
       YABAUSE_FRAMESKIP_LABEL_DA,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_DA,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_DA,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_DA,
       NULL,
       NULL,
       {
@@ -970,8 +842,6 @@ struct retro_core_options_v2 options_da = {
 
 #define YABAUSE_FRAMESKIP_LABEL_DE NULL
 #define YABAUSE_FRAMESKIP_INFO_0_DE "Frames überspringen, um die Leistung zu verbessern."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_DE "HLE BIOS erzwingen (Neustart erforderlich)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_DE "High Level Emulation BIOS verwenden. Nicht empfohlen, da es mehr Probleme verursacht, als es löst."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_DE "Add-on-Modul (Neustart erforderlich)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_DE "Eine Add-on-RAM-Erweiterung emulieren. Einige Spiele benötigen dies, um gespielt werden zu können, während einige andere dadurch besser laufen."
 #define OPTION_VAL_1M_RAM_DE "1 MB RAM"
@@ -992,20 +862,6 @@ struct retro_core_option_v2_definition option_defs_de[] = {
       YABAUSE_FRAMESKIP_LABEL_DE,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_DE,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_DE,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_DE,
       NULL,
       NULL,
       {
@@ -1086,8 +942,6 @@ struct retro_core_options_v2 options_de = {
 
 #define YABAUSE_FRAMESKIP_LABEL_EL NULL
 #define YABAUSE_FRAMESKIP_INFO_0_EL NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_EL NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_EL NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_EL NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_EL NULL
 #define OPTION_VAL_1M_RAM_EL NULL
@@ -1108,20 +962,6 @@ struct retro_core_option_v2_definition option_defs_el[] = {
       YABAUSE_FRAMESKIP_LABEL_EL,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_EL,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_EL,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_EL,
       NULL,
       NULL,
       {
@@ -1202,8 +1042,6 @@ struct retro_core_options_v2 options_el = {
 
 #define YABAUSE_FRAMESKIP_LABEL_EN "Frame-skip"
 #define YABAUSE_FRAMESKIP_INFO_0_EN NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_EN NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_EN "Use High Level Emulation BIOS. Not recommended, as it could cause more issues than it solves."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_EN NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_EN NULL
 #define OPTION_VAL_1M_RAM_EN NULL
@@ -1224,20 +1062,6 @@ struct retro_core_option_v2_definition option_defs_en[] = {
       YABAUSE_FRAMESKIP_LABEL_EN,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_EN,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_EN,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_EN,
       NULL,
       NULL,
       {
@@ -1318,8 +1142,6 @@ struct retro_core_options_v2 options_en = {
 
 #define YABAUSE_FRAMESKIP_LABEL_EO NULL
 #define YABAUSE_FRAMESKIP_INFO_0_EO NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_EO NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_EO NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_EO NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_EO NULL
 #define OPTION_VAL_1M_RAM_EO NULL
@@ -1340,20 +1162,6 @@ struct retro_core_option_v2_definition option_defs_eo[] = {
       YABAUSE_FRAMESKIP_LABEL_EO,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_EO,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_EO,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_EO,
       NULL,
       NULL,
       {
@@ -1434,8 +1242,6 @@ struct retro_core_options_v2 options_eo = {
 
 #define YABAUSE_FRAMESKIP_LABEL_ES "Omisión de fotogramas"
 #define YABAUSE_FRAMESKIP_INFO_0_ES "Omite fotogramas para mejorar el rendimiento."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_ES "Forzar BIOS HLE (es necesario reiniciar)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_ES "Utiliza una BIOS emulada a alto nivel. No se recomienda su uso, ya que produce más problemas de los que resuelve."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_ES "Cartucho de expansión (es necesario reiniciar)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_ES "Emula un cartucho de expansión de RAM. Algunos juegos necesitan uno de estos cartuchos para poder funcionar, mientras que algunos otros verán una mejora en su rendimiento."
 #define OPTION_VAL_1M_RAM_ES "RAM de 1 MB"
@@ -1456,20 +1262,6 @@ struct retro_core_option_v2_definition option_defs_es[] = {
       YABAUSE_FRAMESKIP_LABEL_ES,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_ES,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_ES,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_ES,
       NULL,
       NULL,
       {
@@ -1550,8 +1342,6 @@ struct retro_core_options_v2 options_es = {
 
 #define YABAUSE_FRAMESKIP_LABEL_FA "پرش فریم"
 #define YABAUSE_FRAMESKIP_INFO_0_FA NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_FA NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_FA NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_FA NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_FA NULL
 #define OPTION_VAL_1M_RAM_FA NULL
@@ -1572,20 +1362,6 @@ struct retro_core_option_v2_definition option_defs_fa[] = {
       YABAUSE_FRAMESKIP_LABEL_FA,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_FA,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_FA,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_FA,
       NULL,
       NULL,
       {
@@ -1666,8 +1442,6 @@ struct retro_core_options_v2 options_fa = {
 
 #define YABAUSE_FRAMESKIP_LABEL_FI "Kuvanohitus"
 #define YABAUSE_FRAMESKIP_INFO_0_FI "Ohita kuvia parantaaksesi suorituskykyä."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_FI "Pakota HLE BIOS (Uudelleenkäynnistys vaaditaan)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_FI "Käytä korkean emulaation tason BIOS:ta. Ei suositella, sillä aiheuttaa enemmän ongelmia kuin korjaa."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_FI "Lisäosa kasetti (Uudelleenkäynnistys vaaditaan)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_FI "Emuloi RAM-laajennus kasettia. Jotku pelit vaativat tämän toimiakseen, kun taas muutamilla muilla on parempi suorituskyky."
 #define OPTION_VAL_1M_RAM_FI "1 MB RAM"
@@ -1688,20 +1462,6 @@ struct retro_core_option_v2_definition option_defs_fi[] = {
       YABAUSE_FRAMESKIP_LABEL_FI,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_FI,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_FI,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_FI,
       NULL,
       NULL,
       {
@@ -1782,8 +1542,6 @@ struct retro_core_options_v2 options_fi = {
 
 #define YABAUSE_FRAMESKIP_LABEL_FR "Saut d'images"
 #define YABAUSE_FRAMESKIP_INFO_0_FR "Saute des images pour améliorer les performances."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_FR "Forcer le BIOS HLE (Redémarrage requis)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_FR "Utilise l'émulation de haut niveau du BIOS. Non recommandé, car cela cause plus de problèmes que cela n'en résout."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_FR "Cartouche de mémoire supplémentaire (Redémarrage requis)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_FR "Émule une cartouche d'extension de RAM complémentaire. Certains jeux en ont besoin pour fonctionner, tandis que certains autres verront leurs performances améliorées."
 #define OPTION_VAL_1M_RAM_FR "1 Mo de RAM"
@@ -1804,20 +1562,6 @@ struct retro_core_option_v2_definition option_defs_fr[] = {
       YABAUSE_FRAMESKIP_LABEL_FR,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_FR,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_FR,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_FR,
       NULL,
       NULL,
       {
@@ -1898,8 +1642,6 @@ struct retro_core_options_v2 options_fr = {
 
 #define YABAUSE_FRAMESKIP_LABEL_GL NULL
 #define YABAUSE_FRAMESKIP_INFO_0_GL NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_GL NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_GL NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_GL NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_GL NULL
 #define OPTION_VAL_1M_RAM_GL NULL
@@ -1920,20 +1662,6 @@ struct retro_core_option_v2_definition option_defs_gl[] = {
       YABAUSE_FRAMESKIP_LABEL_GL,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_GL,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_GL,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_GL,
       NULL,
       NULL,
       {
@@ -2014,8 +1742,6 @@ struct retro_core_options_v2 options_gl = {
 
 #define YABAUSE_FRAMESKIP_LABEL_HE NULL
 #define YABAUSE_FRAMESKIP_INFO_0_HE NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_HE NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_HE NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_HE NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_HE NULL
 #define OPTION_VAL_1M_RAM_HE NULL
@@ -2036,20 +1762,6 @@ struct retro_core_option_v2_definition option_defs_he[] = {
       YABAUSE_FRAMESKIP_LABEL_HE,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_HE,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_HE,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_HE,
       NULL,
       NULL,
       {
@@ -2130,8 +1842,6 @@ struct retro_core_options_v2 options_he = {
 
 #define YABAUSE_FRAMESKIP_LABEL_HR NULL
 #define YABAUSE_FRAMESKIP_INFO_0_HR NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_HR NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_HR NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_HR NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_HR NULL
 #define OPTION_VAL_1M_RAM_HR NULL
@@ -2152,20 +1862,6 @@ struct retro_core_option_v2_definition option_defs_hr[] = {
       YABAUSE_FRAMESKIP_LABEL_HR,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_HR,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_HR,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_HR,
       NULL,
       NULL,
       {
@@ -2246,8 +1942,6 @@ struct retro_core_options_v2 options_hr = {
 
 #define YABAUSE_FRAMESKIP_LABEL_HU "Képkocka kihagyás"
 #define YABAUSE_FRAMESKIP_INFO_0_HU "Képkockák kihagyása a teljesítmény javítása érdekében."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_HU "HLE BIOS használata (újraindítás szükséges)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_HU "Magasszintű emulált BIOS használata. Nem ajánlott, több gondot okoz, mint amennyit megold."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_HU "Add-on cartridge (újraindítás szükséges)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_HU "Add-on RAM bővítő cartridge emulálsa. Néhány játék megköveteli, pár másiknak pedig javítja a teljesítményét."
 #define OPTION_VAL_1M_RAM_HU NULL
@@ -2268,20 +1962,6 @@ struct retro_core_option_v2_definition option_defs_hu[] = {
       YABAUSE_FRAMESKIP_LABEL_HU,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_HU,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_HU,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_HU,
       NULL,
       NULL,
       {
@@ -2362,8 +2042,6 @@ struct retro_core_options_v2 options_hu = {
 
 #define YABAUSE_FRAMESKIP_LABEL_ID NULL
 #define YABAUSE_FRAMESKIP_INFO_0_ID NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_ID NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_ID NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_ID NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_ID NULL
 #define OPTION_VAL_1M_RAM_ID NULL
@@ -2384,20 +2062,6 @@ struct retro_core_option_v2_definition option_defs_id[] = {
       YABAUSE_FRAMESKIP_LABEL_ID,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_ID,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_ID,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_ID,
       NULL,
       NULL,
       {
@@ -2478,8 +2142,6 @@ struct retro_core_options_v2 options_id = {
 
 #define YABAUSE_FRAMESKIP_LABEL_IT "Salta fotogramma"
 #define YABAUSE_FRAMESKIP_INFO_0_IT "Salta fotogrammi per migliorare le prestazioni."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_IT "Forza HLE BIOS (Riavvio Richiesto)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_IT "Usa BIOS ad emulazione ad alto livello. Non consigliato, perché sta causando più problemi di quanto risolva."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_IT "Cartuccia Componente (Riavvio Richiesto)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_IT "Emula una cartuccia di espansione RAM aggiuntiva. Alcuni giochi richiedono che questo sia riprodotto, mentre alcuni altri avranno prestazioni migliorate."
 #define OPTION_VAL_1M_RAM_IT NULL
@@ -2500,20 +2162,6 @@ struct retro_core_option_v2_definition option_defs_it[] = {
       YABAUSE_FRAMESKIP_LABEL_IT,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_IT,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_IT,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_IT,
       NULL,
       NULL,
       {
@@ -2594,8 +2242,6 @@ struct retro_core_options_v2 options_it = {
 
 #define YABAUSE_FRAMESKIP_LABEL_JA "フレームスキップ"
 #define YABAUSE_FRAMESKIP_INFO_0_JA "フレームをスキップしてパフォーマンスを向上させます。"
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_JA "HLE BIOSを強制する (再起動が必要)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_JA "ハイレベルエミュレーションBIOSを使用します。問題を解決するより多くの問題を引き起こすため、お勧めしません。"
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_JA "アドオンカートリッジ (再起動が必要)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_JA "拡張ラムカートリッジをエミュレートします。これを必要とするゲームもあれば、性能が向上するゲームもあります。"
 #define OPTION_VAL_1M_RAM_JA NULL
@@ -2616,20 +2262,6 @@ struct retro_core_option_v2_definition option_defs_ja[] = {
       YABAUSE_FRAMESKIP_LABEL_JA,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_JA,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_JA,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_JA,
       NULL,
       NULL,
       {
@@ -2710,8 +2342,6 @@ struct retro_core_options_v2 options_ja = {
 
 #define YABAUSE_FRAMESKIP_LABEL_KO "프레임 스킵"
 #define YABAUSE_FRAMESKIP_INFO_0_KO "프레임을 건너뛰어 성능을 향상시킵니다."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_KO "HLE BIOS 강제 사용 (재시작 필요)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_KO "고수준 에뮬레이션 BIOS를 사용합니다. 해결되는 문제보다 발생하는 문제가 더 많아 권장하지 않습니다."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_KO "확장 카트리지 (재시작 필요)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_KO "애드온 RAM 확장 카트리지를 에뮬레이트합니다. 일부 게임은 플레이하는데 이것을 필요로 하며, 다른 일부 게임에서는 성능이 향상됩니다."
 #define OPTION_VAL_1M_RAM_KO NULL
@@ -2732,20 +2362,6 @@ struct retro_core_option_v2_definition option_defs_ko[] = {
       YABAUSE_FRAMESKIP_LABEL_KO,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_KO,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_KO,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_KO,
       NULL,
       NULL,
       {
@@ -2826,8 +2442,6 @@ struct retro_core_options_v2 options_ko = {
 
 #define YABAUSE_FRAMESKIP_LABEL_MT NULL
 #define YABAUSE_FRAMESKIP_INFO_0_MT NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_MT NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_MT NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_MT NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_MT NULL
 #define OPTION_VAL_1M_RAM_MT NULL
@@ -2848,20 +2462,6 @@ struct retro_core_option_v2_definition option_defs_mt[] = {
       YABAUSE_FRAMESKIP_LABEL_MT,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_MT,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_MT,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_MT,
       NULL,
       NULL,
       {
@@ -2942,8 +2542,6 @@ struct retro_core_options_v2 options_mt = {
 
 #define YABAUSE_FRAMESKIP_LABEL_NL NULL
 #define YABAUSE_FRAMESKIP_INFO_0_NL NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_NL NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_NL NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_NL NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_NL NULL
 #define OPTION_VAL_1M_RAM_NL NULL
@@ -2964,20 +2562,6 @@ struct retro_core_option_v2_definition option_defs_nl[] = {
       YABAUSE_FRAMESKIP_LABEL_NL,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_NL,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_NL,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_NL,
       NULL,
       NULL,
       {
@@ -3058,8 +2642,6 @@ struct retro_core_options_v2 options_nl = {
 
 #define YABAUSE_FRAMESKIP_LABEL_NO NULL
 #define YABAUSE_FRAMESKIP_INFO_0_NO NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_NO NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_NO NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_NO NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_NO NULL
 #define OPTION_VAL_1M_RAM_NO NULL
@@ -3080,20 +2662,6 @@ struct retro_core_option_v2_definition option_defs_no[] = {
       YABAUSE_FRAMESKIP_LABEL_NO,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_NO,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_NO,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_NO,
       NULL,
       NULL,
       {
@@ -3174,8 +2742,6 @@ struct retro_core_options_v2 options_no = {
 
 #define YABAUSE_FRAMESKIP_LABEL_OC NULL
 #define YABAUSE_FRAMESKIP_INFO_0_OC NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_OC NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_OC NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_OC NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_OC NULL
 #define OPTION_VAL_1M_RAM_OC NULL
@@ -3196,20 +2762,6 @@ struct retro_core_option_v2_definition option_defs_oc[] = {
       YABAUSE_FRAMESKIP_LABEL_OC,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_OC,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_OC,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_OC,
       NULL,
       NULL,
       {
@@ -3290,8 +2842,6 @@ struct retro_core_options_v2 options_oc = {
 
 #define YABAUSE_FRAMESKIP_LABEL_PL "Pomijanie klatek"
 #define YABAUSE_FRAMESKIP_INFO_0_PL "Pomiń klatki, aby poprawić wydajność."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_PL "Wymuś BIOS HLE (wymagany restart)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_PL "Użyj wysokiej jakości emulacji BIOS-a. Nie zalecane, ponieważ powoduje więcej problemów, niż rozwiązuje."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_PL NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_PL NULL
 #define OPTION_VAL_1M_RAM_PL NULL
@@ -3312,20 +2862,6 @@ struct retro_core_option_v2_definition option_defs_pl[] = {
       YABAUSE_FRAMESKIP_LABEL_PL,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_PL,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_PL,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_PL,
       NULL,
       NULL,
       {
@@ -3406,8 +2942,6 @@ struct retro_core_options_v2 options_pl = {
 
 #define YABAUSE_FRAMESKIP_LABEL_PT_BR "Pulo de quadro"
 #define YABAUSE_FRAMESKIP_INFO_0_PT_BR "Ignora quadros para melhorar o desempenho."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_PT_BR "Impor a BIOS HLE (requer reinício)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_PT_BR "Usa o BIOS de emulação de alto nível. Não é recomendado, pois causa mais problemas do que resolve."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_PT_BR "Cartucho de expansão (requer reinício)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_PT_BR "Emula um cartucho de expansão de memória RAM. Alguns jogos precisam do cartucho para ser jogados, enquanto alguns terão melhor desempenho."
 #define OPTION_VAL_1M_RAM_PT_BR "RAM de 1 MB"
@@ -3428,20 +2962,6 @@ struct retro_core_option_v2_definition option_defs_pt_br[] = {
       YABAUSE_FRAMESKIP_LABEL_PT_BR,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_PT_BR,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_PT_BR,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_PT_BR,
       NULL,
       NULL,
       {
@@ -3522,8 +3042,6 @@ struct retro_core_options_v2 options_pt_br = {
 
 #define YABAUSE_FRAMESKIP_LABEL_PT_PT NULL
 #define YABAUSE_FRAMESKIP_INFO_0_PT_PT NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_PT_PT NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_PT_PT NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_PT_PT NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_PT_PT NULL
 #define OPTION_VAL_1M_RAM_PT_PT NULL
@@ -3544,20 +3062,6 @@ struct retro_core_option_v2_definition option_defs_pt_pt[] = {
       YABAUSE_FRAMESKIP_LABEL_PT_PT,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_PT_PT,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_PT_PT,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_PT_PT,
       NULL,
       NULL,
       {
@@ -3638,8 +3142,6 @@ struct retro_core_options_v2 options_pt_pt = {
 
 #define YABAUSE_FRAMESKIP_LABEL_RO NULL
 #define YABAUSE_FRAMESKIP_INFO_0_RO NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_RO NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_RO NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_RO NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_RO NULL
 #define OPTION_VAL_1M_RAM_RO NULL
@@ -3660,20 +3162,6 @@ struct retro_core_option_v2_definition option_defs_ro[] = {
       YABAUSE_FRAMESKIP_LABEL_RO,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_RO,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_RO,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_RO,
       NULL,
       NULL,
       {
@@ -3754,8 +3242,6 @@ struct retro_core_options_v2 options_ro = {
 
 #define YABAUSE_FRAMESKIP_LABEL_RU "Пропуск кадров"
 #define YABAUSE_FRAMESKIP_INFO_0_RU "Пропускать кадры для повышения производительности."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_RU "Использовать HLE BIOS (требуется перезапуск)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_RU "Использовать высокоуровневую эмуляцию BIOS. Не рекомендуется, т.к. вызывает больше проблем, чем даёт преимуществ."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_RU "Картридж расширения (требуется перезапуск)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_RU "Эмуляция картриджа расширения ОЗУ. Повышает производительность или требуется для запуска некоторых игр."
 #define OPTION_VAL_1M_RAM_RU "1МБ ОЗУ"
@@ -3776,20 +3262,6 @@ struct retro_core_option_v2_definition option_defs_ru[] = {
       YABAUSE_FRAMESKIP_LABEL_RU,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_RU,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_RU,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_RU,
       NULL,
       NULL,
       {
@@ -3870,8 +3342,6 @@ struct retro_core_options_v2 options_ru = {
 
 #define YABAUSE_FRAMESKIP_LABEL_SI NULL
 #define YABAUSE_FRAMESKIP_INFO_0_SI NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_SI NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_SI NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_SI NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_SI NULL
 #define OPTION_VAL_1M_RAM_SI NULL
@@ -3892,20 +3362,6 @@ struct retro_core_option_v2_definition option_defs_si[] = {
       YABAUSE_FRAMESKIP_LABEL_SI,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_SI,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_SI,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_SI,
       NULL,
       NULL,
       {
@@ -3986,8 +3442,6 @@ struct retro_core_options_v2 options_si = {
 
 #define YABAUSE_FRAMESKIP_LABEL_SK "Preskočenie snímky"
 #define YABAUSE_FRAMESKIP_INFO_0_SK NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_SK NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_SK NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_SK NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_SK NULL
 #define OPTION_VAL_1M_RAM_SK "1 MB RAM"
@@ -4008,20 +3462,6 @@ struct retro_core_option_v2_definition option_defs_sk[] = {
       YABAUSE_FRAMESKIP_LABEL_SK,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_SK,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_SK,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_SK,
       NULL,
       NULL,
       {
@@ -4102,8 +3542,6 @@ struct retro_core_options_v2 options_sk = {
 
 #define YABAUSE_FRAMESKIP_LABEL_SR NULL
 #define YABAUSE_FRAMESKIP_INFO_0_SR NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_SR NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_SR NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_SR NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_SR NULL
 #define OPTION_VAL_1M_RAM_SR NULL
@@ -4124,20 +3562,6 @@ struct retro_core_option_v2_definition option_defs_sr[] = {
       YABAUSE_FRAMESKIP_LABEL_SR,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_SR,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_SR,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_SR,
       NULL,
       NULL,
       {
@@ -4218,8 +3642,6 @@ struct retro_core_options_v2 options_sr = {
 
 #define YABAUSE_FRAMESKIP_LABEL_SV NULL
 #define YABAUSE_FRAMESKIP_INFO_0_SV NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_SV NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_SV NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_SV NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_SV NULL
 #define OPTION_VAL_1M_RAM_SV NULL
@@ -4240,20 +3662,6 @@ struct retro_core_option_v2_definition option_defs_sv[] = {
       YABAUSE_FRAMESKIP_LABEL_SV,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_SV,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_SV,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_SV,
       NULL,
       NULL,
       {
@@ -4334,8 +3742,6 @@ struct retro_core_options_v2 options_sv = {
 
 #define YABAUSE_FRAMESKIP_LABEL_TR "Kare Atlama"
 #define YABAUSE_FRAMESKIP_INFO_0_TR "Performansı artırmak için kareleri atlayın."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_TR "HLE BIOS'u zorla (Yeniden Başlatılmalı)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_TR "Yüksek Düzey Taklit BIOS kullan. Fazlaca soruna neden olduğu için önerilmez."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_TR "Kartuş Eklentisi (Yeniden Başlatılmalı)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_TR "Bir eklenti ile RAM genişletme kartuşunu taklit edin. Bazı oyunlar bunun oynanmasını gerektirirken, birkaçı daha iyi performansa sahip olacaktır."
 #define OPTION_VAL_1M_RAM_TR NULL
@@ -4356,20 +3762,6 @@ struct retro_core_option_v2_definition option_defs_tr[] = {
       YABAUSE_FRAMESKIP_LABEL_TR,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_TR,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_TR,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_TR,
       NULL,
       NULL,
       {
@@ -4450,8 +3842,6 @@ struct retro_core_options_v2 options_tr = {
 
 #define YABAUSE_FRAMESKIP_LABEL_UK "Пропуск кадру"
 #define YABAUSE_FRAMESKIP_INFO_0_UK "Пропуск кадрів для підвищення продуктивності."
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_UK "Використовувати HLE BIOS (потрібен перезапуск)"
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_UK "Використовувати емуляцію високого рівня BIOS. Не рекомендується, оскільки вона спричиняє більше проблем, ніж вирішує."
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_UK "Додаток - картридж (потрібен перезапуск)"
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_UK "Емуляція додатку розширення ОЗУ. Для деяких ігор це необхідно, тоді як деякі інші матимуть покращену продуктивність."
 #define OPTION_VAL_1M_RAM_UK NULL
@@ -4472,20 +3862,6 @@ struct retro_core_option_v2_definition option_defs_uk[] = {
       YABAUSE_FRAMESKIP_LABEL_UK,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_UK,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_UK,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_UK,
       NULL,
       NULL,
       {
@@ -4566,8 +3942,6 @@ struct retro_core_options_v2 options_uk = {
 
 #define YABAUSE_FRAMESKIP_LABEL_VAL NULL
 #define YABAUSE_FRAMESKIP_INFO_0_VAL NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_VAL NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_VAL NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_VAL NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_VAL NULL
 #define OPTION_VAL_1M_RAM_VAL NULL
@@ -4588,20 +3962,6 @@ struct retro_core_option_v2_definition option_defs_val[] = {
       YABAUSE_FRAMESKIP_LABEL_VAL,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_VAL,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_VAL,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_VAL,
       NULL,
       NULL,
       {
@@ -4682,8 +4042,6 @@ struct retro_core_options_v2 options_val = {
 
 #define YABAUSE_FRAMESKIP_LABEL_VN "Bỏ qua khung hình"
 #define YABAUSE_FRAMESKIP_INFO_0_VN NULL
-#define YABAUSE_FORCE_HLE_BIOS_LABEL_VN NULL
-#define YABAUSE_FORCE_HLE_BIOS_INFO_0_VN NULL
 #define YABAUSE_ADDON_CARTRIDGE_LABEL_VN NULL
 #define YABAUSE_ADDON_CARTRIDGE_INFO_0_VN NULL
 #define OPTION_VAL_1M_RAM_VN NULL
@@ -4704,20 +4062,6 @@ struct retro_core_option_v2_definition option_defs_vn[] = {
       YABAUSE_FRAMESKIP_LABEL_VN,
       NULL,
       YABAUSE_FRAMESKIP_INFO_0_VN,
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-   {
-      "yabanjin_force_hle_bios",
-      YABAUSE_FORCE_HLE_BIOS_LABEL_VN,
-      NULL,
-      YABAUSE_FORCE_HLE_BIOS_INFO_0_VN,
       NULL,
       NULL,
       {

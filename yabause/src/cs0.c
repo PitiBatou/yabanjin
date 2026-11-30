@@ -339,17 +339,12 @@ static u8 FASTCALL AR4MCs0ReadByte(SH2_struct *sh, u32 addr)
       {
          if ((addr & 0x80000) == 0) // EEPROM
 	   return FlashCs0ReadByte(addr);
-//            return biosarea->getByte(addr);
-//         else // Outport
-//            fprintf(stderr, "Commlink Outport Byte read\n");
+         // Otherwise the Commlink outport, not emulated
          break;
       }
       case 0x01:
       {
-//         if ((addr & 0x80000) == 0) // Commlink Status flag
-//            fprintf(stderr, "Commlink Status Flag read\n");
-//         else // Inport for Commlink
-//            fprintf(stderr, "Commlink Inport Byte read\n");
+         // The Commlink status flag (bit 19 clear) or inport, not emulated
          break;
       }
       case 0x04:
@@ -376,16 +371,12 @@ static u16 FASTCALL AR4MCs0ReadWord(SH2_struct *sh, u32 addr)
       {
          if ((addr & 0x80000) == 0) // EEPROM
 	   return FlashCs0ReadWord(addr);
-//         else // Outport
-//            fprintf(stderr, "Commlink Outport Word read\n");
+         // Otherwise the Commlink outport, not emulated
          break;
       }
       case 0x01:
       {
-//         if ((addr & 0x80000) == 0) // Commlink Status flag
-//            fprintf(stderr, "Commlink Status Flag read\n");
-//         else // Inport for Commlink
-//            fprintf(stderr, "Commlink Inport Word read\n");
+         // The Commlink status flag (bit 19 clear) or inport, not emulated
          break;
       }
       case 0x04:
@@ -424,16 +415,12 @@ static u32 FASTCALL AR4MCs0ReadLong(SH2_struct *sh, u32 addr)
       {
          if ((addr & 0x80000) == 0) // EEPROM
 	   return FlashCs0ReadLong(addr);
-//         else // Outport
-//            fprintf(stderr, "Commlink Outport Long read\n");
+         // Otherwise the Commlink outport, not emulated
          break;
       }
       case 0x01:
       {
-//         if ((addr & 0x80000) == 0) // Commlink Status flag
-//            fprintf(stderr, "Commlink Status Flag read\n");
-//         else // Inport for Commlink
-//            fprintf(stderr, "Commlink Inport Long read\n");
+         // The Commlink status flag (bit 19 clear) or inport, not emulated
          break;
       }
       case 0x04:
@@ -472,16 +459,12 @@ static void FASTCALL AR4MCs0WriteByte(SH2_struct *sh, u32 addr, u8 val)
       {
          if ((addr & 0x80000) == 0) // EEPROM
 	   FlashCs0WriteByte(addr, val);
-//         else // Outport
-//            fprintf(stderr, "Commlink Outport byte write\n");
+         // Otherwise the Commlink outport, not emulated
          break;
       }
       case 0x01:
       {
-//         if ((addr & 0x80000) == 0) // Commlink Status flag
-//            fprintf(stderr, "Commlink Status Flag write\n");
-//         else // Inport for Commlink
-//            fprintf(stderr, "Commlink Inport Byte write\n");
+         // The Commlink status flag (bit 19 clear) or inport, not emulated
          break;
       }
       case 0x04:
@@ -507,16 +490,12 @@ static void FASTCALL AR4MCs0WriteWord(SH2_struct *sh, u32 addr, u16 val)
       {
          if ((addr & 0x80000) == 0) // EEPROM
 	   FlashCs0WriteWord(addr, val);
-//         else // Outport
-//            fprintf(stderr, "Commlink Outport Word write\n");
+         // Otherwise the Commlink outport, not emulated
          break;
       }
       case 0x01:
       {
-//         if ((addr & 0x80000) == 0) // Commlink Status flag
-//            fprintf(stderr, "Commlink Status Flag write\n");
-//         else // Inport for Commlink
-//            fprintf(stderr, "Commlink Inport Word write\n");
+         // The Commlink status flag (bit 19 clear) or inport, not emulated
          break;
       }
       case 0x04:
@@ -542,16 +521,12 @@ static void FASTCALL AR4MCs0WriteLong(SH2_struct *sh, u32 addr, u32 val)
       {
          if ((addr & 0x80000) == 0) // EEPROM
 	   FlashCs0WriteLong(addr, val);
-//         else // Outport
-//            fprintf(stderr, "Commlink Outport Long write\n");
+         // Otherwise the Commlink outport, not emulated
          break;
       }
       case 0x01:
       {
-//         if ((addr & 0x80000) == 0) // Commlink Status flag
-//            fprintf(stderr, "Commlink Status Flag write\n");
-//         else // Inport for Commlink
-//            fprintf(stderr, "Commlink Inport Long write\n");
+         // The Commlink status flag (bit 19 clear) or inport, not emulated
          break;
       }
       case 0x04:

@@ -875,7 +875,6 @@ static __attribute__((noinline)) void FASTCALL Vdp2MapCalcXY(vdp2draw_struct *in
    const int cellwh=(2 + info->patternwh);
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
-   //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
    if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
       info->tilesrc = sinfo;
@@ -979,7 +978,6 @@ static INLINE __attribute__((always_inline)) void Vdp2MapCalcXYFast(vdp2draw_str
    const int cellwh=(2 + info->patternwh);
 
    const int check = ((y[0] >> cellwh) << 16) | (x[0] >> cellwh);
-   //if ((x[0] >> cellwh) != sinfo->oldcellx || (y[0] >> cellwh) != sinfo->oldcelly)
    if(check != sinfo->oldcellcheck || info->tilesrc != sinfo)
    {
       info->tilesrc = sinfo;
@@ -5056,9 +5054,6 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
 
 	if(!isTextured)
 		currentPixel = untexturedColor;
-
-	//force the MSB to be on if MSBON is set
-	//currentPixel |= cmd.CMDPMOD & (1 << 15);
 
 	return 0;
 }

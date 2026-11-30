@@ -443,8 +443,6 @@ static int PERLIBRETROHandleEvents(void)
    {
          int analog_left_x = 0;
          int analog_left_y = 0;
-         int analog_right_x = 0;
-         int analog_right_y = 0;
          uint16_t l_trigger, r_trigger;
          libretro_input_bitmask[i] = -1;
 
@@ -1391,7 +1389,6 @@ static void init_disk_control_interface(void)
 static bool read_m3u(const char *file)
 {
    char line[PATH_MAX];
-   char name[PATH_MAX];
    FILE *f = fopen(file, "r");
 
    disk_total = 0;
@@ -2252,7 +2249,6 @@ void retro_reset(void)
 
 void retro_run(void)
 {
-   unsigned i;
    bool updated     = false;
 #ifdef YABANJIN_DEV
    u32 exact_dupes_before;

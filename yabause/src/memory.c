@@ -738,13 +738,7 @@ u8 FASTCALL MappedMemoryReadByteNocache(SH2_struct *sh, u32 addr)
          // Cache/Non-Cached
          return sh->ReadByteList[(addr >> 16) & 0xFFF](sh, addr);
       }
-/*
-      case 0x2:
-      {
-         // Purge Area
-         break;
-      }
-*/
+      // 0x2, the cache purge area, goes to the default case
       case 0x4:
       case 0x6:
          // Data Array
@@ -793,13 +787,7 @@ u16 FASTCALL MappedMemoryReadWordNocache(SH2_struct *sh, u32 addr)
          // Cache/Non-Cached
          return sh->ReadWordList[(addr >> 16) & 0xFFF](sh, addr);
       }
-/*
-      case 0x2:
-      {
-         // Purge Area
-         break;
-      }
-*/
+      // 0x2, the cache purge area, goes to the default case
       case 0x4:
       case 0x6:
          // Data Array
@@ -848,13 +836,7 @@ u32 FASTCALL MappedMemoryReadLongNocache(SH2_struct *sh, u32 addr)
          // Cache/Non-Cached
          return sh->ReadLongList[(addr >> 16) & 0xFFF](sh, addr);
       }
-/*
-      case 0x2:
-      {
-         // Purge Area
-         break;
-      }
-*/
+      // 0x2, the cache purge area, goes to the default case
       case 0x3:
       {
          // Address Array
@@ -907,13 +889,7 @@ void FASTCALL MappedMemoryWriteByteNocache(SH2_struct *sh, u32 addr, u8 val)
          sh->WriteByteList[(addr >> 16) & 0xFFF](sh, addr, val);
          return;
       }
-/*
-      case 0x2:
-      {
-         // Purge Area
-         return;
-      }
-*/
+      // 0x2, the cache purge area, goes to the default case
       case 0x4:
       case 0x6:
          // Data Array
@@ -964,13 +940,7 @@ void FASTCALL MappedMemoryWriteWordNocache(SH2_struct *sh, u32 addr, u16 val)
          sh->WriteWordList[(addr >> 16) & 0xFFF](sh, addr, val);
          return;
       }
-/*
-      case 0x2:
-      {
-         // Purge Area
-         return;
-      }
-*/
+      // 0x2, the cache purge area, goes to the default case
       case 0x4:
       case 0x6:
          // Data Array

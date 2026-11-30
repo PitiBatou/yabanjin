@@ -52,7 +52,6 @@ SH2Interface_struct *SH2Core=NULL;
 void OnchipReset(SH2_struct *context);
 void FRTExec(SH2_struct *sh, u32 cycles);
 void WDTExec(SH2_struct *sh, u32 cycles);
-u8 SCIReceiveByte(void);
 void SCITransmitByte(u8);
 
 //////////////////////////////////////////////////////////////////////////////
@@ -329,37 +328,16 @@ u8 FASTCALL OnchipReadByte(SH2_struct *sh, u32 addr) {
    switch(addr)
    {
       case 0x000:
-//         LOG("Serial Mode Register read: %02X\n", sh->onchip.SMR);
          return sh->onchip.SMR;
       case 0x001:
-//         LOG("Bit Rate Register read: %02X\n", sh->onchip.BRR);
          return sh->onchip.BRR;
       case 0x002:
-//         LOG("Serial Control Register read: %02X\n", sh->onchip.SCR);
          return sh->onchip.SCR;
       case 0x003:
-//         LOG("Transmit Data Register read: %02X\n", sh->onchip.TDR);
          return sh->onchip.TDR;
       case 0x004:
-//         LOG("Serial Status Register read: %02X\n", sh->onchip.SSR);
-
-/*
-         // if Receiver is enabled, clear SSR's TDRE bit, set SSR's RDRF and update RDR.
-
-         if (sh->onchip.SCR & 0x10)
-         {
-            sh->onchip.RDR = SCIReceiveByte();
-            sh->onchip.SSR = (sh->onchip.SSR & 0x7F) | 0x40;
-         }
-         // if Transmitter is enabled, clear SSR's RDRF bit, and set SSR's TDRE bit.
-         else if (sh->onchip.SCR & 0x20)
-         {
-            sh->onchip.SSR = (sh->onchip.SSR & 0xBF) | 0x80;
-         }
-*/
          return sh->onchip.SSR;
       case 0x005:
-//         LOG("Receive Data Register read: %02X PC = %08X\n", sh->onchip.RDR, SH2Core->GetPC(sh));
          return sh->onchip.RDR;
       case 0x010:
          return sh->onchip.TIER;
@@ -550,16 +528,12 @@ u32 FASTCALL OnchipReadLong(SH2_struct *sh, u32 addr) {
 void FASTCALL OnchipWriteByte(SH2_struct *sh, u32 addr, u8 val) {
    switch(addr) {
       case 0x000:
-//         LOG("Serial Mode Register write: %02X\n", val);
          sh->onchip.SMR = val;
          return;
       case 0x001:
-//         LOG("Bit Rate Register write: %02X\n", val);
          sh->onchip.BRR = val;
          return;
       case 0x002:
-//         LOG("Serial Control Register write: %02X\n", val);
-
          // If Transmitter is getting disabled, set TDRE
          if (!(val & 0x20))
             sh->onchip.SSR |= 0x80;
@@ -567,12 +541,9 @@ void FASTCALL OnchipWriteByte(SH2_struct *sh, u32 addr, u8 val) {
          sh->onchip.SCR = val;
          return;
       case 0x003:
-//         LOG("Transmit Data Register write: %02X. PC = %08X\n", val, SH2Core->GetPC(sh));
          sh->onchip.TDR = val;
          return;
       case 0x004:
-//         LOG("Serial Status Register write: %02X\n", val);
-         
          if (sh->onchip.SCR & 0x20)
          {
             // Transmitter Mode
@@ -2025,12 +1996,6 @@ void FASTCALL SSH2InputCaptureWriteWord(SH2_struct *sh, UNUSED u32 addr, UNUSED 
 
 //////////////////////////////////////////////////////////////////////////////
 // SCI Specific
-//////////////////////////////////////////////////////////////////////////////
-
-u8 SCIReceiveByte(void) {
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void SCITransmitByte(UNUSED u8 val) {

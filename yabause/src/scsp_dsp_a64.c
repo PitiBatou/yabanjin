@@ -58,8 +58,6 @@ static INLINE u32 CSEL(int rd, int rn, int rm, int cond) { return 0x1A800000u | 
 static INLINE u32 LSLV(int rd, int rn, int rm) { return 0x1AC02000u | (rm << 16) | (rn << 5) | rd; }
 static INLINE u32 ASRV(int rd, int rn, int rm) { return 0x1AC02800u | (rm << 16) | (rn << 5) | rd; }
 static INLINE u32 NEG(int rd, int rm) { return 0x4B000000u | (rm << 16) | (A64_ZR << 5) | rd; }
-static INLINE u32 MVN(int rd, int rm) { return 0x2A200000u | (rm << 16) | (A64_ZR << 5) | rd; }
-static INLINE u32 SXTH(int rd, int rn) { return SBFM(0, rd, rn, 0, 15); }
 static INLINE u32 CLZW(int rd, int rn) { return 0x5AC01000u | (rn << 5) | rd; }
 /* Register-offset halfword and word accesses: [xn, wm, uxtw #size] */
 static INLINE u32 LDRHX(int rt, int rn, int rm) { return 0x78605800u | (rm << 16) | (rn << 5) | rt; }

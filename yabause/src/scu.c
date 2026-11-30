@@ -42,12 +42,6 @@
 #include <stdarg.h>
 #include "scu_dsp_a64.h"
 
-#ifdef OPTIMIZED_DMA
-# include "cs2.h"
-# include "scsp.h"
-# include "vdp1.h"
-# include "vdp2.h"
-#endif
 
 Scu * ScuRegs;
 scudspregs_struct * ScuDsp;
@@ -144,64 +138,6 @@ void ScuReset(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-#ifdef OPTIMIZED_DMA
-
-// Table of memory types for DMA optimization, in 512k (1<<19 byte) units:
-//    0x00 = no special handling
-//    0x12 = VDP1/2 RAM (8-bit organized, 16-bit copy unit)
-//    0x22 = M68K RAM (16-bit organized, 16-bit copy unit)
-//    0x23 = VDP2 color RAM (16-bit organized, 16-bit copy unit)
-//    0x24 = SH-2 RAM (16-bit organized, 32-bit copy unit)
-static const u8 DMAMemoryType[0x20000000>>19] = {
-   [0x00200000>>19] = 0x24,
-   [0x00280000>>19] = 0x24,
-   [0x05A00000>>19] = 0x22,
-   [0x05A80000>>19] = 0x22,
-   [0x05C00000>>19] = 0x12,
-   [0x05C00000>>19] = 0x12,
-   [0x05E00000>>19] = 0x12,
-   [0x05E80000>>19] = 0x12,
-   [0x05F00000>>19] = 0x23,
-   [0x06000000>>19] = 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-                      0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-                      0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-                      0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-                      0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-                      0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-                      0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-                      0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24, 0x24,
-};
-
-// Function to return the native pointer for an optimized address
-#ifdef __GNUC__
-__attribute__((always_inline))  // Force it inline for better performance
-#endif
-static INLINE void *DMAMemoryPointer(u32 address) {
-   u32 page = (address & 0x1FF80000) >> 19;
-   switch (DMAMemoryType[page]) {
-      case 0x12:
-         switch (page) {
-            case 0x05C00000>>19: return &Vdp1Ram[address & 0x7FFFF];
-            case 0x05E00000>>19: // fall through
-            case 0x05E80000>>19: return &Vdp2Ram[address & 0x7FFFF];
-            default: return NULL;
-         }
-      case 0x22:
-         return &SoundRam[address & 0x7FFFF];
-      case 0x23:
-         return &Vdp2ColorRam[address & 0xFFF];
-      case 0x24:
-         if (page == 0x00200000>>19) {
-            return &LowWram[address & 0xFFFFF];
-         } else {
-            return &HighWram[address & 0xFFFFF];
-         }
-      default:
-         return NULL;
-   }
-}
-
-#endif  // OPTIMIZED_DMA
 
 static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
                   u32 WriteAddress, unsigned int WriteAdd,
@@ -231,22 +167,6 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
    }
    if (ReadAdd == 0) {
       // DMA fill
-
-#ifdef OPTIMIZED_DMA
-      if (ReadAddress == 0x25818000 && WriteAdd == 4) {
-         // Reading from the CD buffer, so optimize if possible.
-         if ((WriteAddress & 0x1E000000) == 0x06000000) {
-            Cs2RapidCopyT2(&HighWram[WriteAddress & 0xFFFFF], TransferSize/4);
-            SH2WriteNotify(WriteAddress, TransferSize);
-            return;
-         }
-         else if ((WriteAddress & 0x1FF00000) == 0x00200000) {
-            Cs2RapidCopyT2(&LowWram[WriteAddress & 0xFFFFF], TransferSize/4);
-            SH2WriteNotify(WriteAddress, TransferSize);
-            return;
-         }
-      }
-#endif
 
       // Is it a constant source or a register whose value can change from
       // read to read?
@@ -333,91 +253,6 @@ static void DoDMA(u32 ReadAddress, unsigned int ReadAdd,
    else {
       // DMA copy
 
-#ifdef OPTIMIZED_DMA
-      int source_type = DMAMemoryType[(ReadAddress  & 0x1FF80000) >> 19];
-      int dest_type   = DMAMemoryType[(WriteAddress & 0x1FF80000) >> 19];
-      if (WriteAdd == ((dest_type & 0x2) ? 2 : 4)) {
-         // Writes don't skip any bytes, so use an optimized copy algorithm
-         // if possible.
-         const u8 *source_ptr = DMAMemoryPointer(ReadAddress);
-         u8 *dest_ptr = DMAMemoryPointer(WriteAddress);
-# ifdef WORDS_BIGENDIAN
-         if ((source_type & 0x30) && (dest_type & 0x30)) {
-            // Source and destination are both directly accessible.
-            memcpy(dest_ptr, source_ptr, TransferSize);
-            if (dest_type == 0x24) {
-               SH2WriteNotify(WriteAddress, TransferSize);
-            } else if (dest_type == 0x22) {
-               M68KWriteNotify(WriteAddress & 0x7FFFF, TransferSize);
-            }
-            return;
-         }
-# else  // !WORDS_BIGENDIAN
-         if (source_type & dest_type & 0x10) {
-            // Source and destination are both 8-bit organized.
-            memcpy(dest_ptr, source_ptr, TransferSize);
-            return;
-         }
-         else if (source_type & dest_type & 0x20) {
-            // Source and destination are both 16-bit organized.
-            memcpy(dest_ptr, source_ptr, TransferSize);
-            if (dest_type == 0x24) {
-               SH2WriteNotify(WriteAddress, TransferSize);
-            } else if (dest_type == 0x22) {
-               M68KWriteNotify(WriteAddress & 0x7FFFF, TransferSize);
-            }
-            return;
-         }
-         else if ((source_type | dest_type) >> 4 == 0x3) {
-            // Need to convert between 8-bit and 16-bit organization.
-            if ((ReadAddress | WriteAddress) & 2) {  // Avoid misaligned access
-               const u16 *source_16 = (u16 *)source_ptr;
-               u16 *dest_16 = (u16 *)dest_ptr;
-               u32 counter;
-               for (counter = 0; counter < TransferSize-6;
-                     counter += 8, source_16 += 4, dest_16 += 4) {
-                  // Use "unsigned int" rather than "u16" because some
-                  // compilers try too hard to keep the high bits zero,
-                  // thus wasting cycles on every iteration.
-                  unsigned int val0 = BSWAP16(source_16[0]);
-                  unsigned int val1 = BSWAP16(source_16[1]);
-                  unsigned int val2 = BSWAP16(source_16[2]);
-                  unsigned int val3 = BSWAP16(source_16[3]);
-                  dest_16[0] = val0;
-                  dest_16[1] = val1;
-                  dest_16[2] = val2;
-                  dest_16[3] = val3;
-               }
-               for (; counter < TransferSize;
-                     counter += 2, source_16++, dest_16++) {
-                  *dest_16 = BSWAP16(*source_16);
-               }
-            }
-            else {  // 32-bit aligned accesses possible
-               const u32 *source_32 = (u32 *)source_ptr;
-               u32 *dest_32 = (u32 *)dest_ptr;
-               u32 counter;
-               for (counter = 0; counter < TransferSize-12;
-                     counter += 16, source_32 += 4, dest_32 += 4) {
-                  u32 val0 = BSWAP16(source_32[0]);
-                  u32 val1 = BSWAP16(source_32[1]);
-                  u32 val2 = BSWAP16(source_32[2]);
-                  u32 val3 = BSWAP16(source_32[3]);
-                  dest_32[0] = val0;
-                  dest_32[1] = val1;
-                  dest_32[2] = val2;
-                  dest_32[3] = val3;
-               }
-               for (; counter < TransferSize;
-                     counter += 4, source_32++, dest_32++) {
-                  *dest_32 = BSWAP16(*source_32);
-               }
-            }
-            return;
-         }
-# endif  // WORDS_BIGENDIAN
-      }
-#endif  // OPTIMIZED_DMA
 
       if ((WriteAddress & 0x1FFFFFFF) >= 0x5A00000
           && (WriteAddress & 0x1FFFFFFF) < 0x5FF0000) {
@@ -743,7 +578,7 @@ void scu_dma_tick_to_b(struct QueuedDma *dma)
       }
       else if (dma->count == 1 && dma->original_count > 1 && dma->add_setting == 0)
       {
-         u8 byte = MappedMemoryReadByteNocache(MSH2, dma->read_address);
+         MappedMemoryReadByteNocache(MSH2, dma->read_address);
          MappedMemoryWriteByteNocache(MSH2, dma->write_address + 2, 0x90);
          dma->count = 0;
       }
@@ -1665,7 +1500,6 @@ static void FASTCALL ScuDMA(scudmainfo_struct *dmainfo) {
          ScuDmaNow.count = ThisTransferSize;
          ScuDmaNow.entries++;
 
-         //LOG("SCU Indirect DMA: src %08x, dst %08x, size = %08x\n", ThisReadAddress, ThisWriteAddress, ThisTransferSize);
          if (ScuDmaLegal(ThisReadAddress, ThisWriteAddress))
          {
             DoDMA(ThisReadAddress & 0x7FFFFFFF, ReadAdd, ThisWriteAddress,
@@ -1745,8 +1579,6 @@ int ScuStallInfo(char *buf, int size)
 
 static INLINE u32 readgensrc(u8 num)
 {
-   u32 val;
-
    if( num <= 7  ){
 	   incMask |= ((num >> 2) & 0x01u) << (num & 0x3);
 	   return ScuDsp->MD[(num & 0x3)][ScuDsp->CT[(num & 0x3)]];
@@ -1760,39 +1592,6 @@ static INLINE u32 readgensrc(u8 num)
 		     negative results lose their sign (Sonic R's 3D models). */
 		  return ((u32)ScuDsp->ALU.part.L >> 16) | ((u32)(u16)ScuDsp->ALU.part.H << 16);
    }
-#if 0
-   switch(num) {
-      case 0x0: // M0
-         return ScuDsp->MD[0][ScuDsp->CT[0]];
-      case 0x1: // M1
-         return ScuDsp->MD[1][ScuDsp->CT[1]];
-      case 0x2: // M2
-         return ScuDsp->MD[2][ScuDsp->CT[2]];
-      case 0x3: // M3
-         return ScuDsp->MD[3][ScuDsp->CT[3]];
-      case 0x4: // MC0
-         val = ScuDsp->MD[0][ScuDsp->CT[0]];
-         incMask |= 1u << 0;
-         return val;
-      case 0x5: // MC1
-         val = ScuDsp->MD[1][ScuDsp->CT[1]];
-         incMask |= 1u << 1;
-         return val;
-      case 0x6: // MC2
-         val = ScuDsp->MD[2][ScuDsp->CT[2]];
-         incMask |= 1u << 2;
-         return val;
-      case 0x7: // MC3
-         val = ScuDsp->MD[3][ScuDsp->CT[3]];
-         incMask |= 1u << 3;
-         return val;
-      case 0x9: // ALL
-         return (u32)ScuDsp->ALU.part.L;
-      case 0xA: // ALH
-         return (u32)((ScuDsp->ALU.all & (u64)(0x0000ffffffff0000))  >> 16);
-      default: break;
-   }
-#endif
    return 0;
 }
 
@@ -1971,7 +1770,6 @@ void dsp_dma01(scudspregs_struct *sc, u32 inst)
     u32 imm = ((inst & 0xFF));
     u8  sel = ((inst >> 8) & 0x03);
     u8  add;
-    u8  addr = sc->CT[sel];
     u32 i;
 	u32 abus_check;
 
@@ -2012,8 +1810,6 @@ void dsp_dma01(scudspregs_struct *sc, u32 inst)
        return;
     }
 
-	//LOG("DSP DMA01 addr=%08X cnt= %d add = %d\n", (sc->RA0 << 2), imm, add );
-
 	// is A-Bus?
 	abus_check = ((sc->RA0 << 2) & 0x0FF00000);
 	if (abus_check >= 0x02000000 && abus_check < 0x05900000){
@@ -2047,7 +1843,6 @@ void dsp_dma02(scudspregs_struct *sc, u32 inst)
 {
     u32 imm = ((inst & 0xFF));      
     u8  sel = ((inst >> 8) & 0x03); 
-    u8  addr = sc->CT[sel];             
     u8  add;
     u32 i;
 
@@ -2093,7 +1888,6 @@ void dsp_dma02(scudspregs_struct *sc, u32 inst)
        {
           u32 Val = sc->MD[sel][sc->CT[sel]];
           u32 Adr = (sc->WA0 << 2);
-          //LOG("SCU DSP DMA02 D:%08x V:%08x", Adr, Val);
           MappedMemoryWriteLongNocache(MSH2, Adr, Val);
           sc->CT[sel]++;
           sc->WA0 += add >> 1;
@@ -2160,8 +1954,6 @@ void dsp_dma03(scudspregs_struct *sc, u32 inst)
 	
 	sel = (inst >> 8) & 0x3;
 
-	//LOG("DSP DMA03 addr=%08X cnt= %d add = %d\n", (sc->RA0 << 2), Counter, add);
-
 	abus_check = ((sc->RA0 << 2) & 0x0FF00000);
 	if (abus_check >= 0x02000000 && abus_check < 0x05900000){
 		if (add > 1){
@@ -2185,60 +1977,6 @@ void dsp_dma03(scudspregs_struct *sc, u32 inst)
 		}
 	}
 
-#if 0
-   DestinationId = (inst >> 8) & 0x7;
-
-   if (yabsys.use_scu_dma_timing)
-   {
-      struct QueuedDma dma = { 0 };
-      dma.is_dsp = 1;
-      dma.dsp_dma_type = 3;
-      dma.dsp_add = 4;
-      dma.dsp_add_setting = (inst >> 15) & 0x7;
-      dma.dsp_bank = DestinationId;
-      dma.count = dma.dsp_orig_count = Counter;
-      dma.dsp_address = sc->RA0 << 2;
-
-      determine_a_bus_add(&dma, inst);
-
-      dma.status = DMA_QUEUED;
-      dma.level = 3;
-
-      set_dsta(sc->RA0 << 2);
-
-      if (((inst >> 11) & 0x0F) != 0x0C)
-         adjust_ra0_wa0(&dma);
-
-      scu_insert_dsp_dma(&dma);
-      sc->ProgControlPort.part.T0 = 1;
-      return;
-   }
-
-    if (DestinationId > 3)
-    {
-        int incl = 1; //((sc->inst >> 15) & 0x01);
-        for (i = 0; i < Counter; i++)
-        {
-            u32 Adr = (sc->RA0 << 2);
-            sc->ProgramRam[i] = MappedMemoryReadLongNocache(MSH2, Adr);
-            sc->RA0 += incl;
-        }
-        scu_dsp_prog_gen++;
-    }
-    else{
-
-        int incl = 1; //((sc->inst >> 15) & 0x01);
-        for (i = 0; i < Counter; i++)
-        {
-            u32 Adr = (sc->RA0 << 2);
-
-            sc->MD[DestinationId][sc->CT[DestinationId]] = MappedMemoryReadLongNocache(MSH2, Adr);
-            sc->CT[DestinationId]++;
-            sc->CT[DestinationId] &= 0x3F;
-            sc->RA0 += incl;
-        }
-    }
-#endif
     sc->ProgControlPort.part.T0 = 0;
 }
 
@@ -2444,10 +2182,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             //0x00000001 + 0xFFFFFFFF will set the carry bit, needs to be unsigned math
             dsp->ProgControlPort.part.C = (((u64)(u32)dsp->P.part.L + (u64)(u32)dsp->AC.part.L) & 0x100000000) ? 1 : 0;
 
-            //if (dsp->ALU.part.L ??) // set overflow flag
-            //    dsp->ProgControlPort.part.V = 1;
-            //else
-            //   dsp->ProgControlPort.part.V = 0;
+            // The overflow flag V is not computed.
             break;
          case 0x5: // SUB
             dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((s32)dsp->AC.part.L - (u32)dsp->P.part.L)) | ((u64)dsp->AC.all & 0xffff00000000ull));
@@ -2459,10 +2194,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             //0x00000001 - 0xFFFFFFFF will set the carry bit, needs to be unsigned math
             dsp->ProgControlPort.part.C = ((((u64)(u32)dsp->AC.part.L - (u64)(u32)dsp->P.part.L)) & 0x100000000) ? 1 : 0;
 
-//               if (dsp->ALU.part.L ??) // set overflow flag
-//                  dsp->ProgControlPort.part.V = 1;
-//               else
-//                  dsp->ProgControlPort.part.V = 0;
+            // The overflow flag V is not computed.
             break;
          case 0x6: // AD2
             dsp->ALU.all = (s64)dsp->AC.all + (s64)dsp->P.all;
@@ -2475,10 +2207,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             //AC.all and P.all are sign-extended so we need to mask it off and check for a carry
             dsp->ProgControlPort.part.C = (((dsp->AC.all & 0xffffffffffff) + (dsp->P.all & 0xffffffffffff)) & (0x1000000000000)) ? 1 : 0;
 
-//               if (dsp->ALU.part.unused != 0)
-//                  dsp->ProgControlPort.part.V = 1;
-//               else
-//                  dsp->ProgControlPort.part.V = 0;
+            // The overflow flag V is not computed.
 
             break;
          case 0x8: // SR
@@ -2490,8 +2219,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
 
             dsp->ProgControlPort.part.S = ((s64)dsp->ALU.part.L < 0) ? 1 : 0;
 
-            //0x00000001 >> 1 will set the carry bit
-            //dsp->ProgControlPort.part.C = dsp->ALU.part.L >> 31; would not handle this case
+            // C is the bit shifted out (bit 0), so 0x00000001 >> 1 sets it
 
             break;
          case 0x9: // RR
@@ -2668,7 +2396,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             switch((instruction >> 28) & 0xF) {
               case 0x0C: // DMA Commands
               {
-                if (((instruction >> 10) & 0x1F) == 0x00/*0x08*/)
+                if (((instruction >> 10) & 0x1F) == 0x00)
                 {
                     dsp_dma01(ScuDsp, instruction);
                 }
@@ -2826,7 +2554,6 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
                   }
 
                   LOG("dsp has ended\n");
-                  //dsp_trace_log("END\n");
                   dsp->ProgControlPort.part.P = dsp->PC+1;
                   timing = 1;
                   break;
@@ -2838,10 +2565,6 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             LOG("scu\t: Invalid DSP opcode %08X at offset %02X\n", instruction, dsp->PC);
             break;
       }
-
-		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
-		 //LOG("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
-     //dsp_trace_log("RX=%08X,RY=%08X,MUL=%16X\n", dsp->RX, dsp->RY, dsp->MUL.all);
 
       dsp->PC++;
 
@@ -3002,7 +2725,6 @@ void scu_dsp_init()
 
 u32 FASTCALL ScuReadLong(u32 addr) {
    addr &= 0xFF;
-   //LOG("Scu read %08X:%08X\n", addr);
    switch(addr) {
       case 0:
          return ScuRegs->D0R;
@@ -3067,7 +2789,6 @@ void FASTCALL ScuWriteWord(u32 addr, UNUSED u16 val) {
 
 void FASTCALL ScuWriteLong(u32 addr, u32 val) {
    addr &= 0xFF;
-	//LOG("Scu write %08X:%08X\n", addr, val);
    switch(addr) {
       case 0:
          ScuRegs->D0R = val;
@@ -3189,14 +2910,12 @@ void FASTCALL ScuWriteLong(u32 addr, u32 val) {
 #endif
          break;
       case 0x84: // DSP Program Ram Data Port
-//         LOG("scu\t: wrote %08X to DSP Program ram offset %02X\n", val, ScuDsp->PC);
          scu_dsp_inf.set_program(val);
          break;
       case 0x88: // DSP Data Ram Address Port
          scu_dsp_inf.set_data_address(val);
          break;
       case 0x8C: // DSP Data Ram Data Port
-//         LOG("scu\t: wrote %08X to DSP Data Ram Data Port Page %d offset %02X\n", val, ScuDsp->DataRamPage, ScuDsp->DataRamReadAddress);
          scu_dsp_inf.set_data_ram_data(val);
          break;
       case 0x90:
@@ -3210,7 +2929,6 @@ void FASTCALL ScuWriteLong(u32 addr, u32 val) {
          break;
       case 0xA0:
          ScuRegs->IMS = val;
-		 //LOG("scu\t: IMS = %02X\n", val);
          ScuTestInterruptMask();
          break;
       case 0xA4:
@@ -3400,7 +3118,6 @@ static void ScuQueueInterrupt(u8 vector, u8 level, u16 mask, u32 statusbit)
 static INLINE void SendInterrupt(u8 vector, u8 level, u16 mask, u32 statusbit) {
 
 	if (!(ScuRegs->IMS & mask) && !ScuHandedOver()){
-		//if (vector != 0x41) LOG("INT %d", vector);
 		SH2SendInterrupt(MSH2, vector, level);
 	}
 	else

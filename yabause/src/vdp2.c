@@ -107,8 +107,7 @@ u32 vdp2_frame_number = 0;  /* counts VBlank-OUTs */
    dupe). Games at 30 fps or less, menus and cutscenes show many such fields.
    The inputs, and how each is followed (Vdp2ExactSkipDecide):
    - VDP2 VRAM and colour RAM: the write handlers note a write that changes a
-     value (every writer goes through them: SCU DMA's direct copy,
-     OPTIMIZED_DMA, isn't built);
+     value (every writer goes through them);
    - the registers per line (Vdp2Lines) and the vertical cell scroll table
      (cell_scroll_data): Vdp2HBlankOUT compares each display line with the
      same line before overwriting it, Vdp2LinesCatchUp notes what it carries;
@@ -1263,7 +1262,7 @@ u16 FASTCALL Vdp2ReadWord(u32 addr) {
          if (!(Vdp2Regs->EXTEN & 0x200))
          {
             // Latch HV counter on read
-            // Vdp2Regs->HCNT = ?;
+            // HCNT is not latched
             Vdp2Regs->VCNT = yabsys.LineCount;
             Vdp2Regs->TVSTAT |= 0x200;
          }

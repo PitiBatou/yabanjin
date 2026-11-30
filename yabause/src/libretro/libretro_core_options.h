@@ -98,22 +98,6 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "3"
    },
-#if 0 /* removed: a real BIOS and the recompiler are required (Yabadabadoo) */
-   {
-      "yabanjin_force_hle_bios",
-      "Force HLE BIOS (Restart Required)",
-      NULL,
-      "Use High Level Emulation BIOS. Not recommended, as it's causing more issues than it solves.",
-      NULL,
-      NULL,
-      {
-         { "disabled", NULL },
-         { "enabled", NULL },
-         { NULL, NULL},
-      },
-      "disabled"
-   },
-#endif
    {
       "yabanjin_addon_cartridge",
       "Add-on Cartridge (Restart Required)",
@@ -173,24 +157,6 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "disabled"
    },
-#ifdef SH2_DYNAREC
-#if 0 /* removed: a real BIOS and the recompiler are required (Yabadabadoo) */
-   {
-      "yabanjin_sh2_core",
-      "SH2 Core (Restart Required)",
-      NULL,
-      "CPU emulation for the two SH-2 processors. 'Dynamic Recompiler' is much faster but experimental and less accurate; it requires a real BIOS.",
-      NULL,
-      NULL,
-      {
-         { "interpreter", "Interpreter" },
-         { "dynarec",     "Dynamic Recompiler" },
-         { NULL, NULL },
-      },
-      "dynarec"
-   },
-#endif
-#endif
    {
       "yabanjin_vdp1_draw_timing",
       "VDP1 Draw Timing",

@@ -424,28 +424,6 @@ void FASTCALL Vdp2ParameterBPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs)
 
 u8 *Vdp2CoefCram;
 
-float Vdp2ReadCoefficientMode0_2(vdp2rotationparameter_struct *parameter, u32 addr, u8 * ram)
-{
-   s32 i;
-
-   if (parameter->coefdatasize == 2)
-   {
-      addr &= 0x7FFFE;
-      i = Vdp2CoefReadWord(ram, addr);
-      parameter->msb = (i >> 15) & 0x1;
-      return (float) (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) / 1024;
-   }
-   else
-   {
-      addr &= 0x7FFFC;
-      i = Vdp2CoefReadLong(ram, addr);
-      parameter->msb = (i >> 31) & 0x1;
-      return (float) (signed) ((i & 0x00FFFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000)) / 65536;
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 fixed32 Vdp2ReadCoefficientMode0_2FP(vdp2rotationparameterfp_struct *parameter, u32 addr, u8* ram)
 {
    s32 i;

@@ -27,8 +27,6 @@
 #include "core.h"
 #include "memory.h"
 
-
-
 typedef struct
 {
   u32 scsptiming1;
@@ -62,7 +60,6 @@ extern u32 m68k_owed_decilines;    // the recompiler's decilines whose 68K chunk
 extern u32 m68k_line_cycles[2];    // the 68K's cycles a line: cycles, hundredths (linkage_arm.s, each frame)
 void M68KExecLastDeciline(void);   // the recompiler's line end: the owed chunks, then the line's last
 void ScspExec(void);
-void ScspConvert32uto16s(s32 *srcL, s32 *srcR, s16 *dst, u32 len);
 void ScspReceiveCDDA(const u8 *sector);
 int SoundSaveState(void ** stream);
 int SoundLoadState(const void * stream, int version, int size);
@@ -101,7 +98,6 @@ void FASTCALL c68k_word_write(const u32 adr, u32 data);
 
 void ScspFrameEnd(void);
 void M68KSetThreaded(int on);
-void M68KWriteNotify(u32 address, u32 size);
 
 int ScspStallInfo(char *buf, int size);
 #endif

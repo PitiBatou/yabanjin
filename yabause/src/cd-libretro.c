@@ -472,7 +472,6 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
    unsigned int track_num = 0;
    unsigned int indexnum, min, sec, frame;
    track_info_struct trk[100];
-   int i;
    int matched = 0;
    RFILE *trackfp = NULL;
    int trackfp_size = 0;
@@ -622,51 +621,6 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
 }
 
 #ifdef ENABLE_ZLIB 
-int infoFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void *user_data) {
-    long offset;
-    char name[1024];
-    offset = zip->tell(zip); // store current position
-    ZipEntry *entry = (ZipEntry*)user_data;
-
-   if (entry == NULL) exit(-1);
-
-    if(zip->seek(zip, header->offset, SEEK_SET)) {
-        printf("Cannot seek in zip file!\n");
-        return 0; // abort
-    }
-
-    if (entry->filename == NULL){
-      //look for *.cue file
-       char *last = strstr(filename, ".cue");
-       if (last == NULL) last = strstr(filename, ".Cue");
-       if (last == NULL) last = strstr(filename, ".CUE");
-       if (last != NULL) {
-        if(jzReadLocalFileHeader(zip, header, name, sizeof(name))) {
-          printf("Couldn't read local file header!\n");
-          exit(-1);
-        }
-        entry->zipBuffer = NULL;
-        entry->size = header->uncompressedSize;
-        return 0;
-       }
-    } else {
-      char *last = strrchr(filename, '/');
-      if (last == NULL) last = filename;
-      else last = last+1;
-      char* fileToSearch = entry->filename;
-      if (strcmp(last, fileToSearch) == 0) {
-        //File found
-        entry->zipBuffer = NULL;
-        entry->size = header->uncompressedSize;
-        return 0;
-      }
-    }
-
-    zip->seek(zip, offset, SEEK_SET); // return to position
-
-    return 1; // continue
-}
-
 int deflateFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void *user_data) {
     long offset;
     char name[1024];
@@ -730,24 +684,17 @@ int deflateFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void
     return 1; // continue
 }
 
-static ZipEntry* getZipFileLocalInfo(JZFile *zip, JZEndRecord* endRecord, char* filename, int deflate) {
+static ZipEntry* getZipFileLocalInfo(JZFile *zip, JZEndRecord* endRecord, char* filename) {
    ZipEntry* entry = (ZipEntry*)malloc(sizeof(ZipEntry));
    entry->filename = NULL;
    entry->zipBuffer = NULL;
    entry->size = 0;
    if (filename != NULL)
      entry->filename = strdup(filename);
-   if (deflate != 0) {
-     if(jzReadCentralDirectory(zip, endRecord, deflateFile, entry)) {
+   if(jzReadCentralDirectory(zip, endRecord, deflateFile, entry)) {
       printf("Couldn't read ZIP file central record.\n");
       return NULL;
-     }
-  } else {
-     if(jzReadCentralDirectory(zip, endRecord, infoFile, entry)) {
-      printf("Couldn't read ZIP file central record.\n");
-      return NULL;
-     }
-  }
+   }
   return entry;
 }
 
@@ -758,14 +705,12 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
    unsigned int track_num = 0;
    unsigned int indexnum, min, sec, frame;
    track_info_struct trk[100];
-   int i;
    int matched = 0;
    char *trackfp = NULL;
    int trackfp_size = 0;
    int pos;
 
    JZEndRecord* endRecord = (JZEndRecord*)malloc(sizeof(JZEndRecord));
-   JZFileHeader header;
    u8* data;
    ZipEntry* tracktr;
    JZFile *zip;
@@ -779,7 +724,7 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
     return -1;
   }
 
-  cue = getZipFileLocalInfo(zip, endRecord, NULL, 1);
+  cue = getZipFileLocalInfo(zip, endRecord, NULL);
   if (cue == NULL) return -1;
 
    memset(trk, 0, sizeof(trk));
@@ -819,7 +764,7 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
          ZipEntry *f;
          matched = sscanf(&data[index], " \"%[^\"]\"%n", temp_buffer, &pos);
          index+= pos;
-         f = getZipFileLocalInfo(zip, endRecord, temp_buffer, 1);
+         f = getZipFileLocalInfo(zip, endRecord, temp_buffer);
          if (f == NULL) return -1;
          trackfp_size = f->size;
          current_file_id++;
@@ -996,34 +941,6 @@ int LoadMDSTracks(const char *mds_filename, RFILE *iso_file, mds_session_struct 
             }
 
             filestream_seek(iso_file, footer.filename_offset, RETRO_VFS_SEEK_POSITION_START);
-#if 0
-            if (footer.is_widechar)
-            {
-               wchar_t filename[512];
-               wchar_t img_filename[512];
-               memset(img_filename, 0, 512 * sizeof(wchar_t));
-
-               if (fwscanf(iso_file, L"%512c", img_filename) != 1)
-               {
-                  YabSetError(YAB_ERR_FILEREAD, mds_filename);
-                  free(session->track);
-                  return -1;
-               }
-
-               if (wcsncmp(img_filename, L"*.", 2) == 0)
-               {
-                  wchar_t *ext;
-                  swprintf(filename, sizeof(filename)/sizeof(wchar_t), L"%S", mds_filename);
-                  ext = wcsrchr(filename, '.');
-                  wcscpy(ext, img_filename+1);
-               }
-               else
-                  wcscpy(filename, img_filename);
-               fp = filestream_open(filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
-            }
-            else
-            {
-#endif
                char filename[512];
                char img_filename[512];
                memset(img_filename, 0, 512);
@@ -1053,9 +970,6 @@ int LoadMDSTracks(const char *mds_filename, RFILE *iso_file, mds_session_struct 
                   strcpy(filename, img_filename);
 
                fp = filestream_open(filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
-#if 0
-            }
-#endif
 
             if (fp == NULL)
             {

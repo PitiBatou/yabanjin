@@ -133,8 +133,6 @@ static void FASTCALL BiosSetScuInterrupt(SH2_struct * sh)
 {
    SH2GetRegisters(sh, &sh->regs);
 
-//   LOG("BiosSetScuInterrupt. vector = %02X, func = %08X\n", sh->regs.R[4], sh->regs.R[5]);
-
    if (sh->regs.R[5] == 0)
    {
       sh->MappedMemoryWriteLong(sh, 0x06000900+(sh->regs.R[4] << 2), 0x06000610);      
@@ -157,7 +155,6 @@ static void FASTCALL BiosGetScuInterrupt(SH2_struct * sh)
    SH2GetRegisters(sh, &sh->regs);
 
    // check me
-//   LOG("BiosGetScuInterrupt\n"); 
 
    sh->regs.R[0] = sh->MappedMemoryReadLong(sh, 0x06000900+(sh->regs.R[4] << 2));
    sh->cycles += 5;
@@ -171,8 +168,6 @@ static void FASTCALL BiosGetScuInterrupt(SH2_struct * sh)
 static void FASTCALL BiosSetSh2Interrupt(SH2_struct * sh)
 {
    SH2GetRegisters(sh, &sh->regs);
-
-//   LOG("BiosSetSh2Interrupt\n");
 
    if (sh->regs.R[5] == 0)
    {            
@@ -196,7 +191,6 @@ static void FASTCALL BiosGetSh2Interrupt(SH2_struct * sh)
    SH2GetRegisters(sh, &sh->regs);
 
    // check me
-//   LOG("BiosGetSh2Interrupt\n");
 
    sh->regs.R[0] = sh->MappedMemoryReadLong(sh, sh->regs.VBR+(sh->regs.R[4] << 2));
    sh->cycles += 5;
@@ -236,8 +230,6 @@ static void FASTCALL BiosChangeScuInterruptMask(SH2_struct * sh)
    u32 newmask;
 
    SH2GetRegisters(sh, &sh->regs);
-
-//   LOG("BiosChangeScuInterruptMask\n");
 
    // Read Stored Scu Interrupt Mask, AND it by R4, OR it by R5, then put it back
    newmask = (sh->MappedMemoryReadLong(sh, 0x06000348) & sh->regs.R[4]) | sh->regs.R[5];
@@ -376,7 +368,6 @@ static void FASTCALL BiosChangeScuInterruptPriority(SH2_struct * sh)
    SH2GetRegisters(sh, &sh->regs);
 
    // check me
-//   LOG("BiosChangeScuInterruptPriority\n");
 
    for (i = 0; i < 0x20; i++)
    {
@@ -669,8 +660,6 @@ static void FASTCALL BiosBUPInit(SH2_struct * sh)
 {
    SH2GetRegisters(sh, &sh->regs);
 
-//   LOG("BiosBUPInit. arg1 = %08X, arg2 = %08X, arg3 = %08X\n", sh->regs.R[4], sh->regs.R[5], sh->regs.R[6]);
-
    // Setup Function table
    sh->MappedMemoryWriteLong(sh, 0x06000354, sh->regs.R[5]);
    sh->MappedMemoryWriteLong(sh, sh->regs.R[5]+0x00, 0x00000380);
@@ -733,8 +722,6 @@ static void FASTCALL BiosBUPFormat(SH2_struct * sh)
 {
    SH2GetRegisters(sh, &sh->regs);
 
-//   LOG("BiosBUPFormat. PR = %08X\n", sh->regs.PR);
-
    BupFormat(sh->regs.R[4]);
 
    sh->regs.R[0] = 0; // returns 0 if there's no error
@@ -755,8 +742,6 @@ static void FASTCALL BiosBUPStatus(SH2_struct * sh)
    int aftersize;
 
    SH2GetRegisters(sh, &sh->regs);
-
-//   LOG("BiosBUPStatus. arg1 = %d, arg2 = %d, arg3 = %08X, PR = %08X\n", sh->regs.R[4], sh->regs.R[5], sh->regs.R[6], sh->regs.PR);
 
    // Fill in status variables
    ret = GetDeviceStats(sh->regs.R[4], &size, &addr, &blocksize);
@@ -1104,8 +1089,6 @@ static void FASTCALL BiosBUPDirectory(SH2_struct * sh)
    u32 blockoffset=2;
 
    SH2GetRegisters(sh, &sh->regs);
-
-//   int findmatch = MappedMemoryReadByte(sh->regs.R[5]);
 
    for (i = 0; i < 12; i++)
       filename[i] = sh->MappedMemoryReadByte(sh, sh->regs.R[5]+i);
@@ -1484,7 +1467,6 @@ static void FASTCALL BiosHandleScuInterrupt(SH2_struct * sh, int vector)
 
    // Now execute the interrupt
    sh->regs.PC = sh->MappedMemoryReadLong(sh, 0x06000900+(vector << 2));
-//   LOG("Interrupt PC = %08X. Read from %08X\n", sh->regs.PC, 0x06000900+(vector << 2));
 
    sh->cycles += 33;
    SH2SetRegisters(sh, &sh->regs);

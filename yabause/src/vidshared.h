@@ -292,19 +292,7 @@ static INLINE u32 Vdp2CoefReadLong(u8 *ram, u32 addr)
    return T1ReadLong(ram, addr & 0x7FFFC);
 }
 
-float Vdp2ReadCoefficientMode0_2(vdp2rotationparameter_struct *parameter, u32 addr, u8* ram);
 fixed32 Vdp2ReadCoefficientMode0_2FP(vdp2rotationparameterfp_struct *parameter, u32 addr, u8* ram);
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE int GenerateRotatedXPos(vdp2rotationparameter_struct *p, int x, int y)
-{
-   float Xsp = p->A * ((p->Xst + p->deltaXst * y) - p->Px) +
-               p->B * ((p->Yst + p->deltaYst * y) - p->Py) +
-               p->C * (p->Zst - p->Pz);
-
-   return (int)(p->kx * (Xsp + p->dX * (float)x) + p->Xp);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -325,17 +313,6 @@ static INLINE void GenerateRotatedVarFP(vdp2rotationparameterfp_struct *p, fixed
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE int GenerateRotatedYPos(vdp2rotationparameter_struct *p, int x, int y)
-{
-   float Ysp = p->D * ((p->Xst + p->deltaXst * y) - p->Px) +
-               p->E * ((p->Yst + p->deltaYst * y) - p->Py) +
-               p->F * (p->Zst - p->Pz);
-
-   return (int)(p->ky * (Ysp + p->dY * (float)x) + p->Yp);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 static INLINE int GenerateRotatedXPosFP(vdp2rotationparameterfp_struct *p, int x, fixed32 xmul, fixed32 ymul, fixed32 zmul)
 {
    fixed32 Xsp = Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul);
@@ -350,24 +327,6 @@ static INLINE int GenerateRotatedYPosFP(vdp2rotationparameterfp_struct *p, int x
    fixed32 Ysp = Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul);
 
    return touint(mulfixed(p->ky, (Ysp + mulfixed(p->dY, tofixed(x)))) + p->Yp);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE void CalculateRotationValues(vdp2rotationparameter_struct *p)
-{
-   p->Xp=p->A * (p->Px - p->Cx) +
-         p->B * (p->Py - p->Cy) +
-         p->C * (p->Pz - p->Cz) +
-         p->Cx + p->Mx;
-   p->Yp=p->D * (p->Px - p->Cx) +
-         p->E * (p->Py - p->Cy) +
-         p->F * (p->Pz - p->Cz) +
-         p->Cy + p->My;
-   p->dX=p->A * p->deltaX +
-         p->B * p->deltaY;
-   p->dY=p->D * p->deltaX +
-         p->E * p->deltaY;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -393,8 +352,7 @@ static INLINE void CalcPlaneAddr(vdp2draw_struct *info, u32 tmp)
    int deca = info->planeh + info->planew - 2;
    int multi = info->planeh * info->planew;
      
-   //if (Vdp2Regs->VRSIZE & 0x8000)
-   //{
+   // These are the masks with VRSIZE's VRAMSZ (bit 15) set; VRSIZE is not read
       if (info->patterndatasize == 1)
       {
          if (info->patternwh == 1)
@@ -409,24 +367,6 @@ static INLINE void CalcPlaneAddr(vdp2draw_struct *info, u32 tmp)
          else
             info->addr = ((tmp & 0x7F) >> deca) * (multi * 0x1000);
       }
-   /*}
-   else
-   {
-      if (info->patterndatasize == 1)
-      {
-         if (info->patternwh == 1)
-            info->addr = ((tmp & 0x1F) >> deca) * (multi * 0x2000);
-         else
-            info->addr = ((tmp & 0x7F) >> deca) * (multi * 0x800);
-      }
-      else
-      {
-         if (info->patternwh == 1)
-            info->addr = ((tmp & 0xF) >> deca) * (multi * 0x4000);
-         else
-            info->addr = ((tmp & 0x3F) >> deca) * (multi * 0x1000);
-      }
-   }*/
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -448,33 +388,6 @@ static INLINE void ReadBitmapSize(vdp2draw_struct *info, u16 bm, int mask)
               info->cellh = 512;  info->cellh_bits = 9;
               break;
    }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE void ReadPlaneSizeR(vdp2rotationparameter_struct *info, u16 reg)
-{
-   switch(reg & 0x3)
-   {
-      case 0:
-         info->planew = info->planeh = 1;
-         info->planew_bits = info->planeh_bits = 0;
-         break;
-      case 1:
-         info->planew = 2; info->planew_bits = 1;
-         info->planeh = 1; info->planeh_bits = 0;
-         break;
-      case 3:
-         info->planew = info->planeh = 2;
-         info->planew_bits = info->planeh_bits = 1;
-         break;
-      default: // Not sure what 0x2 does, though a few games seem to use it
-         info->planew = info->planeh = 1;
-         info->planew_bits = info->planeh_bits = 0;
-         break;
-   }
-   
-
 }
 
 static INLINE void ReadPlaneSize(vdp2draw_struct *info, u16 reg)
@@ -709,22 +622,6 @@ static INLINE void ReadLineWindowClip(int islinewindow, clipping_struct *clip, u
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE int IsScreenRotated(vdp2rotationparameter_struct *parameter)
-{
-  return (parameter->deltaXst == 0.0 &&
-          parameter->deltaYst == 1.0 &&
-          parameter->deltaX == 1.0 &&
-          parameter->deltaY == 0.0 &&
-          parameter->A == 1.0 &&
-          parameter->B == 0.0 &&
-          parameter->C == 0.0 &&
-          parameter->D == 0.0 &&
-          parameter->E == 1.0 &&
-          parameter->F == 0.0);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 static INLINE int IsScreenRotatedFP(vdp2rotationparameterfp_struct *parameter)
 {
   return (parameter->deltaXst == tofixed(0.0) &&
@@ -737,42 +634,6 @@ static INLINE int IsScreenRotatedFP(vdp2rotationparameterfp_struct *parameter)
           parameter->D == tofixed(0.0) &&
           parameter->E == tofixed(1.0) &&
           parameter->F == tofixed(0.0));
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE void Vdp2ReadCoefficient(vdp2rotationparameter_struct *parameter, u32 addr, u8* ram)
-{
-   switch (parameter->coefmode)
-   {
-      case 0: // coefficient for kx and ky
-         parameter->kx = parameter->ky = Vdp2ReadCoefficientMode0_2(parameter, addr, ram);
-         break;
-      case 1: // coefficient for kx
-         parameter->kx = Vdp2ReadCoefficientMode0_2(parameter, addr, ram);
-         break;
-      case 2: // coefficient for ky
-         parameter->ky = Vdp2ReadCoefficientMode0_2(parameter, addr, ram);
-         break;
-      case 3: // coefficient for Xp
-      {
-         s32 i;
-
-         if (parameter->coefdatasize == 2)
-         {
-            i = Vdp2CoefReadWord(ram, addr);
-            parameter->msb = (i >> 15) & 0x1;
-            parameter->Xp = (float) (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) / 4;
-         }
-         else
-         {
-            i = Vdp2CoefReadLong(ram, addr);
-            parameter->msb = (i >> 31) & 0x1;
-            parameter->Xp = (float) (signed) ((i & 0x007FFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000)) / 256;
-         }
-         break;
-      }
-   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -970,18 +831,6 @@ static INLINE void Vdp1GetSpritePixelInfo(int type, u16 * pixel, spritepixelinfo
       }
       default: break;
    }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE void Vdp1ProcessSpritePixel(int type, u16 *pixel, int *shadow, int *priority, int *colorcalc)
-{
-   spritepixelinfo_struct spi;
-
-   Vdp1GetSpritePixelInfo(type, pixel, &spi);
-   *shadow = spi.msbshadow;
-   *priority = spi.priority;
-   *colorcalc = spi.colorcalc;
 }
 
 #define VDPLINE_SZ(a) ((a)&0x04)

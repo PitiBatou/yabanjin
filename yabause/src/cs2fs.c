@@ -495,13 +495,6 @@ int Cs2ReadFileSystem(filter_struct * curfilter, u32 fid, int isoffset)
    Cs2SortBlocks(rfspartition);
    rfspartition->numblocks -= 1;
 
-//#if CDDEBUG
-//  for (i = 0; i < MAX_FILES; i++)
-//  {
-//     CDLOG("fileinfo[%d].name = %s\n", i, Cs2Area->fileinfo[i].name);
-//  }
-//#endif
-
   return 0;
 }
 

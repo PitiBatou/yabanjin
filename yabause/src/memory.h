@@ -361,36 +361,4 @@ void FASTCALL BupRamMemoryWriteByte(u32 addr, u8 val);
 void FASTCALL BupRamMemoryWriteWord(USED_IF_DEBUG u32 addr, UNUSED u16 val);
 void FASTCALL BupRamMemoryWriteLong(USED_IF_DEBUG u32 addr, UNUSED u32 val);
 
-#if 0
-u8 FASTCALL UnhandledMemoryReadByte(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr);
-u16 FASTCALL UnhandledMemoryReadWord(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr);
-u32 FASTCALL UnhandledMemoryReadLong(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr);
-void FASTCALL UnhandledMemoryWriteByte(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u8 val);
-void FASTCALL UnhandledMemoryWriteLong(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u32 val);
-u8 FASTCALL HighWramMemoryReadByte(SH2_struct *sh, u32 addr);
-u16 FASTCALL HighWramMemoryReadWord(SH2_struct *sh, u32 addr);
-u32 FASTCALL HighWramMemoryReadLong(SH2_struct *sh, u32 addr);
-void FASTCALL HighWramMemoryWriteByte(SH2_struct *sh, u32 addr, u8 val);
-void FASTCALL HighWramMemoryWriteWord(SH2_struct *sh, u32 addr, u16 val);
-void FASTCALL HighWramMemoryWriteLong(SH2_struct *sh, u32 addr, u32 val);
-u8 FASTCALL LowWramMemoryReadByte(SH2_struct *sh, u32 addr);
-u16 FASTCALL LowWramMemoryReadWord(SH2_struct *sh, u32 addr);
-u32 FASTCALL LowWramMemoryReadLong(SH2_struct *sh, u32 addr);
-void FASTCALL LowWramMemoryWriteByte(SH2_struct *sh, u32 addr, u8 val);
-void FASTCALL LowWramMemoryWriteWord(SH2_struct *sh, u32 addr, u16 val);
-void FASTCALL LowWramMemoryWriteLong(SH2_struct *sh, u32 addr, u32 val);
-u8 FASTCALL BiosRomMemoryReadByte(SH2_struct *sh, u32 addr);
-u16 FASTCALL BiosRomMemoryReadWord(SH2_struct *sh, u32 addr);
-u32 FASTCALL BiosRomMemoryReadLong(SH2_struct *sh, u32 addr);
-static void FASTCALL BiosRomMemoryWriteByte(UNUSED SH2_struct *sh, UNUSED u32 addr, UNUSED u8 val);
-static void FASTCALL BiosRomMemoryWriteWord(UNUSED SH2_struct *sh, UNUSED u32 addr, UNUSED u16 val);
-void FASTCALL BiosRomMemoryWriteLong(UNUSED SH2_struct *sh, UNUSED u32 addr, UNUSED u32 val);
-static u8 FASTCALL BupRamMemoryReadByte(SH2_struct *sh, u32 addr);
-u16 FASTCALL BupRamMemoryReadWord(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr);
-u32 FASTCALL BupRamMemoryReadLong(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr);
-void FASTCALL BupRamMemoryWriteByte(SH2_struct *sh, u32 addr, u8 val);
-void FASTCALL BupRamMemoryWriteWord(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u16 val);
-void FASTCALL BupRamMemoryWriteLong(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u32 val);
-#endif
-
 #endif

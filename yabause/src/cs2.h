@@ -278,8 +278,6 @@ void FASTCALL 	Cs2WriteByte(SH2_struct *, u32, u8);
 void FASTCALL 	Cs2WriteWord(SH2_struct *, u32, u16);
 void FASTCALL 	Cs2WriteLong(SH2_struct *, u32, u32);
 
-void FASTCALL   Cs2RapidCopyT2(void *dest, u32 count);
-
 void Cs2Exec(u32);
 void Cs2Execute(void);
 void Cs2Reset(void);
@@ -377,7 +375,6 @@ int Cs2CopyDirRecord(u8 * buffer, dirrec_struct * dirrec);
 int Cs2ReadFileSystem(filter_struct * curfilter, u32 fid, int isoffset);
 void Cs2SetupFileInfoTransfer(u32 fid);
 partition_struct * Cs2ReadUnFilteredSector(u32 rufsFAD);
-//partition_struct * Cs2ReadFilteredSector(u32 rfsFAD);
 int Cs2ReadFilteredSector(u32 rfsFAD, partition_struct **partition);
 u8 Cs2GetIP(int autoregion);
 u8 Cs2GetRegionID(void);

@@ -137,7 +137,6 @@ u16 FASTCALL Cs2ReadWord(SH2_struct *sh, u32 addr) {
 
                   Cs2Area->reg.HIRQ = val;
 
-//                  CDLOG("cs2\t: Hirq read, Hirq mask = %x - ret: %x\n", Memory::getWord(0x9000C), val);
                   return val;
     case 0x9000C: 
     case 0x9000E: return Cs2Area->reg.HIRQMASK;
@@ -245,7 +244,6 @@ u16 FASTCALL Cs2ReadWord(SH2_struct *sh, u32 addr) {
                   break;
     default:
              LOG("cs2\t: Undocumented register read %08X\n", addr);
-//             val = T3ReadWord(Cs2Area->mem, addr);
              break;
   }
 
@@ -292,7 +290,6 @@ void FASTCALL Cs2WriteWord(SH2_struct *sh, u32 addr, u16 val) {
                   return;
     default:
              LOG("cs2\t:Undocumented register write %08X\n", addr);
-//                  T3WriteWord(Cs2Area->mem, addr, val);
              break;
   }
 }
@@ -403,7 +400,6 @@ u32 FASTCALL Cs2ReadLong(SH2_struct *sh, u32 addr) {
                   break;
     default:
              LOG("cs2\t: Undocumented register read %08X\n", addr);
-//             val = T3ReadLong(Cs2Area->mem, addr);
              break;
   }
 
@@ -464,100 +460,7 @@ void FASTCALL Cs2WriteLong(SH2_struct *sh, u32 addr, u32 val) {
          break;
       default:
 		   LOG("cs2\t: Undocumented register write %08X\n", addr);
-//         T3WriteLong(Cs2Area->mem, addr, val);
          break;
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-/*!
- * Bulk Data Transfer from CD Block(as though 0x25818000 had been read that many times)
- * @param[out] dest  Destination memory pointer(uses type-2 memory layout) 
- * @param[in]  count Number of long's to copy over
- */
-void FASTCALL Cs2RapidCopyT2(void *dest, u32 count)
-{
-   u32 *dest32 = (u32 *) dest;
-
-   if (Cs2Area->datatranstype != CDB_DATATRANSTYPE_INVALID)
-   {
-      // Copy as many sectors as we have left, one sector at a time; copy
-      // four words at a time where possible to improve data parallelism
-
-      while (count > 0 && Cs2Area->datanumsecttrans < Cs2Area->datasectstotrans)
-      {
-         const u8 *src = &Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->data[Cs2Area->datatransoffset];
-         const u32 size = Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->size;
-         const u32 max = size - Cs2Area->datatransoffset;
-         const u32 copy = (max < count*4) ? max : count*4;
-         u32 i = 0;
-         if (copy >= 16) {
-            for (; i < copy-12; i += 16, src += 16, dest32 += 4)
-            {
-               u32 word0, word1, word2, word3;
-#ifdef WORDS_BIGENDIAN
-               word0 = ((u32 *)src)[0];
-               word1 = ((u32 *)src)[1];
-               word2 = ((u32 *)src)[2];
-               word3 = ((u32 *)src)[3];
-#else
-               word0 = BSWAP16(((u32 *)src)[0]);
-               word1 = BSWAP16(((u32 *)src)[1]);
-               word2 = BSWAP16(((u32 *)src)[2]);
-               word3 = BSWAP16(((u32 *)src)[3]);
-#endif
-               dest32[0] = word0;
-               dest32[1] = word1;
-               dest32[2] = word2;
-               dest32[3] = word3;
-            }
-         }
-         for (; i < copy; i += 4, src += 4, dest32++)
-         {
-#ifdef WORDS_BIGENDIAN
-            *dest32 = *(u32 *)src;
-#else
-            *dest32 = BSWAP16(*(u32 *)src);
-#endif
-         }
-         count -= copy/4;
-         Cs2Area->datatransoffset += copy;
-         Cs2Area->cdwnum += copy;
-
-         if (Cs2Area->datatransoffset >= size)
-         {
-            Cs2Area->datatransoffset = 0;
-            Cs2Area->datanumsecttrans++;
-         }
-      }
-
-      if (Cs2Area->datatranstype == CDB_DATATRANSTYPE_GETDELSECTOR
-       && Cs2Area->datanumsecttrans >= Cs2Area->datasectstotrans)
-      {
-         u32 i;
-
-         Cs2Area->datatranstype = CDB_DATATRANSTYPE_INVALID;
-
-         for (i = Cs2Area->datatranssectpos; i < (Cs2Area->datatranssectpos+Cs2Area->datasectstotrans); i++)
-         {
-            Cs2FreeBlock(Cs2Area->datatranspartition->block[i]);
-            Cs2Area->datatranspartition->block[i] = NULL;
-            Cs2Area->datatranspartition->blocknum[i] = 0xFF;
-         }
-
-         Cs2SortBlocks(Cs2Area->datatranspartition);
-
-         Cs2Area->datatranspartition->size -= Cs2Area->cdwnum;
-         Cs2Area->datatranspartition->numblocks -= Cs2Area->datasectstotrans;
-
-         CDLOG("cs2\t: datatranspartition->size = %x\n", Cs2Area->datatranspartition->size);
-      }
-   }
-
-   if (count > 0)    
-   {
-      memset(dest32, 0xCD, count*4);
    }
 }
 
@@ -1063,9 +966,7 @@ void Cs2Execute(void) {
       CDLOG("cs2\t: ret: %04x %04x %04x %04x %04x\n", Cs2Area->reg.HIRQ, Cs2Area->reg.CR1, Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);
       break;
     case 0x51:
-//      CDLOG("cs2\t: Command: getSectorNumber %04x %04x %04x %04x %04x\n", Cs2Area->reg.HIRQ, Cs2Area->reg.CR1, Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);
       Cs2GetSectorNumber();
-//      CDLOG("cs2\t: ret: %04x %04x %04x %04x %04x\n", Cs2Area->reg.HIRQ, Cs2Area->reg.CR1, Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);
       break;
     case 0x52:
       CDLOG("cs2\t: Command: calculateActualSize %04x %04x %04x %04x %04x\n", Cs2Area->reg.HIRQ, Cs2Area->reg.CR1, Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);

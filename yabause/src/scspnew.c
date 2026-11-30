@@ -684,53 +684,6 @@ void keyon(struct Slot * slot)
       if ( !slot->regs.pcm8b && (slot->regs.sa&0x01) ) {
         slot->regs.sa &= 0xFFFFFE ;
       }
-
-#if 0
-      LOG("kx:%d kb:%d sbctl:%d ssctl:%d lpctl:%d pcm8b:%d"
-        " sa:%X lsa:%d, lea:%d d2r:%d d1r:%d hold:%d"
-        " ar:%d ls:%d krs:%d dl:%d rr:%d si:%d sd:%d tl:%X"
-        " mdl:%d mdxsl:%d mdysl:%d oct:%d fns:%d re:%d lfof:%d"
-        " plfows:%d plfos:%d alfows:%d alfos:%d isel:%d imxl:%d disdl:%d"
-        " dipan:%d efsdl:%d efpan:%d",
-        slot->regs.kx,
-        slot->regs.kb,
-        slot->regs.sbctl,
-        slot->regs.ssctl,
-        slot->regs.lpctl,
-        slot->regs.pcm8b,
-        slot->regs.sa,
-        slot->regs.lsa,
-        slot->regs.lea,
-        slot->regs.d2r,
-        slot->regs.d1r,
-        slot->regs.hold,
-        slot->regs.ar,
-        slot->regs.ls,
-        slot->regs.krs,
-        slot->regs.dl,
-        slot->regs.rr,
-        slot->regs.si,
-        slot->regs.sd,
-        slot->regs.tl,
-        slot->regs.mdl,
-        slot->regs.mdxsl,
-        slot->regs.mdysl,
-        slot->regs.oct,
-        slot->regs.fns,
-        slot->regs.re,
-        slot->regs.lfof,
-        slot->regs.plfows,
-        slot->regs.plfos,
-        slot->regs.alfows,
-        slot->regs.alfos,
-        slot->regs.isel,
-        slot->regs.imxl,
-        slot->regs.disdl,
-        slot->regs.dipan,
-        slot->regs.efsdl,
-        slot->regs.efpan);
-#endif
-
    }
    //otherwise ignore
 }
@@ -746,16 +699,9 @@ void keyonex(struct Scsp *s)
    for (channel = 0; channel < 32; channel++)
    {
      if (s->slots[channel].regs.kb) {
-
-       //if ( s->slots[channel].state.envelope == RELEASE) {
-       //LOG("keyon %d", channel);
-       //}
        keyon(&s->slots[channel]);
      }
      else {
-       //if ( s->slots[channel].state.envelope != RELEASE) {
-       //  LOG("keyoff %d state %d", channel, s->slots[channel].state.envelope );
-       //}
        keyoff(&s->slots[channel]);
      }
    }
@@ -800,15 +746,12 @@ void scsp_slot_write_byte(struct Scsp *s, u32 addr, u8 data)
    struct Slot * slot = &s->slots[slot_num];
    u32 offset = (addr - (0x20 * slot_num));
 
-   //SCSPLOG("Slot Write %d:%d \n", slot_num, addr);
-
    switch (offset)
    {
    case 0:
       slot->regs.kb = (data >> 3) & 1;//has to be done first
 
       if ((data >> 4) & 1) { //keyonex
-        //SCSPLOG("KEY ON %d:1", slot_num);
         keyonex(s);
       }
  
@@ -917,9 +860,6 @@ void scsp_slot_write_byte(struct Scsp *s, u32 addr, u8 data)
       slot->regs.efpan = data & 0x1f;
       slot_volumes(slot);
       slot_volumes(slot);
-//      if (slot_num == 16) {
-//        printf("efsdl is updated %d", slot->regs.efsdl);
-//      }
       break;
    default:
       break;
@@ -1045,15 +985,12 @@ void scsp_slot_write_word(struct Scsp *s, u32 addr, u16 data)
    struct Slot * slot = &s->slots[slot_num];
    u32 offset = (addr - (0x20 * slot_num));
 
-   //SCSPLOG("Slot Write %d:%d\n", slot_num, addr);
-
    switch (offset >> 1)
    {
    case 0:
       slot->regs.kb = (data >> 11) & 1;//has to be done before keyonex
 
       if (data & (1 << 12)){
-        //SCSPLOG("KEY ON %d:2", slot_num);
         keyonex(s);
       }
 
@@ -1124,9 +1061,6 @@ void scsp_slot_write_word(struct Scsp *s, u32 addr, u16 data)
       slot->regs.efsdl = (data >> 5) & 7;
       slot->regs.efpan = data & 0x1f;
       slot_volumes(slot);
-      //if (slot_num == 16) {
-        //printf("%d", slot->regs.efsdl);
-      //}
       break;
    default:
       break;

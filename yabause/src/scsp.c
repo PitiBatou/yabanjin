@@ -107,9 +107,6 @@
 #include "yui.h"   /* the sound output: YuiAudio* */
 #include "threads.h"
 #include "scspdsp.h"
-#if 0
-#include "windows/aviout.h"
-#endif
 
 # define WRITE_THROUGH(var)  /*nothing*/
 # define FLUSH_SCSP()  /*nothing*/
@@ -196,7 +193,6 @@ static u32 cdda_out_left;                       // Bytes of CDDA left to output
 ////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
-
 
 ////////////////////////////////////////////////////////////////
 // Misc
@@ -299,9 +295,6 @@ scsp_check_sound_interrupt (void)
 static void
 scsp_main_interrupt (u32 id)
 {
-//  if (scsp.mcipd & id) return;
-//  if (id != 0x400) SCSPLOG("scsp main interrupt %.4X\n", id);
-
   scsp.mcipd |= id;
   WRITE_THROUGH (scsp.mcipd);
 
@@ -312,10 +305,6 @@ scsp_main_interrupt (u32 id)
 static void
 scsp_sound_interrupt (u32 id)
 {
-//  if (scsp.scipd & id) return;
-
-//  SCSPLOG ("scsp sound interrupt %.4X\n", id);
-
   scsp.scipd |= id;
   WRITE_THROUGH (scsp.scipd);
 
@@ -2297,45 +2286,6 @@ static void new_scsp_run_samples(u32 n, u32 cdn, u32 start)
    scsp_update_monitor();
 }
 
-//----------------------------------------------------------------------------
-
-//////////////////////////////////////////////////////////////////////////////
-
-// Waits for background execution to finish
-
-//////////////////////////////////////////////////////////////////////////////
-
-void
-ScspConvert32uto16s (s32 *srcL, s32 *srcR, s16 *dst, u32 len)
-{
-  u32 i;
-
-  for (i = 0; i < len; i++)
-    {
-      // Left Channel
-      if (*srcL > 0x7FFF)
-        *dst = 0x7FFF;
-      else if (*srcL < -0x8000)
-        *dst = -0x8000;
-      else
-        *dst = *srcL;
-
-      srcL++;
-      dst++;
-
-      // Right Channel
-      if (*srcR > 0x7FFF)
-        *dst = 0x7FFF;
-      else if (*srcR < -0x8000)
-        *dst = -0x8000;
-      else
-        *dst = *srcR;
-
-      srcR++;
-      dst++;
-    }
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 /* Bytes of CD audio received and not yet played (the CD log) */
@@ -2409,13 +2359,6 @@ ScspOutputAudio (void)
      YuiAudioUpdate(&scspchannel[0].data32[outstart],
         &scspchannel[1].data32[outstart], audiosize);
      scspsoundoutleft -= audiosize;
-
-#if 0
-     ScspConvert32uto16s(&scspchannel[0].data32[outstart],
-        &scspchannel[1].data32[outstart],
-        (s16 *)stereodata16, audiosize);
-     DRV_AviSoundUpdate(stereodata16, audiosize);
-#endif
   }
 
 }
@@ -2519,12 +2462,6 @@ ScspExec ()
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-void
-M68KWriteNotify (u32 address, u32 size)
-{
-  M68KMusashiWriteNotify(address, size);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
