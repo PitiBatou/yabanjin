@@ -336,13 +336,14 @@ static void no_bios_run(void)
    audio_batch_cb(silence, 735);  /* keeps audio-synced frontends pacing at 60 fps */
 }
 
-// PERLIBRETRO
-#define PERCORE_LIBRETRO 2
-
+// The controllers (yui.h)
 static PerMouse_struct* mousebits = NULL;
+/* YuiInputInit has run and YuiInputDeInit not since: the emulator is up */
+static bool input_started = false;
 
-int PERLIBRETROInit(void)
+int YuiInputInit(void)
 {
+   input_started = true;
    void *controller;
 
    uint32_t i, j;
@@ -577,25 +578,7 @@ static int PERLIBRETROHandleEvents(void)
    return 0;
 }
 
-void PERLIBRETRODeInit(void) {}
-
-void PERLIBRETRONothing(void) {}
-
-u32 PERLIBRETROScan(u32 flags) { return 0;}
-
-void PERLIBRETROKeyName(u32 key, char *name, int size) {}
-
-PerInterface_struct PERLIBRETROJoy = {
-    PERCORE_LIBRETRO,
-    "Libretro Input Interface",
-    PERLIBRETROInit,
-    PERLIBRETRODeInit,
-    PERLIBRETROHandleEvents,
-    PERLIBRETROScan,
-    0,
-    PERLIBRETRONothing,
-    PERLIBRETROKeyName
-};
+void YuiInputDeInit(void) { input_started = false; }
 
 // The sound output (yui.h)
 #define SAMPLERATE         44100
@@ -686,11 +669,6 @@ SH2Interface_struct *SH2CoreList[] = {
     NULL
 };
 
-PerInterface_struct *PERCoreList[] = {
-    &PERDummy,
-    &PERLIBRETROJoy,
-    NULL
-};
 
 CDInterface *CDCoreList[] = {
     &DummyCD,
@@ -846,8 +824,8 @@ void retro_set_controller_port_device(unsigned port, unsigned device)
    if(pad_type[port] != device)
    {
       pad_type[port] = device;
-      if(PERCore)
-         PERCore->Init();
+      if (input_started)
+         YuiInputInit();
       // When all devices are set, we can send input descriptors
       if (all_devices_ready)
          set_descriptors();
@@ -2032,7 +2010,6 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.biospath             = (have_bios && !hle_bios_force) ? bios_path : NULL;
    /* An ST-V game keeps its cabinet's BIOS: the region's choice is the Saturn's */
    yinit.biospath_for_region  = stv_game ? NULL : bios_for_region;
-   yinit.percoretype          = PERCORE_LIBRETRO;
    yinit.sh2coretype          = SH2CORE_INTERPRETER;
 #ifdef SH2_DYNAREC
    /* The recompiler's HLE BIOS hooks are unmaintained; only use it with a
@@ -2274,9 +2251,9 @@ static void game_settings_for_disc(void)
    {
       const int prev = multitap[0];
       resolve_multitap();
-      if (PERCore && prev != multitap[0])
+      if (input_started && prev != multitap[0])
       {
-         PERCore->Init();
+         YuiInputInit();
          if (all_devices_ready)
             set_descriptors();
       }
@@ -2346,9 +2323,9 @@ void retro_run(void)
       int prev_multitap[2] = {multitap[0],multitap[1]};
       check_variables();
       Vdp2ExactSkipInvalidate();
-      if(PERCore && (prev_multitap[0] != multitap[0] || prev_multitap[1] != multitap[1]))
+      if (input_started && (prev_multitap[0] != multitap[0] || prev_multitap[1] != multitap[1]))
       {
-         PERCore->Init();
+         YuiInputInit();
          set_descriptors();
       }
    }
@@ -2426,8 +2403,8 @@ void retro_run(void)
 #endif
 
    //YabauseExec(); runs from handle events
-   if(PERCore)
-      PERCore->HandleEvents();
+   if (input_started)
+      PERLIBRETROHandleEvents();
 
    /* If no frame rendered, dupe. RetroArch keeps the last frame's data
     * pointer but stores the size and pitch passed here, and its screenshots

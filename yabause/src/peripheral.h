@@ -48,9 +48,6 @@
 #define PERKEYBOARD		0x34
 #define PERMOUSE			0xE3
 
-#define PERCORE_DEFAULT -1
-#define PERCORE_DUMMY 0
-
 extern PortData_struct PORTDATA1;
 extern PortData_struct PORTDATA2;
 
@@ -60,45 +57,6 @@ extern PortData_struct PORTDATA2;
 #define PERSF_HAT       (1 << 2)
 #define PERSF_AXIS      (1 << 3)
 #define PERSF_MOUSEMOVE (1 << 4)
-
-typedef struct
-{
-   int id;
-   const char * Name;
-   int (*Init)(void);
-   void (*DeInit)(void);
-   int (*HandleEvents)(void);
-   u32 (*Scan)(u32 flags);
-   int canScan;
-   void (*Flush)(void);
-   void (*KeyName)(u32 key, char * name, int size);
-} PerInterface_struct;
-
-/** @brief Pointer to the current peripheral core.
- *
- * You should not set this manually but use
- * PerInit() and PerDeInit() instead. */
-extern PerInterface_struct * PERCore;
-
-extern PerInterface_struct PERDummy;
-
-/**
- * @brief Init a peripheral core
- *
- * Searches through the PERCoreList array for the given coreid.
- * If found, PERCore is set to the address of that core and
- * the core's Init function is called.
- * 
- * @param coreid the peripheral core to be used
- * @return 0 if core has been inited, -1 otherwise
- */
-int PerInit(int coreid);
-/**
- * @brief De-init a peripheral core
- *
- * Calls the core's DeInit callback and set PERCore to NULL.
- */
-void PerDeInit(void);
 
 /** @brief Adds a peripheral
  *

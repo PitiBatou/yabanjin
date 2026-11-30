@@ -28,7 +28,6 @@
 
 typedef struct
 {
-   int percoretype;
    int sh2coretype;
    int vidcoretype;
    int m68kcoretype;

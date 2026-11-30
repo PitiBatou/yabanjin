@@ -163,7 +163,7 @@ int YabauseInit(yabauseinit_struct *init)
    }
 
    // Initialize input core
-   if (PerInit(init->percoretype) != 0)
+   if (YuiInputInit() != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("Peripheral"));
       return -1;
@@ -343,7 +343,7 @@ void YabauseDeInit(void) {
    Vdp1DeInit();
    Vdp2DeInit();
    SmpcDeInit();
-   PerDeInit();
+   YuiInputDeInit();
    CheatDeInit();
 }
 

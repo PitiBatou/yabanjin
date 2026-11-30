@@ -55,8 +55,6 @@ NULL
 PortData_struct PORTDATA1;
 PortData_struct PORTDATA2;
 
-PerInterface_struct * PERCore = NULL;
-extern PerInterface_struct * PERCoreList[];
 
 typedef struct {
 	u8 name;
@@ -120,43 +118,6 @@ static u32 perkeyconfigsize = 0;
 static PerConfig_struct * perkeyconfig = NULL;
 
 static void PerUpdateConfig(PerBaseConfig_struct * baseconfig, int nelems, void * controller);
-
-//////////////////////////////////////////////////////////////////////////////
-
-int PerInit(int coreid) {
-   int i;
-
-   // So which core do we want?
-   if (coreid == PERCORE_DEFAULT)
-      coreid = 0; // Assume we want the first one
-
-   // Go through core list and find the id
-   for (i = 0; PERCoreList[i] != NULL; i++)
-   {
-      if (PERCoreList[i]->id == coreid)
-      {
-         // Set to current core
-         PERCore = PERCoreList[i];
-         break;
-      }
-   }
-
-   if (PERCore == NULL)
-      return -1;
-
-   if (PERCore->Init() != 0)
-      return -1;
-
-   return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void PerDeInit(void) {
-   if (PERCore)
-      PERCore->DeInit();
-   PERCore = NULL;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -950,64 +911,3 @@ PerAnalog_struct * Per3DPadAdd(PortData_struct * port)
 // Dummy Interface
 //////////////////////////////////////////////////////////////////////////////
 
-int PERDummyInit(void);
-void PERDummyDeInit(void);
-int PERDummyHandleEvents(void);
-
-u32 PERDummyScan(u32 flags);
-void PERDummyFlush(void);
-void PERDummyKeyName(u32 key, char * name, int size);
-
-PerInterface_struct PERDummy = {
-PERCORE_DUMMY,
-"Dummy Input Interface",
-PERDummyInit,
-PERDummyDeInit,
-PERDummyHandleEvents,
-PERDummyScan,
-0,
-PERDummyFlush,
-PERDummyKeyName
-};
-
-//////////////////////////////////////////////////////////////////////////////
-
-int PERDummyInit(void) {
-
-   return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void PERDummyDeInit(void) {
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-int PERDummyHandleEvents(void) {
-   if (YabauseExec() != 0)
-      return -1;
-
-   return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-u32 PERDummyScan(u32 flags) {
-   // Scan and return next action based on flags value
-   // See PERSF_* in peripheral.h for full list of flags. 
-   // If no specified flags are supported return 0
-
-   return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void PERDummyFlush(void) {
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void PERDummyKeyName(UNUSED u32 key, char * name, UNUSED int size) {
-	*name = 0;
-}

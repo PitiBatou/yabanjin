@@ -36,6 +36,12 @@ void YuiErrorMsg(const char *string);
    up being moved to the Video Core. */
 void YuiSwapBuffers(void);
 
+/* The controllers. YuiInputInit starts them (non-zero fails the start) and
+   runs again whenever a controller or a multitap changes; YuiInputDeInit stops
+   them. */
+int YuiInputInit(void);
+void YuiInputDeInit(void);
+
 /* The sound output. The SCSP hands its samples to the port through these:
    YuiAudioInit at start (non-zero fails the start), YuiAudioDeInit at the end,
    YuiAudioChangeVideoFormat when the frame rate changes (50 or 60), and, a few
