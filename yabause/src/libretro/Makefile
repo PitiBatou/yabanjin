@@ -9,10 +9,6 @@ HAVE_THREADS = 1
 USE_RGB_565 = 1
 HAVE_SYS_PARAM_H = 1
 HAVE_FSEEKO = 0
-ARCH_IS_WINDOWS = 0
-# compression libraries
-ENABLE_ZLIB = 1
-ENABLE_CHD = 1
 
 SPACE :=
 SPACE := $(SPACE) $(SPACE)
@@ -127,7 +123,6 @@ else
 	SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
 	LDFLAGS += -static-libgcc -static-libstdc++ -lwinmm
 	HAVE_FSEEKO = 1
-	ARCH_IS_WINDOWS = 1
 
 endif
 

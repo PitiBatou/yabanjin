@@ -104,7 +104,7 @@ without a license header of their own are under `yabause/COPYING` too.
 
 Bundled third-party code keeps its own license:
 
-- libchdr, zlib, LZMA SDK and FLAC (`yabause/src/libchdr`);
+- libchdr, with miniz, Zstandard, the LZMA SDK and dr_flac (`yabause/src/libchdr`);
 - Musashi (`yabause/src/musashi`);
 - JUnzip (`yabause/src/junzip.c`);
 - libretro-common (`yabause/src/libretro/libretro-common`).
@@ -182,7 +182,7 @@ None of these is done.
 - Upstream Musashi's 68000 fixes.
 - A safety pass: errors in place of exits, save states read within their size, the bench under
   the sanitizers, and fuzzers for the disc and state loaders.
-- Upstream libchdr, with its zlib, FLAC and LZMA, and Zstandard CHDs. Then libretro-common.
+- Upstream libretro-common.
 - ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.
 - The fixes that apply to elderica's branch, offered there.
 

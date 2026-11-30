@@ -18,7 +18,7 @@
 #include "stv.h"
 #include "memory.h"
 #include "junzip.h"
-#include "zlib.h"
+#include "miniz.h"   /* libchdr's: zlib's inflate and CRC-32 */
 #include "scsp.h"
 #include "smpc.h"
 #include "stv_db.h"

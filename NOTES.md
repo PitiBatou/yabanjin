@@ -312,9 +312,10 @@ screen off.
   - The 68K costs 0.2 ms a frame.
   - Bus-exact timing matters only with the 68K and the SCSP sharing sound RAM modelled.
 - **The bundled libraries:**
-  - libchdr reads CHDs compressed with zlib, LZMA or FLAC (`cdzl`, `cdlz`, `cdfl`). A CHD
-    compressed with Zstandard does not open.
-  - Its zlib is 1.2.11, its FLAC 1.3.3 and its LZMA SDK 19.00.
+  - libchdr is upstream's 72db197, with miniz 3.1.2, Zstandard 1.6.0, the LZMA SDK 26.02 and
+    dr_flac. junzip and the ST-V set lookup use its miniz for inflate and CRC-32.
+  - A Zstandard CHD (`cdzs`, made with chdman) plays as the same game's LZMA CHD: Sexy Parodius,
+    3600 frames, the same pictures and sound.
   - libretro-common is the Yabause libretro port's copy. The core builds its file access, threads
     and string helpers from it, and `libretro.h`.
 - **Fast forward:**

@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "zlib.h"
+#include "miniz.h"   /* libchdr's: zlib's inflate and CRC-32 */
 
 #include "junzip.h"
 

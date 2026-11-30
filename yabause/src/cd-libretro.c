@@ -32,7 +32,7 @@
 #include "error.h"
 #include "debug.h"
 #include "junzip.h"
-#include "zlib.h"
+#include "miniz.h"   /* libchdr's: zlib's inflate and CRC-32 */
 #ifdef ENABLE_CHD
 // Don't rely on libretro-common's chdr lib, somehow it's breaking this chd stuff
 #include "libchdr/chd.h"
