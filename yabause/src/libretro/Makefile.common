@@ -96,8 +96,7 @@ ifeq ($(ARCH_IS_WINDOWS), 1)
 	SOURCES_C += $(FLAC_DIR)/src/windows_unicode_filenames.c
 endif
 
-SOURCES_C +=  $(SOURCE_DIR)/snddummy.c \
-	$(SOURCE_DIR)/vdp1.c \
+SOURCES_C +=  $(SOURCE_DIR)/vdp1.c \
 	$(SOURCE_DIR)/vdp1time.c \
 	$(SOURCE_DIR)/vdp2.c \
 	$(SOURCE_DIR)/vidshared.c \

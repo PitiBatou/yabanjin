@@ -36,4 +36,15 @@ void YuiErrorMsg(const char *string);
    up being moved to the Video Core. */
 void YuiSwapBuffers(void);
 
+/* The sound output. The SCSP hands its samples to the port through these:
+   YuiAudioInit at start (non-zero fails the start), YuiAudioDeInit at the end,
+   YuiAudioChangeVideoFormat when the frame rate changes (50 or 60), and, a few
+   times a frame, YuiAudioSpace (how many samples the port takes now) and
+   YuiAudioUpdate (that many samples, left and right). */
+int YuiAudioInit(void);
+void YuiAudioDeInit(void);
+int YuiAudioChangeVideoFormat(int vertfreq);
+u32 YuiAudioSpace(void);
+void YuiAudioUpdate(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples);
+
 #endif

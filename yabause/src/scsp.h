@@ -27,32 +27,9 @@
 #include "core.h"
 #include "memory.h"
 
-#define SNDCORE_DEFAULT -1
-#define SNDCORE_DUMMY   0
-#define SNDCORE_WAV     10 // should really be 1, but I'll probably break people's stuff
 
 #define SCSP_MUTE_SYSTEM    1
 #define SCSP_MUTE_USER      2
-
-typedef struct
-{
-   int id;
-   const char *Name;
-   int (*Init)(void);
-   void (*DeInit)(void);
-   int (*Reset)(void);
-   int (*ChangeVideoFormat)(int vertfreq);
-   void (*UpdateAudio)(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples);
-   u32 (*GetAudioSpace)(void);
-   void (*MuteAudio)(void);
-   void (*UnMuteAudio)(void);
-   void (*SetVolume)(int volume);
-#ifdef USE_SCSPMIDI
-	int (*MidiChangePorts)(int inport, int outport);
-	u8 (*MidiIn)(int *isdata);
-	int (*MidiOut)(u8 data);
-#endif
-} SoundInterface_struct;
 
 typedef struct
 {
@@ -68,8 +45,6 @@ typedef struct
   u32 scsptiming2;  // 16.16 fixed point
 } ScspInternal;
 
-extern SoundInterface_struct SNDDummy;
-extern SoundInterface_struct SNDWave;
 extern u8 *SoundRam;
 
 u8 FASTCALL SoundRamReadByte(u32 addr);
@@ -86,8 +61,7 @@ void FASTCALL Sh2SoundRamWriteByte(SH2_struct *sh, u32 addr, u8 val);
 void FASTCALL Sh2SoundRamWriteWord(SH2_struct *sh, u32 addr, u16 val);
 void FASTCALL Sh2SoundRamWriteLong(SH2_struct *sh, u32 addr, u32 val);
 
-int ScspInit(int coreid);
-int ScspChangeSoundCore(int coreid);
+int ScspInit(void);
 void ScspDeInit(void);
 void M68KStart(void);
 void M68KStop(void);

@@ -31,7 +31,6 @@ typedef struct
    int percoretype;
    int sh2coretype;
    int vidcoretype;
-   int sndcoretype;
    int m68kcoretype;
    int cdcoretype;
    int carttype;

@@ -187,7 +187,7 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   if (ScspInit(init->sndcoretype) != 0)
+   if (ScspInit() != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("SCSP/M68K"));
       return -1;

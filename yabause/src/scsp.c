@@ -104,6 +104,7 @@
 #include "scu.h"
 #include "yabause.h"
 #include "scsp.h"
+#include "yui.h"   /* the sound output: YuiAudio* */
 #include "threads.h"
 #ifdef HAVE_MUSASHI
 #include "m68kmusashi.h"
@@ -200,7 +201,6 @@ static u32 cdda_out_left;                       // Bytes of CDDA left to output
 //////////////////////////////////////////////////////////////////////////////
 
 static int scsp_mute_flags = 0;
-static int scsp_volume = 100;
 
 ////////////////////////////////////////////////////////////////
 // Misc
@@ -1416,8 +1416,6 @@ int ScspStallInfo(char *buf, int size)
                    M68K && M68K->GetPC ? (unsigned)M68K->GetPC() : 0, M68K && M68K->GetSR ? (unsigned)M68K->GetSR() : 0);
 }
 ScspInternal *ScspInternalVars;
-static SoundInterface_struct *SNDCore = NULL;
-extern SoundInterface_struct *SNDCoreList[];
 
 struct sounddata
 {
@@ -1825,7 +1823,7 @@ Sh2SoundRamWriteLong(SH2_struct *sh, u32 addr, u32 val)
 //////////////////////////////////////////////////////////////////////////////
 
 int
-ScspInit (int coreid)
+ScspInit (void)
 {
 
   if ((SoundRam = T2MemoryInit (0x80000)) == NULL)
@@ -1867,59 +1865,11 @@ ScspInit (int coreid)
   scspsoundgenpos = 0;
   scspsoundoutleft = 0;
 
-  return ScspChangeSoundCore (coreid);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-int
-ScspChangeSoundCore (int coreid)
-{
-  int i;
-
-  // Make sure the old core is freed
-  if (SNDCore)
-    SNDCore->DeInit();
-
-  // So which core do we want?
-  if (coreid == SNDCORE_DEFAULT)
-    coreid = 0; // Assume we want the first one
-
-  // Go through core list and find the id
-  for (i = 0; SNDCoreList[i] != NULL; i++)
+  if (YuiAudioInit () != 0)
     {
-      if (SNDCoreList[i]->id == coreid)
-        {
-          // Set to current core
-          SNDCore = SNDCoreList[i];
-          break;
-        }
-    }
-
-  if (SNDCore == NULL)
-    {
-      SNDCore = &SNDDummy;
+      YabSetError (YAB_ERR_CANNOTINIT, (void *)"Sound output");
       return -1;
     }
-
-  if (SNDCore->Init () == -1)
-    {
-      // Since it failed, instead of it being fatal, we'll just use the dummy
-      // core instead
-
-      // This might be helpful though.
-      YabSetError (YAB_ERR_CANNOTINIT, (void *)SNDCore->Name);
-
-      SNDCore = &SNDDummy;
-    }
-
-  if (SNDCore)
-    {
-      if (scsp_mute_flags) SNDCore->MuteAudio();
-      else SNDCore->UnMuteAudio();
-      SNDCore->SetVolume(scsp_volume);
-    }
-
   return 0;
 }
 
@@ -1937,9 +1887,7 @@ ScspDeInit (void)
     free(scspchannel[1].data32);
   scspchannel[1].data32 = NULL;
 
-  if (SNDCore)
-    SNDCore->DeInit();
-  SNDCore = NULL;
+  YuiAudioDeInit ();
 
   scsp_shutdown();
 
@@ -1999,7 +1947,7 @@ ScspChangeVideoFormat (int type)
   scspsoundgenpos = 0;
   scspsoundoutleft = 0;
 
-  SNDCore->ChangeVideoFormat (type ? 50 : 60);
+  YuiAudioChangeVideoFormat (type ? 50 : 60);
 
   return 0;
 }
@@ -2521,7 +2469,7 @@ ScspOutputAudio (void)
 {
   u32 audiosize;
   while (scspsoundoutleft > 0 &&
-     (audiosize = SNDCore->GetAudioSpace()) > 0)
+     (audiosize = YuiAudioSpace()) > 0)
   {
      s32 outstart = (s32)scspsoundgenpos - (s32)scspsoundoutleft;
 
@@ -2532,7 +2480,7 @@ ScspOutputAudio (void)
      if (audiosize > scspsoundbufsize - outstart)
         audiosize = scspsoundbufsize - outstart;
 
-     SNDCore->UpdateAudio(&scspchannel[0].data32[outstart],
+     YuiAudioUpdate(&scspchannel[0].data32[outstart],
         &scspchannel[1].data32[outstart], audiosize);
      scspsoundoutleft -= audiosize;
 
@@ -2642,25 +2590,6 @@ ScspExec ()
   if (!pipe)
      ScspOutputAudio();
 
-#ifdef USE_SCSPMIDI
-  // Process Midi ports
-  while (scsp.midincnt < 4)
-  {
-     u8 data;
-     int isdata;
-
-     data = SNDCore->MidiIn(&isdata);
-     if (!isdata)
-        break;
-     scsp_midi_in_send(data);
-  }
-
-  while (scsp.midoutcnt)
-  {
-     SNDCore->MidiOut(scsp_midi_out_read());
-  }
-
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2681,8 +2610,6 @@ void
 ScspMuteAudio (int flags)
 {
   scsp_mute_flags |= flags;
-  if (SNDCore && scsp_mute_flags)
-    SNDCore->MuteAudio ();
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2691,8 +2618,6 @@ void
 ScspUnMuteAudio (int flags)
 {
   scsp_mute_flags &= ~flags;
-  if (SNDCore && (scsp_mute_flags == 0))
-    SNDCore->UnMuteAudio ();
 }
 
 //////////////////////////////////////////////////////////////////////////////

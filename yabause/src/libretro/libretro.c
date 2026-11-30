@@ -597,8 +597,7 @@ PerInterface_struct PERLIBRETROJoy = {
     PERLIBRETROKeyName
 };
 
-// SNDLIBRETRO
-#define SNDCORE_LIBRETRO   11
+// The sound output (yui.h)
 #define SAMPLERATE         44100
 
 static u32 audio_size;
@@ -608,7 +607,7 @@ static u32 soundlen;
 static u32 soundbufsize;
 static s16 *sound_buf;
 
-static int SNDLIBRETROInit(void) {
+int YuiAudioInit(void) {
     int vertfreq = (yabsys.IsPal == 1 ? 50 : 60);
     soundlen = (SAMPLERATE * 100 + (vertfreq >> 1)) / vertfreq;
     soundbufsize = soundlen * 2 * sizeof(s16);
@@ -618,14 +617,12 @@ static int SNDLIBRETROInit(void) {
     return 0;
 }
 
-static void SNDLIBRETRODeInit(void) {
-   if (sound_buf)
-      free(sound_buf);
+void YuiAudioDeInit(void) {
+   free(sound_buf);
+   sound_buf = NULL;
 }
 
-static int SNDLIBRETROReset(void) { return 0; }
-
-static int SNDLIBRETROChangeVideoFormat(int vertfreq)
+int YuiAudioChangeVideoFormat(int vertfreq)
 {
     soundlen = (SAMPLERATE * 100 + (vertfreq >> 1)) / vertfreq;
     soundbufsize = soundlen * 2 * sizeof(s16);
@@ -665,7 +662,7 @@ static void sdlConvert32uto16s(int32_t *srcL, int32_t *srcR, int16_t *dst, size_
    }
 }
 
-static void SNDLIBRETROUpdateAudio(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples)
+void YuiAudioUpdate(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples)
 {
    sdlConvert32uto16s((int32_t*)leftchanbuffer, (int32_t*)rightchanbuffer, sound_buf, num_samples);
    audio_batch_cb(sound_buf, num_samples);
@@ -673,27 +670,7 @@ static void SNDLIBRETROUpdateAudio(u32 *leftchanbuffer, u32 *rightchanbuffer, u3
    audio_size -= num_samples;
 }
 
-static u32 SNDLIBRETROGetAudioSpace(void) { return audio_size; }
-
-void SNDLIBRETROMuteAudio(void) {}
-
-void SNDLIBRETROUnMuteAudio(void) {}
-
-void SNDLIBRETROSetVolume(int volume) {}
-
-SoundInterface_struct SNDLIBRETRO = {
-    SNDCORE_LIBRETRO,
-    "Libretro Sound Interface",
-    SNDLIBRETROInit,
-    SNDLIBRETRODeInit,
-    SNDLIBRETROReset,
-    SNDLIBRETROChangeVideoFormat,
-    SNDLIBRETROUpdateAudio,
-    SNDLIBRETROGetAudioSpace,
-    SNDLIBRETROMuteAudio,
-    SNDLIBRETROUnMuteAudio,
-    SNDLIBRETROSetVolume
-};
+u32 YuiAudioSpace(void) { return audio_size; }
 
 M68K_struct *M68KCoreList[] = {
     &M68KDummy,
@@ -718,12 +695,6 @@ PerInterface_struct *PERCoreList[] = {
 CDInterface *CDCoreList[] = {
     &DummyCD,
     &ISOCD,
-    NULL
-};
-
-SoundInterface_struct *SNDCoreList[] = {
-    &SNDDummy,
-    &SNDLIBRETRO,
     NULL
 };
 
@@ -2075,7 +2046,6 @@ bool retro_load_game(const struct retro_game_info *info)
    }
 #endif
    yinit.vidcoretype          = VIDCORE_SOFT;
-   yinit.sndcoretype          = SNDCORE_LIBRETRO;
    yinit.m68kcoretype         = M68KCORE_MUSASHI;
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
