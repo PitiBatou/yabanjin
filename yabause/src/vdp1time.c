@@ -64,6 +64,7 @@
 #include "core.h"
 #include "yabause.h"
 #include "vdp1.h"
+#include "vidsoft.h"
 #include "scu.h"
 #include "vdp2.h"
 
@@ -103,7 +104,6 @@ static int vdp1time_nwrites;
 static int vdp1time_later;  /* the list opens with a clear: drawn at its end */
 static int vdp1time_started; /* its start shown in the draw status yet */
 static double vdp1time_start, vdp1time_end;
-static VideoInterface_struct *vdp1time_core;
 static Vdp1 vdp1time_regs;           /* the registers when the list started */
 static unsigned long vdp1time_lists, vdp1time_raced, vdp1time_chipread, vdp1time_unhandled, vdp1time_early;
 static unsigned long vdp1time_saved, vdp1time_resumed;   /* states saved / loaded with a list in flight */
@@ -556,7 +556,6 @@ int Vdp1TimeDrawStart(void)
       and with draw end timed any list in a mode that allows it (Metal Slug
       and Dark Savior upload their sprites' cells while the chip draws) */
    vdp1time_later = cover || (vdp1time_timed_end && Vdp1TimeModeOk());
-   vdp1time_core = VIDCore;
    vdp1time_regs = *Vdp1Regs;
    vdp1time_start = Vdp1TimeNow();
    Vdp1TimeToLines(0);
@@ -776,8 +775,8 @@ static void Vdp1TimeFinishBody(void)
       const int incomplete = Vdp1ListIncomplete, erase = Vdp1External.manualerase;
       *Vdp1Regs = vdp1time_regs;
       Vdp1External.manualerase = 0;
-      vdp1time_core->Vdp1DrawStart();
-      vdp1time_core->Vdp1DrawEnd();
+      VIDSoftVdp1DrawStart();
+      VIDSoftVdp1DrawEnd();
       *Vdp1Regs = regs;
       Vdp1ListIncomplete = incomplete;
       Vdp1External.manualerase = erase;
@@ -926,7 +925,6 @@ void Vdp1TimeLoadState(const void *stream, int end)
    vdp1time_regs = regs;
    vdp1time_later = later;
    vdp1time_started = started;
-   vdp1time_core = VIDCore;
    vdp1time_start = Vdp1TimeNow() - elapsed;
    vdp1time_end = vdp1time_start + len;
    vdp1time_nwrites = nwrites;

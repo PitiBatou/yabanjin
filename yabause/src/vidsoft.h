@@ -25,10 +25,28 @@
 
 extern pixel_t *dispbuffer;
 
-extern VideoInterface_struct VIDSoft;
-/* The CPU's access to the VDP1 framebuffer, the dummy renderer's too */
+/* The software renderer, the only one, called by name */
+int VIDSoftInit(void);
+void VIDSoftDeInit(void);
+int VIDSoftVdp1Reset(void);
+void VIDSoftVdp1DrawStart(void);
+void VIDSoftVdp1DrawEnd(void);
+void VIDSoftVdp1NormalSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
+void VIDSoftVdp1ScaledSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
+void VIDSoftVdp1DistortedSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
+void VIDSoftVdp1PolylineDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
+void VIDSoftVdp1LineDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
+void VIDSoftVdp1UserClipping(u8 * ram, Vdp1 * regs);
+void VIDSoftVdp1SystemClipping(u8 * ram, Vdp1 * regs);
+void VIDSoftVdp1LocalCoordinate(u8 * ram, Vdp1 * regs);
+/* the CPU's access to the VDP1 framebuffer */
 void VIDSoftVdp1ReadFrameBuffer(u32 type, u32 addr, void * out);
 void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val);
+void VIDSoftVdp2DrawStart(void);
+void VIDSoftVdp2DrawEnd(void);
+void VIDSoftVdp2DrawScreens(void);
+void VIDSoftGetGlSize(int *width, int *height);
+void VIDSoftVdp2DispOff(void);
 /* per-pixel line colour for rotation screens (core option), see vidsoft.c */
 extern int vidsoft_rotation_dot_linecolor;
 

@@ -673,7 +673,7 @@ void YuiSwapBuffers(void)
    int current_width  = 320;
    int current_height = 240;
 
-   VIDCore->GetGlSize(&current_width, &current_height);
+   VIDSoftGetGlSize(&current_width, &current_height);
 
    game_width  = current_width;
    game_height = current_height;

@@ -79,7 +79,6 @@ void VIDSoftVdp1DrawEnd(void);
 void VIDSoftVdp1NormalSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
 void VIDSoftVdp1ScaledSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
 void VIDSoftVdp1DistortedSpriteDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
-void VIDSoftVdp1PolygonDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
 void VIDSoftVdp1PolylineDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
 void VIDSoftVdp1LineDraw(u8 * ram, Vdp1 * regs, u8* back_framebuffer);
 void VIDSoftVdp1UserClipping(u8 * ram, Vdp1 * regs);
@@ -99,31 +98,6 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * sprite_window_mask, u8* vdp1_front
 int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width); /* vidsoftsprite8.c */
 void VIDSoftVdp2DispOff(void);
 
-VideoInterface_struct VIDSoft = {
-   .Init                    = VIDSoftInit,
-   .DeInit                  = VIDSoftDeInit,
-   .Vdp1Reset               = VIDSoftVdp1Reset,
-   .Vdp1DrawStart           = VIDSoftVdp1DrawStart,
-   .Vdp1DrawEnd             = VIDSoftVdp1DrawEnd,
-   .Vdp1NormalSpriteDraw    = VIDSoftVdp1NormalSpriteDraw,
-   .Vdp1ScaledSpriteDraw    = VIDSoftVdp1ScaledSpriteDraw,
-   .Vdp1DistortedSpriteDraw = VIDSoftVdp1DistortedSpriteDraw,
-   /* Polygons are distorted sprites on the hardware too: it draws both in diagonal
-      lines and overdraws to leave no gaps, so half-transparency on either makes moire */
-   .Vdp1PolygonDraw         = VIDSoftVdp1DistortedSpriteDraw,
-   .Vdp1PolylineDraw        = VIDSoftVdp1PolylineDraw,
-   .Vdp1LineDraw            = VIDSoftVdp1LineDraw,
-   .Vdp1UserClipping        = VIDSoftVdp1UserClipping,
-   .Vdp1SystemClipping      = VIDSoftVdp1SystemClipping,
-   .Vdp1LocalCoordinate     = VIDSoftVdp1LocalCoordinate,
-   .Vdp1ReadFrameBuffer     = VIDSoftVdp1ReadFrameBuffer,
-   .Vdp1WriteFrameBuffer    = VIDSoftVdp1WriteFrameBuffer,
-   .Vdp2DrawStart           = VIDSoftVdp2DrawStart,
-   .Vdp2DrawEnd             = VIDSoftVdp2DrawEnd,
-   .Vdp2DrawScreens         = VIDSoftVdp2DrawScreens,
-   .GetGlSize               = VIDSoftGetGlSize,
-   .Vdp2DispOff             = VIDSoftVdp2DispOff,
-};
 
 pixel_t *dispbuffer=NULL;
 u8 *vdp1framebuffer[2]= { NULL, NULL };

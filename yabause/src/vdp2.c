@@ -38,6 +38,7 @@
 #include "sh2core.h"
 #include "smpc.h"
 #include "vdp1.h"
+#include "vidsoft.h"
 #include "yabause.h"
 #include "titan/titan.h"
 
@@ -130,7 +131,6 @@ static Vdp2 exactskip_regs;
 static u32 exactskip_vdp1_gen;
 static u16 exactskip_tvmr, exactskip_fbcr;
 static int exactskip_disptoggle;
-static const VideoInterface_struct *exactskip_core;
 static int exactskip_verify_same;         /* check mode: the inputs said "same" */
 static u32 exactskip_fields, exactskip_composited, exactskip_misses;
 u32 vdp2_exact_dupes;                     /* fields sent as a dupe, for libretro.c */
@@ -505,7 +505,7 @@ void Vdp2VBlankIN(void) {
          exactskip_composited++;
       }
    }
-   VIDCore->Vdp2DrawEnd();
+   VIDSoftVdp2DrawEnd();
    {
       extern void VidsoftKeepFrameEnd(void);
       VidsoftKeepFrameEnd();
@@ -753,7 +753,7 @@ static void Vdp2ExactSkipDecide(void)
           !(exactskip_cells_untracked && (Vdp2Regs->SCRCTL & 0x101)) &&
           exactskip_vdp1_gen == vidsoft_vdp1_front_gen && exactskip_vdp1_runs == vdp1_st_run &&
           exactskip_tvmr == (Vdp1Regs->TVMR & 7) && exactskip_fbcr == (Vdp1Regs->FBCR & 0xC) &&
-          exactskip_disptoggle == Vdp2External.disptoggle && exactskip_core == VIDCore &&
+          exactskip_disptoggle == Vdp2External.disptoggle &&
           Vdp2ExactSkipLiveSame();
 
    if (same && exactskip_mode == 1)
@@ -767,7 +767,6 @@ static void Vdp2ExactSkipDecide(void)
       exactskip_tvmr = Vdp1Regs->TVMR & 7;
       exactskip_fbcr = Vdp1Regs->FBCR & 0xC;
       exactskip_disptoggle = Vdp2External.disptoggle;
-      exactskip_core = VIDCore;
       exactskip_valid = 1;
    }
    vdp2_vram_changed = exactskip_lines_changed = exactskip_cells_untracked = 0;
@@ -849,7 +848,6 @@ void Vdp2ExactSkipVerifyPicture(const u16 *pic, int width, int height)
    last one drawn when the inputs said "same". */
 struct SpriteReuseKey
 {
-   const VideoInterface_struct *core;
    unsigned long vdp1_runs;
    u32 vdp1_gen;
    int disptoggle, colormode;
@@ -913,7 +911,6 @@ static void Vdp2SpriteLayerDecide(void)
       return;
 
    memset(&k, 0, sizeof(k));
-   k.core = VIDCore;
    k.vdp1_runs = vdp1_st_run;
    k.vdp1_gen = vidsoft_vdp1_front_gen;
    k.disptoggle = Vdp1External.disptoggle;
@@ -1033,11 +1030,11 @@ static void Vdp2PictureStart(void)
          extern void VidsoftKeepFrame(void);
          VidsoftKeepFrame();
       }
-      VIDCore->Vdp2DrawScreens();
+      VIDSoftVdp2DrawScreens();
       Vdp2SpriteLayerStarted();
    }
    else
-      VIDCore->Vdp2DispOff();
+      VIDSoftVdp2DispOff();
 }
 
 /* libretro.c, when a frame's call begins: is the frame shown, and does an
@@ -1057,7 +1054,7 @@ void Vdp2PictureShown(int shown, int fields)
       VIDSoftVdp1LazyShown();
       Vdp2ExactSkipDecide();
    }
-   VIDCore->Vdp2DrawStart();
+   VIDSoftVdp2DrawStart();
    Vdp2PictureStart();
 }
 
@@ -1138,7 +1135,7 @@ static void Vdp2FrameStart(int hidden_frames)
    }
 
    if (hidden_frames != 1)
-      VIDCore->Vdp2DrawStart();
+      VIDSoftVdp2DrawStart();
 
    if (!vdp1_draw_env_checked)
    {

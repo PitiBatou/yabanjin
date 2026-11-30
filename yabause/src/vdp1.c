@@ -50,9 +50,8 @@ u32 Vdp1RamDirty[4];
 int Vdp1ListIncomplete;
 static int vdp1_plot_draw;   /* a plot trigger write is starting this list */
 int Vdp1FakeClipX2, Vdp1FakeClipY2;
-u8 * Vdp1FrameBuffer;
 
-VideoInterface_struct *VIDCore=NULL;
+static int video_started;   /* VideoInit ran: VideoDeInit frees the renderer */
 int VideoUseGL = 1;
 
 //////////////////////////////////////////////////////////////////////////////
@@ -111,12 +110,9 @@ void FASTCALL Vdp1RamWriteLong(u32 addr, u32 val) {
 u8 FASTCALL Vdp1FrameBufferReadByte(u32 addr) {
    if (vdp1time_inflight) Vdp1TimeFinish();
    addr &= 0x3FFFF;
-   if (VIDCore->Vdp1ReadFrameBuffer){
-     u8 val;
-     VIDCore->Vdp1ReadFrameBuffer(0, addr, &val);
-     return val;
-   }
-   return T1ReadByte(Vdp1FrameBuffer, addr);
+   u8 val;
+   VIDSoftVdp1ReadFrameBuffer(0, addr, &val);
+   return val;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -124,12 +120,9 @@ u8 FASTCALL Vdp1FrameBufferReadByte(u32 addr) {
 u16 FASTCALL Vdp1FrameBufferReadWord(u32 addr) {
    if (vdp1time_inflight) Vdp1TimeFinish();
    addr &= 0x3FFFF;
-   if (VIDCore->Vdp1ReadFrameBuffer){
-     u16 val;
-     VIDCore->Vdp1ReadFrameBuffer(1, addr, &val);
-     return val;
-   }
-   return T1ReadWord(Vdp1FrameBuffer, addr);
+   u16 val;
+   VIDSoftVdp1ReadFrameBuffer(1, addr, &val);
+   return val;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -137,12 +130,9 @@ u16 FASTCALL Vdp1FrameBufferReadWord(u32 addr) {
 u32 FASTCALL Vdp1FrameBufferReadLong(u32 addr) {
    if (vdp1time_inflight) Vdp1TimeFinish();
    addr &= 0x3FFFF;
-   if (VIDCore->Vdp1ReadFrameBuffer){
-     u32 val;
-     VIDCore->Vdp1ReadFrameBuffer(2, addr, &val);
-     return val;
-   }
-   return T1ReadLong(Vdp1FrameBuffer, addr);
+   u32 val;
+   VIDSoftVdp1ReadFrameBuffer(2, addr, &val);
+   return val;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -151,13 +141,7 @@ void FASTCALL Vdp1FrameBufferWriteByte(u32 addr, u8 val) {
    if (vdp1time_inflight) Vdp1TimeFinish();
    addr &= 0x3FFFF;
 
-   if (VIDCore->Vdp1WriteFrameBuffer)
-   {
-      VIDCore->Vdp1WriteFrameBuffer(0, addr, val);
-      return;
-   }
-
-   T1WriteByte(Vdp1FrameBuffer, addr, val);
+   VIDSoftVdp1WriteFrameBuffer(0, addr, val);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -166,13 +150,7 @@ void FASTCALL Vdp1FrameBufferWriteWord(u32 addr, u16 val) {
    if (vdp1time_inflight) Vdp1TimeFinish();
    addr &= 0x3FFFF;
 
-   if (VIDCore->Vdp1WriteFrameBuffer)
-   {
-      VIDCore->Vdp1WriteFrameBuffer(1, addr, val);
-      return;
-   }
-
-   T1WriteWord(Vdp1FrameBuffer, addr, val);
+   VIDSoftVdp1WriteFrameBuffer(1, addr, val);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -181,13 +159,7 @@ void FASTCALL Vdp1FrameBufferWriteLong(u32 addr, u32 val) {
    if (vdp1time_inflight) Vdp1TimeFinish();
    addr &= 0x3FFFF;
 
-   if (VIDCore->Vdp1WriteFrameBuffer)
-   {
-      VIDCore->Vdp1WriteFrameBuffer(2, addr, val);
-      return;
-   }
-
-   T1WriteLong(Vdp1FrameBuffer, addr, val);
+   VIDSoftVdp1WriteFrameBuffer(2, addr, val);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -281,10 +253,6 @@ int Vdp1Init(void) {
       return -1;
    VDP1_RAM_MARK_ALL();
 
-   // Allocate enough memory for two frames
-   if ((Vdp1FrameBuffer = T1MemoryInit(0x80000)) == NULL)
-      return -1;
-
    Vdp1External.disptoggle = 1;
 
    return 0;
@@ -302,9 +270,6 @@ void Vdp1DeInit(void) {
       T1MemoryDeInit(Vdp1Ram);
    Vdp1Ram = NULL;
 
-   if (Vdp1FrameBuffer)
-      T1MemoryDeInit(Vdp1FrameBuffer);
-   Vdp1FrameBuffer = NULL;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -314,14 +279,14 @@ int VideoInit(void)
    // Make sure the old renderer is freed
    VideoDeInit();
 
-   VIDCore = &VIDSoft;
-   if (VIDCore->Init() != 0)
+   video_started = 1;
+   if (VIDSoftInit() != 0)
       return -1;
 
    // Reset resolution/priority variables
    if (Vdp2Regs)
    {
-      VIDCore->Vdp1Reset();
+      VIDSoftVdp1Reset();
    }
 
    return 0;
@@ -330,9 +295,9 @@ int VideoInit(void)
 //////////////////////////////////////////////////////////////////////////////
 
 void VideoDeInit(void) {
-   if (VIDCore)
-      VIDCore->DeInit();
-   VIDCore = NULL;
+   if (video_started)
+      VIDSoftDeInit();
+   video_started = 0;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -341,7 +306,7 @@ void Vdp1Reset(void) {
    Vdp1TimeDiscard();
    Vdp1Regs->PTMR = 0;
    Vdp1Regs->MODR = 0x1000; // VDP1 Version 1
-   VIDCore->Vdp1Reset();
+   VIDSoftVdp1Reset();
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -491,40 +456,42 @@ void Vdp1DrawCommands(u8 * ram, Vdp1 * regs, u8* back_framebuffer)
       if (!(command & 0x4000)) { // if (!skip)
          switch (command & 0x000F) {
          case 0: // normal sprite draw
-            VIDSoft.Vdp1NormalSpriteDraw(ram, regs, back_framebuffer);
+            VIDSoftVdp1NormalSpriteDraw(ram, regs, back_framebuffer);
             break;
          case 1: // scaled sprite draw
-            VIDSoft.Vdp1ScaledSpriteDraw(ram, regs, back_framebuffer);
+            VIDSoftVdp1ScaledSpriteDraw(ram, regs, back_framebuffer);
             break;
          case 2: // distorted sprite draw
          case 3: /* this one should be invalid, but some games
                  (Hardcore 4x4 for instance) use it instead of 2 */
-            VIDSoft.Vdp1DistortedSpriteDraw(ram, regs, back_framebuffer);
+            VIDSoftVdp1DistortedSpriteDraw(ram, regs, back_framebuffer);
             break;
          case 4: // polygon draw
-            VIDSoft.Vdp1PolygonDraw(ram, regs, back_framebuffer);
+            /* polygons are distorted sprites on the hardware too: it draws both in diagonal
+               lines and overdraws to leave no gaps, so half-transparency on either makes moire */
+            VIDSoftVdp1DistortedSpriteDraw(ram, regs, back_framebuffer);
             break;
          case 5: // polyline draw
          case 7: // undocumented mirror
-            VIDSoft.Vdp1PolylineDraw(ram, regs, back_framebuffer);
+            VIDSoftVdp1PolylineDraw(ram, regs, back_framebuffer);
             break;
          case 6: // line draw
-            VIDSoft.Vdp1LineDraw(ram, regs, back_framebuffer);
+            VIDSoftVdp1LineDraw(ram, regs, back_framebuffer);
             break;
          case 8: // user clipping coordinates
          case 11: // undocumented mirror
-            VIDSoft.Vdp1UserClipping(ram, regs);
+            VIDSoftVdp1UserClipping(ram, regs);
             break;
          case 9: // system clipping coordinates
-            VIDSoft.Vdp1SystemClipping(ram, regs);
+            VIDSoftVdp1SystemClipping(ram, regs);
             break;
          case 10: // local coordinate
-            VIDSoft.Vdp1LocalCoordinate(ram, regs);
+            VIDSoftVdp1LocalCoordinate(ram, regs);
             break;
          default: // Abort
             VDP1LOG("vdp1\t: Bad command: %x\n", command);
             regs->EDSR |= 2;
-            VIDSoft.Vdp1DrawEnd();
+            VIDSoftVdp1DrawEnd();
             regs->LOPR = regs->addr >> 3;
             regs->COPR = regs->addr >> 3;
             VDP1RLOG(Vdp1LogEntryEnd(ram, regs->addr, commandCounter));
@@ -595,20 +562,20 @@ void Vdp1FakeDrawCommands(u8 * ram, Vdp1 * regs)
             break;
          case 8: // user clipping coordinates
          case 11: // undocumented mirror
-            VIDCore->Vdp1UserClipping(ram, regs);
+            VIDSoftVdp1UserClipping(ram, regs);
             break;
          case 9: // system clipping coordinates
-            VIDCore->Vdp1SystemClipping(ram, regs);
+            VIDSoftVdp1SystemClipping(ram, regs);
             if (regs->systemclipX2 > Vdp1FakeClipX2) Vdp1FakeClipX2 = regs->systemclipX2;
             if (regs->systemclipY2 > Vdp1FakeClipY2) Vdp1FakeClipY2 = regs->systemclipY2;
             break;
          case 10: // local coordinate
-            VIDCore->Vdp1LocalCoordinate(ram, regs);
+            VIDSoftVdp1LocalCoordinate(ram, regs);
             break;
          default: // Abort
             VDP1LOG("vdp1\t: Bad command: %x\n", command);
             regs->EDSR |= 2;
-            VIDCore->Vdp1DrawEnd();
+            VIDSoftVdp1DrawEnd();
             regs->LOPR = regs->addr >> 3;
             regs->COPR = regs->addr >> 3;
             return;
@@ -719,7 +686,7 @@ void Vdp1Draw(void)
    if (later)
       Vdp1FakeDrawCommands(Vdp1Ram, Vdp1Regs);
    else
-      VIDCore->Vdp1DrawStart();
+      VIDSoftVdp1DrawStart();
 
    /* draw end (CEF, COPR, the SCU interrupt): for a timed list, at its
       modelled end (vdp1time.c), as the chip reports it (games that wait for
@@ -734,7 +701,7 @@ void Vdp1Draw(void)
       Vdp1Regs->COPR = Vdp1Regs->addr >> 3;
       ScuSendDrawEnd();
    }
-   VIDCore->Vdp1DrawEnd();
+   VIDSoftVdp1DrawEnd();
 }
 
 //////////////////////////////////////////////////////////////////////////////

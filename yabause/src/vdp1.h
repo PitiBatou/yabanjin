@@ -55,35 +55,7 @@ typedef struct {
    u16 userclipY2;
 } Vdp1;
 
-typedef struct
-{
-   int (*Init)(void);
-   void (*DeInit)(void);
-   // VDP1 specific
-   int (*Vdp1Reset)(void);
-   void (*Vdp1DrawStart)(void);
-   void (*Vdp1DrawEnd)(void);
-   void(*Vdp1NormalSpriteDraw)(u8 * ram, Vdp1 * regs, u8 * back_framebuffer);
-   void(*Vdp1ScaledSpriteDraw)(u8 * ram, Vdp1 * regs, u8 * back_framebuffer);
-   void(*Vdp1DistortedSpriteDraw)(u8 * ram, Vdp1 * regs, u8 * back_framebuffer);
-   void(*Vdp1PolygonDraw)(u8 * ram, Vdp1 * regs, u8 * back_framebuffer);
-   void(*Vdp1PolylineDraw)(u8 * ram, Vdp1 * regs, u8 * back_framebuffer);
-   void(*Vdp1LineDraw)(u8 * ram, Vdp1 * regs, u8 * back_framebuffer);
-   void(*Vdp1UserClipping)(u8 * ram, Vdp1 * regs);
-   void(*Vdp1SystemClipping)(u8 * ram, Vdp1 * regs);
-   void(*Vdp1LocalCoordinate)(u8 * ram, Vdp1 * regs);
-   void(*Vdp1ReadFrameBuffer)(u32 type, u32 addr, void * out);
-   void(*Vdp1WriteFrameBuffer)(u32 type, u32 addr, u32 val);
-   // VDP2 specific
-   void (*Vdp2DrawStart)(void);
-   void (*Vdp2DrawEnd)(void);
-   void (*Vdp2DrawScreens)(void);
-   void (*GetGlSize)(int *width, int *height);
-   void(*Vdp2DispOff)(void);
-} VideoInterface_struct;
 
-extern VideoInterface_struct *VIDCore;
-extern VideoInterface_struct VIDSoft;
 
 extern u8 * Vdp1Ram;
 /* 4 KB pages of VDP1 RAM written since the render threads' copy was last

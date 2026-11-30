@@ -1299,7 +1299,7 @@ int YabSaveStateStream(void ** stream)
    MemStateWrite((void *)&yabsys.IsPal, sizeof(int), 1, stream);
 
    if (YabStateThumbnail)
-      VIDCore->GetGlSize(&outputwidth, &outputheight);
+      VIDSoftGetGlSize(&outputwidth, &outputheight);
    else
       outputwidth = outputheight = 0;
 
@@ -1551,7 +1551,7 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    YuiSwapBuffers();
 
-   VIDCore->GetGlSize(&curroutputwidth, &curroutputheight);
+   VIDSoftGetGlSize(&curroutputwidth, &curroutputheight);
    YuiSwapBuffers();
    free(buf);
 

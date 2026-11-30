@@ -298,7 +298,8 @@ Each commit says what it changes, why, and what was checked.
   - `SH2Core`: the interpreter or the recompiler. `SH2IsRecompiled()` tells which.
   - `Cs2Area->cdi`: the disc image reader (`ISOCD`) or the reader with no disc (`DummyCD`: ST-V,
     or a disc that fails to open).
-- `VIDCore` is the software renderer, the only one.
+- The software renderer is the only one, called by name (`vidsoft.h`). The CPU reads and writes
+  the VDP1 framebuffer through it.
 - Frameskip leaves out only the backgrounds (VDP2) of a skipped frame. VDP1 runs every frame and
   draws what a shown frame needs, so a shown frame is the one a run without frameskip shows.
 
