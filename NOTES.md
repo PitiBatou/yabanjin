@@ -306,8 +306,21 @@ screen off.
 - **`Vdp2HBlankOUT`** copies all of VDP2's registers every line. A copy only after a write changed
   them would do.
 - **The 68000:**
-  - Upstream Musashi's fixes after 3.4 are not in: STOP and interrupts, prefetch, cycle counts of
-    shifts, MUL, PEA and TRAP, address errors, reset.
+  - Upstream Musashi's later 68000 fixes that apply are in. Left out, each for its reason:
+    - MOVEM's cycles (577966a): ours already give the manual's; it would undercount here.
+    - Extra shift cycles (24366e2, and that half of 7ec87cd): the cycle table already adds them.
+    - ANDI, EORI and ORI to CCR as byte operations: the same result; upstream reverted it.
+    - Interrupts taken at a slice's start, and STOP's wake-up with them (0a75e6e, f0d95c3): the
+      idle skip takes an interrupt where the SCSP raises it.
+    - Virtual IRQ lines, and the interrupt level cleared by a reset: the SCSP holds its line
+      across a 68000 reset.
+    - A reset's 40 cycles (6eb0d06): Mednafen charges the two vector reads, about 16.
+  - SingleStepTests' 680x0 set (workbench `m68ktest`) still finds:
+    - ASR's flags wrong in 3,700 tests (byte, word and long);
+    - DIVU and DIVS at a fixed time, where Mednafen's depends on the operands;
+    - TAS, CHK and the long ADDA, SUBA, ADD and SUB forms a few cycles off.
+  - RESET takes 132 cycles; Mednafen's takes 128. On the Saturn it resets the 68000 itself, as in
+    Mednafen.
   - Moira (MIT, C++, vAmiga's core) is the alternative.
   - The 68K costs 0.2 ms a frame.
   - Bus-exact timing matters only with the 68K and the SCSP sharing sound RAM modelled.

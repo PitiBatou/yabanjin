@@ -242,6 +242,11 @@ Each commit says what it changes, why, and what was checked.
 
 **68000**
 - Musashi's BCD and division flags, and its short branch of displacement 0xFF.
+- Upstream Musashi's later fixes that apply: STOP and the cycles of TRAP, CHK, TRAPV, division by
+  zero and unimplemented opcodes; SR set from outside takes no interrupt; a slice ended early
+  reports what it ran. NOTES.md says which were left out, and why.
+- MULU and MULS take the manual's time: 38 cycles and 2 for each 1 bit (MULU) or 01/10 pair (MULS)
+  of the operand.
 - Its address space is as Mednafen's: nothing at 0x80000-0xFFFFF, and a halt above 0x1FFFFF.
 - Idle loops are skipped. That includes a driver that polls the slot monitor. The skip is exact
   against a run in full.
