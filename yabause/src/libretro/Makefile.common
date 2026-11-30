@@ -36,7 +36,6 @@ SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/cs2mpeg.c \
 	$(SOURCE_DIR)/debug.c \
 	$(SOURCE_DIR)/error.c \
-	$(SOURCE_DIR)/gameinfo.c \
 	$(SOURCE_DIR)/japmodem.c \
 	$(SOURCE_DIR)/m68kcore.c \
 	$(SOURCE_DIR)/memory.c \
