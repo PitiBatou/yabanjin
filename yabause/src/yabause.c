@@ -37,7 +37,6 @@
 #include "debug.h"
 #include "error.h"
 #include "memory.h"
-#include "m68kcore.h"
 #include "peripheral.h"
 #include "scsp.h"
 #include "scspdsp.h"
@@ -178,12 +177,6 @@ int YabauseInit(yabauseinit_struct *init)
    if (ScuInit() != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("SCU"));
-      return -1;
-   }
-
-   if (M68KInit(init->m68kcoretype) != 0)
-   {
-      YabSetError(YAB_ERR_CANNOTINIT, _("M68K"));
       return -1;
    }
 

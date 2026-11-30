@@ -100,7 +100,7 @@
 #include "debug.h"
 #include "error.h"
 #include "memory.h"
-#include "m68kcore.h"
+#include "m68kmusashi.h"
 #include "scu.h"
 #include "yabause.h"
 #include "scsp.h"
@@ -391,17 +391,6 @@ scsp_set_b (u32 a, u8 d)
     case 0x00: // MEM4MB/DAC18B
       scsp.mem4b = (d >> 1) & 0x1;
       scsp_dac18b = d & 0x1;
-      if (scsp.mem4b)
-        {
-          M68K->SetFetch(0x000000, 0x080000, (pointer)SoundRam);
-        }
-      else
-        {
-          M68K->SetFetch(0x000000, 0x040000, (pointer)SoundRam);
-          M68K->SetFetch(0x040000, 0x080000, (pointer)SoundRam);
-          M68K->SetFetch(0x080000, 0x0C0000, (pointer)SoundRam);
-          M68K->SetFetch(0x0C0000, 0x100000, (pointer)SoundRam);
-        }
       return;
 
     case 0x01: // VER/MVOL
@@ -554,17 +543,6 @@ scsp_set_w (u32 a, u16 d)
       scsp.mem4b = (d >> 9) & 0x1;
       scsp_dac18b = (d >> 8) & 0x1;
       scsp.mvol = d & 0xF;
-      if (scsp.mem4b)
-        {
-          M68K->SetFetch(0x000000, 0x080000, (pointer)SoundRam);
-        }
-      else
-        {
-          M68K->SetFetch(0x000000, 0x040000, (pointer)SoundRam);
-          M68K->SetFetch(0x040000, 0x080000, (pointer)SoundRam);
-          M68K->SetFetch(0x080000, 0x0C0000, (pointer)SoundRam);
-          M68K->SetFetch(0x0C0000, 0x100000, (pointer)SoundRam);
-        }
       return;
 
     case 0x02: // RBL/RBP
@@ -1413,7 +1391,7 @@ int ScspStallInfo(char *buf, int size)
    return snprintf(buf, size, "SCSP: SCIEB %03X SCIPD %03X SCILV %02X %02X %02X MCIEB %03X MCIPD %03X; 68K PC %06X SR %04X",
                    (unsigned)scsp.scieb, (unsigned)scsp.scipd, (unsigned)scsp.scilv0, (unsigned)scsp.scilv1,
                    (unsigned)scsp.scilv2, (unsigned)scsp.mcieb, (unsigned)scsp.mcipd,
-                   M68K && M68K->GetPC ? (unsigned)M68K->GetPC() : 0, M68K && M68K->GetSR ? (unsigned)M68K->GetSR() : 0);
+                   (unsigned)M68KMusashiGetPC(), (unsigned)M68KMusashiGetSR());
 }
 ScspInternal *ScspInternalVars;
 
@@ -1450,7 +1428,6 @@ scsp_alloc_bufs (void)
 }
 
 static u8 IsM68KRunning;
-static s32 FASTCALL (*m68kexecptr)(s32 cycles);  // M68K->Exec or M68KExecBP
 static s32 savedcycles;  // Cycles left over from the last M68KExec() call
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1476,7 +1453,7 @@ c68k_byte_read (const u32 adr)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void FASTCALL
+void FASTCALL
 c68k_byte_write (const u32 adr, u32 data)
 {
   if (adr < 0x80000)
@@ -1501,7 +1478,7 @@ c68k_word_read (const u32 adr)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void FASTCALL
+void FASTCALL
 c68k_word_write (const u32 adr, u32 data)
 {
   if (adr < 0x80000)
@@ -1516,7 +1493,7 @@ static void
 c68k_interrupt_handler (u32 level)
 {
   // send interrupt to 68k
-  M68K->SetIRQ ((s32)level);
+  M68KMusashiSetIRQ((s32)level);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1606,7 +1583,7 @@ SoundRamWriteByte (u32 addr, u8 val)
     return;
 
   T2WriteByte (SoundRam, addr, val);
-  M68K->WriteNotify (addr, 1);
+  M68KMusashiWriteNotify(addr, 1);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1638,7 +1615,7 @@ SoundRamWriteWord (u32 addr, u16 val)
     return;
 
   T2WriteWord (SoundRam, addr, val);
-  M68K->WriteNotify (addr, 2);
+  M68KMusashiWriteNotify(addr, 2);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1671,7 +1648,7 @@ SoundRamWriteLong (u32 addr, u32 val)
     return;
 
   T2WriteLong (SoundRam, addr, val);
-  M68K->WriteNotify (addr, 4);
+  M68KMusashiWriteNotify(addr, 4);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1832,26 +1809,14 @@ ScspInit (void)
   if ((ScspInternalVars = (ScspInternal *)calloc(1, sizeof(ScspInternal))) == NULL)
     return -1;
 
-  if (M68K->Init () != 0)
+  if (M68KMusashiInit() != 0)
     return -1;
-
-  M68K->SetReadB ((M68K_READ *)c68k_byte_read);
-  M68K->SetReadW ((M68K_READ *)c68k_word_read);
-  M68K->SetWriteB ((M68K_WRITE *)c68k_byte_write);
-  M68K->SetWriteW ((M68K_WRITE *)c68k_word_write);
-
-  M68K->SetFetch (0x000000, 0x040000, (pointer)SoundRam);
-  M68K->SetFetch (0x040000, 0x080000, (pointer)SoundRam);
-  M68K->SetFetch (0x080000, 0x0C0000, (pointer)SoundRam);
-  M68K->SetFetch (0x0C0000, 0x100000, (pointer)SoundRam);
 
   IsM68KRunning = 0;
 
   scsp_init (SoundRam, &c68k_interrupt_handler, &scu_interrupt_handler);
   ScspInternalVars->scsptiming1 = 0;
   ScspInternalVars->scsptiming2 = 0;
-
-  m68kexecptr = M68K->Exec;
 
   // Allocate enough memory for each channel buffer(may have to change)
   scspsoundlen = 44100 / 60; // assume it's NTSC timing
@@ -1902,7 +1867,7 @@ void
 M68KStart (void)
 {
   M68KJobWait();
-  M68K->Reset ();
+  M68KMusashiReset();
   savedcycles = 0;
   IsM68KRunning = 1;
 }
@@ -1969,7 +1934,7 @@ M68KExecInline (s32 cycles)
       if (LIKELY(newcycles < 0))
         {
           s32 cyclestoexec = -newcycles;
-          newcycles += (*m68kexecptr)(cyclestoexec);
+          newcycles += M68KMusashiExec(cyclestoexec);
         }
       savedcycles = newcycles;
     }
@@ -2372,7 +2337,6 @@ static void new_scsp_run_samples(u32 n, u32 cdn, u32 start)
 void
 M68KSync (void)
 {
-  M68K->Sync();
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2597,7 +2561,7 @@ ScspExec ()
 void
 M68KWriteNotify (u32 address, u32 size)
 {
-  M68K->WriteNotify (address, size);
+  M68KMusashiWriteNotify(address, size);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2651,32 +2615,27 @@ SoundSaveState (void ** stream)
   // The 68K: running, its registers, then the state outside them (both stack
   // pointers, stopped state, interrupt level)
   MemStateWrite((void *)&IsM68KRunning, 1, 1, stream);
-#ifdef IMPROVED_SAVESTATES
-  M68K->SaveState(stream);
-#else
   {
     int i;
     u32 temp;
     for (i = 0; i < 8; i++)
       {
-        temp = M68K->GetDReg (i);
+        temp = M68KMusashiGetDReg(i);
         MemStateWrite((void *)&temp, 4, 1, stream);
       }
     for (i = 0; i < 8; i++)
       {
-        temp = M68K->GetAReg (i);
+        temp = M68KMusashiGetAReg(i);
         MemStateWrite((void *)&temp, 4, 1, stream);
       }
-    temp = M68K->GetSR ();
+    temp = M68KMusashiGetSR();
     MemStateWrite((void *)&temp, 4, 1, stream);
-    temp = M68K->GetPC ();
+    temp = M68KMusashiGetPC();
     MemStateWrite((void *)&temp, 4, 1, stream);
   }
-#endif
   {
     u32 extra[4] = { 0, 0, 0, 0 };
-    if (M68K->GetExtraState)
-      M68K->GetExtraState(extra);
+    M68KMusashiGetExtraState(extra);
     MemStateWrite((void *)extra, 4, 4, stream);
   }
 
@@ -2743,9 +2702,6 @@ SoundLoadState (const void * stream, int version, int size)
     }
 
   MemStateRead((void *)&IsM68KRunning, 1, 1, stream);
-#ifdef IMPROVED_SAVESTATES
-  M68K->LoadState(stream);
-#else
   {
     // SR goes first: setting it can switch between the user and supervisor
     // stack, which would otherwise move the A7 just loaded into the other
@@ -2758,19 +2714,17 @@ SoundLoadState (const void * stream, int version, int size)
     MemStateRead((void *)areg, 4, 8, stream);
     MemStateRead((void *)&sr, 4, 1, stream);
     MemStateRead((void *)&pc, 4, 1, stream);
-    M68K->SetSR (sr);
+    M68KMusashiSetSR(sr);
     for (i = 0; i < 8; i++)
-      M68K->SetDReg (i, dreg[i]);
+      M68KMusashiSetDReg(i, dreg[i]);
     for (i = 0; i < 8; i++)
-      M68K->SetAReg (i, areg[i]);
-    M68K->SetPC (pc);
+      M68KMusashiSetAReg(i, areg[i]);
+    M68KMusashiSetPC(pc);
   }
-#endif
   {
-    u32 extra[4];
+    u32 extra[4] = { 0, 0, 0, 0 };
     MemStateRead((void *)extra, 4, 4, stream);
-    if (M68K->SetExtraState)
-      M68K->SetExtraState(extra);
+    M68KMusashiSetExtraState(extra);
   }
 
   MemStateRead((void *)scsp_reg, 0x1000, 1, stream);

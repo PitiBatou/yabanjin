@@ -19,7 +19,6 @@
 #include "memory.h"
 #include "junzip.h"
 #include "zlib.h"
-#include "m68kcore.h"
 #include "scsp.h"
 #include "smpc.h"
 #include "stv_db.h"

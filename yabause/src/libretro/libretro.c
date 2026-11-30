@@ -38,7 +38,7 @@
 #include "scsp.h"
 #include "smpc.h"
 
-#include "m68kcore.h"
+#include "m68kmusashi.h"
 #ifdef HAVE_MUSASHI
 #include "m68kmusashi.h"
 #endif
@@ -654,12 +654,6 @@ void YuiAudioUpdate(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples)
 }
 
 u32 YuiAudioSpace(void) { return audio_size; }
-
-M68K_struct *M68KCoreList[] = {
-    &M68KDummy,
-    &M68KMusashi,
-    NULL
-};
 
 SH2Interface_struct *SH2CoreList[] = {
     &SH2Interpreter,
@@ -2023,7 +2017,6 @@ bool retro_load_game(const struct retro_game_info *info)
    }
 #endif
    yinit.vidcoretype          = VIDCORE_SOFT;
-   yinit.m68kcoretype         = M68KCORE_MUSASHI;
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
    if (stv_game)

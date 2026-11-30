@@ -20,9 +20,27 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #ifndef M68KMUSASHI_H
 #define M68KMUSASHI_H
 
-#include "m68kcore.h"
+#include "core.h"
 
-extern M68K_struct M68KMusashi;
+/* The sound CPU, a 68000, on Musashi (musashi/). scsp.c runs it through these;
+ Musashi reads and writes sound RAM through scsp.c's c68k_* functions. */
+int M68KMusashiInit(void);
+void M68KMusashiReset(void);
+s32 FASTCALL M68KMusashiExec(s32 cycle);
+u32 M68KMusashiGetDReg(u32 num);
+u32 M68KMusashiGetAReg(u32 num);
+u32 M68KMusashiGetPC(void);
+u32 M68KMusashiGetSR(void);
+void M68KMusashiSetDReg(u32 num, u32 val);
+void M68KMusashiSetAReg(u32 num, u32 val);
+void M68KMusashiSetPC(u32 val);
+void M68KMusashiSetSR(u32 val);
+void FASTCALL M68KMusashiSetIRQ(s32 level);
+void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size);
+/* Save states: the user and interrupt stack pointers, the stopped state and
+ the interrupt level, beside the registers above */
+void M68KMusashiGetExtraState(u32 extra[4]);
+void M68KMusashiSetExtraState(const u32 extra[4]);
 
 /* sound CPU idle-loop skipping (m68kmusashi.c) */
 extern int m68k_idle_skip;

@@ -27,19 +27,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include <string.h>
 #include "m68kmusashi.h"
 #include "musashi/m68k.h"
-#include "m68kcore.h"
+#include "m68kmusashi.h"
 #include "scsp.h"
 #include "musashi/m68kcpu.h"   /* defines uint: after the system headers */
 
-struct ReadWriteFuncs
-{
-   M68K_READ  *r_8;
-   M68K_READ  *r_16;
-   M68K_WRITE *w_8;
-   M68K_WRITE *w_16;
-}rw_funcs;
-
-static int M68KMusashiInit(void) {
+int M68KMusashiInit(void) {
 
    m68k_init();
    m68k_set_reset_instr_callback(m68k_pulse_reset);
@@ -48,10 +40,7 @@ static int M68KMusashiInit(void) {
    return 0;
 }
 
-static void M68KMusashiDeInit(void) {
-}
-
-static void M68KMusashiReset(void) {
+void M68KMusashiReset(void) {
    m68k_pulse_reset();
    M68KMusashiIdleReset();
 }
@@ -207,16 +196,16 @@ static void probe_log(u32 addr, u32 size, u32 val, u32 old, int write)
 
 static u32 idle_read(u32 addr, u32 size)
 {
-   if (size == 1) return rw_funcs.r_8(addr) & 0xFF;
-   if (size == 2) return rw_funcs.r_16(addr) & 0xFFFF;
-   return ((rw_funcs.r_16(addr) & 0xFFFF) << 16) | (rw_funcs.r_16(addr + 2) & 0xFFFF);
+   if (size == 1) return c68k_byte_read(addr) & 0xFF;
+   if (size == 2) return c68k_word_read(addr) & 0xFFFF;
+   return ((c68k_word_read(addr) & 0xFFFF) << 16) | (c68k_word_read(addr + 2) & 0xFFFF);
 }
 
 static void idle_write(u32 addr, u32 size, u32 val)
 {
-   if (size == 1) rw_funcs.w_8(addr, val & 0xFF);
-   else if (size == 2) rw_funcs.w_16(addr, val & 0xFFFF);
-   else { rw_funcs.w_16(addr, val >> 16); rw_funcs.w_16(addr + 2, val & 0xFFFF); }
+   if (size == 1) c68k_byte_write(addr, val & 0xFF);
+   else if (size == 2) c68k_word_write(addr, val & 0xFFFF);
+   else { c68k_word_write(addr, val >> 16); c68k_word_write(addr + 2, val & 0xFFFF); }
 }
 
 /* reading these has no side effect: sound RAM and the SCSP registers other
@@ -712,7 +701,7 @@ void M68KMusashiIdleReset(void)
    probe_interval = 16;
 }
 
-static s32 FASTCALL M68KMusashiExec(s32 cycle) {
+s32 FASTCALL M68KMusashiExec(s32 cycle) {
    s32 done;
    if (UNLIKELY(idle_env == -2))
    {
@@ -814,62 +803,40 @@ static s32 FASTCALL M68KMusashiExec(s32 cycle) {
    return done;
 }
 
-static void M68KMusashiSync(void) {
-}
-
-static u32 M68KMusashiGetDReg(u32 num) {
+u32 M68KMusashiGetDReg(u32 num) {
    return m68k_get_reg(NULL, M68K_REG_D0 + num);
 }
 
-static u32 M68KMusashiGetAReg(u32 num) {
+u32 M68KMusashiGetAReg(u32 num) {
    return m68k_get_reg(NULL, M68K_REG_A0 + num);
 }
 
-static u32 M68KMusashiGetPC(void) {
+u32 M68KMusashiGetPC(void) {
    return m68k_get_reg(NULL, M68K_REG_PC);
 }
 
-static u32 M68KMusashiGetSR(void) {
+u32 M68KMusashiGetSR(void) {
    return m68k_get_reg(NULL, M68K_REG_SR);
 }
 
-static u32 M68KMusashiGetUSP(void) {
-   return m68k_get_reg(NULL, M68K_REG_USP);
-}
-
-static u32 M68KMusashiGetMSP(void) {
-   return m68k_get_reg(NULL, M68K_REG_MSP);
-}
-
-static void M68KMusashiSetDReg(u32 num, u32 val) {
+void M68KMusashiSetDReg(u32 num, u32 val) {
    m68k_set_reg(M68K_REG_D0 + num, val);
 }
 
-static void M68KMusashiSetAReg(u32 num, u32 val) {
+void M68KMusashiSetAReg(u32 num, u32 val) {
    m68k_set_reg(M68K_REG_A0 + num, val);
 }
 
-static void M68KMusashiSetPC(u32 val) {
+void M68KMusashiSetPC(u32 val) {
    m68k_set_reg(M68K_REG_PC, val);
 }
 
-static void M68KMusashiSetSR(u32 val) {
+void M68KMusashiSetSR(u32 val) {
    m68k_set_reg(M68K_REG_SR, val);
 }
 
-static void M68KMusashiSetUSP(u32 val) {
-   m68k_set_reg(M68K_REG_USP, val);
-}
-
-static void M68KMusashiSetMSP(u32 val) {
-   m68k_set_reg(M68K_REG_MSP, val);
-}
-
-static void M68KMusashiSetFetch(u32 low_adr, u32 high_adr, pointer fetch_adr) {
-}
-
 /* level 0: no interrupt pending any more (the SCSP drops its lines) */
-static void FASTCALL M68KMusashiSetIRQ(s32 level) {
+void FASTCALL M68KMusashiSetIRQ(s32 level) {
    if (level > 0)
    {
       idle_resume_all();   /* the interrupt is taken now, from where it would be */
@@ -880,7 +847,7 @@ static void FASTCALL M68KMusashiSetIRQ(s32 level) {
 }
 
 /* the SH2 wrote to sound RAM: forget the loops whose code it changed */
-static void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
+void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
    int i;
    idle_last = NULL;
    address &= 0x7FFFF;
@@ -913,7 +880,7 @@ unsigned int  m68k_read_memory_8(unsigned int address)
 {
    if (UNLIKELY(m68k_unmapped(address)))
       return 0;
-   u32 v = rw_funcs.r_8(address);
+   u32 v = c68k_byte_read(address);
    if (UNLIKELY(probe_active)) probe_log(address, 1, v & 0xFF, 0, 0);
    return v;
 }
@@ -922,7 +889,7 @@ unsigned int  m68k_read_memory_16(unsigned int address)
 {
    if (UNLIKELY(m68k_unmapped(address)))
       return 0;
-   u32 v = rw_funcs.r_16(address);
+   u32 v = c68k_word_read(address);
    if (UNLIKELY(probe_active)) probe_log(address, 2, v & 0xFFFF, 0, 0);
    return v;
 }
@@ -931,8 +898,8 @@ unsigned int  m68k_read_memory_32(unsigned int address)
 {
    if (UNLIKELY(m68k_unmapped(address)))
       return 0;
-   u16 val1 = rw_funcs.r_16(address);
-   u32 v = (val1 << 16 | rw_funcs.r_16(address + 2));
+   u16 val1 = c68k_word_read(address);
+   u32 v = (val1 << 16 | c68k_word_read(address + 2));
    if (UNLIKELY(probe_active)) probe_log(address, 4, v, 0, 0);
    return v;
 }
@@ -942,7 +909,7 @@ void m68k_write_memory_8(unsigned int address, unsigned int value)
    if (UNLIKELY(m68k_unmapped(address)))
       return;
    if (UNLIKELY(probe_active)) probe_log(address, 1, value & 0xFF, probe_old(address, 1, value & 0xFF), 1);
-   rw_funcs.w_8(address, value);
+   c68k_byte_write(address, value);
 }
 
 void m68k_write_memory_16(unsigned int address, unsigned int value)
@@ -950,7 +917,7 @@ void m68k_write_memory_16(unsigned int address, unsigned int value)
    if (UNLIKELY(m68k_unmapped(address)))
       return;
    if (UNLIKELY(probe_active)) probe_log(address, 2, value & 0xFFFF, probe_old(address, 2, value & 0xFFFF), 1);
-   rw_funcs.w_16(address, value);
+   c68k_word_write(address, value);
 }
 
 void m68k_write_memory_32(unsigned int address, unsigned int value)
@@ -958,22 +925,22 @@ void m68k_write_memory_32(unsigned int address, unsigned int value)
    if (UNLIKELY(m68k_unmapped(address)))
       return;
    if (UNLIKELY(probe_active)) probe_log(address, 4, value, probe_old(address, 4, value), 1);
-   rw_funcs.w_16(address, value >> 16 );
-   rw_funcs.w_16(address + 2, value & 0xffff);
+   c68k_word_write(address, value >> 16 );
+   c68k_word_write(address + 2, value & 0xffff);
 }
 
 unsigned int m68k_read_immediate_16(unsigned int address)
 {
    if (UNLIKELY(m68k_unmapped(address)))
       return 0;
-   return rw_funcs.r_16(address);
+   return c68k_word_read(address);
 }
 
 unsigned int m68k_read_immediate_32(unsigned int address)
 {
    if (UNLIKELY(m68k_unmapped(address)))
       return 0;
-   return (rw_funcs.r_16(address) << 16) | rw_funcs.r_16(address + 2);
+   return (c68k_word_read(address) << 16) | c68k_word_read(address + 2);
 }
 
 unsigned int m68k_read_pcrelative_8(unsigned int address)
@@ -991,26 +958,7 @@ unsigned int m68k_read_pcrelative_32(unsigned int address)
    return m68k_read_memory_32(address);
 }
 
-static void M68KMusashiSetReadB(M68K_READ *Func) {
-   rw_funcs.r_8 = Func;
-}
-
-static void M68KMusashiSetReadW(M68K_READ *Func) {
-   rw_funcs.r_16 = Func;
-}
-
-static void M68KMusashiSetWriteB(M68K_WRITE *Func) {
-   rw_funcs.w_8 = Func;
-}
-
-static void M68KMusashiSetWriteW(M68K_WRITE *Func) {
-   rw_funcs.w_16 = Func;
-}
-
-static void M68KMusashiSaveState(void ** stream) {
-}
-
-static void M68KMusashiGetExtraState(u32 extra[4]) {
+void M68KMusashiGetExtraState(u32 extra[4]) {
    extra[0] = m68k_get_reg(NULL, M68K_REG_USP);
    extra[1] = m68k_get_reg(NULL, M68K_REG_ISP);
    extra[2] = m68ki_cpu.stopped;
@@ -1019,7 +967,7 @@ static void M68KMusashiGetExtraState(u32 extra[4]) {
 
 /* after SR and the other registers: the stack pointer of the current mode is
    A7, these set the other one */
-static void M68KMusashiSetExtraState(const u32 extra[4]) {
+void M68KMusashiSetExtraState(const u32 extra[4]) {
    m68k_set_reg(M68K_REG_USP, extra[0]);
    m68k_set_reg(M68K_REG_ISP, extra[1]);
    m68ki_cpu.stopped = extra[2];
@@ -1027,38 +975,3 @@ static void M68KMusashiSetExtraState(const u32 extra[4]) {
    M68KMusashiIdleReset();
 }
 
-static void M68KMusashiLoadState(const void * stream) {
-}
-
-M68K_struct M68KMusashi = {
-   3,
-   "Musashi Interface",
-   M68KMusashiInit,
-   M68KMusashiDeInit,
-   M68KMusashiReset,
-   M68KMusashiExec,
-   M68KMusashiSync,
-   M68KMusashiGetDReg,
-   M68KMusashiGetAReg,
-   M68KMusashiGetPC,
-   M68KMusashiGetSR,
-   M68KMusashiGetUSP,
-   M68KMusashiGetMSP,
-   M68KMusashiSetDReg,
-   M68KMusashiSetAReg,
-   M68KMusashiSetPC,
-   M68KMusashiSetSR,
-   M68KMusashiSetUSP,
-   M68KMusashiSetMSP,
-   M68KMusashiSetFetch,
-   M68KMusashiSetIRQ,
-   M68KMusashiWriteNotify,
-   M68KMusashiSetReadB,
-   M68KMusashiSetReadW,
-   M68KMusashiSetWriteB,
-   M68KMusashiSetWriteW,
-   M68KMusashiSaveState,
-   M68KMusashiLoadState,
-   M68KMusashiGetExtraState,
-   M68KMusashiSetExtraState
-};

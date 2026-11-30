@@ -64,7 +64,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "debug.h"
 #include "error.h"
 #include "memory.h"
-#include "m68kcore.h"
 #include "scu.h"
 #include "yabause.h"
 #include "scsp.h"
