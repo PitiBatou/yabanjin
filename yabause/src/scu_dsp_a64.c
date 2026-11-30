@@ -866,6 +866,12 @@ int ScuDspJitEnabled(void)
    return enabled > 0;
 }
 
+void ScuDspJitSetEnabled(int on)
+{
+   /* back on only where start-up gave it its code buffer */
+   enabled = on && code_buffer ? 1 : 0;
+}
+
 u32 scu_dsp_check_failures;
 scudspregs_struct scu_dsp_check_before;
 
@@ -950,9 +956,9 @@ u32 ScuDspJitRun(scudspregs_struct *dsp, u32 timing)
 #else
 
 void ScuDspJitInit(const ScuDspJitHooks *hooks) { (void)hooks; }
-void ScuDspJitSetCheck(int on) { (void)on; }
 void ScuDspJitDeInit(void) {}
 int ScuDspJitEnabled(void) { return 0; }
+void ScuDspJitSetEnabled(int on) { (void)on; }
 u32 ScuDspJitRun(scudspregs_struct *dsp, u32 timing) { (void)dsp; return timing; }
 
 #endif
