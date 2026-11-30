@@ -40,7 +40,6 @@ SOURCES_C := $(SOURCE_DIR)/osdcore.c \
 	$(SOURCE_DIR)/memory.c \
 	$(SOURCE_DIR)/netlink.c \
 	$(SOURCE_DIR)/peripheral.c \
-	$(SOURCE_DIR)/profile.c \
 	$(SOURCE_DIR)/scspdsp.c \
 	$(SOURCE_DIR)/scsp_dsp_a64.c \
 	$(SOURCE_DIR)/scu.c \

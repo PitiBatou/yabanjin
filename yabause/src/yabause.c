@@ -56,13 +56,6 @@
 #include <sys/time.h>
 #endif
 
-#ifdef SYS_PROFILE_H
- #include SYS_PROFILE_H
-#else
- #define DONT_PROFILE
- #include "profile.h"
-#endif
-
 #if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
@@ -494,7 +487,6 @@ int YabauseEmulate(void) {
 
    while (!oneframeexec)
    {
-      PROFILE_START("Total Emulation");
 
       if (yabsys.DecilineMode) {
 
@@ -506,27 +498,19 @@ int YabauseEmulate(void) {
          sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
          yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
 
-         PROFILE_START("MSH2");
          SH2Exec(MSH2, sh2cycles);
-         PROFILE_STOP("MSH2");
 
-         PROFILE_START("SSH2");
          if (yabsys.IsSSH2Running)
             SH2Exec(SSH2, sh2cycles);
-         PROFILE_STOP("SSH2");
 
          yabsys.DecilineCount++;
          if(yabsys.DecilineCount == 9)
          {
             // HBlankIN
-            PROFILE_START("hblankin");
             Vdp2HBlankIN();
-            PROFILE_STOP("hblankin");
          }
 
-         PROFILE_START("SCU");
          ScuExec(sh2cycles);
-         PROFILE_STOP("SCU");
 
       } else {  // !DecilineMode
 
@@ -535,74 +519,48 @@ int YabauseEmulate(void) {
          yabsys.SH2CycleFrac += cyclesinc;
          sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
          yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
-         PROFILE_START("MSH2");
          SH2Exec(MSH2, sh2cycles - decilinecycles);
-         PROFILE_STOP("MSH2");
-         PROFILE_START("SSH2");
          if (yabsys.IsSSH2Running)
             SH2Exec(SSH2, sh2cycles - decilinecycles);
-         PROFILE_STOP("SSH2");
 
-         PROFILE_START("hblankin");
          Vdp2HBlankIN();
-         PROFILE_STOP("hblankin");
 
-         PROFILE_START("MSH2");
          SH2Exec(MSH2, decilinecycles);
-         PROFILE_STOP("MSH2");
-         PROFILE_START("SSH2");
          if (yabsys.IsSSH2Running)
             SH2Exec(SSH2, decilinecycles);
-         PROFILE_STOP("SSH2");
 
-         PROFILE_START("SCU");
          ScuExec(sh2cycles);
-         PROFILE_STOP("SCU");
 
       }  // if (yabsys.DecilineMode)
 
-      PROFILE_START("68K");
       M68KSync();  // Wait for the previous iteration to finish
-      PROFILE_STOP("68K");
 
       if (!yabsys.DecilineMode || yabsys.DecilineCount == 10)
       {
          // HBlankOUT
-         PROFILE_START("hblankout");
          Vdp2HBlankOUT();
-         PROFILE_STOP("hblankout");
-         PROFILE_START("SCSP");
          ScspExec();
-         PROFILE_STOP("SCSP");
          yabsys.DecilineCount = 0;
          yabsys.LineCount++;
          if (yabsys.LineCount == yabsys.VBlankLineCount)
          {
-            PROFILE_START("vblankin");
             // VBlankIN
             SmpcINTBACKEnd();
             Vdp2VBlankIN();
-            PROFILE_STOP("vblankin");
             CheatDoPatches();
          }
          else if (yabsys.LineCount == yabsys.MaxLineCount)
          {
             // VBlankOUT
-            PROFILE_START("VDP1/VDP2");
             Vdp2VBlankOUT();
             yabsys.LineCount = 0;
             oneframeexec = 1;
-            PROFILE_STOP("VDP1/VDP2");
          }
       }
 
       yabsys.UsecFrac += usecinc;
-      PROFILE_START("SMPC");
       SmpcExec(yabsys.UsecFrac >> YABSYS_TIMING_BITS);
-      PROFILE_STOP("SMPC");
-      PROFILE_START("CDB");
       Cs2Exec(yabsys.UsecFrac >> YABSYS_TIMING_BITS);
-      PROFILE_STOP("CDB");
       yabsys.UsecFrac &= YABSYS_TIMING_MASK;
       
       {
@@ -615,7 +573,6 @@ int YabauseEmulate(void) {
          saved_m68k_cycles -= m68k_integer_part << SCSP_FRACTIONAL_BITS;
       }
 
-      PROFILE_STOP("Total Emulation");
    }
 
    M68KSync();
