@@ -3358,6 +3358,10 @@ M68KMAKE_OP(chk, 16, ., d)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -3376,6 +3380,15 @@ M68KMAKE_OP(chk, 16, ., .)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 

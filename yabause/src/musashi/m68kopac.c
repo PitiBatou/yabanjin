@@ -9279,6 +9279,10 @@ void m68k_op_chk_16_d(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9297,6 +9301,15 @@ void m68k_op_chk_16_ai(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9315,6 +9328,15 @@ void m68k_op_chk_16_pi(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9333,6 +9355,15 @@ void m68k_op_chk_16_pd(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9351,6 +9382,15 @@ void m68k_op_chk_16_di(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9369,6 +9409,15 @@ void m68k_op_chk_16_ix(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9387,6 +9436,15 @@ void m68k_op_chk_16_aw(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9405,6 +9463,15 @@ void m68k_op_chk_16_al(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9423,6 +9490,15 @@ void m68k_op_chk_16_pcdi(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9441,6 +9517,15 @@ void m68k_op_chk_16_pcix(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
@@ -9459,6 +9544,15 @@ void m68k_op_chk_16_i(void)
 		return;
 	}
 	FLAG_N = (src < 0)<<7;
+	/* the 68000 tests the bound first: above it, the trap comes 2 cycles
+	   sooner than for a value below 0 */
+	if(src > bound && CPU_TYPE_IS_000(CPU_TYPE))
+		ADD_CYCLES(2);
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the bound: that time (the table's beyond the register
+	   form's 10) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 10);
 	m68ki_exception_trap(EXCEPTION_CHK);
 }
 
