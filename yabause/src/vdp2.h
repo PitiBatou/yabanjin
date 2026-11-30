@@ -23,7 +23,6 @@
 #define VDP2_H
 
 #include "memory.h"
-/* This include is not *needed*, it's here to avoid breaking ports */
 
 extern u8 * Vdp2Ram;
 /* 4 KB pages of VDP2 RAM written since the render threads' copy was last
@@ -437,7 +436,7 @@ int Vdp2SaveState(void ** stream);
 int Vdp2LoadState(const void * stream, int version, int size);
 
 /* Let the frontend decide frameskip; applies from the next VBlank-OUT.
-   -1 restores the built-in auto frameskip logic. */
+   -1 turns it off. */
 #define VDP2_FRAMESKIP_NONE      0 /* render normally */
 #define VDP2_FRAMESKIP_VDP2_ONLY 1 /* run VDP1, skip VDP2 rendering and output */
 void Vdp2SetExternalFrameSkip(int mode);

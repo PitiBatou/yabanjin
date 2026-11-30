@@ -4370,10 +4370,6 @@ int VIDSoftInit(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-//////////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////////
-
 void VIDSoftDeInit(void)
 {
    // The render threads may still be drawing the last frame into the
@@ -4421,10 +4417,6 @@ void VIDSoftDeInit(void)
       free(vdp1framebuffer[1]);
    vdp1framebuffer[1] = NULL;
 }
-
-//////////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -4544,15 +4536,15 @@ static int Vdp1ListNeedsOneThread(u8 *ram, u32 addr)
    return 0;
 }
 
-/* Deferred VDP1 drawing under frameskip (with "Skip Polygon Drawing" off;
- * YAB_VDP1_LAZY=0 draws every skipped frame's VDP1 at once instead, for
- * tests). Without it every skipped frame draws VDP1 so the
- * shown frames are exact, at the cost of drawing lists that are never
- * shown. Here a draw in a frame that isn't shown is only captured: its
- * command list (a snapshot of VDP1 RAM and registers) and whether it erases
- * are kept per framebuffer, and drawn only when that buffer is about to be
- * shown or another draw needs it as its base. The emulation side
- * (Vdp1FakeDrawCommands, swaps, draw-end timing) runs as before. */
+/* Deferred VDP1 drawing under frameskip (YAB_VDP1_LAZY=0 draws every skipped
+ * frame's VDP1 at once instead, for tests). Without it every skipped frame
+ * draws VDP1 so the shown frames are exact, at the cost of drawing lists
+ * that are never shown. Here a draw in a frame that isn't shown is only
+ * captured: its command list (a snapshot of VDP1 RAM and registers) and
+ * whether it erases are kept per framebuffer, and drawn only when that
+ * buffer is about to be shown or another draw needs it as its base. The
+ * emulation side (Vdp1FakeDrawCommands, swaps, draw-end timing) runs as
+ * before. */
 static int VidsoftFbIndex(const u8 *fb) { return fb == vdp1framebuffer[1]; }
 
 /* Pages written since the last sync go stale in every copy */
@@ -7090,8 +7082,6 @@ void VIDSoftVdp1WriteFrameBuffer(u32 type, u32 addr, u32 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-//////////////////////////////////////////////////////////////////////////////
-
 /* Sets vidsoft_cc_lines (see there) from the displayed lines of Vdp2Lines and
    gives Titan their CCCTL; returns the CCCTL that selects the blend mode: the
    lines' when colour calculation changes inside the display and the lines agree
@@ -8121,8 +8111,6 @@ void VIDSoftVdp2DrawScreens(void)
       Vdp2DrawRBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
    }
 }
-
-//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 

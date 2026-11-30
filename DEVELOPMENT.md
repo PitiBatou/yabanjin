@@ -257,7 +257,6 @@ Each commit says what it changes, why, and what was checked.
 
 **Memory**
 - The CD block's SH-1 and its 1 MB of buffers are gone.
-- Replaced OSD messages are freed.
 - Some buffers are kept for the next game: Titan's, the recompiler's code buffer and its memory
   map. They give their pages back between games.
 - The render threads end at unload.
@@ -290,8 +289,9 @@ Each commit says what it changes, why, and what was checked.
 - The ARC-S build is tuned for the Cortex-A55.
 - The crash log and stall handlers are only in `DEV=1` builds.
 - Yabause's desktop leftovers are gone: the movie recorder and frame advance, the game info reader,
-  the COFF and ELF loader, the SH-2 tracer, the first profiler, and the functions no build calls.
-  Musashi is kept whole.
+  the COFF and ELF loader, the SH-2 tracer, the first profiler, the on-screen messages (OSD), the
+  NetLink and Japanese modem cartridges, the debug interpreter and the desktop debuggers, the SH-2
+  disassembler, and the functions no build calls. Musashi is kept whole.
 - `make DEBUG=1` builds with `-O0 -g` and Yabause's log lines (`LOG`). Each line goes to the
   frontend's log at its debug level, as `CHIP file.c:line: text`, or to stderr when the frontend
   gives no log. A line repeated in a row is counted, not repeated. `DEBUG_LOG="cd scsp vdp1 vdp2

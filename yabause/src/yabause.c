@@ -65,26 +65,6 @@ u32 saved_m68k_cycles = 0;//fixed point
 int saved_centicycles;
 //////////////////////////////////////////////////////////////////////////////
 
-#ifndef NO_CLI
-void print_usage(const char *program_name) {
-   printf("Yabause v" VERSION "\n");
-   printf("\n"
-          "Purpose:\n"
-          "  This program is intended to be a Sega Saturn emulator\n"
-          "\n"
-          "Usage: %s [OPTIONS]...\n", program_name);
-   printf("   -h         --help                 Print help and exit\n");
-   printf("   -b STRING  --bios=STRING          bios file\n");
-   printf("   -i STRING  --iso=STRING           iso/cue file\n");
-   printf("   -c STRING  --cdrom=STRING         cdrom path\n");
-   printf("   -ns        --nosound              turn sound off\n");
-   printf("   -a         --autostart            autostart emulation\n");
-   printf("   -f         --fullscreen           start in fullscreen mode\n");
-}
-#endif
-
-//////////////////////////////////////////////////////////////////////////////
-
 void YabauseChangeTiming(int freqtype) {
    // Setup all the variables related to timing
 
@@ -155,7 +135,7 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   // Initialize input core
+   // Start the controllers (the port's)
    if (YuiInputInit() != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("Peripheral"));
@@ -320,7 +300,7 @@ void YabauseDeInit(void) {
    Cs2DeInit();
    ScuDeInit();
    ScspDeInit();
-   /* before the VDP memory goes: the video core's DeInit waits for its render
+   /* before the VDP memory goes: the renderer's DeInit waits for its render
       threads, and the sprite layer thread can still be drawing the last frame
       from Vdp1Regs/Vdp2Ram (a segfault when closing content) */
    VideoDeInit();
@@ -392,8 +372,6 @@ void YabauseReset(void) {
       }
    }
 }
-
-//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -597,8 +575,6 @@ void YabauseStopSlave(void) {
    SH2Reset(SSH2);
    yabsys.IsSSH2Running = 0;
 }
-
-//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 

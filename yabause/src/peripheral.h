@@ -27,9 +27,7 @@
 
 /** @defgroup peripheral Peripheral
  *
- * @brief This module provides two kind of functions
- * - peripheral core management functions
- * - controller ports management functions
+ * @brief This module manages the controller ports
  *
  * @{
  */

@@ -36,8 +36,7 @@ void YuiErrorMsg(const char *string);
    log at its debug level, or to stderr when it gives none */
 void YuiLogDebug(const char *line);
 
-/* Tells the yui to exchange front and back video buffers. This may end
-   up being moved to the Video Core. */
+/* Tells the yui to exchange front and back video buffers. */
 void YuiSwapBuffers(void);
 
 /* The controllers. YuiInputInit starts them (non-zero fails the start) and
