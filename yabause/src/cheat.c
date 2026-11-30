@@ -108,47 +108,11 @@ int CheatAddARCode(const char *code)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static int FindCheat(int type, u32 addr, u32 val)
-{
-   int i;
-
-   for (i = 0; i < numcheats; i++)
-   {
-      if (cheatlist[i].type == type &&
-          cheatlist[i].addr == addr &&
-          cheatlist[i].val == val)
-         return i;
-   }
-
-   return -1;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-int CheatChangeDescriptionByIndex(int i, char *desc)
-{
-   // Free old description(if existing)
-   if (cheatlist[i].desc)
-      free(cheatlist[i].desc);
-
-   cheatlist[i].desc = strdup(desc);
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int CheatRemoveCode(int type, u32 addr, u32 val)
-{
-   int i;
-
-   if ((i = FindCheat(type, addr, val)) == -1)
-      // There is no matches, so let's bail
-      return -1;
-
-   return CheatRemoveCodeByIndex(i);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

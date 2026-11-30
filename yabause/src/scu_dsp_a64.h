@@ -51,7 +51,6 @@ void ScuDspJitDeInit(void);
 /* 1 when compiled code runs (YAB_SCU_DSP_JIT=0 in the environment turns it off) */
 int ScuDspJitEnabled(void);
 /* The lockstep check on or off (the compiled programs are dropped) */
-void ScuDspJitSetCheck(int on);
 /* Runs the program from dsp->PC for at most `timing` steps, called with no jump pending, no SCU
    DMA running and no breakpoints. Returns the steps left: 0 when the slice is over (budget spent,
    END, the idle loop); otherwise the interpreter runs the next instruction. */

@@ -51,7 +51,6 @@
 
 Scu * ScuRegs;
 scudspregs_struct * ScuDsp;
-scubp_struct * ScuBP;
 volatile ScuDmaNow_struct ScuDmaNow;
 /* Bit i set: CT[i] steps after the current bus moves (MC0-MC3 reads) */
 /* AC, P and the ALU are 48 bits kept sign-extended in 64 */
@@ -82,7 +81,6 @@ void scu_dsp_init();
 //////////////////////////////////////////////////////////////////////////////
 
 int ScuInit(void) {
-   int i;
 
    if ((ScuRegs = (Scu *) calloc(1, sizeof(Scu))) == NULL)
       return -1;
@@ -90,17 +88,9 @@ int ScuInit(void) {
    if ((ScuDsp = (scudspregs_struct *) calloc(1, sizeof(scudspregs_struct))) == NULL)
       return -1;
 
-   if ((ScuBP = (scubp_struct *) calloc(1, sizeof(scubp_struct))) == NULL)
-      return -1;
-
    ScuDsp->jmpaddr = 0xFFFFFFFF;
    ScuDspJitSetUp();
 
-   for (i = 0; i < MAX_BREAKPOINTS; i++)
-      ScuBP->codebreakpoint[i].addr = 0xFFFFFFFF;
-   ScuBP->numcodebreakpoints = 0;
-   ScuBP->BreakpointCallBack=NULL;
-   ScuBP->inbreakpoint=0;
 
    scu_dsp_init();
    
@@ -119,9 +109,6 @@ void ScuDeInit(void) {
       free(ScuDsp);
    ScuDsp = NULL;
 
-   if (ScuBP)
-      free(ScuBP);
-   ScuBP = NULL;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2375,16 +2362,14 @@ void dsp_dma08(scudspregs_struct *sc, u32 inst)
    alongside (scu_dma_cycles); jit 0 runs the interpreter alone */
 static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_cycles, int jit)
 {
-   const int breakpoints = ScuBP->numcodebreakpoints;
    const int real_timing = 1;
-   int i;
    while (timing > 0) {
       u32 instruction;
 
 #ifdef SCU_DSP_A64
       /* The compiled program, from any instruction with no jump pending; it hands the
          instruction it stops before to the interpreter below */
-      if (jit && !breakpoints && dsp->jmpaddr == 0xFFFFFFFF &&
+      if (jit && dsp->jmpaddr == 0xFFFFFFFF &&
           scu_dma_queue[0].status != DMA_ACTIVE)
       {
          timing = ScuDspJitRun(dsp, timing);
@@ -2392,16 +2377,6 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             break;
       }
 #endif
-
-      // Make sure it isn't one of our breakpoints
-      if (breakpoints)
-      for (i=0; i < ScuBP->numcodebreakpoints; i++) {
-         if ((dsp->PC == ScuBP->codebreakpoint[i].addr) && ScuBP->inbreakpoint == 0) {
-            ScuBP->inbreakpoint = 1;
-            if (ScuBP->BreakpointCallBack) ScuBP->BreakpointCallBack(ScuBP->codebreakpoint[i].addr);
-              ScuBP->inbreakpoint = 0;
-         }
-      }
 
       /* An idle loop, "NOP; JMP to that NOP; NOP" (SGL parks the DSP in
          one until the SH-2 restarts it): nothing in it changes the DSP's
@@ -3423,10 +3398,11 @@ void ScuDspDisasm(u8 addr, char *outstring) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuDspStep(void) {
-   if (ScuDsp)
-      ScuExec(1);
-}
+//////////////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -3434,145 +3410,13 @@ void ScuDspStep(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuDspGetRegisters(scudspregs_struct *regs) {
-   if (regs != NULL) {
-      memcpy(regs->ProgramRam, ScuDsp->ProgramRam, sizeof(u32) * 256);
-      memcpy(regs->MD, ScuDsp->MD, sizeof(u32) * 64 * 4);
-
-      regs->ProgControlPort.all = ScuDsp->ProgControlPort.all;
-      regs->ProgControlPort.part.P = regs->PC = ScuDsp->PC;
-      regs->TOP = ScuDsp->TOP;
-      regs->LOP = ScuDsp->LOP;
-      regs->jmpaddr = ScuDsp->jmpaddr;
-      regs->delayed = ScuDsp->delayed;
-      regs->DataRamPage = ScuDsp->DataRamPage;
-      regs->DataRamReadAddress = ScuDsp->DataRamReadAddress;
-      memcpy(regs->CT, ScuDsp->CT, sizeof(u8) * 4);
-      regs->RX = ScuDsp->RX;
-      regs->RY = ScuDsp->RY;
-      regs->RA0 = ScuDsp->RA0;
-      regs->WA0 = ScuDsp->WA0;
-
-      regs->AC.all = ScuDsp->AC.all;
-      regs->P.all = ScuDsp->P.all;
-      regs->ALU.all = ScuDsp->ALU.all;
-      regs->MUL.all = ScuDsp->MUL.all;
-   }
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuDspSetRegisters(scudspregs_struct *regs) {
-   if (regs != NULL) {
-      memcpy(ScuDsp->ProgramRam, regs->ProgramRam, sizeof(u32) * 256);
-      scu_dsp_prog_gen++;
-      memcpy(ScuDsp->MD, regs->MD, sizeof(u32) * 64 * 4);
-
-      ScuDsp->ProgControlPort.all = regs->ProgControlPort.all;
-      ScuDsp->PC = regs->ProgControlPort.part.P;
-      ScuDsp->TOP = regs->TOP;
-      ScuDsp->LOP = regs->LOP;
-      ScuDsp->jmpaddr = regs->jmpaddr;
-      ScuDsp->delayed = regs->delayed;
-      ScuDsp->DataRamPage = regs->DataRamPage;
-      ScuDsp->DataRamReadAddress = regs->DataRamReadAddress;
-      memcpy(ScuDsp->CT, regs->CT, sizeof(u8) * 4);
-      ScuDsp->RX = regs->RX;
-      ScuDsp->RY = regs->RY;
-      ScuDsp->RA0 = regs->RA0;
-      ScuDsp->WA0 = regs->WA0;
-
-      ScuDsp->AC.all = regs->AC.all;
-      ScuDsp->P.all = regs->P.all;
-      ScuDsp->ALU.all = regs->ALU.all;
-      ScuDsp->MUL.all = regs->MUL.all;
-   }
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-void ScuDspSetBreakpointCallBack(void (*func)(u32)) {
-   ScuBP->BreakpointCallBack = func;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int ScuDspAddCodeBreakpoint(u32 addr) {
-   int i;
-
-   if (ScuBP->numcodebreakpoints < MAX_BREAKPOINTS) {
-      // Make sure it isn't already on the list
-      for (i = 0; i < ScuBP->numcodebreakpoints; i++)
-      {
-         if (addr == ScuBP->codebreakpoint[i].addr)
-            return -1;
-      }
-
-      ScuBP->codebreakpoint[ScuBP->numcodebreakpoints].addr = addr;
-      ScuBP->numcodebreakpoints++;
-
-      return 0;
-   }
-
-   return -1;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static void ScuDspSortCodeBreakpoints(void) {
-   int i, i2;
-   u32 tmp;
-
-   for (i = 0; i < (MAX_BREAKPOINTS-1); i++)
-   {
-      for (i2 = i+1; i2 < MAX_BREAKPOINTS; i2++)
-      {
-         if (ScuBP->codebreakpoint[i].addr == 0xFFFFFFFF &&
-            ScuBP->codebreakpoint[i2].addr != 0xFFFFFFFF)
-         {
-            tmp = ScuBP->codebreakpoint[i].addr;
-            ScuBP->codebreakpoint[i].addr = ScuBP->codebreakpoint[i2].addr;
-            ScuBP->codebreakpoint[i2].addr = tmp;
-         }
-      }
-   } 
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-int ScuDspDelCodeBreakpoint(u32 addr) {
-   int i;
-
-   if (ScuBP->numcodebreakpoints > 0) {
-      for (i = 0; i < ScuBP->numcodebreakpoints; i++) {
-         if (ScuBP->codebreakpoint[i].addr == addr)
-         {
-            ScuBP->codebreakpoint[i].addr = 0xFFFFFFFF;
-            ScuDspSortCodeBreakpoints();
-            ScuBP->numcodebreakpoints--;
-            return 0;
-         }
-      }
-   }
-   
-   return -1;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-scucodebreakpoint_struct *ScuDspGetBreakpointList(void) {
-   return ScuBP->codebreakpoint;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void ScuDspClearCodeBreakpoints(void) {
-   int i;
-   for (i = 0; i < MAX_BREAKPOINTS; i++)
-      ScuBP->codebreakpoint[i].addr = 0xFFFFFFFF;
-
-   ScuBP->numcodebreakpoints = 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -4244,10 +4088,6 @@ void ScuSendDrawEnd(void) {
 //////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
-
-void ScuSendExternalInterrupt12(void) {
-   SendInterrupt(0x5C, 0x1, 0x8000, 0x10000000);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

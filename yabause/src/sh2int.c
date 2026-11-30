@@ -71,42 +71,6 @@ SH2Interface_struct SH2Interpreter = {
    NULL  // SH2WriteNotify not used
 };
 
-SH2Interface_struct SH2DebugInterpreter = {
-   SH2CORE_DEBUGINTERPRETER,
-   "SH2 Debugger Interpreter",
-
-   SH2DebugInterpreterInit,
-   SH2InterpreterDeInit,
-   SH2InterpreterReset,
-   SH2DebugInterpreterExec,
-
-   SH2InterpreterGetRegisters,
-   SH2InterpreterGetGPR,
-   SH2InterpreterGetSR,
-   SH2InterpreterGetGBR,
-   SH2InterpreterGetVBR,
-   SH2InterpreterGetMACH,
-   SH2InterpreterGetMACL,
-   SH2InterpreterGetPR,
-   SH2InterpreterGetPC,
-
-   SH2InterpreterSetRegisters,
-   SH2InterpreterSetGPR,
-   SH2InterpreterSetSR,
-   SH2InterpreterSetGBR,
-   SH2InterpreterSetVBR,
-   SH2InterpreterSetMACH,
-   SH2InterpreterSetMACL,
-   SH2InterpreterSetPR,
-   SH2InterpreterSetPC,
-
-   SH2InterpreterSendInterrupt,
-   SH2InterpreterGetInterrupts,
-   SH2InterpreterSetInterrupts,
-
-   NULL  // SH2WriteNotify not used
-};
-
 //////////////////////////////////////////////////////////////////////////////
 
 int sh2_check_wait(SH2_struct * sh, u32 addr, int size)
@@ -171,7 +135,6 @@ static u32 FASTCALL FetchVdp2Ram(UNUSED SH2_struct *sh, u32 addr)
   addr &= 0x07FFFF;
   return T1ReadWord(Vdp2Ram, addr);
 }
-
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -2676,33 +2639,9 @@ int SH2InterpreterInit(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh)
                break;
          }
       }
-
-      SH2ClearCodeBreakpoints(MSH2);
-      SH2ClearCodeBreakpoints(SSH2);
-      SH2ClearMemoryBreakpoints(MSH2);
-      SH2ClearMemoryBreakpoints(SSH2);
-      MSH2->breakpointEnabled = 0;
-      SSH2->breakpointEnabled = 0;  
-      MSH2->backtraceEnabled = 0;
-      SSH2->backtraceEnabled = 0;
-      MSH2->stepOverOut.enabled = 0;
-      SSH2->stepOverOut.enabled = 0;
    }
    
    return 0;
-}
-
-int SH2DebugInterpreterInit(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh) {
-
-  SH2InterpreterInit(model,msh,ssh);
-  if (model == SHMT_SH2)
-  {
-    MSH2->breakpointEnabled = 1;
-    SSH2->breakpointEnabled = 1;  
-    MSH2->backtraceEnabled = 1;
-    SSH2->backtraceEnabled = 1;
-  }
-  return 0;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2717,8 +2656,6 @@ void SH2InterpreterDeInit()
 void SH2InterpreterReset(UNUSED SH2_struct *context)
 {
    // Reset any internal variables here
-   context->stepOverOut.enabled = 0;
-   context->stepOverOut.enabled = 0;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2763,91 +2700,6 @@ static INLINE void SH2HandleInterrupts(SH2_struct *context)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-FASTCALL void SH2DebugInterpreterExec(SH2_struct *context, u32 cycles)
-{
-   SH2HandleInterrupts(context);
-
-   while(context->cycles < cycles)
-   {
-      int cycles_before = context->cycles;
-      int cycles_diff = 0;
-#ifdef SH2_UBC   	   
-      int ubcinterrupt=0, ubcflag=0;
-#endif
-	
-      SH2HandleBreakpoints(context);
-
-#ifdef SH2_UBC
-      if (context->onchip.BBRA & (BBR_CPA_CPU | BBR_IDA_INST | BBR_RWA_READ)) // Break on cpu, instruction, read cycles
-      {
-         if (context->onchip.BARA.all == (context->regs.PC & (~context->onchip.BAMRA.all)))
-         {
-            LOG("Trigger UBC A interrupt: PC = %08X\n", context->regs.PC);
-            if (!(context->onchip.BRCR & BRCR_PCBA))
-            {
-               // Break before instruction fetch
-	           SH2UBCInterrupt(context, BRCR_CMFCA);
-            }
-            else
-            {
-            	// Break after instruction fetch
-               ubcinterrupt=1;
-               ubcflag = BRCR_CMFCA;
-            }
-         }
-      }
-      else if(context->onchip.BBRB & (BBR_CPA_CPU | BBR_IDA_INST | BBR_RWA_READ)) // Break on cpu, instruction, read cycles
-      {
-         if (context->onchip.BARB.all == (context->regs.PC & (~context->onchip.BAMRB.all)))
-         {
-            LOG("Trigger UBC B interrupt: PC = %08X\n", context->regs.PC);
-            if (!(context->onchip.BRCR & BRCR_PCBB))
-            {
-          	   // Break before instruction fetch
-       	       SH2UBCInterrupt(context, BRCR_CMFCB);
-            }
-            else
-            {
-               // Break after instruction fetch
-               ubcinterrupt=1;
-               ubcflag = BRCR_CMFCB;
-            }
-         }
-      }
-#endif
-
-      // Fetch Instruction
-
-      if (yabsys.sh2_cache_enabled)
-      {
-         if ((context->regs.PC & 0xC0000000) == 0xC0000000)
-            context->instruction = DataArrayReadWord(context, context->regs.PC);
-         else
-            context->instruction = ((fetchfunc *)context->fetchlist)[(context->regs.PC >> 20) & 0x0FF](context, context->regs.PC);
-      }
-      else
-      {
-         context->instruction = ((fetchfunc *)context->fetchlist)[(context->regs.PC >> 20) & 0x0FF](context, context->regs.PC);
-      }
-
-      SH2HandleBackTrace(context);
-      SH2HandleStepOverOut(context);
-      SH2HandleTrackInfLoop(context);
-
-      // Execute it
-      ((opcodefunc *)context->opcodes)[context->instruction](context);
-
-      cycles_diff = context->cycles - cycles_before;
-
-
-#ifdef SH2_UBC
-	  if (ubcinterrupt)
-	     SH2UBCInterrupt(context, ubcflag);
-#endif
-   }
-
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

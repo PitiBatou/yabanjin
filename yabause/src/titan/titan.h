@@ -144,6 +144,4 @@ void TitanRenderBandsBegin(void);
 void TitanRenderBand(pixel_t * dispbuffer, int start_line, int end_line);
 void TitanRenderWait(void);
 
-void TitanWriteColor(pixel_t * dispbuffer, s32 bufwidth, s32 x, s32 y, u32 color);
-
 #endif

@@ -27,13 +27,6 @@
 
 typedef struct
 {
-  u32 addr;
-} scucodebreakpoint_struct;
-
-#define MAX_BREAKPOINTS 10
-
-typedef struct
-{
    u8 vector;
    u8 level;
    u16 mask;
@@ -114,14 +107,6 @@ typedef struct
 
 extern volatile ScuDmaNow_struct ScuDmaNow;
 int ScuStallInfo(char *buf, int size);
-
-typedef struct
-{
-   scucodebreakpoint_struct codebreakpoint[MAX_BREAKPOINTS];
-   int numcodebreakpoints;
-   void (*BreakpointCallBack)(u32);
-   u8 inbreakpoint;
-} scubp_struct;
 
 typedef struct {
   u32 ProgramRam[256];
@@ -304,17 +289,8 @@ void ScuSendLevel1DMAEnd(void);
 void ScuSendLevel0DMAEnd(void);
 void ScuSendDMAIllegal(void);
 void ScuSendDrawEnd(void);
-void ScuSendExternalInterrupt12(void);
 
 void ScuDspDisasm(u8 addr, char *outstring);
-void ScuDspStep(void);
-void ScuDspGetRegisters(scudspregs_struct *regs);
-void ScuDspSetRegisters(scudspregs_struct *regs);
-void ScuDspSetBreakpointCallBack(void (*func)(u32));
-int ScuDspAddCodeBreakpoint(u32 addr);
-int ScuDspDelCodeBreakpoint(u32 addr);
-scucodebreakpoint_struct *ScuDspGetBreakpointList(void);
-void ScuDspClearCodeBreakpoints(void);
 int ScuSaveState(void ** stream);
 int ScuLoadState(const void * stream, int version, int size);
 

@@ -91,9 +91,6 @@ int SH2Init(int coreid)
    if ((MSH2 = (SH2_struct *)calloc(1, sizeof(SH2_struct))) == NULL)
       return -1;
 
-   if (SH2TrackInfLoopInit(MSH2) != 0)
-      return -1;
-
    MSH2->onchip.BCR1 = 0x0000;
    MSH2->isslave = 0;
    MSH2->model = SHMT_SH2;
@@ -102,9 +99,6 @@ int SH2Init(int coreid)
 
    // SSH2
    if ((SSH2 = (SH2_struct *)calloc(1, sizeof(SH2_struct))) == NULL)
-      return -1;
-
-   if (SH2TrackInfLoopInit(SSH2) != 0)
       return -1;
 
    SSH2->onchip.BCR1 = 0x8000;
@@ -149,14 +143,12 @@ void SH2DeInit()
 
    if (MSH2)
    {
-      SH2TrackInfLoopDeInit(MSH2);
       free(MSH2);
    }
    MSH2 = NULL;
 
    if (SSH2)
    {
-      SH2TrackInfLoopDeInit(SSH2);
       free(SSH2);
    }
    SSH2 = NULL;
@@ -204,8 +196,6 @@ void SH2Reset(SH2_struct *context)
    OnchipReset(context);
    cache_clear(&context->onchip.cache);
 
-   // Reset backtrace
-   context->bt.numbacktrace = 0;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -261,45 +251,13 @@ void SH2NMI(SH2_struct *context)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void SH2Step(SH2_struct *context)
-{
-   SH2Interface_struct *core=context->core;
-   if (core)
-   {
-      u32 tmp = core->GetPC(context);
-
-      // Execute 1 instruction
-      SH2Exec(context, context->cycles+1);
-
-      // Sometimes it doesn't always execute one instruction,
-      // let's make sure it did
-      if (tmp == core->GetPC(context))
-         SH2Exec(context, context->cycles+1);
-   }
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-int SH2TrackInfLoopInit(SH2_struct *context)
-{
-   context->trackInfLoop.maxNum = 100;
-   if ((context->trackInfLoop.match = calloc(context->trackInfLoop.maxNum, sizeof(tilInfo_struct))) == NULL)
-      return -1;
-
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void SH2TrackInfLoopDeInit(SH2_struct *context)
-{
-   if (context->trackInfLoop.match)
-      free(context->trackInfLoop.match);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -334,102 +292,21 @@ void SH2WriteNotify(u32 start, u32 length) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void SH2SetBreakpointCallBack(SH2_struct *context, void (*func)(void *, u32, void *), void *userdata) {
-   context->bp.BreakpointCallBack = func;
-   context->bp.BreakpointUserData = userdata;
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-int SH2AddCodeBreakpoint(SH2_struct *context, u32 addr) {
-   int i;
-
-   if (context->bp.numcodebreakpoints < MAX_BREAKPOINTS) {
-      // Make sure it isn't already on the list
-      for (i = 0; i < context->bp.numcodebreakpoints; i++)
-      {
-         if (addr == context->bp.codebreakpoint[i].addr)
-            return -1;
-      }
-
-      context->bp.codebreakpoint[context->bp.numcodebreakpoints].addr = addr;
-      context->bp.numcodebreakpoints++;
-
-      return 0;
-   }
-
-   return -1;
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void SH2SortCodeBreakpoints(SH2_struct *context) {
-   int i, i2;
-   u32 tmp;
-
-   for (i = 0; i < (MAX_BREAKPOINTS-1); i++)
-   {
-      for (i2 = i+1; i2 < MAX_BREAKPOINTS; i2++)
-      {
-         if (context->bp.codebreakpoint[i].addr == 0xFFFFFFFF &&
-             context->bp.codebreakpoint[i2].addr != 0xFFFFFFFF)
-         {
-            tmp = context->bp.codebreakpoint[i].addr;
-            context->bp.codebreakpoint[i].addr = context->bp.codebreakpoint[i2].addr;
-            context->bp.codebreakpoint[i2].addr = tmp;
-         }
-      }
-   }
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-int SH2DelCodeBreakpoint(SH2_struct *context, u32 addr) {
-   int i, i2;
-
-   LOG("Deleting breakpoint %08X...\n", addr);
-
-   if (context->bp.numcodebreakpoints > 0) {
-      for (i = 0; i < context->bp.numcodebreakpoints; i++) {
-         if (context->bp.codebreakpoint[i].addr == addr)
-         {
-            context->bp.codebreakpoint[i].addr = 0xFFFFFFFF;
-            SH2SortCodeBreakpoints(context);
-            context->bp.numcodebreakpoints--;
-
-            LOG("Remaining breakpoints: \n");
-
-            for (i2 = 0; i2 < context->bp.numcodebreakpoints; i2++)
-            {
-               LOG("%08X", context->bp.codebreakpoint[i2].addr);
-            }
-
-            return 0;
-         }
-      }
-   }
-
-   LOG("Failed deleting breakpoint\n");
-
-   return -1;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-codebreakpoint_struct *SH2GetBreakpointList(SH2_struct *context) {
-   return context->bp.codebreakpoint;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void SH2ClearCodeBreakpoints(SH2_struct *context) {
-   int i;
-   for (i = 0; i < MAX_BREAKPOINTS; i++) {
-      context->bp.codebreakpoint[i].addr = 0xFFFFFFFF;
-   }
-
-   context->bp.numcodebreakpoints = 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -455,128 +332,7 @@ void SH2ClearCodeBreakpoints(SH2_struct *context) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void SH2ClearMemoryBreakpoints(SH2_struct *context) {
-   int i;
-   for (i = 0; i < MAX_BREAKPOINTS; i++)
-   {
-      context->bp.memorybreakpoint[i].addr = 0xFFFFFFFF;
-      context->bp.memorybreakpoint[i].flags = 0;
-      context->bp.memorybreakpoint[i].oldreadbyte = NULL;
-      context->bp.memorybreakpoint[i].oldreadword = NULL;
-      context->bp.memorybreakpoint[i].oldreadlong = NULL;
-      context->bp.memorybreakpoint[i].oldwritebyte = NULL;
-      context->bp.memorybreakpoint[i].oldwriteword = NULL;
-      context->bp.memorybreakpoint[i].oldwritelong = NULL;
-   }
-   context->bp.nummemorybreakpoints = 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void SH2HandleBackTrace(SH2_struct *context)
-{
-   u16 inst = context->instruction;
-   if ((inst & 0xF000) == 0xB000 || // BSR 
-      (inst & 0xF0FF) == 0x0003 || // BSRF
-      (inst & 0xF0FF) == 0x400B)   // JSR
-   {
-      if (context->bt.numbacktrace < sizeof(context->bt.addr)/sizeof(u32))
-      {
-         context->bt.addr[context->bt.numbacktrace] = context->regs.PC;
-         context->bt.numbacktrace++;
-      }
-   }
-   else if (inst == 0x000B) // RTS
-   {
-      if (context->bt.numbacktrace > 0)
-         context->bt.numbacktrace--;
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////////
-
-void SH2HandleStepOverOut(SH2_struct *context)
-{
-   if (context->stepOverOut.enabled)
-   {
-      switch ((int)context->stepOverOut.type)
-      {
-      case SH2ST_STEPOVER: // Step Over
-         if (context->regs.PC == context->stepOverOut.address)
-         {
-            context->stepOverOut.enabled = 0;
-            context->stepOverOut.callBack(context, context->regs.PC, (void *)context->stepOverOut.type);
-         }
-         break;
-      case SH2ST_STEPOUT: // Step Out
-         {
-            u16 inst;
-
-            if (context->stepOverOut.levels < 0 && context->regs.PC == context->regs.PR)
-            {
-               context->stepOverOut.enabled = 0;
-               context->stepOverOut.callBack(context, context->regs.PC, (void *)context->stepOverOut.type);
-               return;
-            }
-
-            inst = context->instruction;;
-
-            if ((inst & 0xF000) == 0xB000 || // BSR 
-               (inst & 0xF0FF) == 0x0003 || // BSRF
-               (inst & 0xF0FF) == 0x400B)   // JSR
-               context->stepOverOut.levels++;
-            else if (inst == 0x000B || // RTS
-                     inst == 0x002B)   // RTE
-               context->stepOverOut.levels--;
-
-            break;
-         }
-      default: break;
-      }
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void SH2HandleTrackInfLoop(SH2_struct *context)
-{
-   if (context->trackInfLoop.enabled)
-   {
-      // Look for specific bf/bt/bra instructions that branch to address < PC
-      if ((context->instruction & 0x8B80) == 0x8B80 || // bf
-          (context->instruction & 0x8F80) == 0x8F80 || // bf/s 
-          (context->instruction & 0x8980) == 0x8980 || // bt
-          (context->instruction & 0x8D80) == 0x8D80 || // bt/s 
-          (context->instruction & 0xA800) == 0xA800)   // bra
-      {
-         int i;
-
-         // See if it's already on match list
-         for (i = 0; i < context->trackInfLoop.num; i++)
-         {
-            if (context->regs.PC == context->trackInfLoop.match[i].addr)
-            {
-               context->trackInfLoop.match[i].count++;
-               return;
-            }
-         }
-
-         if (context->trackInfLoop.num >= context->trackInfLoop.maxNum)
-         {
-            context->trackInfLoop.match = realloc(context->trackInfLoop.match, sizeof(tilInfo_struct) * (context->trackInfLoop.maxNum * 2));
-            context->trackInfLoop.maxNum *= 2;
-         }
-
-         // Add new
-         i=context->trackInfLoop.num;
-         context->trackInfLoop.match[i].addr = context->regs.PC;
-         context->trackInfLoop.match[i].count = 1;
-         context->trackInfLoop.num++;
-      }
-   }
-}
 
 //////////////////////////////////////////////////////////////////////////////
 // Onchip specific

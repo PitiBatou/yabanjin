@@ -86,7 +86,6 @@ void SmpcRecheckRegion(void);
 void SmpcReset(void);
 int SmpcTakeSysres(void);
 void SmpcSysresDone(void);
-void SmpcResetButton(void);
 void SmpcExec(s32 t);
 void SmpcINTBACKEnd(void);
 void SmpcCKCHG320(void);

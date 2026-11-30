@@ -45,10 +45,6 @@ void DebugPrintf(Debug *, const char *, u32, const char *, ...);
 
 extern Debug * MainLog;
 
-void LogStart(void);
-void LogStop(void);
-void LogChangeOutput(DebugOutType t, char * s);
-
 #ifdef DEBUG
 #define LOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)
 #else
@@ -60,7 +56,6 @@ void LogChangeOutput(DebugOutType t, char * s);
 #else
 #define CDLOG(...)
 #endif
-
 
 #ifdef SCSP_DEBUG
 #define SCSPLOG(...) DebugPrintf(MainLog, __FILE__, __LINE__, __VA_ARGS__)

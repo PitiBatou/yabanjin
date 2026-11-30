@@ -427,14 +427,10 @@ u32 val;
 #define SEARCHREL8BIT           (6 << 4)
 #define SEARCHREL16BIT          (7 << 4)
 
-int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size);
-
 int LoadBios(const char *filename);
 int LoadBackupRam(const char *filename);
 void FormatBackupRam(void *mem, u32 size);
 
-int YabSaveState(const char *filename);
-int YabLoadState(const char *filename);
 extern int YabStateThumbnail;
 int YabSaveStateStream(void ** stream);
 int YabLoadStateStream(const void * stream, size_t size_stream);
@@ -445,7 +441,6 @@ u8 FASTCALL UnhandledMemoryReadByte(USED_IF_DEBUG u32 addr);
 u16 FASTCALL UnhandledMemoryReadWord(USED_IF_DEBUG u32 addr);
 u32 FASTCALL UnhandledMemoryReadLong(USED_IF_DEBUG u32 addr);
 void FASTCALL UnhandledMemoryWriteByte(USED_IF_DEBUG u32 addr, UNUSED u8 val);
-void FASTCALL UnhandledMemoryWriteWord(USED_IF_DEBUG u32 addr, UNUSED u16 val);
 void FASTCALL UnhandledMemoryWriteLong(USED_IF_DEBUG u32 addr, UNUSED u32 val);
 u8 FASTCALL HighWramMemoryReadByte(u32 addr);
 u16 FASTCALL HighWramMemoryReadWord(u32 addr);
@@ -477,7 +472,6 @@ u8 FASTCALL UnhandledMemoryReadByte(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 add
 u16 FASTCALL UnhandledMemoryReadWord(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr);
 u32 FASTCALL UnhandledMemoryReadLong(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr);
 void FASTCALL UnhandledMemoryWriteByte(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u8 val);
-void FASTCALL UnhandledMemoryWriteWord(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u16 val);
 void FASTCALL UnhandledMemoryWriteLong(UNUSED SH2_struct *sh, USED_IF_DEBUG u32 addr, UNUSED u32 val);
 u8 FASTCALL HighWramMemoryReadByte(SH2_struct *sh, u32 addr);
 u16 FASTCALL HighWramMemoryReadWord(SH2_struct *sh, u32 addr);

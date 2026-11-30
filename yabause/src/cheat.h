@@ -48,8 +48,6 @@ int CheatInit(void);
 void CheatDeInit(void);
 int CheatAddCode(int type, u32 addr, u32 val);
 int CheatAddARCode(const char *code);
-int CheatChangeDescriptionByIndex(int i, char *desc);
-int CheatRemoveCode(int type, u32 addr, u32 val);
 int CheatRemoveCodeByIndex(int i);
 void CheatClearCodes(void);
 void CheatDoPatches(void);

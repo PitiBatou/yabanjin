@@ -41,12 +41,10 @@ time_t devsession_rtc(time_t v);
 #include "vdp2.h"
 #include "yabause.h"
 
-
 Smpc * SmpcRegs;
 u8 * SmpcRegsT;
 SmpcInternal * SmpcInternalVars;
 int intback_wait_for_line = 0;
-
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -230,7 +228,6 @@ void SmpcCKCHG320(void) {
    // Send NMI
    SH2NMI(MSH2);
 }
-
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -470,14 +467,6 @@ static void SmpcNMIREQ(void) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-void SmpcResetButton(void) {
-   // If RESD isn't set, send an NMI request to the MSH2.
-   if (SmpcInternalVars->resd)
-      return;
-
-   SH2SendInterrupt(MSH2, 0xB, 16);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

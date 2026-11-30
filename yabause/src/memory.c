@@ -148,11 +148,6 @@ void FASTCALL UnhandledMemoryWriteByte(USED_IF_DEBUG u32 addr, UNUSED u8 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void FASTCALL UnhandledMemoryWriteWord(USED_IF_DEBUG u32 addr, UNUSED u16 val)
-{
-   LOG("Unhandled word write %08X\n", (unsigned int)addr);
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 void FASTCALL UnhandledMemoryWriteLong(USED_IF_DEBUG u32 addr, UNUSED u32 val)
@@ -1083,34 +1078,6 @@ void FASTCALL MappedMemoryWriteLongNocache(SH2_struct *sh, u32 addr, u32 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int MappedMemorySave(SH2_struct *sh, const char *filename, u32 addr, u32 size)
-{
-   FILE *fp;
-   u8 *buffer;
-   u32 i;
-
-   if (!filename)
-      return -1;
-
-   if ((fp = fopen(filename, "wb")) == NULL)
-      return -1;
-
-   if ((buffer = (u8 *)malloc(size)) == NULL)
-   {
-      fclose(fp);
-      return -2;
-   }
-
-   for (i = 0; i < size; i++)
-      buffer[i] = MappedMemoryReadByteNocache(sh, addr+i);
-
-   fwrite((void *)buffer, 1, size, fp);
-   fclose(fp);
-   free(buffer);
-
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1247,43 +1214,6 @@ int YabSaveStateBuffer(void ** buffer, size_t * size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-int YabSaveState(const char *filename)
-{
-   FILE *fp;
-   int status;
-
-   // stop if we can't open file
-   if ((fp = fopen(filename, "wb")) == NULL)
-      return -1;
-
-   void* buffer;
-   size_t size;
-   status = YabSaveStateBuffer(&buffer, &size);
-
-   // if retrieval failed, cleanup and stop
-   if (status != 0) {
-      fclose(fp);
-      if(buffer)
-         free(buffer);
-      return status;
-   }
-
-   // if writing fails (out of space ?), cleanup and stop
-   if (fwrite(buffer, 1, size, fp) != size) {
-      fclose(fp);
-      if(buffer)
-         free(buffer);
-      return -1;
-   }
-
-   // cleanup
-   fclose(fp);
-   if(buffer)
-      free(buffer);
-
-   return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 // FIXME: Here's a (possibly incomplete) list of data that should be added
@@ -1401,7 +1331,6 @@ int YabSaveStateStream(void ** stream)
 
    free(buf);
 
-
    return 0;
 }
 
@@ -1417,36 +1346,6 @@ int YabLoadStateBuffer(const void * buffer, size_t size)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-int YabLoadState(const char *filename)
-{
-   FILE *fp;
-   int status;
-
-   if ((fp = fopen(filename, "rb")) == NULL)
-      return -1;
-
-   // retrieve filesize
-   fseek(fp, 0, SEEK_END);
-   size_t size = ftell(fp);
-   fseek(fp, 0L, SEEK_SET);
-
-   // prepare buffer
-   void *buffer = (void *)malloc(size);
-   if (buffer == NULL) {
-      fclose(fp);
-      return -1;
-   }
-   fread(buffer, 1, size, fp);
-
-   fclose(fp);
-
-   status = YabLoadStateStream(buffer, size);
-
-   free(buffer);
-
-   return status;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1660,7 +1559,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    }
 
    ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
-
 
    return 0;
 }

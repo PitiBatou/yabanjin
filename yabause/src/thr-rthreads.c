@@ -283,10 +283,6 @@ void YabThreadSleep(void)
 	slock_unlock(thread_handle[id].mutex);
 }
 
-void YabThreadRemoteSleep(unsigned int id)
-{
-}
-
 /* A worker's loop runs while this is 0; YabThreadStop sets it */
 int YabThreadQuitting(void)
 {

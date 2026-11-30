@@ -703,7 +703,6 @@ M68K_struct *M68KCoreList[] = {
 
 SH2Interface_struct *SH2CoreList[] = {
     &SH2Interpreter,
-    &SH2DebugInterpreter,
 #ifdef SH2_DYNAREC
     &SH2Dynarec,
 #endif

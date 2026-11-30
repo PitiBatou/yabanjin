@@ -86,7 +86,6 @@ void YabThreadYield(void);
 void YabThreadSleep(void);
 
 // YabThreadSleep:  Put the specified thread to sleep.
-void YabThreadRemoteSleep(unsigned int id);
 
 // YabThreadWake:  Wake up the given thread if it is asleep.  A wake that
 // arrives while the thread is still running is remembered, so the thread's

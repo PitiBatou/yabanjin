@@ -1827,7 +1827,6 @@ Sh2SoundRamWriteLong(SH2_struct *sh, u32 addr, u32 val)
 int
 ScspInit (int coreid)
 {
-  int i;
 
   if ((SoundRam = T2MemoryInit (0x80000)) == NULL)
     return -1;
@@ -1853,12 +1852,6 @@ ScspInit (int coreid)
   scsp_init (SoundRam, &c68k_interrupt_handler, &scu_interrupt_handler);
   ScspInternalVars->scsptiming1 = 0;
   ScspInternalVars->scsptiming2 = 0;
-
-  for (i = 0; i < MAX_BREAKPOINTS; i++)
-    ScspInternalVars->codebreakpoint[i].addr = 0xFFFFFFFF;
-  ScspInternalVars->numcodebreakpoints = 0;
-  ScspInternalVars->BreakpointCallBack = NULL;
-  ScspInternalVars->inbreakpoint = 0;
 
   m68kexecptr = M68K->Exec;
 
@@ -2018,7 +2011,6 @@ ScspChangeVideoFormat (int type)
 #ifdef __GNUC__
 __attribute__((noinline))
 #endif
-static s32 FASTCALL M68KExecBP (s32 cycles);
 
 static void
 M68KExecInline (s32 cycles)
@@ -2424,43 +2416,7 @@ static void new_scsp_run_samples(u32 n, u32 cdn, u32 start)
 
 //----------------------------------------------------------------------------
 
-static s32 FASTCALL
-M68KExecBP (s32 cycles)
-{
-  s32 cyclestoexec=cycles;
-  s32 cyclesexecuted=0;
-  int i;
-
-  while (cyclesexecuted < cyclestoexec)
-    {
-      // Make sure it isn't one of our breakpoints
-      for (i = 0; i < ScspInternalVars->numcodebreakpoints; i++)
-        {
-          if ((M68K->GetPC () == ScspInternalVars->codebreakpoint[i].addr) &&
-              ScspInternalVars->inbreakpoint == 0)
-            {
-              ScspInternalVars->inbreakpoint = 1;
-              if (ScspInternalVars->BreakpointCallBack)
-                ScspInternalVars->BreakpointCallBack (ScspInternalVars->codebreakpoint[i].addr);
-              ScspInternalVars->inbreakpoint = 0;
-            }
-        }
-
-      // execute instructions individually
-      cyclesexecuted += M68K->Exec(1);
-
-    }
-  return cyclesexecuted;
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void
-M68KStep (void)
-{
-  M68KJobWait();
-  M68K->Exec(1);
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -2717,45 +2673,7 @@ M68KWriteNotify (u32 address, u32 size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void
-M68KGetRegisters (m68kregs_struct *regs)
-{
-  M68KJobWait();
-  int i;
-
-  if (regs != NULL)
-    {
-      for (i = 0; i < 8; i++)
-        {
-          regs->D[i] = M68K->GetDReg (i);
-          regs->A[i] = M68K->GetAReg (i);
-        }
-
-      regs->SR = M68K->GetSR ();
-      regs->PC = M68K->GetPC ();
-    }
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-void
-M68KSetRegisters (m68kregs_struct *regs)
-{
-  M68KJobWait();
-  int i;
-
-  if (regs != NULL)
-    {
-      for (i = 0; i < 8; i++)
-        {
-          M68K->SetDReg (i, regs->D[i]);
-          M68K->SetAReg (i, regs->A[i]);
-        }
-
-      M68K->SetSR (regs->SR);
-      M68K->SetPC (regs->PC);
-    }
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -2781,106 +2699,15 @@ ScspUnMuteAudio (int flags)
 
 //////////////////////////////////////////////////////////////////////////////
 
-void
-M68KSetBreakpointCallBack (void (*func)(u32))
-{
-  ScspInternalVars->BreakpointCallBack = func;
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-int
-M68KAddCodeBreakpoint (u32 addr)
-{
-  int i;
-
-  if (ScspInternalVars->numcodebreakpoints < MAX_BREAKPOINTS)
-    {
-      // Make sure it isn't already on the list
-      for (i = 0; i < ScspInternalVars->numcodebreakpoints; i++)
-        {
-          if (addr == ScspInternalVars->codebreakpoint[i].addr)
-            return -1;
-        }
-
-      ScspInternalVars->codebreakpoint[i].addr = addr;
-      ScspInternalVars->numcodebreakpoints++;
-      m68kexecptr = M68KExecBP;
-
-      return 0;
-    }
-
-  return -1;
-}
+//////////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////////
 
-void
-M68KSortCodeBreakpoints (void)
-{
-  int i, i2;
-  u32 tmp;
-
-  for (i = 0; i < (MAX_BREAKPOINTS - 1); i++)
-    {
-      for (i2 = i+1; i2 < MAX_BREAKPOINTS; i2++)
-        {
-          if (ScspInternalVars->codebreakpoint[i].addr == 0xFFFFFFFF &&
-              ScspInternalVars->codebreakpoint[i2].addr != 0xFFFFFFFF)
-            {
-              tmp = ScspInternalVars->codebreakpoint[i].addr;
-              ScspInternalVars->codebreakpoint[i].addr =
-                ScspInternalVars->codebreakpoint[i2].addr;
-              ScspInternalVars->codebreakpoint[i2].addr = tmp;
-            }
-        }
-    }
-}
-
 //////////////////////////////////////////////////////////////////////////////
-
-int
-M68KDelCodeBreakpoint (u32 addr)
-{
-  int i;
-  if (ScspInternalVars->numcodebreakpoints > 0)
-    {
-      for (i = 0; i < ScspInternalVars->numcodebreakpoints; i++)
-        {
-          if (ScspInternalVars->codebreakpoint[i].addr == addr)
-            {
-              ScspInternalVars->codebreakpoint[i].addr = 0xFFFFFFFF;
-              M68KSortCodeBreakpoints ();
-              ScspInternalVars->numcodebreakpoints--;
-              if (ScspInternalVars->numcodebreakpoints == 0)
-                m68kexecptr = M68K->Exec;
-              return 0;
-            }
-        }
-    }
-
-  return -1;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-m68kcodebreakpoint_struct *
-M68KGetBreakpointList ()
-{
-  return ScspInternalVars->codebreakpoint;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void
-M68KClearCodeBreakpoints ()
-{
-  int i;
-  for (i = 0; i < MAX_BREAKPOINTS; i++)
-    ScspInternalVars->codebreakpoint[i].addr = 0xFFFFFFFF;
-
-  ScspInternalVars->numcodebreakpoints = 0;
-}
 
 //////////////////////////////////////////////////////////////////////////////
 

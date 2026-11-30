@@ -866,12 +866,6 @@ int ScuDspJitEnabled(void)
    return enabled > 0;
 }
 
-void ScuDspJitSetCheck(int on)
-{
-   check_mode = on;
-   ScuDspJitDeInit();
-}
-
 u32 scu_dsp_check_failures;
 scudspregs_struct scu_dsp_check_before;
 
