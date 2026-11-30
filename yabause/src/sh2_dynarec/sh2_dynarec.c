@@ -406,7 +406,6 @@ struct ll_entry
 
   /* stubs */
 #define CC_STUB 1
-#define FP_STUB 2
 #define LOADB_STUB 3
 #define LOADW_STUB 4
 #define LOADL_STUB 5

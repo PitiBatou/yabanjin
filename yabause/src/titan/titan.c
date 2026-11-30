@@ -330,8 +330,6 @@ DECLARE_PRIORITY_THREAD(VidsoftPriorityThread2, 2);
 DECLARE_PRIORITY_THREAD(VidsoftPriorityThread3, 3);
 DECLARE_PRIORITY_THREAD(VidsoftPriorityThread4, 4);
 
-#define FAST_DIV255(val) (((val) * 257 + 257) >> 16)
-
 /* Colour calculation by ratio, as the chip does it: the top dot's share is k 32nds (k = 31 less
    the 5-bit ratio register, 0 to 31), the second dot's the rest, each channel cut to 8 bits.
    Red and blue are worked in one word. The alpha byte carries 2k + 1 (0x3F: no calculation).
