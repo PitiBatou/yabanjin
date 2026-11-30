@@ -656,12 +656,6 @@ void YuiAudioUpdate(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples)
 u32 YuiAudioSpace(void) { return audio_size; }
 
 
-CDInterface *CDCoreList[] = {
-    &DummyCD,
-    &ISOCD,
-    NULL
-};
-
 VideoInterface_struct *VIDCoreList[] = {
     //&VIDDummy,
     &VIDSoft,

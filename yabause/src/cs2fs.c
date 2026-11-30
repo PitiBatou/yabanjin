@@ -169,7 +169,6 @@ void Cs2ReadFile(void) {
   /* seeks to the file, reads it and raises EFLS at its end, as Mednafen's */
   Cs2Area->playtype = CDB_PLAYTYPE_FILE;
   Cs2DriveSeek(Cs2Area->playFAD, Cs2Area->playendFAD, 0, CDB_HIRQ_EFLS, 0);
-  Cs2Area->cdi->ReadAheadFAD(Cs2Area->FAD);
 
   doCDReport(Cs2Area->status);
   Cs2Area->reg.HIRQ |= CDB_HIRQ_CMOK;

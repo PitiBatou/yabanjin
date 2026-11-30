@@ -49,44 +49,34 @@ static int DummyCDInit(const char *);
 static void DummyCDDeInit(void);
 static int DummyCDGetStatus(void);
 static s32 DummyCDReadTOC(u32 *);
-static s32 DummyCDReadTOC10(CDInterfaceToc10 *);
 static int DummyCDReadSectorFAD(u32, void *);
-static void DummyCDReadAheadFAD(u32);
 static void DummyCDSetStatus(int status );
 
 CDInterface DummyCD = {
-CDCORE_DUMMY,
-"Dummy CD Drive",
-DummyCDInit,
-DummyCDDeInit,
-DummyCDGetStatus,
-DummyCDReadTOC,
-DummyCDReadTOC10,
-DummyCDReadSectorFAD,
-DummyCDReadAheadFAD,
-DummyCDSetStatus,
+   .Name          = "Dummy CD Drive",
+   .Init          = DummyCDInit,
+   .DeInit        = DummyCDDeInit,
+   .GetStatus     = DummyCDGetStatus,
+   .ReadTOC       = DummyCDReadTOC,
+   .ReadSectorFAD = DummyCDReadSectorFAD,
+   .SetStatus     = DummyCDSetStatus,
 };
 
 static int ISOCDInit(const char *);
 static void ISOCDDeInit(void);
 static int ISOCDGetStatus(void);
 static s32 ISOCDReadTOC(u32 *);
-static s32 ISOCDReadTOC10(CDInterfaceToc10 *);
 static int ISOCDReadSectorFAD(u32, void *);
-static void ISOCDReadAheadFAD(u32);
 static void ISOCDSetStatus(int status);
 
 CDInterface ISOCD = {
-CDCORE_ISO,
-"ISO-File Virtual Drive",
-ISOCDInit,
-ISOCDDeInit,
-ISOCDGetStatus,
-ISOCDReadTOC,
-ISOCDReadTOC10,
-ISOCDReadSectorFAD,
-ISOCDReadAheadFAD,
-ISOCDSetStatus,
+   .Name          = "ISO-File Virtual Drive",
+   .Init          = ISOCDInit,
+   .DeInit        = ISOCDDeInit,
+   .GetStatus     = ISOCDGetStatus,
+   .ReadTOC       = ISOCDReadTOC,
+   .ReadSectorFAD = ISOCDReadSectorFAD,
+   .SetStatus     = ISOCDSetStatus,
 };
 
 static int dmy_status = 2;
@@ -181,11 +171,6 @@ static s32 DummyCDReadTOC(UNUSED u32 *TOC)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static s32 DummyCDReadTOC10(UNUSED CDInterfaceToc10 *TOC)
-{
-	return 0;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 static int DummyCDReadSectorFAD(UNUSED u32 FAD, void * buffer)
@@ -208,23 +193,6 @@ static int DummyCDReadSectorFAD(UNUSED u32 FAD, void * buffer)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-static void DummyCDReadAheadFAD(UNUSED u32 FAD)
-{
-	// This function is called to tell the driver which sector (FAD
-	// address) is expected to be read next. If the driver supports
-	// read-ahead, it should start reading the given sector in the
-	// background while the emulation continues, so that when the
-	// sector is actually read with ReadSectorFAD() it'll be available
-	// immediately. (Note that there's no guarantee this sector will
-	// actually be requested--the emulated CD might be stopped before
-	// the sector is read, for example.)
-	//
-	// This function should NOT block. If the driver can't perform
-	// asynchronous reads (or you just don't want to bother handling
-	// them), make this function a no-op and just read sectors
-	// normally.
-}
 
 //////////////////////////////////////////////////////////////////////////////
 // ISO Interface
@@ -358,8 +326,6 @@ static const s8 syncHdr[12] = { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 
 enum IMG_TYPE { IMG_NONE, IMG_ISO, IMG_BINCUE, IMG_MDS, IMG_CCD, IMG_CHD, IMG_NRG };
 enum IMG_TYPE imgtype = IMG_ISO;
 static u32 isoTOC[102];
-static CDInterfaceToc10 isoTOC10[102];
-int isoTOCnum=0;
 static disc_info_struct disc;
 static int iso_cd_status = 0;
 
@@ -788,7 +754,6 @@ static ZipEntry* getZipFileLocalInfo(JZFile *zip, JZEndRecord* endRecord, char* 
   return entry;
 }
 
-
 static int LoadBinCueInZip(const char *filename, RFILE *fp)
 {
    long size;
@@ -865,7 +830,6 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
          tracktr = f;
          continue;
       }
-
 
       // Figure out what it is
       if (strncmp(temp_buffer, "TRACK", 5) == 0)
@@ -1448,16 +1412,6 @@ static int LoadCCD(const char *ccd_filename, RFILE *iso_file)
 
 		sprintf(sect_name, "Entry %d", i);
 
-		isoTOC10[i].ctrladr = (GetIntCCD(&ccd, sect_name, "Control") << 4) | GetIntCCD(&ccd, sect_name, "ADR");
-		isoTOC10[i].tno = GetIntCCD(&ccd, sect_name, "TrackNo");
-		isoTOC10[i].point = GetIntCCD(&ccd, sect_name, "Point");
-		isoTOC10[i].min = GetIntCCD(&ccd, sect_name, "AMin");
-		isoTOC10[i].sec = 2;
-		isoTOC10[i].frame = 0;
-		isoTOC10[i].zero = GetIntCCD(&ccd, sect_name, "Zero");
-		isoTOC10[i].pmin = GetIntCCD(&ccd, sect_name, "PMin");
-		isoTOC10[i].psec = GetIntCCD(&ccd, sect_name, "PSec");
-		isoTOC10[i].pframe = GetIntCCD(&ccd, sect_name, "PFrame");
 
 		point = GetIntCCD(&ccd, sect_name, "Point");
 
@@ -1548,56 +1502,6 @@ void BuildTOC()
    isoTOC[101] = (isoTOC[session->track_num - 1] & 0xFF000000) | session->fad_end;
 }
 
-void BuildTOC10()
-{
-   int i;
-   session_info_struct *session=&disc.session[0];
-
-   for (i = 0; i < session->track_num; i++)
-   {
-      isoTOC10[3+i].ctrladr = session->track[i].ctl_addr;
-      isoTOC10[3+i].tno = 0;
-      isoTOC10[3+i].point = i+1;
-      isoTOC10[3+i].min = 0;
-      isoTOC10[3+i].sec = 2;
-      isoTOC10[3+i].frame = 0;
-      isoTOC10[3+i].zero = 0;
-      Cs2FADToMSF(session->track[i].fad_start, &isoTOC10[3+i].pmin, &isoTOC10[3+i].psec, &isoTOC10[3+i].pframe);
-   }
-
-   isoTOC10[0].ctrladr = isoTOC10[3].ctrladr;
-   isoTOC10[0].tno = 0;
-   isoTOC10[0].point = 0xA0;
-   isoTOC10[0].min = 0;
-   isoTOC10[0].sec = 2;
-   isoTOC10[0].frame = 0;
-   isoTOC10[0].zero = 0;
-   isoTOC10[0].pmin = 1;
-   isoTOC10[0].psec = 0;
-   isoTOC10[0].pframe = 0;
-
-   isoTOC10[1].ctrladr = isoTOC10[3+session->track_num-1].ctrladr;
-   isoTOC10[1].tno = 0;
-   isoTOC10[1].point = 0xA1;
-   isoTOC10[1].min = 0;
-   isoTOC10[1].sec = 2;
-   isoTOC10[1].frame = 0;
-   isoTOC10[1].zero = 0;
-   isoTOC10[1].pmin = session->track_num;
-   isoTOC10[1].psec = 0;
-   isoTOC10[1].pframe = 0;
-
-   isoTOC10[2].ctrladr = isoTOC10[1].ctrladr;
-   isoTOC10[2].tno = 0;
-   isoTOC10[2].point = 0xA2;
-   isoTOC10[2].min = 0;
-   isoTOC10[2].sec = 2;
-   isoTOC10[2].frame = 0;
-   isoTOC10[2].zero = 0;
-   Cs2FADToMSF(session->fad_end, &isoTOC10[2].pmin, &isoTOC10[2].psec, &isoTOC10[2].pframe);
-   isoTOCnum = 3+session->track_num;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 static int ISOCDInit(const char * iso) {
@@ -1676,7 +1580,6 @@ static int ISOCDInit(const char * iso) {
 
    BuildTOC();
    if (imgtype != IMG_CCD)
-      BuildTOC10();
    return 0;
 }
 
@@ -1712,7 +1615,6 @@ static void ISOCDDeInit(void) {
                  }
                  disc.session[i].track[j].tr = NULL;
                }
-
 
                if (disc.session[i].track[j].fp)
                {
@@ -1759,11 +1661,6 @@ static s32 ISOCDReadTOC(u32 * TOC) {
    memcpy(TOC, isoTOC, 0xCC * 2);
 
    return (0xCC * 2);
-}
-
-static s32 ISOCDReadTOC10(CDInterfaceToc10 *TOC) {
-   memcpy(TOC, isoTOC10, 102 * sizeof(CDInterfaceToc10));
-   return isoTOCnum;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1915,11 +1812,6 @@ static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-static void ISOCDReadAheadFAD(UNUSED u32 FAD)
-{
-	// No-op
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
 #ifdef ENABLE_CHD
@@ -2018,7 +1910,6 @@ static int LoadCHD(const char *chd_filename, RFILE *iso_file)
     trk[num_tracks].frames = frame;
     int padded = (frame + CD_TRACK_PADDING - 1) / CD_TRACK_PADDING;
     trk[num_tracks].extraframes = padded * CD_TRACK_PADDING - frame;
-
 
     if (!strcmp(track_type, "MODE1"))
     {
@@ -2144,7 +2035,6 @@ static int LoadCHD(const char *chd_filename, RFILE *iso_file)
   filestream_close(iso_file);
   return 0;
 }
-
 
 static int ISOCDReadSectorFADFromCHD(u32 FAD, void *buffer) {
   int i, j;

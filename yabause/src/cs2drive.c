@@ -172,7 +172,6 @@ static int Cs2DriveProcess(void)
      Cs2Area->reg.HIRQ |= CDB_HIRQ_CSCT;
      Cs2Area->isonesectorstored = 1;
   }
-  Cs2Area->cdi->ReadAheadFAD(cs2drv.sector + 1);
   return 1;
 }
 
@@ -423,7 +422,6 @@ void Cs2PlayDisc(void) {
   Cs2Area->playtype = CDB_PLAYTYPE_SECTOR;
   Cs2DriveSeek(Cs2Area->playFAD, Cs2Area->playendFAD, Cs2Area->maxrepeat, CDB_HIRQ_PEND,
                (Cs2Area->reg.CR3 >> 8) & 0x80);
-  Cs2Area->cdi->ReadAheadFAD(Cs2Area->FAD);
 
   doCDReport(Cs2Area->status);
   Cs2Area->reg.HIRQ |= CDB_HIRQ_CMOK;

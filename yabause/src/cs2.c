@@ -28,7 +28,6 @@
 Cs2 * Cs2Area = NULL;
 ip_struct *cdip = NULL;
 
-extern CDInterface *CDCoreList[];
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -607,32 +606,12 @@ int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath) 
  */
 int Cs2ChangeCDCore(int coreid, const char *cdpath)
 {
-   int i;
-
-   // Make sure the old core is freed
+   // Make sure the old reader is freed
    if (Cs2Area->cdi != NULL)
       Cs2Area->cdi->DeInit();
 
-   // So which core do we want?
-   if (coreid == CDCORE_DEFAULT)
-      coreid = 0; // Assume we want the first one
-
-   // Go through core list and find the id
-   for (i = 0; CDCoreList[i] != NULL; i++)
-   {
-      if (CDCoreList[i]->id == coreid)
-      {
-         // Set to current core
-         Cs2Area->cdi = CDCoreList[i];
-         break;
-      }
-   }
-
-   if (Cs2Area->cdi == NULL)
-   {
-      Cs2Area->cdi = &DummyCD;
-      return -1;
-   }
+   // Disc images (ISOCD), or no disc (DummyCD: ST-V, or a disc that fails to open)
+   Cs2Area->cdi = coreid == CDCORE_ISO ? &ISOCD : &DummyCD;
 
    if (Cs2Area->cdi->Init(cdpath) != 0)
    {
