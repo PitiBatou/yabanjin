@@ -40,7 +40,6 @@ time_t devsession_rtc(time_t v);
 #include "vdp1.h"
 #include "vdp2.h"
 #include "yabause.h"
-#include "movie.h"
 
 
 Smpc * SmpcRegs;
@@ -51,7 +50,7 @@ int intback_wait_for_line = 0;
 
 //////////////////////////////////////////////////////////////////////////////
 
-int SmpcInit(u8 regionid, int clocksync, u32 basetime) {
+int SmpcInit(u8 regionid) {
    if ((SmpcRegsT = (u8 *) calloc(1, sizeof(Smpc))) == NULL)
       return -1;
  
@@ -62,8 +61,6 @@ int SmpcInit(u8 regionid, int clocksync, u32 basetime) {
   
    SmpcInternalVars->regionsetting = regionid;
    SmpcInternalVars->regionid = regionid;
-   SmpcInternalVars->clocksync = clocksync;
-   SmpcInternalVars->basetime = basetime ? basetime : time(NULL);
 
    return 0;
 }
@@ -234,20 +231,6 @@ void SmpcCKCHG320(void) {
    SH2NMI(MSH2);
 }
 
-struct movietime {
-
-	int tm_year;
-	int tm_wday;
-	int tm_mon;
-	int tm_mday;
-	int tm_hour;
-	int tm_min;
-	int tm_sec;
-};
-
-static struct movietime movietime;
-int totalseconds;
-int noon= 43200;
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -262,15 +245,11 @@ static void SmpcINTBACKStatus(void) {
    //SmpcRegs->OREG[0] = 0x0 | (SmpcInternalVars->resd << 6);  // goto setclock/setlanguage screen
     
    // write time data in OREG1-7
-   if (SmpcInternalVars->clocksync) {
-      tmp = SmpcInternalVars->basetime + ((u64)framecounter * 1001 / 60000);
-   } else {
 #ifdef YABANJIN_DEV
-      tmp = devsession_rtc(time(NULL));   /* session log (libretro/devsession.c) */
+   tmp = devsession_rtc(time(NULL));   /* session log (libretro/devsession.c) */
 #else
-      tmp = time(NULL);
+   tmp = time(NULL);
 #endif
-   }
 #ifdef WIN32
    memcpy(&times, localtime(&tmp), sizeof(times));
 #else
@@ -287,34 +266,6 @@ static void SmpcINTBACKStatus(void) {
    SmpcRegs->OREG[5] = ((times.tm_hour / 10) << 4) | (times.tm_hour % 10);
    SmpcRegs->OREG[6] = ((times.tm_min / 10) << 4) | (times.tm_min % 10);
    SmpcRegs->OREG[7] = ((times.tm_sec / 10) << 4) | (times.tm_sec % 10);
-
-   if(Movie.Status == Recording || Movie.Status == Playback) {
-	   movietime.tm_year=0x62;
-	   movietime.tm_wday=0x04;
-	   movietime.tm_mday=0x01;
-	   movietime.tm_mon=0;
-	   totalseconds = ((framecounter / 60) + noon);
-
-	   movietime.tm_sec=totalseconds % 60;
-	   movietime.tm_min=totalseconds/60;
-	   movietime.tm_hour=movietime.tm_min/60;
-
-	   //convert to sane numbers
-	   movietime.tm_min=movietime.tm_min % 60;
-	   movietime.tm_hour=movietime.tm_hour % 24;
-
-	   year[0] = (1900 + movietime.tm_year) / 1000;
-	   year[1] = ((1900 + movietime.tm_year) % 1000) / 100;
-	   year[2] = (((1900 + movietime.tm_year) % 1000) % 100) / 10;
-	   year[3] = (((1900 + movietime.tm_year) % 1000) % 100) % 10;
-	   SmpcRegs->OREG[1] = (year[0] << 4) | year[1];
-	   SmpcRegs->OREG[2] = (year[2] << 4) | year[3];
-	   SmpcRegs->OREG[3] = (movietime.tm_wday << 4) | (movietime.tm_mon + 1);
-	   SmpcRegs->OREG[4] = ((movietime.tm_mday / 10) << 4) | (movietime.tm_mday % 10);
-	   SmpcRegs->OREG[5] = ((movietime.tm_hour / 10) << 4) | (movietime.tm_hour % 10);
-	   SmpcRegs->OREG[6] = ((movietime.tm_min / 10) << 4) | (movietime.tm_min % 10);
-	   SmpcRegs->OREG[7] = ((movietime.tm_sec / 10) << 4) | (movietime.tm_sec % 10);
-   }
 
    // write cartidge data in OREG8
    SmpcRegs->OREG[8] = 0; // FIXME : random value
@@ -414,7 +365,6 @@ static void SmpcINTBACKPeripheral(void) {
      PerFlush(&PORTDATA2);
      SmpcInternalVars->port1.offset = 0;
      SmpcInternalVars->port2.offset = 0;
-     LagFrameFlag=0;
   }
 
   // Port 1
@@ -948,7 +898,7 @@ int SmpcSaveState(void ** stream)
 {
    int offset;
 
-   offset = MemStateWriteHeader(stream, "SMPC", 3);
+   offset = MemStateWriteHeader(stream, "SMPC", 4);
 
    // Write registers
    MemStateWrite((void *)SmpcRegs->IREG, sizeof(u8), 7, stream);
@@ -973,8 +923,6 @@ int SmpcSaveState(void ** stream)
 
 int SmpcLoadState(const void * stream, int version, int size)
 {
-   int internalsizev2 = sizeof(SmpcInternal) - 8;
-
    // Read registers
    MemStateRead((void *)SmpcRegs->IREG, sizeof(u8), 7, stream);
    MemStateRead((void *)&SmpcRegs->COMREG, sizeof(u8), 1, stream);
@@ -986,22 +934,9 @@ int SmpcLoadState(const void * stream, int version, int size)
    MemStateRead((void *)&SmpcRegs->IOSEL, sizeof(u8), 1, stream);
    MemStateRead((void *)&SmpcRegs->EXLE, sizeof(u8), 1, stream);
 
-   // Read internal variables
-   if (version == 1)
-   {
-      // This handles the problem caused by the version not being incremented
-      // when SmpcInternal was changed
-      if ((size - 48) == internalsizev2)
-         MemStateRead((void *)SmpcInternalVars, internalsizev2, 1, stream);
-      else if ((size - 48) == 24)
-         MemStateRead((void *)SmpcInternalVars, 24, 1, stream);
-      else
-         MemStateSetOffset(size - 48);
-   }
-   else if (version == 2)
-      MemStateRead((void *)SmpcInternalVars, internalsizev2, 1, stream);
-   else
-      MemStateRead((void *)SmpcInternalVars, sizeof(SmpcInternal), 1, stream);
+   // Read internal variables: version 4's layout, the only one a state of
+   // this build's format holds
+   MemStateRead((void *)SmpcInternalVars, sizeof(SmpcInternal), 1, stream);
 
    // Read ID's of currently emulated peripherals(fix me)
 

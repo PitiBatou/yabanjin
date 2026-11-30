@@ -49,7 +49,6 @@
 #include "vdp2.h"
 #include "yui.h"
 #include "bios.h"
-#include "movie.h"
 #include "osdcore.h"
 #if defined(_MSC_VER) || !defined(HAVE_SYS_TIME_H)
 #include <time.h>
@@ -214,7 +213,7 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   if (SmpcInit(init->regionid, init->clocksync, init->basetime) != 0)
+   if (SmpcInit(init->regionid) != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("SMPC"));
       return -1;
@@ -430,29 +429,8 @@ void YabauseReset(void) {
 
 int YabauseExec(void) {
 
-	//automatically advance lag frames, this should be optional later
-	if (FrameAdvanceVariable > 0 && LagFrameFlag == 1){ 
-		FrameAdvanceVariable = NeedAdvance; //advance a frame
-		YabauseEmulate();
-		FrameAdvanceVariable = Paused; //pause next time
-		return(0);
-	}
-
-	if (FrameAdvanceVariable == Paused){
-		ScspMuteAudio(SCSP_MUTE_SYSTEM);
-		return(0);
-	}
-  
-	if (FrameAdvanceVariable == NeedAdvance){  //advance a frame
-		FrameAdvanceVariable = Paused; //pause next time
-		ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
-		YabauseEmulate();
-	}
-	
-	if (FrameAdvanceVariable == RunNormal ) { //run normally
-		ScspUnMuteAudio(SCSP_MUTE_SYSTEM);	
-		YabauseEmulate();
-	}
+	ScspUnMuteAudio(SCSP_MUTE_SYSTEM);
+	YabauseEmulate();
 	return 0;
 }
 
@@ -502,8 +480,6 @@ int YabauseEmulate(void) {
 
    m68k_cycles_per_deciline = get_cycles_per_line_division(44100 * 256, frames, lines, 10);
    
-   DoMovie();
-
    #if defined(SH2_DYNAREC)
    if(SH2Core->id==2) {
      DynarecMapDataArrays();

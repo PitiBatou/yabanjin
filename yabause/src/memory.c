@@ -49,7 +49,6 @@
 #include "vdp2.h"
 #include "yabause.h"
 #include "yui.h"
-#include "movie.h"
 
 #include "vidsoft.h"
 
@@ -1357,11 +1356,6 @@ int YabSaveState(const char *filename)
    FILE *fp;
    int status;
 
-   // use a second set of savestates for movies
-   filename = MakeMovieStateName(filename);
-   if (!filename)
-      return -1;
-
    // stop if we can't open file
    if ((fp = fopen(filename, "wb")) == NULL)
       return -1;
@@ -1421,7 +1415,6 @@ int YabSaveStateStream(void ** stream)
    int totalsize;
    int outputwidth;
    int outputheight;
-   int movieposition;
    int temp;
    u32 temp32;
    u8 endian;
@@ -1440,19 +1433,13 @@ int YabSaveStateStream(void ** stream)
 #endif
    MemStateWrite((void *)&endian, 1, 1, stream);
 
-   // Write version: 3, the sound's state as the per-sample SCSP keeps it
-   i = 3;
+   // Write version: 4, the header without the frame counter and the movie position
+   i = 4;
    MemStateWrite((void *)&i, sizeof(i), 1, stream);
 
    // Skip the next 4 bytes for now
    i = 0;
    MemStateWrite((void *)&i, sizeof(i), 1, stream);
-
-   //write frame number
-   MemStateWrite((void *)&framecounter, 4, 1, stream);
-
-   //this will be updated with the movie position later
-   MemStateWrite((void *)&framecounter, 4, 1, stream);
 
    // Go through each area and write each state
    i += CartSaveState(stream);
@@ -1508,18 +1495,13 @@ int YabSaveStateStream(void ** stream)
 
    MemStateWrite((void *)buf, totalsize, 1, stream);
 
-   // a VDP1 list still drawing (vdp1time.c); before the movie position, so
-   // cores without it skip it
+   // a VDP1 list still drawing (vdp1time.c), the state's last section
    Vdp1TimeSaveState(stream);
-   movieposition=MemStateGetOffset();
-   //write the movie to the end of the savestate
-   SaveMovieInState(stream);
 
    i += MemStateFinishHeader(stream, offset);
 
    // Go back and update size
    MemStateWriteOffset((void *)&i, sizeof(i), 1, stream, 8);
-   MemStateWriteOffset((void *)&movieposition, sizeof(movieposition), 1, stream, 16);
 
    free(buf);
 
@@ -1545,10 +1527,6 @@ int YabLoadState(const char *filename)
 {
    FILE *fp;
    int status;
-
-   filename = MakeMovieStateName(filename);
-   if (!filename)
-      return -1;
 
    if ((fp = fopen(filename, "rb")) == NULL)
       return -1;
@@ -1588,7 +1566,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    int outputheight;
    int curroutputwidth;
    int curroutputheight;
-   int movieposition;
    int temp;
    u32 temp32;
    int test_endian;
@@ -1614,16 +1591,12 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    {
       case 1:
       case 2:
-         /* written before the per-sample SCSP's state was saved (version 3):
-            refused whole, before any part of it is applied */
+      case 3:
+         /* written by an older build, whose sections differ: refused whole,
+            before any part of it is applied */
          YabSetError(YAB_ERR_OTHER, (void *)"Save state from an older build: not loaded");
          return -3;
-      case 3:
-         /* version 2's layout (video recording), the SCSP section at version 5 */
-         MemStateRead((void *)&framecounter, 4, 1, stream);
-         movieposition=MemStateGetOffset(); // yabause was doing this, why ? it's replaced right after
-         MemStateRead((void *)&movieposition, 4, 1, stream);
-         headersize = 0x14;
+      case 4:
          break;
       default:
          /* we're trying to open a save state using a future version
@@ -1788,9 +1761,7 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    YuiSwapBuffers();
    free(buf);
 
-   Vdp1TimeLoadState(stream, movieposition);
-   MemStateSetOffset(movieposition);
-   MovieReadState(stream);
+   Vdp1TimeLoadState(stream, (int)size_stream);
    }
 
    ScspUnMuteAudio(SCSP_MUTE_SYSTEM);

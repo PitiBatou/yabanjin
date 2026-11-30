@@ -2091,8 +2091,6 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
    yinit.frameskip            = 0; /* see init_frameskip() */
-   yinit.clocksync            = 0;
-   yinit.basetime             = 0;
 #ifdef HAVE_THREADS
    yinit.usethreads           = 1;
    yinit.numthreads           = numthreads;

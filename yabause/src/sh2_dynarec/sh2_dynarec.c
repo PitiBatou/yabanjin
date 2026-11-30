@@ -9794,7 +9794,6 @@ void DynarecSlaveRtePop(void) { slave_pc = rte_pop(SSH2, slave_reg); }
 u32 DynarecMasterRteInterrupts(u32 pc) { return rte_interrupts(MSH2, master_reg, pc); }
 u32 DynarecSlaveRteInterrupts(u32 pc) { return rte_interrupts(SSH2, slave_reg, pc); }
 
-extern int framecounter;
 void DynarecMasterHandleInterrupts()
 {
   if (MSH2->interrupts[MSH2->NumberOfInterrupts-1].level > ((master_reg[SR]>>4)&0xF))
@@ -9814,7 +9813,6 @@ void DynarecMasterHandleInterrupts()
   }
   //printf("DynarecMasterHandleInterrupts pc=%x ip=%x\n",master_pc,(int)master_ip);
   //printf("master_cc=%d slave_cc=%d\n",master_cc,slave_cc);
-  //printf("frame=%d\n",framecounter);
 }
 
 void DynarecSlaveHandleInterrupts()
