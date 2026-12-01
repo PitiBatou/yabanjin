@@ -81,7 +81,6 @@ u32 FASTCALL Sh2ScspReadLong(SH2_struct *sh, u32 addr);
 void FASTCALL Sh2ScspWriteLong(SH2_struct *sh, u32 addr, u32 val);
 
 void scsp_init(u8 *scsp_ram, void (*sint_hand)(u32), void (*mint_hand)(void));
-void scsp_shutdown(void);
 void scsp_reset(void);
 
 void scsp_midi_out_send(u8 data);

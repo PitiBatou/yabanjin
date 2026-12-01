@@ -142,7 +142,7 @@ int YabauseInit(yabauseinit_struct *init)
       return -1;
    }
 
-   if (Cs2Init(init->carttype, init->cdcoretype, init->cdpath, init->mpegpath) != 0)
+   if (Cs2Init(init->carttype, init->cdcoretype, init->cdpath) != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("CS2"));
       return -1;
@@ -219,11 +219,6 @@ int YabauseInit(yabauseinit_struct *init)
    #endif
 
    YabauseResetNoLoad();
-
-   if (init->skip_load)
-   {
-	   return 0;
-   }
 
    if (yabsys.usequickload || yabsys.emulatebios)
    {

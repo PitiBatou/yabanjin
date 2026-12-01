@@ -30,13 +30,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "scsp.h"
 #include "musashi/m68kcpu.h"   /* defines uint: after the system headers */
 
-int M68KMusashiInit(void) {
+void M68KMusashiInit(void) {
 
    m68k_init();
    m68k_set_reset_instr_callback(m68k_pulse_reset);
    m68k_set_cpu_type(M68K_CPU_TYPE_68000);
-
-   return 0;
 }
 
 void M68KMusashiReset(void) {

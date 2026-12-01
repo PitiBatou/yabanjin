@@ -471,16 +471,14 @@ void FASTCALL Cs2WriteLong(SH2_struct *sh, u32 addr, u32 val) {
  * @param[in]  carttype   Type of Cartridge connected(if any)
  * @param[in]  coreid     CD core id to use for emulating cd device
  * @param[in]  cdpath     Path to cd device
- * @param[in]  mpegpath   Path to MPEG ROM
  * \return 0 on success, < 0 on error
  */
-int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath) {
+int Cs2Init(int carttype, int coreid, const char *cdpath) {
    if ((Cs2Area = (Cs2 *) malloc(sizeof(Cs2))) == NULL)
       return -1;
    memset(Cs2Area, 0, sizeof(*Cs2Area));
 
    Cs2Area->carttype = carttype;
-   Cs2Area->mpegpath = mpegpath;
    Cs2Area->cdi=NULL;
 
    Cs2ChangeCDCore(coreid, cdpath);

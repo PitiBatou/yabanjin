@@ -413,45 +413,11 @@ void Cs2IsDeviceAuthenticated(void) {
  * MPEG command <a href="http://wiki.yabause.org/index.php5?title=OtherCommands#Get_MPEG_Card_Boot_ROM.280xE2.29">Get MPEG Card Boot ROM</a>
  */
 void Cs2GetMPEGRom(void) {
-  u16 i;
-  FILE * mpgfp;
-  partition_struct * mpgpartition;
-
   // fix me
   Cs2Area->mpgauth |= 0x300;
 
   Cs2Area->outconmpegrom = Cs2Area->filter + 0;
   Cs2Area->outconmpegromnum = 0;
-
-  if (Cs2Area->mpegpath && (mpgfp = fopen(Cs2Area->mpegpath, "rb")) != NULL)
-  {
-     u32 readoffset = ((Cs2Area->reg.CR1 & 0xFF) << 8) | Cs2Area->reg.CR2;
-     u16 readsize = Cs2Area->reg.CR4;
-
-     fseek(mpgfp, readoffset * Cs2Area->getsectsize, SEEK_SET);
-     if ((mpgpartition = Cs2GetPartition(Cs2Area->outconmpegrom)) != NULL && !Cs2Area->isbufferfull)
-     {
-        mpgpartition->size = 0;
-
-        for (i = 0; i < readsize; i++)
-        {
-           mpgpartition->block[mpgpartition->numblocks] = Cs2AllocateBlock(&mpgpartition->blocknum[mpgpartition->numblocks], Cs2Area->getsectsize);
-
-           if (mpgpartition->block[mpgpartition->numblocks] != NULL) {
-              // read data
-              MemStateRead((void *)mpgpartition->block[mpgpartition->numblocks]->data, 1, Cs2Area->getsectsize, mpgfp);
-
-              mpgpartition->numblocks++;
-              mpgpartition->size += Cs2Area->getsectsize;
-           }
-        }
-
-        Cs2Area->isonesectorstored = 1;
-        Cs2Area->reg.HIRQ |= CDB_HIRQ_CSCT;
-     }
-
-     fclose(mpgfp);
-  }
 
   doCDReport(Cs2Area->status);
   Cs2Area->reg.HIRQ |= CDB_HIRQ_CMOK | CDB_HIRQ_MPED;

@@ -222,7 +222,6 @@ typedef struct {
   dirrec_struct fileinfo[MAX_FILES];
   u32 numfiles;
 
-  const char *mpegpath;
 
   u32 mpegintmask;
 
@@ -267,7 +266,7 @@ extern Cs2 * Cs2Area;
 extern u8 Cs2DiscActivity;
 extern ip_struct * cdip;
 
-int Cs2Init(int carttype, int coreid, const char *cdpath, const char *mpegpath);
+int Cs2Init(int carttype, int coreid, const char *cdpath);
 void Cs2ChangeCDCore(int coreid, const char *cdpath);
 void Cs2DeInit(void);
 

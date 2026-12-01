@@ -1271,12 +1271,6 @@ scsp_r_d (u32 a)
 // Interface
 
 void
-scsp_shutdown (void)
-{
-
-}
-
-void
 scsp_reset (void)
 {
   memset(scsp_reg, 0, 0x1000);
@@ -1326,8 +1320,6 @@ scsp_reset (void)
 void
 scsp_init (u8 *scsp_ram, void (*sint_hand)(u32), void (*mint_hand)(void))
 {
-  scsp_shutdown ();
-
   scsp_ccr = &scsp_reg[0x0400];
 
   scsp.scsp_ram = scsp_ram;
@@ -1768,8 +1760,7 @@ ScspInit (void)
   if ((ScspInternalVars = (ScspInternal *)calloc(1, sizeof(ScspInternal))) == NULL)
     return -1;
 
-  if (M68KMusashiInit() != 0)
-    return -1;
+  M68KMusashiInit();
 
   IsM68KRunning = 0;
 
@@ -1813,7 +1804,8 @@ ScspDeInit (void)
 
   YuiAudioDeInit ();
 
-  scsp_shutdown();
+  free(ScspInternalVars);
+  ScspInternalVars = NULL;
 
   if (SoundRam)
     T2MemoryDeInit (SoundRam);

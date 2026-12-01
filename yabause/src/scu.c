@@ -2097,7 +2097,6 @@ void dsp_dma08(scudspregs_struct *sc, u32 inst)
    alongside (scu_dma_cycles); jit 0 runs the interpreter alone */
 static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_cycles, int jit)
 {
-   const int real_timing = 1;
    while (timing > 0) {
       u32 instruction;
 
@@ -2123,13 +2122,13 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
           dsp->jmpaddr == 0xFFFFFFFF &&
           dsp->ProgramRam[(u8)(dsp->PC + 1)] == (0xD0000000 | dsp->PC) &&
           dsp->ProgramRam[(u8)(dsp->PC + 2)] == 0 &&
-          !(real_timing && scu_dma_queue[0].status == DMA_ACTIVE))
+          scu_dma_queue[0].status != DMA_ACTIVE)
       {
          dsp->ALU.all = dsp->AC.all;
          break;
       }
 
-      if (real_timing && (scu_dma_queue[0].status == DMA_ACTIVE))
+      if (scu_dma_queue[0].status == DMA_ACTIVE)
       {
          scu_dma_tick(&scu_dma_queue[0]);
          *scu_dma_cycles-=2;

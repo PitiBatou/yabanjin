@@ -43,6 +43,7 @@
 #include "libretro_core_options.h"
 #include "devsession.h"
 #ifdef SH2_DYNAREC
+#include "sh2int.h"
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
 
@@ -66,7 +67,6 @@ int game_height;
 
 static bool one_frame_rendered = false;
 static bool can_dupe = false;   /* RETRO_ENVIRONMENT_GET_CAN_DUPE */
-static bool hle_bios_force = false;
 /* No BIOS found and one is required: instead of the game, show a screen
  * saying where to put one (see no_bios_run()) */
 static bool no_bios_screen = false;
@@ -1044,9 +1044,6 @@ static void check_variables(void)
    if (frameskip_type != prev_frameskip_type)
       init_frameskip();
 
-   /* The "Force HLE BIOS" option is gone: a real BIOS is required (see
-    * bios_required()), so hle_bios_force stays false */
-
    var.key = "yabanjin_addon_cartridge";
    var.value = NULL;
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
@@ -1927,7 +1924,7 @@ bool retro_load_game(const struct retro_game_info *info)
    }
    no_bios_screen = false;
 
-   if (!have_bios || hle_bios_force)
+   if (!have_bios)
    {
       log_cb(RETRO_LOG_WARN, "HLE bios is enabled, you should use a real bios, expect lots of issues otherwise\n");
    }
@@ -1955,13 +1952,6 @@ bool retro_load_game(const struct retro_game_info *info)
       else
       {
          disk_index = 0;
-         // saturn requires real bios to swap discs
-         if (hle_bios_force)
-         {
-            log_cb(RETRO_LOG_WARN, "Forcing real bios, it is required for m3u support\n");
-            hle_bios_force = false;
-         }
-
          if ((disk_total > 1) && (disk_initial_index > 0) && (disk_initial_index < disk_total))
             if (strcmp(disk_paths[disk_initial_index], disk_initial_path) == 0)
                disk_index = disk_initial_index;
@@ -1977,7 +1967,7 @@ bool retro_load_game(const struct retro_game_info *info)
    yinit.cdcoretype           = CDCORE_ISO;
    yinit.cdpath               = disk_paths[disk_index];
    /* Emulate BIOS */
-   yinit.biospath             = (have_bios && !hle_bios_force) ? bios_path : NULL;
+   yinit.biospath             = have_bios ? bios_path : NULL;
    /* An ST-V game keeps its cabinet's BIOS: the region's choice is the Saturn's */
    yinit.biospath_for_region  = stv_game ? NULL : bios_for_region;
    yinit.sh2coretype          = SH2CORE_INTERPRETER;
@@ -2002,7 +1992,6 @@ bool retro_load_game(const struct retro_game_info *info)
       yinit.regionid   = stv_game->area;
    }
    yinit.buppath              = bup_path;
-   yinit.mpegpath             = NULL;
    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
 #ifdef HAVE_THREADS
    yinit.usethreads           = 1;

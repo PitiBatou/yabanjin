@@ -32,11 +32,11 @@ void YabThreadYield(void) {}
 
 void YabThreadSleep(void) {}
 
-void YabThreadRemoteSleep(unsigned int id) {}
-
 void YabThreadWake(unsigned int id) {}
 
 int YabThreadQuitting(void) { return 0; }
+
+int YabThreadSelfId(void) { return -1; }
 
 void YabThreadStop(unsigned int id) {}
 

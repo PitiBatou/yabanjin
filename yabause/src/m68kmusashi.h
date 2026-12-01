@@ -25,7 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 
 /* The sound CPU, a 68000, on Musashi (musashi/). scsp.c runs it through these;
  Musashi reads and writes sound RAM through scsp.c's c68k_* functions. */
-int M68KMusashiInit(void);
+void M68KMusashiInit(void);
 void M68KMusashiReset(void);
 s32 FASTCALL M68KMusashiExec(s32 cycle);
 u32 M68KMusashiGetDReg(u32 num);

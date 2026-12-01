@@ -27,6 +27,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "error.h"
+#include "sh2core.h"
 #include "yui.h"
 
 //////////////////////////////////////////////////////////////////////////////

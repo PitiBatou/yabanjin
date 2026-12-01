@@ -38,12 +38,10 @@ typedef struct
    const char *(*biospath_for_region)(u8 regionid);
    const char *cdpath;
    const char *buppath;
-   const char *mpegpath;
    const char *cartpath;
    int videoformattype;
    int usethreads;
    int numthreads;
-   int skip_load;//skip loading in YabauseInit so tests can be run without a bios
    int use_sh2_dma_timing;
    int use_scu_dma_timing;
    int sh2_cache_enabled;
