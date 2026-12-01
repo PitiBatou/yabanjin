@@ -310,11 +310,10 @@ M68KDecilineCycles (u32 inc)
    it raises for the main CPUs waits until the emulation thread next drains
    that queue */
 static __thread int m68k_job_defer;
+static __thread int m68k_job_raised;        // the entry that runs raised one
 static volatile int m68k_pending_mint;
-/* MCIEB has a bit set: the 68K and the timers can interrupt the main CPUs, so
-   they run on the emulation thread, in step with them */
-static volatile int scsp_mci_on;
 static volatile u32 m68kq_head, m68kq_tail; // next entry to queue / to run
+static u32 m68kq_synced;                    // the head when the queue was last drained
 static void M68KQueueDrain (void);
 
 /* The 68K and the timers brought up to the SH-2s' time. Called by everything
@@ -324,8 +323,7 @@ M68KCatchUp (void)
 {
   if (UNLIKELY(m68k_owed_decilines))
     M68KPayOwed();
-  if (UNLIKELY(m68kq_head != __atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE) ||
-               __atomic_load_n(&m68k_pending_mint, __ATOMIC_ACQUIRE)))
+  if (UNLIKELY(m68kq_head != m68kq_synced))
     M68KQueueDrain();
 }
 
@@ -335,6 +333,7 @@ scsp_trigger_main_interrupt (u32 id)
   SCSPLOG ("scsp main interrupt accepted %.4X\n", id);
   if (m68k_job_defer)
   {
+    m68k_job_raised = 1;
     __atomic_store_n(&m68k_pending_mint, 1, __ATOMIC_RELEASE);
     return;
   }
@@ -603,12 +602,10 @@ scsp_set_b (u32 a, u8 d)
 
     case 0x2A: // MCIEB(high byte)
       scsp.mcieb = (scsp.mcieb & 0xFF) + (d << 8);
-      __atomic_store_n(&scsp_mci_on, scsp.mcieb != 0, __ATOMIC_RELEASE);
       return;
 
     case 0x2B: // MCIEB(low byte)
       scsp.mcieb = (scsp.mcieb & 0x700) + d;
-      __atomic_store_n(&scsp_mci_on, scsp.mcieb != 0, __ATOMIC_RELEASE);
       return;
 
     case 0x2D: // MCIPD(low byte)
@@ -724,7 +721,6 @@ scsp_set_w (u32 a, u16 d)
     {
       int i;
       scsp.mcieb = d;
-      __atomic_store_n(&scsp_mci_on, scsp.mcieb != 0, __ATOMIC_RELEASE);
       for (i = 0; i < 11; i++)
         {
           if (scsp.mcieb & (1 << i) && scsp.mcipd & (1 << i))
@@ -1537,7 +1533,6 @@ scsp_reset (void)
   scsp.timcsd    = 0;
 
   scsp.mcieb     = 0;
-  scsp_mci_on    = 0;
   scsp.mcipd     = 0;
   scsp.scieb     = 0;
   scsp.scipd     = 0;
@@ -2188,7 +2183,7 @@ M68KExecInline (s32 cycles)
 // first stage runs on the emulation thread and the thread makes the samples
 // alone. A 68K that sets MCIEB itself, from the queue, is the one case that
 // is late: the interrupts its queued work raises are delivered at the next
-// drain (m68k_pending_mint).
+// drain, which comes M68KQ_LAG entries later at most (M68KQueueOn).
 //
 // With the option off there are no queues: the emulation thread does it all,
 // from the one sound RAM and the one set of slots. Both ways give the same
@@ -2201,7 +2196,10 @@ enum { M68KQ_EXEC,     /* a 68K chunk: its cycles */
        M68KQ_TICK,     /* a line's timers and its samples queued: count | CD count << 4 | CD start / 4 << 8 */
        M68KQ_OUT };    /* the frame's samples queued for handing out: slot of sq_gen */
 #define M68KQ_SIZE 8192                   // > 3 frames of decilines (a power of 2)
-static struct { s32 type, arg; } m68kq[M68KQ_SIZE];
+static struct { s32 type, arg; u32 res; } m68kq[M68KQ_SIZE];   // res: what the entry left (M68KQ_RES_*)
+enum { M68KQ_RES_MCI = 1,   /* MCIEB has a bit set after it */
+       M68KQ_RES_INT = 2 }; /* it raised an interrupt for the main CPUs */
+#define M68KQ_LAG 32                      // the entries the emulation thread queues ahead of the first stage, at most
 static volatile int m68kq_lock;           // held while a first-stage entry runs
 static u32 m68k_wake = 16;                // first-stage entries queued before a sleeping thread is woken (YAB_M68K_WAKE)
 static void scsp_front_line(u32 n, u32 cdn, u32 cdstart);
@@ -2333,6 +2331,7 @@ M68KQueueRunOne (void)
   const u32 t = __atomic_load_n(&m68kq_tail, __ATOMIC_RELAXED);
   const s32 type = m68kq[t % M68KQ_SIZE].type, arg = m68kq[t % M68KQ_SIZE].arg;
   m68k_job_defer = 1;
+  m68k_job_raised = 0;
   switch (type)
   {
   case M68KQ_EXEC:
@@ -2355,6 +2354,7 @@ M68KQueueRunOne (void)
     break;
   }
   m68k_job_defer = 0;
+  m68kq[t % M68KQ_SIZE].res = (scsp.mcieb ? M68KQ_RES_MCI : 0) | (m68k_job_raised ? M68KQ_RES_INT : 0);
   __atomic_store_n(&m68kq_tail, t + 1, __ATOMIC_RELEASE);
 }
 
@@ -2446,19 +2446,18 @@ ScspQueueThreadMain (void *arg)
   }
 }
 
-/* The emulation thread: run every first-stage entry queued (together with the thread), then
-   deliver the interrupts they raised for the main CPUs */
+/* The emulation thread: wait until the first stage has run past entry idx, running what the
+   thread isn't */
 static void
-M68KQueueDrain (void)
+M68KQueueWaitTo (u32 idx)
 {
   u32 spins = 0;
   YAB_PROF_TBEGIN(PROF_W_M68K);
-  sq_stat[SQS_Q1DRAINS]++;
-  while (m68kq_head != __atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE))
+  while ((s32)(__atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE) - idx) <= 0)
   {
     if (M68KQueueTryLock())
     {
-      while (m68kq_head != __atomic_load_n(&m68kq_tail, __ATOMIC_RELAXED))
+      while ((s32)(__atomic_load_n(&m68kq_tail, __ATOMIC_RELAXED) - idx) <= 0)
       {
         M68KQueueRunOne();
         sq_stat[SQS_Q1HERE]++;
@@ -2472,6 +2471,17 @@ M68KQueueDrain (void)
     }
   }
   YAB_PROF_TEND(PROF_W_M68K);
+}
+
+/* The emulation thread: every first-stage entry queued is run (together with the thread), then
+   the interrupts they raised for the main CPUs are delivered */
+static void
+M68KQueueDrain (void)
+{
+  sq_stat[SQS_Q1DRAINS]++;
+  if (m68kq_head != __atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE))
+    M68KQueueWaitTo(m68kq_head - 1);
+  m68kq_synced = m68kq_head;
   if (__atomic_load_n(&m68k_pending_mint, __ATOMIC_ACQUIRE))
   {
     m68k_pending_mint = 0;
@@ -2481,12 +2491,28 @@ M68KQueueDrain (void)
 }
 
 /* The emulation thread: whether the 68K and the timers go to the thread now. Not while they can
-   interrupt the main CPUs. */
+   interrupt the main CPUs: while MCIEB has a bit set. With nothing queued since the last drain,
+   MCIEB is as the emulation thread sees it. Otherwise queued work may have set it, or raised an
+   interrupt already. The entry M68KQ_LAG back says so, once it has run, and the queue is then
+   drained: the interrupt is late by that many entries at most, and by as many in every run.
+   The answer never depends on how far the thread has got. */
 static INLINE int
 M68KQueueOn (void)
 {
-  return scsp_q && !__atomic_load_n(&scsp_mci_on, __ATOMIC_ACQUIRE) &&
-         !__atomic_load_n(&m68k_pending_mint, __ATOMIC_ACQUIRE);
+  u32 k;
+  if (!scsp_q)
+    return 0;
+  if (m68kq_head == m68kq_synced)
+    return scsp.mcieb == 0;
+  k = m68kq_head - M68KQ_LAG;
+  if ((s32)(k - m68kq_synced) >= 0)
+  {
+    if ((s32)(__atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE) - k) <= 0)
+      M68KQueueWaitTo(k);
+    if (m68kq[k % M68KQ_SIZE].res)
+      return 0;   // (the caller catches up: the drain)
+  }
+  return 1;
 }
 
 static INLINE void
@@ -3296,7 +3322,6 @@ SoundLoadState (const void * stream, int version, int size)
   MemStateRead((void *)&scsp.scilv1, 4, 1, stream);
   MemStateRead((void *)&scsp.scilv2, 4, 1, stream);
   MemStateRead((void *)&scsp.mcieb, 4, 1, stream);
-  scsp_mci_on = scsp.mcieb != 0;
   MemStateRead((void *)&scsp.mcipd, 4, 1, stream);
   MemStateRead((void *)&new_scsp, sizeof(new_scsp), 1, stream);
   MemStateRead((void *)&scsp_dsp, sizeof(scsp_dsp), 1, stream);
