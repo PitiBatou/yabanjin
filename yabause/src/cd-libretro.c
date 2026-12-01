@@ -1771,6 +1771,13 @@ static int LoadCHD(const char *chd_filename, RFILE *iso_file)
   CHDClose();
 
   pChdInfo = malloc(sizeof(ChdInfo));
+  if (buf == NULL || pChdInfo == NULL) {
+    free(buf);
+    free(pChdInfo);
+    pChdInfo = NULL;
+    YabSetError(YAB_ERR_MEMORYALLOC, NULL);
+    return -1;
+  }
   memset(pChdInfo, 0, sizeof(ChdInfo));
 
   track_info_struct trk[100];
@@ -1787,27 +1794,43 @@ static int LoadCHD(const char *chd_filename, RFILE *iso_file)
   }
 
   pChdInfo->header = chd_get_header(pChdInfo->chd);
+  /* A hunk holds whole frames: the reader takes a frame from one hunk. libchdr
+   * checks this only for its CD codecs, so a CHD of plain zlib hunks with CD
+   * metadata would otherwise read past the hunk buffer. */
+  if (pChdInfo->header->hunkbytes == 0 || pChdInfo->header->hunkbytes % CD_FRAME_SIZE != 0) {
+    CHDClose();
+    free(buf);
+    return -1;
+  }
 
   u32 pos = 150;    // next free FAD on the disc
   u32 chdofs = 0;   // CHD frame where the next track's stored frames begin
 
   while ( chd_get_metadata(pChdInfo->chd, 0, num_tracks, buf, meta_outlen, &resultlen, &resulttag, &resultflags) == CHDERR_NONE )  {
 
+    int fields;
+
+    /* The metadata is the file's own text: it ends where the file says, each
+     * field fits its buffer, the fields up to FRAMES are there, and a disc has
+     * at most 99 tracks */
+    buf[resultlen < (u32)meta_outlen ? resultlen : (u32)meta_outlen - 1] = 0;
     LOG("track info %s", buf);
+    pregap = 0;
+    postgap = 0;
+    sprintf(pg_type, "NONE");
     switch (resulttag) {
     case CDROM_TRACK_METADATA_TAG:
-      sscanf(buf, CDROM_TRACK_METADATA_FORMAT, &trak_number, track_type, track_subtype, &frame);
-      pregap = 0;
-      postgap = 0;
-      sprintf(pg_type, "NONE");
+      fields = sscanf((const char *)buf, "TRACK:%d TYPE:%63s SUBTYPE:%63s FRAMES:%d", &trak_number, track_type, track_subtype, &frame);
       break;
     case CDROM_TRACK_METADATA2_TAG:
-      pregap = 0;
-      postgap = 0;
-      sprintf(pg_type, "NONE");
-      sscanf(buf, CDROM_TRACK_METADATA2_FORMAT, &trak_number, track_type, track_subtype, &frame, &pregap, pg_type, pg_sub_type, &postgap);
+      fields = sscanf((const char *)buf, "TRACK:%d TYPE:%63s SUBTYPE:%63s FRAMES:%d PREGAP:%d PGTYPE:%63s PGSUB:%63s POSTGAP:%d",
+                      &trak_number, track_type, track_subtype, &frame, &pregap, pg_type, pg_sub_type, &postgap);
       break;
     default:
+      fields = 0;
+      break;
+    }
+    if (fields < 4 || num_tracks >= CD_MAX_TRACKS || frame <= 0 || pregap < 0 || postgap < 0) {
       CHDClose();
       free(buf);
       return -1;
@@ -1920,6 +1943,7 @@ static int LoadCHD(const char *chd_filename, RFILE *iso_file)
   if (disc.session == NULL)
   {
     YabSetError(YAB_ERR_MEMORYALLOC, NULL);
+    CHDClose();
     return -1;
   }
   disc.session[0].fad_start = 150;
@@ -1932,12 +1956,22 @@ static int LoadCHD(const char *chd_filename, RFILE *iso_file)
     YabSetError(YAB_ERR_MEMORYALLOC, NULL);
     free(disc.session);
     disc.session = NULL;
+    CHDClose();
     return -1;
   }
 
   memcpy(disc.session[0].track, trk, num_tracks * sizeof(track_info_struct));
 
   pChdInfo->hunk_buffer = malloc(pChdInfo->header->hunkbytes);
+  if (pChdInfo->hunk_buffer == NULL)
+  {
+    YabSetError(YAB_ERR_MEMORYALLOC, NULL);
+    free(disc.session[0].track);
+    free(disc.session);
+    disc.session = NULL;
+    CHDClose();
+    return -1;
+  }
   pChdInfo->current_hunk_id = -1;
 
   // libchdr reads the file itself; the stream ISOCDInit opened is not needed (LoadBinCue closes it too)
