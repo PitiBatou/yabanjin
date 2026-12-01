@@ -122,7 +122,6 @@ struct SlotState
    s32 wave_index;
 
    int num;
-   int is_muted;
 };
 
 struct Slot

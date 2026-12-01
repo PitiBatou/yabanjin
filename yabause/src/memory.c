@@ -1403,7 +1403,11 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
       // Revert back to old state here
       return -3;
    }
-   SoundLoadState(stream, version, chunksize);
+   if (SoundLoadState(stream, version, chunksize) < 0)
+   {
+      YabSetError(YAB_ERR_OTHER, (void *)"Save state from an older build: not loaded");
+      return -3;
+   }
 
    if (MemStateCheckRetrieveHeader(stream, "SCU ", &version, &chunksize) != 0)
    {

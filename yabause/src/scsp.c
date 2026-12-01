@@ -2457,7 +2457,7 @@ SoundSaveState (void ** stream)
   M68KJobWait();
   int offset;
 
-  offset = MemStateWriteHeader(stream, "SCSP", 6);
+  offset = MemStateWriteHeader(stream, "SCSP", 7);
 
   M68KMusashiIdleSync();
 
@@ -2543,12 +2543,9 @@ SoundLoadState (const void * stream, int version, int size)
 {
   M68KJobWait();
 
-  if (version != 6)
-    {
-      // Not this layout: skipped (YabLoadStateStream refuses such states first)
-      MemStateSetOffset(MemStateGetOffset() + size);
-      return size;
-    }
+  /* new_scsp and the DSP are saved whole: another layout can't be read */
+  if (version != 7)
+    return -1;
 
   MemStateRead((void *)&IsM68KRunning, 1, 1, stream);
   {
