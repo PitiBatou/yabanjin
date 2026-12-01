@@ -7,6 +7,11 @@ LIBCHDR_DIR := $(SOURCE_DIR)/libchdr
 
 FLAGS += -D__LIBRETRO__ -DHAVE_STDINT_H=1
 
+# The memory helpers (memory.h: T1/T2 reads and writes) read byte buffers as
+# 16- and 32-bit words; without this, -O3 and LTO may assume they can't alias.
+# Here, so the Android build (jni/Android.mk) has it too
+FLAGS += -fno-strict-aliasing
+
 INCLUDE_DIRS := $(CORE_DIR) \
 	$(SOURCE_DIR) \
 	$(LIBRETRO_COMM_DIR)/include \
