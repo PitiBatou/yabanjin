@@ -194,6 +194,12 @@ game by game.
   - Three crashed once each in that mode under QEMU: Dragon Ball Z near frame 4680, Guardian
     Heroes near 2600, X-Men near 3240. None crashed in ten reruns. It is a race in a stress mode,
     or QEMU's.
+- **The size of the compiled code changes Burning Rangers' recorded session.** On the x86-64
+  recompiler, 32 bytes of padding in every store stub change 3 of the replay's 239 compared
+  pictures, with nothing else changed. The stubs that store data words themselves change one, at
+  frame 19440, and the same stubs sent through the call give that picture too. The bench's 98 games
+  show nothing of it. Which step depends on the code's size is unknown: the blocks' expiry in a
+  session that recompiles 130 blocks a frame is the first suspect.
 - **The interpreter** (`YAB_SH2_INTERP=1`, tenth-line slices):
   - 96 games reach the same scenes as on the recompiler.
   - 90 have other pictures and all 98 have other sound. Another timing model moves every game.
@@ -238,9 +244,10 @@ screen off.
 - **Burning Rangers** (0.5.3; a recorded session of 24,426 frames replayed):
   - The game rewrites two pages. Every block of those pages compares its source on entry. That is
     6,600 compares a frame, and 7 % with the lookups of the 200 failures on top.
-  - Keeping the pages protected needs two things. First, the data stores beside the code must be
-    cheap: there are 3,000 to 4,000 a frame through the store stub and `invalidate_addr`. Then
-    the rewritten blocks must switch between their forms as clean entries.
+  - The data stores beside code no longer cost a page its protection. Replayed on the x86-64
+    recompiler, that takes the session's compares from 4,200 to 3,700 a frame, with 134 failures.
+  - What is left is the two rewritten pages and the page before them, whose blocks run into them.
+    Their blocks must switch between their forms as clean entries.
   - MAC.L and MAC.W are C calls (4.3 %).
   - The VDP1 timing model's walk is 8.5 %.
 - **Marvel Super Heroes vs. Street Fighter in play:** 59.9 fps from a mid-fight state, measured
@@ -272,10 +279,16 @@ screen off.
     there.
   - Grandia's movie has about 2 ms of its 10.7 ms frame left in the DSP (20 cycles an
     instruction).
-- **Dirty blocks reached by indirect jumps:**
+- **Dirty blocks reached through the hash table or the linker:**
   - A block whose page lost its protection stays entered through its check. The hash table holds
     the dirty stub.
   - This lasts until `clean_blocks` restores it, which needs the page protected again.
+  - Only changed code takes a page's protection now, or a DMA into it. Per frame of the bench
+    runs on the x86-64 recompiler, the source compares went from 9,098 to 55 in Marvel vs. SF,
+    4,507 to 3 in X-Men vs. SF, 6,852 to 0 in Grandia and 172 to 0 in Virtua Fighter 2. The
+    stores their stubs make instead number 1,643, 2,787, 7,697 and 2,820 a frame.
+  - Marks per 64 bytes would not do: 35 to 62 % of those stores in the first three games land in
+    a 64-byte line that also holds code.
   - One way is to re-protect pages that stay quiet for a while: once a frame, 64 pages in turn,
     each dirty block's source compared.
   - It gives Fighters Megamix -2.5 %, but X-Men vs. SF +37 % and Grandia +30 %. Their many dirty

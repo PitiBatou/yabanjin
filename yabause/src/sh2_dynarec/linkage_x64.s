@@ -478,6 +478,31 @@ verify_code:
 	jmp	*%rax
 	.size	verify_code, .-verify_code
 
+/* Called from a store stub with a store that changes memory in a page
+   holding compiled code: edi = the address. Returns with the carry clear when
+   the word is work RAM that no block was compiled from, which the stub then
+   stores itself; set for a word of code (cached_code_words, indexed as
+   invalidate_addr does) and for the BIOS ROM. Uses rdi and r11. */
+	.hidden	cached_code_words
+	.global	store_code_test
+	.type	store_code_test, @function
+store_code_test:
+	test	$0x0FF00000, %edi
+	jz	1f /* the BIOS ROM */
+	mov	%edi, %r11d
+	shr	$2, %edi
+	and	$0x1FFFFF, %edi
+	shr	$6, %r11d
+	and	$0x100000, %r11d /* high work RAM: 0x400000 up */
+	or	%r11d, %edi
+	lea	cached_code_words(%rip), %r11
+	bt	%edi, (%r11)
+	ret
+1:
+	stc
+	ret
+	.size	store_code_test, .-store_code_test
+
 /* DIV1: eax = Rn, esi = Rm, edx = SR; returns Rn in eax and SR in edx, keeps
    esi and the allocator's other registers */
 	.global	div1

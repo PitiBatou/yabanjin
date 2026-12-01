@@ -1426,11 +1426,7 @@ static int invalidate_word(u32 addr)
   return 1;
 }
 
-// Writes a frame to the data words of a page holding code that are let
-// through, trapped, before the page is invalidated
-#define INVALIDATE_PAGE_WRITES 1024
 u32 invalidate_frame;
-static u32 invalidate_page_frame[2048], invalidate_page_count[2048];
 
 // Code words a frame a page may take out block by block (Burning Rangers'
 // rewrites: up to about 36), past which the page is taken whole
@@ -1446,8 +1442,8 @@ static int invalidate_word_quota(u32 index)
   return invalidate_word_count[page]++<INVALIDATE_WORD_LIMIT;
 }
 
-// A page taken whole for its writes (the data limit, or the code words'
-// quota) is left unprotected for this many frames: get_addr protecting it
+// A page taken whole for its writes (the code words' quota) is left
+// unprotected for this many frames: get_addr protecting it
 // again at the next block restored brought the limit's invalidation back at
 // the page's next store, some sixty times a frame in Burning Rangers' 3D
 // routines, each one a walk of three pages' dirty entries
@@ -1458,32 +1454,25 @@ static int page_write_hot(u32 page)
   return (s32)(write_hot_until[page&2047]-invalidate_frame)>0;
 }
 
+// A store that changes work RAM in a page holding compiled code. The store
+// stubs come here for a word of code only: store_code_test (linkage_arm64.s,
+// linkage_x64.s) lets a data word through with the same test. The other
+// callers (a constant address, the read-modify-writes) bring data words too.
 void invalidate_addr(u32 addr)
 {
   u32 index=addr&0xDFFFFFFF;
   if(index>4194304) index=(addr|0x400000)&0x7fffff;
-  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)) {
-    // A page taking this many in a frame loses its protection (its blocks
-    // then compare their source on entry instead): counted by page, so that
-    // one page's data churn does not take another's away
-    u32 page=(index>>12)&2047;
-    if(invalidate_page_frame[page]!=invalidate_frame) {
-      invalidate_page_frame[page]=invalidate_frame;
-      invalidate_page_count[page]=0;
-    }
-    if(invalidate_page_count[page]++<INVALIDATE_PAGE_WRITES) {
-      if((restore_candidate[index>>15]>>((index>>12)&7))&1) {
-        recent_writes[recent_write_index]=addr;
-        recent_write_index=(recent_write_index+1)&7;
-      }
-      return;
-    }
-  }
+  // A data word beside code changes no block, however often it is written:
+  // the page keeps its protection and its blocks stay clean. Marvel Super
+  // Heroes vs. Street Fighter writes such words 1,600 times a frame and
+  // Grandia 7,700; a count of them that took the page's protection away left
+  // 9,100 and 6,900 source compares a frame at the entries of its blocks.
+  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)) return;
   // A changed code word takes out only the blocks holding it (it stays marked:
   // other blocks may hold it too), up to INVALIDATE_WORD_LIMIT times a frame in
-  // a page; a data word past its page's limit, a page past that one, or a page
-  // with an entry lacking its range, takes the pages whole
-  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)||!invalidate_word_quota(index)||invalidate_word(addr)<=0) {
+  // a page; a page past that, or one with an entry lacking its range, is taken
+  // whole
+  if(!invalidate_word_quota(index)||invalidate_word(addr)<=0) {
     write_hot_until[(index>>12)&2047]=invalidate_frame+WRITE_HOT_FRAMES;
     invalidate_blocks(addr>>12,addr>>12);
     assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));

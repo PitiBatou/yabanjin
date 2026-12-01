@@ -58,12 +58,15 @@ Each commit says what it changes, why, and what was checked.
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.
-- The trapped writes to a code page's data are limited per page and per frame.
+- A store that changes a data word in a page of code is made by the store's stub, and the page
+  stays protected. The stub asks `store_code_test` whether a block was compiled from the word:
+  the mark is per 4-byte word (`cached_code_words`). Only a word of code goes on to
+  `invalidate_addr`.
 - The linker takes a dirty block from the hash table before it walks the page's list.
 - Code the game rewrites is invalidated block by block. A changed word takes out only the blocks
   that hold it.
-- Some pages lose their protection whole to the game's writes. Such a page stays unprotected for a
-  second. During that second, its blocks compare their source on entry. A dirty block that is found
+- A page loses its protection whole when its code words change more than 64 times a frame. Such a
+  page stays unprotected for a second. During that second, its blocks compare their source on entry. A dirty block that is found
   moves to the head of its list. This serves Burning Rangers' 3D routines (0.5.3).
 
 **SH-2 recompiler: checks**

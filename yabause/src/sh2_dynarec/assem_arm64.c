@@ -1848,17 +1848,23 @@ static void emit_kick_yield(void)
 }
 #endif
 
-/* A store the inline path sends here (its page holds compiled code) of the
-   value already in memory changes nothing, so the stub compares and goes
-   straight back, without the call: games keep variables beside their code
-   and rewrite them unchanged thousands of times a frame. Not for an unmapped
-   page (bit 63: the address is no host memory), nor for a game with a cache
-   fix, whose stores DynarecCacheWrite also watches. The map register is the
-   one the inline path tested, in the tst just before the branch here. */
+/* A store the inline path sends here: its page holds compiled code.
+   - The value already in memory changes nothing: the stub compares and goes
+     straight back. Games keep variables beside their code and rewrite them
+     unchanged thousands of times a frame.
+   - A changed word of work RAM that no block was compiled from
+     (store_code_test, linkage_arm64.s) is stored here, and the page keeps its
+     protection.
+   - A word of code, or the BIOS ROM, goes on to the call.
+   Not for an unmapped page (bit 63: the address is no host memory), nor for
+   a game with a cache fix, whose stores DynarecCacheWrite also watches. The
+   map register is the one the inline path tested, in the tst just before the
+   branch here. */
+void store_code_test();
 static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer retaddr)
 {
   u32 tst=*(u32 *)(branch-4),enc;
-  u32 *tbnz;
+  u32 *tbnz,*cbnz;
   pointer bne;
   int map;
   enc_logimm64(0x4000000000000000ULL,&enc);
@@ -1869,8 +1875,8 @@ static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer reta
   a_addsub(SF|0x0B000000,P_T,HR(rs),map,0,2);    // add x15,xaddr,xmap,lsl #2
   if(type==STOREL_STUB) {
     a_ldst(LS_LDRW,P_T2,P_T,0);
-    a_extr(P_T,HR(rt),HR(rt),16);                // the word as stored, halves swapped
-    a_addsub(0x6B000000,ZR,P_T2,P_T,0,0);        // cmp w14,w15
+    a_extr(P_IMM,HR(rt),HR(rt),16);              // the word as stored, halves swapped
+    a_addsub(0x6B000000,ZR,P_T2,P_IMM,0,0);      // cmp w14,w17
   } else if(type==STOREW_STUB) {
     a_ldst(LS_LDRH,P_T2,P_T,0);
     output_w32(0x6B202000|(HR(rt)<<16)|(P_T2<<5)|ZR); // cmp w14,wt,uxth
@@ -1879,9 +1885,19 @@ static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer reta
     output_w32(0x6B200000|(HR(rt)<<16)|(P_T2<<5)|ZR); // cmp w14,wt,uxtb
   }
   bne=(pointer)out;
-  output_w32(0x54000000|C_NE);                   // b.ne slow
+  output_w32(0x54000000|C_NE);                   // b.ne differs
   emit_jmp(retaddr);
   set_jump_target(bne,(pointer)out);
+  output_w32(0x2A0003E0|(HR(rs)<<16)|P_T2);      // mov w14,waddr
+  assert(in_range26((pointer)store_code_test));
+  output_w32(0x94000000|genjmp((pointer)store_code_test)); // bl: w14 = 0 for a data word
+  cbnz=(u32 *)out;
+  output_w32(0x35000000|P_T2);                   // cbnz w14,slow
+  if(type==STOREL_STUB) a_ldst(LS_STRW,P_IMM,P_T,0);
+  else if(type==STOREW_STUB) a_ldst(LS_STRH,HR(rt),P_T,0);
+  else a_ldst(LS_STRB,HR(rt),P_T,0);
+  emit_jmp(retaddr);
+  *cbnz|=((((pointer)out-(pointer)cbnz)>>2)&0x7FFFF)<<5;
   *tbnz|=((((pointer)out-(pointer)tbnz)>>2)&0x3FFF)<<5;
 }
 
