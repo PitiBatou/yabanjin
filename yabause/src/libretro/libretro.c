@@ -42,8 +42,8 @@
 #include "vidsoft.h"
 #include "libretro_core_options.h"
 #include "devsession.h"
-#ifdef SH2_DYNAREC
 #include "sh2int.h"
+#ifdef SH2_DYNAREC
 #include "sh2_dynarec/sh2_dynarec.h"
 #endif
 
