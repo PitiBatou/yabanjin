@@ -2016,13 +2016,17 @@ bool retro_load_game(const struct retro_game_info *info)
    log_cb(RETRO_LOG_INFO, "Starting emulation: SH2 %s, BIOS %s\n",
           yinit.sh2coretype == SH2CORE_INTERPRETER ? "interpreter" : "recompiler",
           yinit.biospath ? yinit.biospath : "HLE");
-   if (ret == 0)
+   if (ret != 0)
    {
-      rom_cart_for_disc();
-      game_settings_for_disc();
-      apply_video_format();
-      crash_log_install();
+      /* a frontend doesn't unload a game that failed to load: what the
+         init built before it failed goes here */
+      YabauseDeInit();
+      return false;
    }
+   rom_cart_for_disc();
+   game_settings_for_disc();
+   apply_video_format();
+   crash_log_install();
    reported_pal = yabsys.IsPal;  /* the frontend asks for the AV info after loading */
    init_frameskip();
    YabauseSetDecilineMode(deciline_mode);
@@ -2043,14 +2047,11 @@ bool retro_load_game(const struct retro_game_info *info)
    environ_cb(RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, &cheevos_supported);
 
 #ifdef YABANJIN_DEV
-   if (ret == 0)
-   {
-      devsession_init(environ_cb);
-      dev_game_loaded = 1;
-      dev_apply_options(1);
-   }
+   devsession_init(environ_cb);
+   dev_game_loaded = 1;
+   dev_apply_options(1);
 #endif
-   return !ret;
+   return true;
 }
 
 bool retro_load_game_special(unsigned game_type, const struct retro_game_info *info, size_t num_info)
