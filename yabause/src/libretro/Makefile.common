@@ -111,6 +111,10 @@ SOURCES_C += $(LIBRETRO_COMM_DIR)/streams/file_stream.c \
 	$(LIBRETRO_COMM_DIR)/string/rstrtod.c
 	ifeq ($(HAVE_THREADS), 1)
 		SOURCES_C += $(LIBRETRO_COMM_DIR)/rthreads/rthreads.c
+		# Windows' file read-ahead (vfs_implementation.c) waits on an eventcount
+		ifneq (,$(findstring win,$(platform)))
+			SOURCES_C += $(LIBRETRO_COMM_DIR)/rthreads/retro_eventcount.c
+		endif
 	endif
 	SOURCES_C += $(LIBRETRO_COMM_DIR)/vfs/vfs_implementation.c
 endif

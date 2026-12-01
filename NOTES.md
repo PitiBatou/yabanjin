@@ -331,8 +331,8 @@ screen off.
     dr_flac. junzip and the ST-V set lookup use its miniz for inflate and CRC-32.
   - A Zstandard CHD (`cdzs`, made with chdman) plays as the same game's LZMA CHD: Sexy Parodius,
     3600 frames, the same pictures and sound.
-  - libretro-common is upstream's ae22debd, cut to the 39 files the core builds with: file access,
-    threads, string helpers and `libretro.h`.
+  - libretro-common is upstream's ae22debd, cut to the 41 files the core builds with: file access,
+    threads, string helpers and `libretro.h`. Two of them, the eventcount, build only for Windows.
 - **Fast forward:**
   - A woven interlaced screen is drawn in full on hidden frames. Virtua Fighter 2 and Fighting
     Vipers take 9.09 ms a frame either way. With Bob, its hidden fields are skipped.
