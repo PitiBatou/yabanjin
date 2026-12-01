@@ -2674,11 +2674,23 @@ void scu_dsp_int_set_data_address(u32 val)
    ScuDsp->DataRamReadAddress = val & 0x3F;
 }
 
+/* The data RAM port's address is one 8-bit counter over the four 64-word
+   pages, as Mednafen's RA: past a page's last word it goes on into the next,
+   and past page 3's into page 0 */
+static void scu_dsp_data_ram_step(void)
+{
+   if (++ScuDsp->DataRamReadAddress > 0x3F)
+   {
+      ScuDsp->DataRamReadAddress = 0;
+      ScuDsp->DataRamPage = (ScuDsp->DataRamPage + 1) & 3;
+   }
+}
+
 void scu_dsp_int_set_data_ram_data(u32 val)
 {
    if (!ScuDsp->ProgControlPort.part.EX) {
       ScuDsp->MD[ScuDsp->DataRamPage][ScuDsp->DataRamReadAddress] = val;
-      ScuDsp->DataRamReadAddress++;
+      scu_dsp_data_ram_step();
    }
 }
 
@@ -2707,7 +2719,11 @@ u32 scu_dsp_int_get_program_control()
 u32 scu_dsp_int_get_data_ram()
 {
    if (!ScuDsp->ProgControlPort.part.EX)
-      return ScuDsp->MD[ScuDsp->DataRamPage][ScuDsp->DataRamReadAddress++];
+   {
+      u32 val = ScuDsp->MD[ScuDsp->DataRamPage][ScuDsp->DataRamReadAddress];
+      scu_dsp_data_ram_step();
+      return val;
+   }
 
    return 0;
 }
