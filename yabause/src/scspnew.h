@@ -177,5 +177,7 @@ u8 scsp_slot_read_byte(struct Scsp *s, u32 addr);
 void scsp_slot_write_word(struct Scsp *s, u32 addr, u16 data);
 u16 scsp_slot_read_word(struct Scsp *s, u32 addr);
 void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r, int mvol, s16 cd_in_l, s16 cd_in_r);
+void scsp_monitor_step(struct Scsp *s, u32 mask, u32 *noise_base);
+u32 new_scsp_noise_steps(void);
 
 #endif

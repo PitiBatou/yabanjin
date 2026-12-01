@@ -337,16 +337,12 @@ static u32 new_scsp_shortwave_mask(struct Slot * slot)
    return 0xFFFFFFFF;
 }
 
-//address pointer calculation
-//modulation data read
-static void op2(struct Slot * slot, struct Scsp * s)
+/* The address stage's own part: the address this sample is read at, against the loop, and its
+   step to the next. It reads and changes the slot's own state only. */
+static INLINE u16 op2_address(struct Slot * slot)
 {
-   s32 md_out = 0, md_out1 = 0;
    s32 sample_delta = slot->state.waveform_phase_value >> 18;
    u16 read_addr;
-
-   if (slot->state.attenuation >= 0x3c0)
-      return;
 
    /* The address, 16 bits, as the last sample's step left it, against the loop: first the loop
       start (the slot is "in the loop" from the sample after the address passes it), from then
@@ -396,6 +392,20 @@ static void op2(struct Slot * slot, struct Scsp * s)
       read_addr = slot->state.backwards ? (u16)~a : a;
       slot->state.sample_offset = (u16)(a + sample_delta);
    }
+   return read_addr;
+}
+
+//address pointer calculation
+//modulation data read
+static void op2(struct Slot * slot, struct Scsp * s)
+{
+   s32 md_out = 0, md_out1 = 0;
+   u16 read_addr;
+
+   if (slot->state.attenuation >= 0x3c0)
+      return;
+
+   read_addr = op2_address(slot);
 
    // Use the pre-increment phase fraction (captured in op1) for interpolation, matching scsp3.
    slot->state.sample_frac = slot->state.backwards ? (slot->state.read_phase_frac ^ 0x3F) & 0x3F : slot->state.read_phase_frac;
@@ -505,7 +515,7 @@ void change_envelope_state(struct Slot * slot, enum EnvelopeStates new_state)
 
 //interpolation
 //eg (scsp3 RunEG: exponential attack via ~EnvLevel, SampleCounter/XC bit-trick clocking)
-static void op4(struct Slot * slot)
+static void op4(struct Slot * slot, u32 frame)
 {
    if (slot->state.attenuation >= 0x3c0)
       return;
@@ -514,7 +524,8 @@ static void op4(struct Slot * slot)
    // of RunSample, before the counter advances for this sample; the new pipeline increments
    // new_scsp.frame at the top of generate_sample, so subtract 1 to align the EG clock phase (else
    // the envelope advances one sample ahead of scsp3, e.g. an extra attack step on the key-on sample).
-   const u32 sc = new_scsp.frame - 1;
+   // frame is new_scsp.frame, or its count kept beside the samples (scsp_monitor_step).
+   const u32 sc = frame - 1;
    const u32 scxc = (sc ^ (sc - 1)) & (sc ^ 1);
    const u32 env_level_cache = slot->state.attenuation;
 
@@ -1161,6 +1172,55 @@ void new_scsp_reset(struct Scsp* s)
    new_scsp_cycles = 0;
 }
 
+/* One sample of what the slot monitor shows, for the slots of mask: a slot's phase and pitch LFO,
+   its address and its envelope, as generate_sample() steps them. They follow from the slot's own
+   registers and state: no other slot and no sample data reach them. So a copy of the slots that
+   takes the same register writes can be stepped apart from the samples, and shows the monitor
+   they will. s->frame counts the samples as new_scsp's does, *noise_base the noise generator's
+   steps. The stages run in the order generate_sample() gives a slot: the last three slots' later
+   stages come round at the sample's start, before their first. */
+void scsp_monitor_step(struct Scsp *s, u32 mask, u32 *noise_base)
+{
+   s->frame++;
+   while (mask)
+   {
+      const int n = (int)new_scsp_ctz32(mask);
+      struct Slot *slot = &s->slots[n];
+      mask &= mask - 1;
+      if (slot->state.attenuation >= 0x3c0)
+         continue;
+      if (n < 29)
+         op1(slot, *noise_base + n);
+      if (n < 31)
+      {
+         if (n >= 29)
+         {
+            op4(slot, s->frame);
+            op1(slot, *noise_base + n);
+         }
+         if (slot->state.attenuation < 0x3c0)
+            slot->state.read_addr = op2_address(slot);
+         if (n < 29)
+            op4(slot, s->frame);
+      }
+      else
+      {
+         slot->state.read_addr = op2_address(slot);
+         op4(slot, s->frame);
+         op1(slot, *noise_base + n);
+      }
+   }
+   *noise_base += 32;
+   if (*noise_base >= NOISE_PERIOD)
+      *noise_base -= NOISE_PERIOD;
+}
+
+/* The noise generator's steps so far, for scsp_monitor_step()'s count */
+u32 new_scsp_noise_steps(void)
+{
+   return new_scsp_noise_base;
+}
+
 /* One sample: the effect DSP runs first, on the previous sample's mixes (as the chip and
    Mednafen order it), then the 32 slot steps (seven stages in a pipeline, each slot one stage
    behind the one before), each step adding its slot to the direct output and the DSP's mixes;
@@ -1204,7 +1264,7 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       if (live & (1u << s2))
          op3(&s->slots[s2], noise_at + NOISE_PERIOD - 2);   /* waveform read */
       if (live & (1u << s3))
-         op4(&s->slots[s3]);                     /* interpolation, envelope, amplitude LFO */
+         op4(&s->slots[s3], new_scsp.frame);     /* interpolation, envelope, amplitude LFO */
       if (live & (1u << s4))
          op5(&s->slots[s4], noise_at + NOISE_PERIOD - 3);   /* level 1, amplitude LFO */
       else
