@@ -298,6 +298,7 @@ void Cs2SeekDisc(void);                    // 0x11
 void Cs2ScanDisc(void);                    // 0x12
 void Cs2GetSubcodeQRW(void);               // 0x20
 void Cs2SetCDDeviceConnection(void);       // 0x30
+void Cs2GetCDDeviceConnection(void);       // 0x31
 void Cs2GetLastBufferDestination(void);    // 0x32
 void Cs2SetFilterRange(void);              // 0x40
 void Cs2GetFilterRange(void);              // 0x41

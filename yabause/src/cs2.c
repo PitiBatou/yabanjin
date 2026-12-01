@@ -911,7 +911,7 @@ void Cs2Execute(void) {
       break;
     case 0x31:
       CDLOG("cs2\t: Command: Get CD Device Connection\n");
-      Cs2SetCDDeviceConnection();
+      Cs2GetCDDeviceConnection();
       CDLOG("cs2\t: ret: %04x %04x %04x %04x %04x\n", Cs2Area->reg.HIRQ, Cs2Area->reg.CR1, Cs2Area->reg.CR2, Cs2Area->reg.CR3, Cs2Area->reg.CR4);
       break;
     case 0x32:

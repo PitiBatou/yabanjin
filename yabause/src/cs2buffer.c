@@ -49,6 +49,21 @@ void Cs2SetCDDeviceConnection(void) {
 //////////////////////////////////////////////////////////////////////////////
 
 /*!
+ * CD Block command Get CD Device Connection (0x31): the filter the drive
+ * feeds, in CR3's high byte, as Mednafen's cdb.cpp returns it
+ */
+void Cs2GetCDDeviceConnection(void)
+{
+   Cs2Area->reg.CR1 = (Cs2Area->status << 8);
+   Cs2Area->reg.CR2 = 0;
+   Cs2Area->reg.CR3 = Cs2Area->outconcddevnum << 8;
+   Cs2Area->reg.CR4 = 0;
+   Cs2Area->reg.HIRQ |= CDB_HIRQ_CMOK;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+/*!
  * CD Block command <a href="http://wiki.yabause.org/index.php5?title=CDCommands#Get_Last_Buffer_Destination.280x32.29">Get Last Buffer Destination</a>
  */
 void Cs2GetLastBufferDestination(void) {
