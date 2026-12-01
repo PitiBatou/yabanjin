@@ -50,8 +50,12 @@ SH2_struct *SSH2=NULL;
 SH2Interface_struct *SH2Core=NULL;
 
 void OnchipReset(SH2_struct *context);
-void FRTExec(SH2_struct *sh, u32 cycles);
-void WDTExec(SH2_struct *sh, u32 cycles);
+/* The FRT and WDT, defined beside SH2TimersDue */
+static INLINE void FrtSync(SH2_struct *sh);
+static INLINE void WdtSync(SH2_struct *sh);
+static void FrtMoved(SH2_struct *sh);
+static void WdtMoved(SH2_struct *sh);
+static void TimersRestart(SH2_struct *sh);
 void SCITransmitByte(u8);
 
 //////////////////////////////////////////////////////////////////////////////
@@ -184,6 +188,7 @@ void SH2Reset(SH2_struct *context)
    // Reset Onchip modules
    OnchipReset(context);
    cache_clear(&context->onchip.cache);
+   TimersRestart(context);
 
 }
 
@@ -210,9 +215,7 @@ void FASTCALL SH2Exec(SH2_struct *context, u32 cycles)
 {
    SH2Core->Exec(context, cycles);
 
-      FRTExec(context, cycles);
-
-   WDTExec(context, cycles);
+   SH2TimersExec(context, cycles);
 
    if (context->model == SHMT_SH2 && yabsys.use_sh2_dma_timing)
       sh2_dma_exec(context, cycles);
@@ -343,9 +346,11 @@ u8 FASTCALL OnchipReadByte(SH2_struct *sh, u32 addr) {
          return sh->onchip.TIER;
       case 0x011:
          return sh->onchip.FTCSR;
-      case 0x012:         
+      case 0x012:
+         FrtSync(sh);
          return sh->onchip.FRC.part.H;
       case 0x013:
+         FrtSync(sh);
          return sh->onchip.FRC.part.L;
       case 0x014:
          if (!(sh->onchip.TOCR & 0x10))
@@ -384,6 +389,7 @@ u8 FASTCALL OnchipReadByte(SH2_struct *sh, u32 addr) {
       case 0x080:
          return sh->onchip.WTCSR;
       case 0x081:
+         WdtSync(sh);
          return sh->onchip.WTCNT;
       case 0x092:
          return sh->onchip.CCR;
@@ -562,24 +568,33 @@ void FASTCALL OnchipWriteByte(SH2_struct *sh, u32 addr, u8 val) {
          sh->onchip.FTCSR = (sh->onchip.FTCSR & (val & 0xFE)) | (val & 0x1);
          return;
       case 0x012:
+         FrtSync(sh);
          sh->onchip.FRC.part.H = val;
+         FrtMoved(sh);
          return;
       case 0x013:
+         FrtSync(sh);
          sh->onchip.FRC.part.L = val;
+         FrtMoved(sh);
          return;
       case 0x014:
+         FrtSync(sh);
          if (!(sh->onchip.TOCR & 0x10))
             sh->onchip.OCRA = (val << 8) | (sh->onchip.OCRA & 0xFF);
          else                  
             sh->onchip.OCRB = (val << 8) | (sh->onchip.OCRB & 0xFF);
+         FrtMoved(sh);
          return;
       case 0x015:
+         FrtSync(sh);
          if (!(sh->onchip.TOCR & 0x10))
             sh->onchip.OCRA = (sh->onchip.OCRA & 0xFF00) | val;
          else
             sh->onchip.OCRB = (sh->onchip.OCRB & 0xFF00) | val;
+         FrtMoved(sh);
          return;
       case 0x016:
+         FrtSync(sh);
          sh->onchip.TCR = val & 0x83;
 
          switch (val & 3)
@@ -597,6 +612,7 @@ void FASTCALL OnchipWriteByte(SH2_struct *sh, u32 addr, u8 val) {
                LOG("FRT external input clock not implemented.\n");
                break;
          }
+         FrtMoved(sh);
          return;
       case 0x017:
          sh->onchip.TOCR = 0xE0 | (val & 0x13);
@@ -700,6 +716,7 @@ void FASTCALL OnchipWriteWord(SH2_struct *sh, u32 addr, u16 val) {
          // This and RSTCSR have got to be the most wackiest register
          // mappings I've ever seen
 
+         WdtSync(sh);
          if (val >> 8 == 0xA5)
          {
             // WTCSR
@@ -741,14 +758,17 @@ void FASTCALL OnchipWriteWord(SH2_struct *sh, u32 addr, u16 val) {
             // WTCNT
             sh->onchip.WTCNT = (u8)val;
          }
+         WdtMoved(sh);
          return;
       case 0x082:
+         WdtSync(sh);
          if (val == 0xA500)
             // clear WOVF bit
             sh->onchip.RSTCSR &= 0x7F;
          else if (val >> 8 == 0x5A)
             // RSTE and RSTS bits
             sh->onchip.RSTCSR = (sh->onchip.RSTCSR & 0x80) | (val & 0x60) | 0x1F;
+         WdtMoved(sh);
          return;
       case 0x092:
          sh->onchip.CCR = val & 0xCF;
@@ -1146,13 +1166,24 @@ void FASTCALL DataArrayWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
       T2WriteLong(sh->DataArray, addr & 0xFFF, val);
 }
 
-//////////////////////////////////////////////////////////////////////////////
+/* The FRT and WDT run lazily. Each slice's end adds the slice's cycles to the CPU's timer clock
+   (SH2TimersExec) and compares the clock with the reading at which a timer has its next event:
+   a compare match or an overflow. A timer is brought up to the clock when its event is due, and
+   before the CPU reads its count or writes a register that moves its next event. Bringing a
+   timer up over many slices gives what one step a slice gives: the counts add up the same, and
+   no event falls in the slices before the last, so the flags and interrupts come at the same
+   slice's end. A slice is never empty, so a timer already at the clock has no step to take. */
 
-void FRTExec(SH2_struct *sh, u32 cycles)
+/* The FRT's step over the cycles since frt_last. A compare match or an overflow comes at the end
+   of the slice in which the count reaches OCRA or OCRB, or passes 0xFFFF. */
+static void FrtStep(SH2_struct *sh)
 {
+   u32 cycles = (u32)(sh->timers.clock - sh->timers.frt_last);
    u32 frcold;
    u32 frctemp;
    u32 mask;
+
+   sh->timers.frt_last = sh->timers.clock;
 
    frcold = frctemp = (u32)sh->onchip.FRC.all;
    mask = (1 << sh->frc.shift) - 1;
@@ -1204,13 +1235,41 @@ void FRTExec(SH2_struct *sh, u32 cycles)
    sh->onchip.FRC.all = frctemp;
 }
 
-//////////////////////////////////////////////////////////////////////////////
+/* The clock reading at which the count first reaches the next compare value above it, or
+   0x10000. The count at reading t is FRC + ((t - frt_last + leftover) >> shift). A leftover
+   larger than the step, after TCR's clock was made faster, makes the event due at the next
+   slice's end. */
+static void FrtSchedule(SH2_struct *sh)
+{
+   u32 frc = sh->onchip.FRC.all;
+   u32 next = 0x10000;
+   u64 cycles;
 
-void WDTExec(SH2_struct *sh, u32 cycles) {
+   if (sh->onchip.OCRA > frc)
+      next = sh->onchip.OCRA;
+   if (sh->onchip.OCRB > frc && sh->onchip.OCRB < next)
+      next = sh->onchip.OCRB;
+   cycles = (u64)(next - frc) << sh->frc.shift;
+   sh->timers.frt_due = sh->timers.frt_last +
+      (cycles > sh->frc.leftover ? cycles - sh->frc.leftover : 0);
+}
+
+/* The WDT counts while it is enabled and neither overflow flag is set. */
+static INLINE int WdtCounting(SH2_struct *sh)
+{
+   return sh->wdt.isenable && !(sh->onchip.WTCSR & 0x80) && !(sh->onchip.RSTCSR & 0x80);
+}
+
+/* The WDT's step over the cycles since wdt_last. Stopped, it lets them pass uncounted. */
+static void WdtStep(SH2_struct *sh)
+{
+   u32 cycles = (u32)(sh->timers.clock - sh->timers.wdt_last);
    u32 wdttemp;
    u32 mask;
 
-   if (!sh->wdt.isenable || sh->onchip.WTCSR & 0x80 || sh->onchip.RSTCSR & 0x80)
+   sh->timers.wdt_last = sh->timers.clock;
+
+   if (!WdtCounting(sh))
       return;
 
    wdttemp = (u32)sh->onchip.WTCNT;
@@ -1243,6 +1302,80 @@ void WDTExec(SH2_struct *sh, u32 cycles) {
 
    // Write new WTCNT value
    sh->onchip.WTCNT = (u8)wdttemp;
+}
+
+/* The clock reading at which WTCNT passes 0xFF; never while the WDT is stopped. */
+static void WdtSchedule(SH2_struct *sh)
+{
+   u64 cycles;
+
+   if (!WdtCounting(sh))
+   {
+      sh->timers.wdt_due = ~(u64)0;
+      return;
+   }
+   cycles = (u64)(0x100 - sh->onchip.WTCNT) << sh->wdt.shift;
+   sh->timers.wdt_due = sh->timers.wdt_last +
+      (cycles > sh->wdt.leftover ? cycles - sh->wdt.leftover : 0);
+}
+
+static INLINE void TimersSchedule(SH2_struct *sh)
+{
+   sh->timers.due = sh->timers.frt_due < sh->timers.wdt_due ?
+      sh->timers.frt_due : sh->timers.wdt_due;
+}
+
+/* The FRT brought up to the clock before its count is read or its next event moved. No event is
+   due between two slices' ends, so this sets no flag. */
+static INLINE void FrtSync(SH2_struct *sh)
+{
+   if (sh->timers.clock != sh->timers.frt_last)
+      FrtStep(sh);
+}
+
+static INLINE void WdtSync(SH2_struct *sh)
+{
+   if (sh->timers.clock != sh->timers.wdt_last)
+      WdtStep(sh);
+}
+
+/* After a write that moves a timer's next event */
+static void FrtMoved(SH2_struct *sh)
+{
+   FrtSchedule(sh);
+   TimersSchedule(sh);
+}
+
+static void WdtMoved(SH2_struct *sh)
+{
+   WdtSchedule(sh);
+   TimersSchedule(sh);
+}
+
+/* Both timers start from the clock's reading: after a reset or a load */
+static void TimersRestart(SH2_struct *sh)
+{
+   sh->timers.frt_last = sh->timers.wdt_last = sh->timers.clock;
+   FrtSchedule(sh);
+   WdtSchedule(sh);
+   TimersSchedule(sh);
+}
+
+/* A slice's end found an event due (SH2TimersExec). The FRT steps before the WDT, as each slice's
+   end had them. */
+void SH2TimersDue(SH2_struct *sh)
+{
+   if (sh->timers.clock >= sh->timers.frt_due)
+   {
+      FrtStep(sh);
+      FrtSchedule(sh);
+   }
+   if (sh->timers.clock >= sh->timers.wdt_due)
+   {
+      WdtStep(sh);
+      WdtSchedule(sh);
+   }
+   TimersSchedule(sh);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1972,6 +2105,7 @@ void FASTCALL MSH2InputCaptureWriteWord(SH2_struct *sh, UNUSED u32 addr, UNUSED 
    MSH2->onchip.FTCSR |= 0x80;
 
    // Copy FRC register to FICR
+   FrtSync(MSH2);
    MSH2->onchip.FICR = MSH2->onchip.FRC.all;
 
    // Time for an Interrupt?
@@ -1987,6 +2121,7 @@ void FASTCALL SSH2InputCaptureWriteWord(SH2_struct *sh, UNUSED u32 addr, UNUSED 
    SSH2->onchip.FTCSR |= 0x80;
 
    // Copy FRC register to FICR
+   FrtSync(SSH2);
    SSH2->onchip.FICR = SSH2->onchip.FRC.all;
 
    // Time for an Interrupt?
@@ -2021,7 +2156,9 @@ int SH2SaveState(SH2_struct *context, void ** stream)
    SH2GetRegisters(context, &regs);
    MemStateWrite((void *)&regs, sizeof(sh2regs_struct), 1, stream);
 
-   // Write onchip registers
+   // Write onchip registers, the timers' counts brought up to the clock
+   FrtSync(context);
+   WdtSync(context);
    MemStateWrite((void *)&context->onchip, sizeof(Onchip_struct), 1, stream);
 
    // Write internal variables
@@ -2063,7 +2200,9 @@ int SH2LoadState(SH2_struct *context, const void * stream, UNUSED int version, i
    MemStateRead((void *)&regs, sizeof(sh2regs_struct), 1, stream);
    SH2SetRegisters(context, &regs);
 
-   // Read onchip registers
+   // Read onchip registers. The WDT's own variables are not in a state: they stay as the clock
+   // has them.
+   WdtSync(context);
    MemStateRead((void *)&context->onchip, sizeof(Onchip_struct), 1, stream);
 
    // Read internal variables
@@ -2074,6 +2213,7 @@ int SH2LoadState(SH2_struct *context, const void * stream, UNUSED int version, i
       while ((div >>= 1) != 0)
          context->frc.shift++;
    }
+   TimersRestart(context);
    MemStateRead((void *)context->interrupts, sizeof(interrupt_struct), MAX_INTERRUPTS, stream);
    MemStateRead((void *)&context->NumberOfInterrupts, sizeof(u32), 1, stream);
    /* the count indexes the pending list: a state that claims more than it

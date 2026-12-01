@@ -215,8 +215,6 @@ slave_entry:
 	str	w25, [x28, #DL_MASTER_CC]
 	str	x30, [x28, #DL_MASTER_IP]
 	bl	DynarecFRTExec
-	ldr	w0, [x28, #DL_SH2CYCLES]
-	bl	DynarecWDTExec
 	ldr	x20, [x28, #DL_SLAVE_IP]
 	cbz	x20, cc_interrupt_master
 	ldr	w19, [x28, #DL_SH2CYCLES]
@@ -249,8 +247,6 @@ cc_interrupt:
 	str	w25, [x28, #DL_SLAVE_CC]
 	str	x23, [x28, #DL_SLAVE_IP]
 	bl	DynarecFRTExec
-	ldr	w0, [x28, #DL_SH2CYCLES]
-	bl	DynarecWDTExec
 	.size	cc_interrupt, .-cc_interrupt
 /* Next part of the line (a tenth), then back to the master */
 	.global	cc_interrupt_master
@@ -627,8 +623,6 @@ tiny_master_done:
 	str	w25, [x28, #DL_MASTER_CC]
 	str	x30, [x28, #DL_MASTER_IP]
 	bl	DynarecFRTExec
-	ldr	w0, [x28, #DL_SH2CYCLES]
-	bl	DynarecWDTExec
 	ldr	x20, [x28, #DL_SLAVE_IP]
 	tbnz	w19, #2, 3f
 	cbnz	x20, tiny_run_slave
@@ -673,8 +667,6 @@ cc_interrupt_tiny:
 	str	w25, [x28, #DL_SLAVE_CC]
 	str	x23, [x28, #DL_SLAVE_IP]
 	bl	DynarecFRTExec
-	ldr	w0, [x28, #DL_SH2CYCLES]
-	bl	DynarecWDTExec
 	b	4f
 3:
 	str	w25, [x28, #DL_SLAVE_CC]

@@ -124,6 +124,14 @@ Each commit says what it changes, why, and what was checked.
 - The divider's overflow results are as Mednafen models them, and -2^31 is as Ymir and MiSTer's
   divider have it.
 - -2^31 / -1 is worked out without the host's division, which traps on x86.
+- The FRT and WDT run lazily.
+  - Each slice's end adds its cycles to the CPU's timer clock and compares the clock with the
+    reading of the next event: a compare match or an overflow.
+  - A timer steps only when its event is due, or before the CPU reads its count or writes a
+    register that moves the event.
+  - The counts, flags and interrupts are those of one step per slice, at the same slice's end.
+  - Save states keep their layout: a save brings the counts up to the clock, and a load starts
+    the timers from it.
 
 **SMPC**
 - The clock is the host's time.

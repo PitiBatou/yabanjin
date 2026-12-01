@@ -309,6 +309,20 @@ struct SH2_struct
         u32 shift;
    } wdt;
 
+   /* The FRT and WDT run lazily (sh2core.c, SH2TimersDue). clock: the cycles the frame loop has
+      given this CPU's timers, one slice at a time. due: the clock reading of the next event
+      either timer has. frt_last and wdt_last: the reading each timer's count stands at. None of
+      it is saved: a load starts both timers from the clock's reading. */
+   struct
+   {
+      u64 clock;
+      u64 due;
+      u64 frt_last;
+      u64 frt_due;
+      u64 wdt_last;
+      u64 wdt_due;
+   } timers;
+
    interrupt_struct interrupts[MAX_INTERRUPTS];
    u32 NumberOfInterrupts;
    u32 AddressArray[0x100];
@@ -361,6 +375,15 @@ void SH2DeInit(void);
 void SH2Reset(SH2_struct *context);
 void SH2PowerOn(SH2_struct *context);
 void FASTCALL SH2Exec(SH2_struct *context, u32 cycles);
+void SH2TimersDue(SH2_struct *sh);
+/* A slice's end: its cycles go to the CPU's FRT and WDT. The timers run only when one has an
+   event due by then; the slices before it count through the clock alone. */
+static INLINE void SH2TimersExec(SH2_struct *sh, u32 cycles)
+{
+   sh->timers.clock += cycles;
+   if (UNLIKELY(sh->timers.clock >= sh->timers.due))
+      SH2TimersDue(sh);
+}
 void SH2SendInterrupt(SH2_struct *context, u8 vector, u8 level);
 void SH2NMI(SH2_struct *context);
 

@@ -239,8 +239,6 @@ slave_entry:
 	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
 	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
 	call	DynarecFRTExec@PLT
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecWDTExec@PLT
 	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
 	test	%r12, %r12
 	jz	cc_interrupt_master
@@ -270,8 +268,6 @@ cc_interrupt:
 	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
 	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
 	call	DynarecFRTExec@PLT
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecWDTExec@PLT
 	.size	cc_interrupt, .-cc_interrupt
 /* Next part of the line (a tenth), then back to the master */
 	.global	cc_interrupt_master
@@ -600,8 +596,6 @@ tiny_master_done:
 	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
 	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
 	call	DynarecFRTExec@PLT
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecWDTExec@PLT
 	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
 	test	$4, %ebx
 	jnz	3f
@@ -645,8 +639,6 @@ cc_interrupt_tiny:
 	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
 	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
 	call	DynarecFRTExec@PLT
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecWDTExec@PLT
 	jmp	4f
 3:
 	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)

@@ -121,9 +121,7 @@ slave_entry:
 	mov	%esi, master_cc
 	sub	$12, %esp
 	push	%ebx
-	call	FRTExec
-	mov	%ebx, (%esp)
-	call	WDTExec
+	call	DynarecFRTExec
 	mov	slave_ip, %edx
 	add	$16, %esp
 	test	%edx, %edx
@@ -155,9 +153,7 @@ cc_interrupt: /* slave */
 	mov	%esi, slave_cc
 	add	$-12, %esp
 	push	%ebx
-	call	FRTExec
-	mov	%ebx, (%esp)
-	call	WDTExec
+	call	DynarecFRTExec
 	add	$16, %esp
 	.size	cc_interrupt, .-cc_interrupt
 .globl cc_interrupt_master
