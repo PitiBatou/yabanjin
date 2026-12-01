@@ -622,9 +622,36 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
 }
 
 #ifdef ENABLE_ZLIB 
+/* The member the central directory's header describes, whole, into
+ * entry->zipBuffer (entry->size 0 if it can't be read). The central
+ * directory's sizes stand, as some writers leave the local header's empty,
+ * and the data must match the member's CRC-32. */
+static void zipReadEntry(JZFile *zip, const JZFileHeader *central, ZipEntry *entry)
+{
+    JZFileHeader local;
+    char name[1024];
+
+    entry->zipBuffer = NULL;
+    entry->size = 0;
+    if (jzReadLocalFileHeader(zip, &local, name, sizeof(name)))
+        return;
+    local.compressedSize = central->compressedSize;
+    local.uncompressedSize = central->uncompressedSize;
+    local.compressionMethod = central->compressionMethod;
+    CDLOG("uncompressed %d %f %f\n", local.uncompressedSize, local.uncompressedSize/2448.0, local.uncompressedSize/2352.0);
+    if ((entry->zipBuffer = (u8*)malloc(local.uncompressedSize ? local.uncompressedSize : 1)) == NULL)
+        return;
+    if (jzReadData(zip, &local, entry->zipBuffer) == Z_OK
+        && (u32)crc32(0, entry->zipBuffer, local.uncompressedSize) == central->crc32)
+        entry->size = local.uncompressedSize;
+    else {
+        free(entry->zipBuffer);
+        entry->zipBuffer = NULL;
+    }
+}
+
 int deflateFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void *user_data) {
     long offset;
-    char name[1024];
     offset = zip->tell(zip); // store current position
     ZipEntry *entry = (ZipEntry*)user_data;
    if (entry == NULL) exit(-1);
@@ -638,22 +665,7 @@ int deflateFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void
        if (last == NULL) last = strstr(filename, ".Cue");
        if (last == NULL) last = strstr(filename, ".CUE");
        if (last != NULL) {
-        if(jzReadLocalFileHeader(zip, header, name, sizeof(name))) {
-          printf("Couldn't read local file header!\n");
-          exit(-1);
-        }
-        CDLOG("uncompressed %d %f %f\n", header->uncompressedSize, header->uncompressedSize/2448.0, header->uncompressedSize/2352.0);
-        if((entry->zipBuffer = (u8*)malloc(header->uncompressedSize)) == NULL) {
-          printf("Couldn't allocate memory!\n");
-          exit(-1);
-        }
-        if (jzReadData(zip, header, entry->zipBuffer) == Z_OK)
-          entry->size = header->uncompressedSize;
-        else {
-          free (entry->zipBuffer);
-          entry->zipBuffer = NULL;
-          entry->size = 0;
-        }
+        zipReadEntry(zip, header, entry);
         return 0;
        }
     } else {
@@ -662,22 +674,7 @@ int deflateFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void
       else last = last+1;
       char* fileToSearch = entry->filename;
       if (strcmp(last, fileToSearch) == 0) {
-        if(jzReadLocalFileHeader(zip, header, name, sizeof(name))) {
-          printf("Couldn't read local file header!\n");
-          exit(-1);
-        }
-        CDLOG("uncompressed %d %f %f\n", header->uncompressedSize, header->uncompressedSize/2448.0, header->uncompressedSize/2352.0);
-        if((entry->zipBuffer = (u8*)malloc(header->uncompressedSize)) == NULL) {
-          printf("Couldn't allocate memory!\n");
-          exit(-1);
-        }
-        if (jzReadData(zip, header, entry->zipBuffer) == Z_OK)
-          entry->size = header->uncompressedSize;
-        else {
-          free (entry->zipBuffer);
-          entry->zipBuffer = NULL;
-          entry->size = 0;
-        }
+        zipReadEntry(zip, header, entry);
         return 0;
       }
     }
@@ -766,7 +763,9 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
          matched = sscanf(&data[index], " \"%[^\"]\"%n", temp_buffer, &pos);
          index+= pos;
          f = getZipFileLocalInfo(zip, endRecord, temp_buffer);
-         if (f == NULL) return -1;
+         /* a track the zip lacks, or whose data failed its CRC, fails the load
+            as the cue's does: the reader would take its sectors from nothing */
+         if (f == NULL || f->zipBuffer == NULL) return -1;
          trackfp_size = f->size;
          current_file_id++;
          trackfp = strdup(temp_buffer);
