@@ -37,6 +37,7 @@ int cheatsize;
 int CheatInit(void)
 {  
    cheatsize = 10;
+   numcheats = 0;
    if ((cheatlist = (cheatlist_struct *)calloc(cheatsize, sizeof(cheatlist_struct))) == NULL)
       return -1;
    cheatlist[0].type = CHEATTYPE_NONE;
@@ -51,6 +52,7 @@ void CheatDeInit(void)
    if (cheatlist)
       free(cheatlist);
    cheatlist = NULL;
+   numcheats = 0;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -60,18 +62,21 @@ int CheatAddCode(int type, u32 addr, u32 val)
    if (cheatlist == NULL)
       return -1;
 
+   // The list keeps room for the code and the CHEATTYPE_NONE entry after it
+   if (numcheats + 1 >= cheatsize)
+   {
+      cheatlist_struct *grown = realloc(cheatlist, sizeof(cheatlist_struct) * (cheatsize * 2));
+      if (grown == NULL)
+         return -1;
+      cheatlist = grown;
+      cheatsize *= 2;
+   }
+
    cheatlist[numcheats].type = type;
    cheatlist[numcheats].addr = addr;
    cheatlist[numcheats].val = val;
    cheatlist[numcheats].enable = 1;
    numcheats++;
-
-   // Make sure we still have room
-   if (numcheats >= cheatsize)
-   {
-      cheatlist = realloc(cheatlist, sizeof(cheatlist_struct) * (cheatsize * 2));
-      cheatsize *= 2;
-   }
 
    cheatlist[numcheats].type = CHEATTYPE_NONE;
 
@@ -84,7 +89,8 @@ int CheatAddARCode(const char *code)
 {
    unsigned long addr;
    unsigned short val;
-   sscanf(code, "%08lX %04hX", &addr, &val);
+   if (sscanf(code, "%08lX %04hX", &addr, &val) != 2)
+      return -1;
    switch (addr >> 28)
    {
       case 0x0:
