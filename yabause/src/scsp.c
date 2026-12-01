@@ -1878,12 +1878,6 @@ ScspChangeVideoFormat (int type)
 
 //////////////////////////////////////////////////////////////////////////////
 
-/* Process breakpoints in a separate function to avoid unnecessary register
- * spillage on the fast path (and to avoid too much block nesting) */
-#ifdef __GNUC__
-__attribute__((noinline))
-#endif
-
 static void
 M68KExecInline (s32 cycles)
 {
