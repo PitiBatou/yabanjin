@@ -216,6 +216,12 @@ game by game.
 - **Final Fight Revenge and Panzer Dragoon Saga** are 1.14x and 1.26x louder with the per-sample
   model than with the block model. They are the only two of the 98. In the others, the block model
   is 1.6-1.7x Mednafen's level. The levels of these two against Mednafen's are unmeasured.
+- **An interrupt the sound side raises from the queue is late.** With the sound thread on, the
+  first interrupt for the main CPUs after a reset reaches them up to 32 queue entries late, about
+  ten lines. So does any raised by a 68K that sets MCIEB itself.
+  - 14 of the 98 test games have one such interrupt in their bench run. King of Fighters '96 is
+    the only one whose sound differs from the option off: one second of it, from frame 3540.
+  - It is the same in every run, and on the ARM64 and x86-64 builds.
 - **By ear, unchecked with the per-sample model:**
   - Burning Rangers' busy scenes. Their output is at full scale with the block model.
   - Dragon Force II's dialogue. It is about 1.5x Mednafen's level with the block model.
@@ -244,29 +250,23 @@ screen off.
     the rewritten blocks must switch between their forms as clean entries.
   - MAC.L and MAC.W are C calls (4.3 %).
   - The VDP1 timing model's walk is 8.5 %.
-- **Marvel Super Heroes vs. Street Fighter in play:** 59.9 fps from a mid-fight state, measured
-  before 0.5.3's change for rewritten code pages.
-  - The per-sample sound runs on the emulation thread, at 1.5 ms a frame.
-  - The reason is the game's sound driver. It raises main CPU interrupts from the sound side
-    (bit 5, the 68K's own request through MCIPD, every 20 frames or so). It also polls the slot
-    monitor hundreds of times a frame. The sound thread's pipeline turns off at the first such
-    interrupt.
-  - Per frame of its bench run: 684 monitor reads, 698 68K register writes, 1,919 68K sound RAM
-    writes.
-  - A split is exact, and slower. In the split:
-    - the 68K and the timers run exact on the emulation thread;
-    - the synthesis runs one line behind on another thread;
-    - the line's register writes are journaled;
-    - a monitor read waits for the line before.
-  - The split is exact byte for byte under QEMU in Marvel vs. SF, X-Men vs. SF, Burning Rangers
-    and Grandia.
-  - The split gives 55.5 and 55.0 fps, against 57.9 and 57.2 without it (plain builds, the
-    performance governor). The driver reads the monitor about 2.6 times a line, and each read
-    waits for the other thread.
-  - What could work: the slots' addressing and envelopes are stepped on the emulation thread too,
-    so the monitor is answered there. Only the sample fetch, interpolation, mixing and DSP go on
-    the other thread.
-  - It is worth it only if those are most of the time. A profile of `generate_sample` comes first.
+- **The sound queue** (DEVELOPMENT.md, SCSP) is timed in one round only, a plain build against
+  the build before it, 14 games and the recorded Burning Rangers session.
+  - Faster: Panzer Dragoon Saga 6.37 to 5.67 ms a frame, Panzer Dragoon II 6.90 to 6.21, X-Men
+    vs. SF 9.80 to 9.01, Sega Rally 6.46 to 6.09, Marvel vs. SF 10.41 to 9.89, Grandia 9.43 to
+    9.22.
+  - Slower: Radiant Silvergun 8.35 to 9.22, Daytona USA CE 7.08 to 7.40, Fighters Megamix 6.50 to
+    6.77. The cause is unmeasured. In Radiant Silvergun the emulation thread's CPU time goes from
+    4.89 to 6.86 ms a frame.
+  - Within 1.2 %: Burning Rangers, its recorded session (11.04 and 10.98), Duke Nukem 3D, Quake,
+    Metal Slug and Virtua Fighter 2.
+  - Marvel vs. SF and X-Men vs. SF now make their samples on the sound thread. All threads
+    together use 1.7 to 2.1 ms a frame more CPU there, as the thread spins and wakes.
+  - The frame's end still waits for the samples of the frame's last lines. Handing them out a
+    few lines late would end that wait, and delay the sound by as much.
+  - With the 68K and the timers on the emulation thread in every game, Grandia was 1.7 ms a frame
+    slower and Duke Nukem 3D 0.35 ms: their drivers are never idle. So they stay on the sound
+    thread.
 - **The SCU DSP recompiler's next step** is flags worked out only where read, and counters in host
   registers.
   - The compiled code is 4 % of a Marvel vs. SF fight's frame. That leaves under 0.6 ms to save

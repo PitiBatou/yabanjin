@@ -244,6 +244,20 @@ Each commit says what it changes, why, and what was checked.
 - The effect DSP is bit for bit as Mednafen's: the CD inputs 8 bits up, a 26-bit accumulator, signed
   ADRS, and MIXS wrapping at 20 bits.
 - The effect DSP is decoded once per program. On ARM64 hosts it is recompiled (`scsp_dsp_a64.c`).
+- With the core option Sound CPU on Second Core, a second thread runs the 68000 and the timers,
+  and makes the samples behind them (`scsp.c`, "Sound queue").
+  - The samples are made from a sound RAM and slots of their own. Each write a CPU makes is queued
+    for them, in order with the lines.
+  - The emulation thread waits for the 68000 before it touches sound hardware. It waits for
+    samples only at the frame's end, and where a CPU reads what the samples' side makes: the
+    slots' output stack, the effect DSP's data registers and the sound RAM the effect DSP writes.
+  - The slot monitor of a slot a driver reads is stepped beside the 68000 (`scsp_monitor_step`),
+    so its reads wait for nothing after the first.
+  - Once the sound side has interrupted the main CPUs, the 68000 and the timers run on the
+    emulation thread while MCIEB has a bit set, in step with the main CPUs. The thread then makes
+    the samples alone.
+  - The sound is the same as with the option off, but for an interrupt raised from the queue
+    (NOTES.md, Sound). `YAB_SCSP_QUEUE_CHECK=1` compares the two sides after every line.
 
 **68000**
 - Musashi's BCD and division flags, and its short branch of displacement 0xFF.
