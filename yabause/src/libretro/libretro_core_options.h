@@ -8,9 +8,6 @@
 #include <libretro.h>
 #include <retro_inline.h>
 
-#ifndef HAVE_NO_LANGEXTRA
-#include "libretro_core_options_intl.h"
-#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -22,15 +19,7 @@ extern "C" {
  ********************************
 */
 
-/* RETRO_LANGUAGE_ENGLISH */
-
-/* Default language:
- * - All other languages must include the same keys and values
- * - Will be used as a fallback in the event that frontend language
- *   is not available
- * - Will be used as a fallback for any missing entries in
- *   frontend language definition */
-
+/* The options are in English only */
 
 struct retro_core_option_v2_category option_cats_us[] = {
    { NULL, NULL, NULL },
@@ -430,44 +419,6 @@ struct retro_core_options_v2 options_us = {
 
 /*
  ********************************
- * Language Mapping
- ********************************
-*/
-
-#ifndef HAVE_NO_LANGEXTRA
-struct retro_core_options_v2 *options_intl[RETRO_LANGUAGE_LAST] = {
-   &options_us, /* RETRO_LANGUAGE_ENGLISH */
-   &options_ja,      /* RETRO_LANGUAGE_JAPANESE */
-   &options_fr,      /* RETRO_LANGUAGE_FRENCH */
-   &options_es,      /* RETRO_LANGUAGE_SPANISH */
-   &options_de,      /* RETRO_LANGUAGE_GERMAN */
-   &options_it,      /* RETRO_LANGUAGE_ITALIAN */
-   &options_nl,      /* RETRO_LANGUAGE_DUTCH */
-   &options_pt_br,   /* RETRO_LANGUAGE_PORTUGUESE_BRAZIL */
-   &options_pt_pt,   /* RETRO_LANGUAGE_PORTUGUESE_PORTUGAL */
-   &options_ru,      /* RETRO_LANGUAGE_RUSSIAN */
-   &options_ko,      /* RETRO_LANGUAGE_KOREAN */
-   &options_cht,     /* RETRO_LANGUAGE_CHINESE_TRADITIONAL */
-   &options_chs,     /* RETRO_LANGUAGE_CHINESE_SIMPLIFIED */
-   &options_eo,      /* RETRO_LANGUAGE_ESPERANTO */
-   &options_pl,      /* RETRO_LANGUAGE_POLISH */
-   &options_vn,      /* RETRO_LANGUAGE_VIETNAMESE */
-   &options_ar,      /* RETRO_LANGUAGE_ARABIC */
-   &options_el,      /* RETRO_LANGUAGE_GREEK */
-   &options_tr,      /* RETRO_LANGUAGE_TURKISH */
-   &options_sk,      /* RETRO_LANGUAGE_SLOVAK */
-   &options_fa,      /* RETRO_LANGUAGE_PERSIAN */
-   &options_he,      /* RETRO_LANGUAGE_HEBREW */
-   &options_ast,     /* RETRO_LANGUAGE_ASTURIAN */
-   &options_fi,      /* RETRO_LANGUAGE_FINNISH */
-   &options_id,      /* RETRO_LANGUAGE_INDONESIAN */
-   &options_sv,      /* RETRO_LANGUAGE_SWEDISH */
-   &options_uk,      /* RETRO_LANGUAGE_UKRAINIAN */
-};
-#endif
-
-/*
- ********************************
  * Functions
  ********************************
 */
@@ -483,9 +434,6 @@ static INLINE void libretro_set_core_options(retro_environment_t environ_cb,
       bool *categories_supported)
 {
    unsigned version  = 0;
-#ifndef HAVE_NO_LANGEXTRA
-   unsigned language = 0;
-#endif
 
    if (!environ_cb || !categories_supported)
       return;
@@ -497,22 +445,8 @@ static INLINE void libretro_set_core_options(retro_environment_t environ_cb,
 
    if (version >= 2)
    {
-#ifndef HAVE_NO_LANGEXTRA
-      struct retro_core_options_v2_intl core_options_intl;
-
-      core_options_intl.us    = &options_us;
-      core_options_intl.local = NULL;
-
-      if (environ_cb(RETRO_ENVIRONMENT_GET_LANGUAGE, &language) &&
-          (language < RETRO_LANGUAGE_LAST) && (language != RETRO_LANGUAGE_ENGLISH))
-         core_options_intl.local = options_intl[language];
-
-      *categories_supported = environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL,
-            &core_options_intl);
-#else
       *categories_supported = environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,
             &options_us);
-#endif
    }
    else
    {
@@ -521,15 +455,6 @@ static INLINE void libretro_set_core_options(retro_environment_t environ_cb,
       size_t num_options               = 0;
       struct retro_core_option_definition
             *option_v1_defs_us         = NULL;
-#ifndef HAVE_NO_LANGEXTRA
-      size_t num_options_intl          = 0;
-      struct retro_core_option_v2_definition
-            *option_defs_intl          = NULL;
-      struct retro_core_option_definition
-            *option_v1_defs_intl       = NULL;
-      struct retro_core_options_intl
-            core_options_v1_intl;
-#endif
       struct retro_variable *variables = NULL;
       char **values_buf                = NULL;
 
@@ -572,59 +497,7 @@ static INLINE void libretro_set_core_options(retro_environment_t environ_cb,
             }
          }
 
-#ifndef HAVE_NO_LANGEXTRA
-         if (environ_cb(RETRO_ENVIRONMENT_GET_LANGUAGE, &language) &&
-             (language < RETRO_LANGUAGE_LAST) && (language != RETRO_LANGUAGE_ENGLISH) &&
-             options_intl[language])
-            option_defs_intl = options_intl[language]->definitions;
-
-         if (option_defs_intl)
-         {
-            /* Determine number of intl options */
-            while (true)
-            {
-               if (option_defs_intl[num_options_intl].key)
-                  num_options_intl++;
-               else
-                  break;
-            }
-
-            /* Allocate intl array */
-            option_v1_defs_intl = (struct retro_core_option_definition *)
-                  calloc(num_options_intl + 1, sizeof(struct retro_core_option_definition));
-
-            /* Copy parameters from option_defs_intl array */
-            for (i = 0; i < num_options_intl; i++)
-            {
-               struct retro_core_option_v2_definition *option_def_intl = &option_defs_intl[i];
-               struct retro_core_option_value *option_values           = option_def_intl->values;
-               struct retro_core_option_definition *option_v1_def_intl = &option_v1_defs_intl[i];
-               struct retro_core_option_value *option_v1_values        = option_v1_def_intl->values;
-
-               option_v1_def_intl->key           = option_def_intl->key;
-               option_v1_def_intl->desc          = option_def_intl->desc;
-               option_v1_def_intl->info          = option_def_intl->info;
-               option_v1_def_intl->default_value = option_def_intl->default_value;
-
-               /* Values must be copied individually... */
-               while (option_values->value)
-               {
-                  option_v1_values->value = option_values->value;
-                  option_v1_values->label = option_values->label;
-
-                  option_values++;
-                  option_v1_values++;
-               }
-            }
-         }
-
-         core_options_v1_intl.us    = option_v1_defs_us;
-         core_options_v1_intl.local = option_v1_defs_intl;
-
-         environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL, &core_options_v1_intl);
-#else
          environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS, option_v1_defs_us);
-#endif
       }
       else
       {
@@ -715,13 +588,6 @@ error:
          option_v1_defs_us = NULL;
       }
 
-#ifndef HAVE_NO_LANGEXTRA
-      if (option_v1_defs_intl)
-      {
-         free(option_v1_defs_intl);
-         option_v1_defs_intl = NULL;
-      }
-#endif
 
       if (values_buf)
       {
