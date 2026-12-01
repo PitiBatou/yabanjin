@@ -275,6 +275,9 @@ void alloc_reg(struct regstat *cur,int i,signed char reg)
   if(reg==CCREG) preferred_reg=HOST_CCREG;
   if(reg==PTEMP) preferred_reg=12;
 
+  // No register (-1, an operand an instruction lacks): nothing to allocate
+  if(reg<0) return;
+
   // Don't allocate unused registers
   if((cur->u>>reg)&1) return;
 

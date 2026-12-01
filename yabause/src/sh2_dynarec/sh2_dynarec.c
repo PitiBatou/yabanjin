@@ -643,6 +643,14 @@ void dirty_reg(struct regstat *cur,signed char reg)
   }
 }
 
+// A register's bit in a mask of registers (regstat's u): none for no
+// register (-1)
+static INLINE u64 regbit(int r) { return r>=0?1ULL<<r:0; }
+
+// Whether host register hr holds a constant in the mask doingcp (regstat's
+// wasdoingcp, isdoingcp): no host register (-1) holds none
+static INLINE int doingcp(u32 mask,int hr) { return hr>=0&&((mask>>hr)&1); }
+
 void set_const(struct regstat *cur,signed char reg,u64 value)
 {
   int hr;
@@ -3490,12 +3498,14 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       int offset=imm[i];
       int c;
       u32 constaddr;
+      // constaddr is read only where c is set
+      constaddr=0;
       if(addrmode[i]==DUALIND||addrmode[i]==GBRIND) {
-        c=(i_regs->wasdoingcp>>rs)&(i_regs->wasdoingcp>>ri)&1;
-        constaddr=cpmap[i][rs]+cpmap[i][ri];
+        c=doingcp(i_regs->wasdoingcp,rs)&&doingcp(i_regs->wasdoingcp,ri);
+        if(c) constaddr=cpmap[i][rs]+cpmap[i][ri];
       }else{
-        c=(i_regs->wasdoingcp>>rs)&1;
-        constaddr=cpmap[i][rs]+offset;
+        c=doingcp(i_regs->wasdoingcp,rs);
+        if(c) constaddr=cpmap[i][rs]+offset;
         // A constant address register has had its increment already
         // (load_alloc), except when it is also the register loaded
         // (MOV @Rm+,Rm: the constant ends there and was left as it was)
@@ -3584,12 +3594,13 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       int offset=imm[i+1];
       int c;
       u32 constaddr;
+      constaddr=0;
       if(addrmode[i+1]==DUALIND||addrmode[i+1]==GBRIND) {
-        c=(regs[i+1].wasdoingcp>>rs)&(regs[i+1].wasdoingcp>>ri)&1;
-        constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
+        c=doingcp(regs[i+1].wasdoingcp,rs)&&doingcp(regs[i+1].wasdoingcp,ri);
+        if(c) constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
       }else{
-        c=(regs[i+1].wasdoingcp>>rs)&1;
-        constaddr=cpmap[i+1][rs]+offset;
+        c=doingcp(regs[i+1].wasdoingcp,rs);
+        if(c) constaddr=cpmap[i+1][rs]+offset;
         if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
@@ -3622,12 +3633,13 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
         ri=get_reg(regs[i+1].regmap,rs2[i+1]);
       }
       offset=imm[i+1];
+      constaddr=0;
       if(addrmode[i+1]==DUALIND||addrmode[i+1]==GBRIND) {
-        c=(regs[i+1].wasdoingcp>>rs)&(regs[i+1].wasdoingcp>>ri)&1;
-        constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
+        c=doingcp(regs[i+1].wasdoingcp,rs)&&doingcp(regs[i+1].wasdoingcp,ri);
+        if(c) constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
       }else{
-        c=(regs[i+1].wasdoingcp>>rs)&1;
-        constaddr=cpmap[i+1][rs]+offset;
+        c=doingcp(regs[i+1].wasdoingcp,rs);
+        if(c) constaddr=cpmap[i+1][rs]+offset;
         if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
@@ -4327,7 +4339,7 @@ void ujump_assemble(int i,struct regstat *i_regs)
   address_generation(i+1,i_regs,regs[i].regmap_entry);
   ds_assemble(i+1,i_regs);
   bc_unneeded=regs[i].u;
-  bc_unneeded|=1LL<<rt1[i];
+  bc_unneeded|=regbit(rt1[i]);
   wb_invalidate_moved(regs[i].regmap,branch_regs[i].regmap,regs[i].dirty,branch_regs[i].dirty,
                 bc_unneeded);
   load_regs_moved(regs[i].regmap,branch_regs[i].regmap,CCREG,CCREG,CCREG);
@@ -4495,7 +4507,7 @@ void rjump_assemble(int i,struct regstat *i_regs)
   address_generation(i+1,i_regs,regs[i].regmap_entry);
   ds_assemble(i+1,i_regs);
   bc_unneeded=regs[i].u;
-  bc_unneeded|=1LL<<rt1[i];
+  bc_unneeded|=regbit(rt1[i]);
   bc_unneeded&=~(1LL<<rs1[i]);
   // RTE's SR is the popped one with what the slot did to it
   if(rte) bc_unneeded&=~(1LL<<SR);
@@ -5191,7 +5203,7 @@ void sjump_assemble(int i,struct regstat *i_regs)
       }
     } // if(!unconditional)
     ds_unneeded=regs[i].u;
-    ds_unneeded&=~((1LL<<rs1[i+1])|(1LL<<rs2[i+1])|(1LL<<rs3[i+1]));
+    ds_unneeded&=~(regbit(rs1[i+1])|regbit(rs2[i+1])|regbit(rs3[i+1]));
     // branch taken
     if(!nop) {
       if(taken) set_jump_target(taken,(pointer)out);
@@ -7877,7 +7889,7 @@ int sh2_recompile_block(int addr)
           branch_regs[i-1].isdoingcp=0;
           branch_regs[i-1].wasdoingcp=0;
           branch_regs[i-1].isconst=0;
-          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~((1LL<<rs1[i-1])|(1LL<<rs2[i-1]));
+          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~(regbit(rs1[i-1])|regbit(rs2[i-1]));
           alloc_cc(&branch_regs[i-1],i-1);
           dirty_reg(&branch_regs[i-1],CCREG);
           if(rt1[i-1]==PR) { // BSR
@@ -7892,7 +7904,7 @@ int sh2_recompile_block(int addr)
           branch_regs[i-1].isdoingcp=0;
           branch_regs[i-1].wasdoingcp=0;
           branch_regs[i-1].isconst=0;
-          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~((1LL<<rs1[i-1])|(1LL<<rs2[i-1]));
+          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~(regbit(rs1[i-1])|regbit(rs2[i-1]));
           alloc_cc(&branch_regs[i-1],i-1);
           dirty_reg(&branch_regs[i-1],CCREG);
           alloc_reg(&branch_regs[i-1],i-1,rs1[i-1]);
