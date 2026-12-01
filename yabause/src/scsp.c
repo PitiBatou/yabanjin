@@ -128,8 +128,12 @@ static u32 scsp_front_noise;     // the noise generator's steps, counted with sc
 static u32 scsp_track;           // the slots whose state scsp_front steps with the lines, for the monitor
 static u16 scsp_mon_count[32];   // each slot's monitor reads in the last SQ_TRACK_FRAMES frames or fewer
 #define SQ_TRACK_FRAMES 64
-#define SQ_TRACK_READS 256       // the reads in that time from which a slot is stepped
+#define SQ_TRACK_READS 1         // the reads in that time from which a slot is stepped
 static int scsp_front_dac18b;    // DAC18B as written; scsp_dac18b is the one the samples take
+/* The effect DSP's coefficients, addresses and program as the CPUs wrote them: only they write
+   these, so they read them back without the samples' side */
+static u16 scsp_front_coef[64], scsp_front_madrs[32];
+static u64 scsp_front_mpro[128];
 static int scsp_mon_valid = 1;   // scsp.ca, sgc and eg hold the monitor
 static u32 scsp_mon_entry;       // the queue entry that sets the monitor, while they don't
 static u32 scsp_line_entry;      // the last line queued
@@ -314,6 +318,7 @@ static __thread int m68k_job_raised;        // the entry that runs raised one
 static volatile int m68k_pending_mint;
 static volatile u32 m68kq_head, m68kq_tail; // next entry to queue / to run
 static u32 m68kq_synced;                    // the head when the queue was last drained
+static int m68k_mint_seen;                  // the sound side has interrupted the main CPUs since the reset
 static void M68KQueueDrain (void);
 
 /* The 68K and the timers brought up to the SH-2s' time. Called by everything
@@ -337,6 +342,7 @@ scsp_trigger_main_interrupt (u32 id)
     __atomic_store_n(&m68k_pending_mint, 1, __ATOMIC_RELEASE);
     return;
   }
+  m68k_mint_seen = 1;
   scsp.mintf ();
 }
 
@@ -1244,8 +1250,37 @@ scsp_slot_w_w (u32 a, u16 d)
     scsp_slot_write_word(&new_scsp, a, d);
 }
 
-/* A CPU's write of a DSP register (0x700-0xEE3). With the queue on it is queued; a step's MWT
-   and TABLE bits (bits 14 and 15 of its third word) are kept for the RAM the DSP may write. */
+/* The CPUs' copy of a coefficient, address or program word (0x700-0xBFF) */
+static void
+scsp_front_dsp_w_w (u32 a, u16 d)
+{
+  if (a < 0x780)
+    scsp_front_coef[(a - 0x700) / 2] = d >> 3;
+  else if (a < 0x7C0)
+    scsp_front_madrs[(a - 0x780) / 2] = d;
+  else if (a >= 0x800)
+    {
+      const u32 sh = 48 - (a & 6) * 8;
+      u64 *m = &scsp_front_mpro[(a - 0x800) / 8];
+      *m = (*m & ~((u64)0xFFFF << sh)) | ((u64)d << sh);
+    }
+}
+
+static u16
+scsp_front_dsp_r_w (u32 a)
+{
+  if (a < 0x780)
+    return scsp_front_coef[(a - 0x700) / 2] << 3;
+  if (a < 0x7C0)
+    return scsp_front_madrs[(a - 0x780) / 2];
+  if (a >= 0x800)
+    return (scsp_front_mpro[(a - 0x800) / 8] >> (48 - (a & 6) * 8)) & 0xFFFF;
+  return 0;
+}
+
+/* A CPU's write of a DSP register (0x700-0xEE3). With the queue on it is queued, and the CPUs'
+   copy of the coefficients, addresses and program takes it; a step's MWT and TABLE bits (bits 14
+   and 15 of its third word) are kept for the RAM the DSP may write. */
 static void
 scsp_dsp_cpu_w_w (u32 a, u16 d)
 {
@@ -1254,6 +1289,8 @@ scsp_dsp_cpu_w_w (u32 a, u16 d)
       scsp_dsp_w_w (a, d);
       return;
     }
+  if (a < 0xC00)
+    scsp_front_dsp_w_w (a, d);
   if (a >= 0x800 && a < 0xC00 && (a & 6) == 4)
     scsp_front_mwt ((a - 0x800) >> 3, ((d >> 14) & 1) | (((d >> 14) & (d >> 15) & 1) << 1));
   ScspQueuePush (SQ_REGW, a, d);
@@ -1267,18 +1304,27 @@ scsp_dsp_cpu_w_b (u32 a, u8 d)
       scsp_back_w_b (a, d);
       return;
     }
+  if (a < 0xC00)
+    {
+      u16 w = scsp_front_dsp_r_w (a & ~1);
+      w = (a & 1) ? ((w & 0xFF00) | d) : ((w & 0x00FF) | (d << 8));
+      scsp_front_dsp_w_w (a & ~1, w);
+    }
   if (a >= 0x800 && a < 0xC00 && (a & 7) == 4)
     scsp_front_mwt ((a - 0x800) >> 3, ((d >> 6) & 1) | (((d >> 6) & (d >> 7) & 1) << 1));
   ScspQueuePush (SQ_REGB, a, d);
 }
 
-/* A CPU's read from 0x600 on. With the queue on, the slots' output stack is read once the last
-   line queued is done, the DSP's registers once everything queued is. */
+/* A CPU's read from 0x600 on. With the queue on, the coefficients, addresses and program are
+   the CPUs' copy; the slots' output stack is read once the last line queued is done, the DSP's
+   data registers once everything queued is. */
 static u16
 scsp_dsp_cpu_r_w (u32 a)
 {
   if (scsp_q)
     {
+      if (a >= 0x700 && a < 0xC00)
+        return scsp_front_dsp_r_w (a);
       if (a >= 0x700)
         {
           scsp_wait_stat (0);
@@ -2084,6 +2130,7 @@ ScspReset (void)
   M68KCatchUp();
   ScspQueueSync();
   scsp_reset();
+  m68k_mint_seen = 0;
   if (scsp_q)
     scsp_queue_resync();
 }
@@ -2158,15 +2205,16 @@ M68KExecInline (s32 cycles)
 // The slot monitor (CA, SGC, EG) shows a slot's address and envelope. They
 // follow from the slot's own registers and state, not from sample data, so the
 // first stage steps them itself, in scsp_front, for the slots a driver
-// polls (scsp_track), with each line it queues (scsp_monitor_step). Another
-// slot's monitor waits for the samples when it is read. A slot read
-// SQ_TRACK_READS times within SQ_TRACK_FRAMES frames takes its state from the
-// samples' side at such a wait and is stepped from then on, its monitor
-// answered at once, until it is read less often.
+// reads the monitor of (scsp_track), with each line it queues
+// (scsp_monitor_step). The first read of a slot's monitor waits for the
+// samples and takes the slot's state from their side. The slot is stepped
+// from then on, its monitor answered at once, until SQ_TRACK_FRAMES frames
+// pass without a read of it.
 //
 // What else the samples' side makes and a CPU reads waits for the samples:
 // - the slots' output stack (0x600-0x6FF), for the last line queued;
-// - the DSP's registers (0x700-0xEE3), for everything queued;
+// - the DSP's data registers (0xC00-0xEE3), for everything queued. Its
+//   coefficients, addresses and program are read from the CPUs' copy;
 // - the sound RAM the DSP may write (scsp_hazard), for everything queued. It is
 //   then read from SoundRam. That RAM is the ring buffer RBP and RBL place, when
 //   a step of the program has MWT, and 128 KB from RBP when such a step has
@@ -2179,11 +2227,14 @@ M68KExecInline (s32 cycles)
 // queue, whichever holds the queue's lock (m68kq_lock, then sq_lock).
 //
 // An interrupt for the main CPUs must reach them in step. The 68K and the
-// timers can raise one only while MCIEB has a bit set, so while it has, the
+// timers can raise one only while MCIEB has a bit set. Many games set bits
+// that never raise one, so the first stage stays queued until the sound side
+// first interrupts the main CPUs. From then on, while MCIEB has a bit set, the
 // first stage runs on the emulation thread and the thread makes the samples
-// alone. A 68K that sets MCIEB itself, from the queue, is the one case that
-// is late: the interrupts its queued work raises are delivered at the next
-// drain, which comes M68KQ_LAG entries later at most (M68KQueueOn).
+// alone. An interrupt raised by queued work is late: it is delivered at the
+// next drain, which comes M68KQ_LAG entries later at most (M68KQueueOn). That
+// is the first one after a reset, and any raised by a 68K that sets MCIEB
+// itself.
 //
 // With the option off there are no queues: the emulation thread does it all,
 // from the one sound RAM and the one set of slots. Both ways give the same
@@ -2222,7 +2273,8 @@ static u32 sq_wake = 4;                   // lines queued by the emulation threa
 static u32 sq_spin = 2000;                // polls of an empty queue before sleeping (YAB_M68K_SPIN)
 static u32 sq_sleep_lines;                // lines queued since the thread was seen asleep
 static volatile int m68k_thread_run;
-static volatile int m68k_thread_sleeping;
+static volatile int m68k_thread_sleeping;   // the thread sleeps, and no wake is on its way
+static volatile int m68k_thread_idle;       // the thread sleeps or is about to
 static int sq_check;                      // YAB_SCSP_QUEUE_CHECK
 static u32 sq_check_bad;
 static u32 sq_frames;
@@ -2242,6 +2294,19 @@ static u32 sq_stat[SQS_N];
 #else
 #define M68K_CPU_RELAX() __asm__ volatile("" ::: "memory")
 #endif
+
+/* Wakes the sleeping thread, once: the flag is taken, so the pushes that follow before the
+   thread is up don't wake it again. Every taking is followed by a wake, so a thread that sets
+   the flag again meanwhile still finds its wake. */
+static void
+ScspQueueWake (void)
+{
+  if (__atomic_exchange_n(&m68k_thread_sleeping, 0, __ATOMIC_SEQ_CST))
+  {
+    sq_stat[SQS_WAKES]++;
+    YabThreadWake(YAB_THREAD_SCSP);
+  }
+}
 
 /* Runs the oldest entry; the caller holds sq_lock and the queue isn't empty */
 static void
@@ -2435,12 +2500,14 @@ ScspQueueThreadMain (void *arg)
         M68K_CPU_RELAX();
         continue;
       }
+      __atomic_store_n(&m68k_thread_idle, 1, __ATOMIC_SEQ_CST);
       __atomic_store_n(&m68k_thread_sleeping, 1, __ATOMIC_SEQ_CST);
       if (__atomic_load_n(&m68kq_head, __ATOMIC_SEQ_CST) == __atomic_load_n(&m68kq_tail, __ATOMIC_SEQ_CST) &&
           __atomic_load_n(&sq_head, __ATOMIC_SEQ_CST) == __atomic_load_n(&sq_tail, __ATOMIC_SEQ_CST) &&
           __atomic_load_n(&m68k_thread_run, __ATOMIC_SEQ_CST))
         YabThreadSleep();
       __atomic_store_n(&m68k_thread_sleeping, 0, __ATOMIC_SEQ_CST);
+      __atomic_store_n(&m68k_thread_idle, 0, __ATOMIC_SEQ_CST);
       break;
     }
   }
@@ -2486,16 +2553,18 @@ M68KQueueDrain (void)
   {
     m68k_pending_mint = 0;
     sq_stat[SQS_MINT]++;
+    m68k_mint_seen = 1;
     scsp.mintf ();
   }
 }
 
-/* The emulation thread: whether the 68K and the timers go to the thread now. Not while they can
-   interrupt the main CPUs: while MCIEB has a bit set. With nothing queued since the last drain,
-   MCIEB is as the emulation thread sees it. Otherwise queued work may have set it, or raised an
-   interrupt already. The entry M68KQ_LAG back says so, once it has run, and the queue is then
-   drained: the interrupt is late by that many entries at most, and by as many in every run.
-   The answer never depends on how far the thread has got. */
+/* The emulation thread: whether the 68K and the timers go to the thread now. Not while they
+   interrupt the main CPUs: while MCIEB has a bit set, in a game whose sound side has raised
+   such an interrupt before. With nothing queued since the last drain, MCIEB is as the
+   emulation thread sees it. Otherwise queued work may have set it, or raised an interrupt.
+   The entry M68KQ_LAG back says so, once it has run, and the queue is then drained: the
+   interrupt is late by that many entries at most, and by as many in every run. The answer
+   never depends on how far the thread has got. */
 static INLINE int
 M68KQueueOn (void)
 {
@@ -2503,13 +2572,14 @@ M68KQueueOn (void)
   if (!scsp_q)
     return 0;
   if (m68kq_head == m68kq_synced)
-    return scsp.mcieb == 0;
+    return !(scsp.mcieb && m68k_mint_seen);
   k = m68kq_head - M68KQ_LAG;
   if ((s32)(k - m68kq_synced) >= 0)
   {
     if ((s32)(__atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE) - k) <= 0)
       M68KQueueWaitTo(k);
-    if (m68kq[k % M68KQ_SIZE].res)
+    if ((m68kq[k % M68KQ_SIZE].res & M68KQ_RES_INT) ||
+        (m68kq[k % M68KQ_SIZE].res && m68k_mint_seen))
       return 0;   // (the caller catches up: the drain)
   }
   return 1;
@@ -2530,10 +2600,7 @@ M68KQueuePush (s32 type, s32 arg)
   __atomic_store_n(&m68kq_head, h + 1, __ATOMIC_SEQ_CST);
   if (__atomic_load_n(&m68k_thread_sleeping, __ATOMIC_SEQ_CST) &&
       h + 1 - __atomic_load_n(&m68kq_tail, __ATOMIC_SEQ_CST) >= m68k_wake)
-  {
-    sq_stat[SQS_WAKES]++;
-    YabThreadWake(YAB_THREAD_SCSP);
-  }
+    ScspQueueWake();
 }
 
 /* The emulation thread: wait until the queue has run past entry idx, running what the thread
@@ -2545,7 +2612,11 @@ ScspQueueDrainTo (u32 idx)
   YAB_PROF_TBEGIN(PROF_W_M68K);
   while ((s32)(__atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE) - idx) <= 0)
   {
-    if (ScspQueueTryLock())
+    /* The emulation thread leaves the samples to a thread that is up, and waits: the thread
+       has their state in its cache. The thread itself, in its first stage, makes them here. */
+    const int mine = YabThreadSelfId() == YAB_THREAD_SCSP || m68k_thread_idle ||
+                     !__atomic_load_n(&m68k_thread_run, __ATOMIC_ACQUIRE);
+    if (mine && ScspQueueTryLock())
     {
       while ((s32)(__atomic_load_n(&sq_tail, __ATOMIC_RELAXED) - idx) <= 0)
       {
@@ -2585,8 +2656,7 @@ scsp_wait_stat (int which)
 }
 
 /* The monitor of a slot the CPUs' side doesn't step is read: once everything queued is done,
-   the samples' side has set it. A slot read this often is stepped from here on, from the state
-   it has there. */
+   the samples' side has set it. The slot is stepped from here on, from the state it has there. */
 static void
 ScspQueueMonitor (void)
 {
@@ -2628,6 +2698,10 @@ ScspQueueCheck (void)
   }
   if (scsp_front_dac18b != scsp_dac18b)
     bad |= 16;
+  if (memcmp(scsp_front_coef, scsp_dsp.coef, sizeof(scsp_front_coef)) ||
+      memcmp(scsp_front_madrs, scsp_dsp.madrs, sizeof(scsp_front_madrs)) ||
+      memcmp(scsp_front_mpro, scsp_dsp.mpro, sizeof(scsp_front_mpro)))
+    bad |= 64;
   if ((++lines & 255) == 0)
     for (k = 0; k < 64; k++)
       if (!((scsp_hazard >> k) & 1) && memcmp(scsp_cpu_ram_own + k * 0x2000, SoundRam + k * 0x2000, 0x2000))
@@ -2658,8 +2732,7 @@ ScspQueuePush (u32 type, u32 a, u32 b)
         h + 1 - __atomic_load_n(&sq_tail, __ATOMIC_SEQ_CST) >= SQ_SIZE / 2)
     {
       sq_sleep_lines = 0;
-      sq_stat[SQS_WAKES]++;
-      YabThreadWake(YAB_THREAD_SCSP);
+      ScspQueueWake();
     }
   }
   else
@@ -2747,6 +2820,9 @@ static void
 scsp_queue_resync (void)
 {
   memcpy(&scsp_front, &new_scsp, sizeof(new_scsp));
+  memcpy(scsp_front_coef, scsp_dsp.coef, sizeof(scsp_front_coef));
+  memcpy(scsp_front_madrs, scsp_dsp.madrs, sizeof(scsp_front_madrs));
+  memcpy(scsp_front_mpro, scsp_dsp.mpro, sizeof(scsp_front_mpro));
   scsp_front_noise = new_scsp_noise_steps();
   scsp_track = sq_check >= 2 ? 0xFFFFFFFF : 0;
   memset(scsp_mon_count, 0, sizeof(scsp_mon_count));
