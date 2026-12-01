@@ -4012,11 +4012,13 @@ void ds_assemble_entry(int i)
   }
   store_regs_bt(regs[t].regmap,regs[t].dirty,ba[i]+2);
   load_regs_bt(regs[t].regmap,regs[t].dirty,ba[i]+2);
+  // The instruction after the slot is another block's when it is this
+  // block's last or a PC-relative one (internal_branch): the registers
+  // are written back above and the jump is linked as an external one
   if(internal_branch(ba[i]+2))
     assem_debug("branch: internal\n");
   else
     assem_debug("branch: external\n");
-  assert(internal_branch(ba[i]+2));
   add_to_linker((pointer)out,ba[i]+2,internal_branch(ba[i]+2));
   emit_jmp(0);
 }

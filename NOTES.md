@@ -119,7 +119,6 @@ game by game.
 - **Recompiler, smaller:**
   - The first pass reads the previous block's length when it decides whether a literal lies inside
     the block. The effect is cancelled where register jumps are resolved. The root is left.
-  - `ds_assemble_entry`'s assertion `internal_branch(ba[i]+2)` is unchecked in debug builds.
   - A conditional delayed branch followed at once by a branch is handled only when not taken.
 - **Titan's fast compositor and per-line priorities:**
   - Layers take their priority per line (1ebcb09f, Need for Speed's cockpit).
