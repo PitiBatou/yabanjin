@@ -54,9 +54,8 @@ int ScuDspJitEnabled(void);
 /* Turns the compiled code off (0) or back on: the interpreter alone runs while it is off.
    The SCU DSP fuzzer's replay steps through a program this way. */
 void ScuDspJitSetEnabled(int on);
-/* The lockstep check on or off (the compiled programs are dropped) */
-/* Runs the program from dsp->PC for at most `timing` steps, called with no jump pending, no SCU
-   DMA running and no breakpoints. Returns the steps left: 0 when the slice is over (budget spent,
+/* Runs the program from dsp->PC for at most `timing` steps, called with no jump pending and no SCU
+   DMA running. Returns the steps left: 0 when the slice is over (budget spent,
    END, the idle loop); otherwise the interpreter runs the next instruction. */
 u32 ScuDspJitRun(scudspregs_struct *dsp, u32 timing);
 

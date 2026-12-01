@@ -47,8 +47,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
     agree with a port of Mednafen's SCSP (its "scsp3"): the slot pipeline (op1-op7), envelopes,
     LFOs and noise, FM through the sound stack, interpolation, loops, key on. Taken without its
     high-quality output and its debugger's extra reports; generate_sample() runs our effect DSP
-    (scspdsp.c) through dsp_inf. The libretro build leaves this file out unless it is asked for
-    (NO_NEW_SCSP).
+    (scspdsp.c) through dsp_inf.
 */
 
 #include <stdio.h>
@@ -210,8 +209,6 @@ void fill_alfo_tables()
       alfo.noise_table[i] = lfo_noise(&seed);
    }
 }
-
-// Forward declaration for debug sample recording (Issue #73)
 
 // Pitch LFO: waveform derived directly from the 8-bit LFOCounter, scaled relative to
 // the slot frequency (scsp3 GetPLFO).
@@ -649,10 +646,6 @@ static void op7(struct Slot * slot, struct Scsp*s)
 
 }
 
-
-// Extended debug API (Issue #73)
-
-// Sample ring buffer for waveform display
 
 void keyon(struct Slot * slot)
 {

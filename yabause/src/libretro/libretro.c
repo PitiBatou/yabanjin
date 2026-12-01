@@ -974,7 +974,6 @@ static int wanted_video_format(void)
 static void apply_video_format(void)
 {
    int pal = wanted_video_format();
-   yinit.videoformattype = pal;  /* retro_reset() runs YabauseInit() again */
    if (yabsys.IsPal != pal)
       YabauseSetVideoFormat(pal);
 }

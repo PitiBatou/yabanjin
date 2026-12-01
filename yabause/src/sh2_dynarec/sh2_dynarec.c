@@ -1076,8 +1076,6 @@ static INLINE void dirty_bounds(const struct ll_entry *e,pointer *start,pointer 
 #endif
 }
 
-// Add to linked list only if there is not an existing record
-
 // ll_add_nodup for a clean entry point, with the source range of its block
 static void ll_add_nodup_bounds(struct ll_entry **head,int vaddr,void *addr,pointer bstart,pointer bend)
 {

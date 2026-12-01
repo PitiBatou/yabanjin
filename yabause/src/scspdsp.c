@@ -170,8 +170,8 @@ static void dsp_decode(const struct ScspDsp *dsp)
    }
 }
 
-/* One sample of the decoded program: ScspDspExec's steps, with the
-   registers in locals for the whole sample */
+/* One sample of the decoded program, the registers in locals for the whole
+   sample */
 static void dsp_fast_exec(struct ScspDsp *dsp, u8 *sound_ram)
 {
    u16 *const ram16 = (u16 *)sound_ram;

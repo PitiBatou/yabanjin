@@ -852,8 +852,7 @@ void Vdp1TimeSaveState(void **stream)
 /* A state load, after everything else (the clock type is restored): resume
    the list that was drawing, as Beetle does; the walk is redone on VDP1 RAM
    as the list started (the journaled writes undone). The block sits at the
-   end of the state, before end (the movie position): states without it
-   (older cores) leave the list lost, as before. */
+   end of the state; `end` is the state's size. */
 void Vdp1TimeLoadState(const void *stream, int end)
 {
    u32 inflight = 0, later, started, nwrites, i;

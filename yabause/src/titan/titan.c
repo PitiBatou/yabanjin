@@ -596,18 +596,18 @@ int TitanInit()
    {
       for(i = 0;i < 6;i++)
       {
-         if ((tt_context.vdp2framebuffer[i] = (struct PixelData *)calloc(sizeof(struct PixelData), 704 * TitanLayerRows(i))) == NULL)
+         if ((tt_context.vdp2framebuffer[i] = (struct PixelData *)calloc(704 * TitanLayerRows(i), sizeof(struct PixelData))) == NULL)
             return -1;
       }
 
       /* linescreen 0 is not initialized as it's not used... */
       for(i = 1;i < 4;i++)
       {
-         if ((tt_context.linescreen[i] = (u32 *)calloc(sizeof(u32), 512)) == NULL)
+         if ((tt_context.linescreen[i] = (u32 *)calloc(512, sizeof(u32))) == NULL)
             return -1;
       }
 
-      if ((tt_context.backscreen = (struct PixelData  *)calloc(sizeof(struct PixelData), 704 * 512)) == NULL)
+      if ((tt_context.backscreen = (struct PixelData  *)calloc(704 * 512, sizeof(struct PixelData))) == NULL)
          return -1;
 
       tt_context.inited = 1;

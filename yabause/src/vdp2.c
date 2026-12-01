@@ -488,10 +488,10 @@ void Vdp2VBlankIN(void) {
 #endif
    vdp1_vbe_at_vblank_in = (Vdp1Regs->TVMR & 8) != 0;
    /* a manual frame change asked for before this VBlank: the swap below
-      (Vdp2DrawEnd) clears the flag before the status is ended */
+      (VIDSoftVdp2DrawEnd) clears the flag before the status is ended */
    const int manual_change = Vdp1External.manualchange;
    /* a list modelled as still drawing is complete first if the frame
-      changes here (Vdp2DrawEnd); otherwise the chip draws on through the
+      changes here (VIDSoftVdp2DrawEnd); otherwise the chip draws on through the
       VBlank, as in Beetle */
    if (vdp1time_inflight && (!(Vdp1Regs->FBCR & 2) || Vdp1External.manualchange)) Vdp1TimeFinish();
    memcpy(&vdp2_vblank_regs, Vdp2Regs, sizeof(Vdp2));

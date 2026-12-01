@@ -2549,11 +2549,8 @@ SoundLoadState (const void * stream, int version, int size)
 
   MemStateRead((void *)&IsM68KRunning, 1, 1, stream);
   {
-    // SR goes first: setting it can switch between the user and supervisor
-    // stack, which would otherwise move the A7 just loaded into the other
-    // stack pointer and leave A7 stale (a sound driver saved in its
-    // interrupt handler then ran on a stack at address 0 and stopped all
-    // its notes)
+    // SR is set as saved, with no interrupt check and no stack swap
+    // (m68k_set_reg); the other stack pointer comes with the extra state below
     int i;
     u32 dreg[8], areg[8], sr, pc;
     MemStateRead((void *)dreg, 4, 8, stream);

@@ -1493,13 +1493,10 @@ INLINE void m68ki_set_sr_noint(uint value)
 	m68ki_set_sm_flag((value >> 11) & 6);
 }
 
-/* Set the status register but don't check for interrupts nor
- * change the stack pointer
- */
-/* MULU and MULS on the 68000 and 68010 take 38 cycles and 2 more for each 1
-   bit of the 16-bit operand (MULU), or for each 01 or 10 pair in it with a 0
-   added below its lowest bit (MULS), as the 68000 manual gives them. Later
-   CPUs take a fixed time, in the cycle table. */
+/* MULU and MULS on the 68000 take 38 cycles and 2 more for each 1 bit of the
+   16-bit operand (MULU), or for each 01 or 10 pair in it with a 0 added below
+   its lowest bit (MULS), as the 68000 manual gives them. Other CPUs take the
+   cycle table's. */
 INLINE uint m68ki_bits_16(uint x)
 {
 	x = MASK_OUT_ABOVE_16(x);
@@ -1511,12 +1508,12 @@ INLINE uint m68ki_bits_16(uint x)
 
 INLINE uint m68ki_mulu_cycles(uint src)
 {
-	return CPU_TYPE_IS_010_LESS(CPU_TYPE) ? m68ki_bits_16(src) << 1 : 0;
+	return CPU_TYPE_IS_000(CPU_TYPE) ? m68ki_bits_16(src) << 1 : 0;
 }
 
 INLINE uint m68ki_muls_cycles(uint src)
 {
-	return CPU_TYPE_IS_010_LESS(CPU_TYPE) ? m68ki_bits_16(src ^ (src << 1)) << 1 : 0;
+	return CPU_TYPE_IS_000(CPU_TYPE) ? m68ki_bits_16(src ^ (src << 1)) << 1 : 0;
 }
 
 /* DIVU and DIVS on the 68000 take a time that depends on the operands: the
@@ -1586,6 +1583,9 @@ INLINE uint m68ki_div_cycles(uint dividend, uint divisor, int sdiv)
 	return cycles;
 }
 
+/* Set the status register but don't check for interrupts nor
+ * change the stack pointer
+ */
 INLINE void m68ki_set_sr_noint_nosp(uint value)
 {
 	/* Mask out the "unimplemented" bits */

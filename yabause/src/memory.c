@@ -1168,18 +1168,12 @@ int YabSaveStateBuffer(void ** buffer, size_t * size)
 
 //////////////////////////////////////////////////////////////////////////////
 
-// FIXME: Here's a (possibly incomplete) list of data that should be added
-// to the next version of the save state file:
-//    yabsys.DecilineStop (new format)
-//    yabsys.SH2CycleFrac (new field)
-//    yabsys.DecilineUSed (new field)
-//    yabsys.UsecFrac (new field)
-//    [scsp2.c] It would be nice to redo the format entirely because so
-//              many fields have changed format/size from the old scsp.c
-//    [scsp2.c] scsp_clock, scsp_clock_frac, ScspState.sample_timer (timing)
-//    [scsp2.c] cdda_buf, cdda_next_in, cdda_next_out (CDDA buffer)
-//    [sh2core.c] frc.div changed to frc.shift
-//    [sh2core.c] wdt probably needs to be written as well
+// Not in the state, so a loaded state's timing can differ slightly from the
+// run that saved it:
+//    yabsys.SH2CycleFrac, yabsys.DecilineUsec
+//    [scsp.c] savedcycles, ScspInternalVars' timing fractions
+//    [scspnew.c] new_scsp_noise_base
+//    [sh2core.c] the watchdog timer's counter (wdt)
 
 // 0: states carry no screen thumbnail (width and height 0), so their size
 // doesn't depend on the current resolution
@@ -1361,30 +1355,28 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    if (size != (size_stream - headersize))
       return -2;
 
-   // Verify version here
+   /* A section that fails to load returns -3 with the sections before it
+      already applied: the frontend keeps the game running from there.
 
-   /* a picture whose start waits for the frontend's word is of the state
+      A picture whose start waits for the frontend's word is of the state
       about to be replaced */
    Vdp2PictureBeforeLoad();
 
    
    if (MemStateCheckRetrieveHeader(stream, "CART", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    CartLoadState(stream, version, chunksize);
 
    if (MemStateCheckRetrieveHeader(stream, "CS2 ", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    Cs2LoadState(stream, version, chunksize);
 
    if (MemStateCheckRetrieveHeader(stream, "MSH2", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    if (SH2LoadState(MSH2, stream, version, chunksize) < 0)
@@ -1392,7 +1384,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    if (MemStateCheckRetrieveHeader(stream, "SSH2", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    if (SH2LoadState(SSH2, stream, version, chunksize) < 0)
@@ -1400,7 +1391,6 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    if (MemStateCheckRetrieveHeader(stream, "SCSP", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    if (SoundLoadState(stream, version, chunksize) < 0)
@@ -1411,35 +1401,30 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
 
    if (MemStateCheckRetrieveHeader(stream, "SCU ", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    ScuLoadState(stream, version, chunksize);
 
    if (MemStateCheckRetrieveHeader(stream, "SMPC", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    SmpcLoadState(stream, version, chunksize);
 
    if (MemStateCheckRetrieveHeader(stream, "VDP1", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    Vdp1LoadState(stream, version, chunksize);
 
    if (MemStateCheckRetrieveHeader(stream, "VDP2", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    Vdp2LoadState(stream, version, chunksize);
 
    if (MemStateCheckRetrieveHeader(stream, "OTHR", &version, &chunksize) != 0)
    {
-      // Revert back to old state here
       return -3;
    }
    // Other data
