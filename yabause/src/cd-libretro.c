@@ -1491,7 +1491,6 @@ static int ISOCDInit(const char * iso) {
    }
 
    BuildTOC();
-   if (imgtype != IMG_CCD)
    return 0;
 }
 
