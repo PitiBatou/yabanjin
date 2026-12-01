@@ -72,6 +72,7 @@ Makefile. Each build is described in DEVELOPMENT.md.
 A game is one of these:
 
 - a `.cue`, `.chd`, `.ccd`, `.mds` or `.iso` disc image;
+- a `.zip` that holds a BIN/CUE disc image;
 - an `.m3u` that lists a game's discs, which are swapped through the frontend's disc control;
 - an ST-V game's MAME-format `.zip`.
 
@@ -174,8 +175,8 @@ None of these is done.
 - ST-V: the EEPROM kept as the game's save.
 - Windows: first a MinGW-w64 `.dll` on the SH-2 interpreter. Then the x86-64 recompiler with
   Win64's calling convention.
-- Removal of everything that no build compiles or calls. The 32-bit ARM and x86 recompiler backends
-  come first.
+- The 32-bit x86 recompiler backend: it lacks emitters the shared code calls. It is brought up to
+  date or removed.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.

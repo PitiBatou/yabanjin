@@ -321,6 +321,8 @@ screen off.
       keeps 8.
     - ASR's flags in 3,700 tests, all a shift by the operand's size or more of a negative value. The
       manual and Mednafen give Musashi's.
+    - Its one divide by zero (DIVU) stacks the PC 4 bytes lower than Musashi does. CHK's traps stack
+      it as Musashi does.
   - RESET takes 132 cycles; Mednafen's takes 128. On the Saturn it resets the 68000 itself, as in
     Mednafen.
   - Moira (MIT, C++, vAmiga's core) is the alternative.
@@ -353,8 +355,8 @@ screen off.
     coordinate the x86-64 recompiler computes differently, not a race.
   - King of Fighters '96's last second of bench sound (frame 3,540) differs from run to run on
     the PC.
-  - Until both are explained, a plain `make` on x86-64 builds the interpreter, and the recompiler
-    takes `DYNAREC=2`.
+  - A plain `make` on x86-64 builds the recompiler, with both differences. `DYNAREC=0` builds the
+    interpreter.
 - **The recording's first picture hash** (frame 60) differs in every replay on any host. It is a
   black picture, 352 wide in the recording and 320 in a replay. The renderer keeps the last
   picture's size while the display is off, and that size is not in a save state.
@@ -388,11 +390,14 @@ screen off.
 
 ## Robustness
 
-- **Zipped disc images:** the zip reader (`cd-libretro.c`) calls `exit()` on a malformed file, which
+- **Zipped disc images:** the zip reader (`cd-libretro.c`) holds each track whole in memory, so a
+  600 MB track fails on the ARC-S's 1 GB. It calls `exit()` if an entry's allocation fails, which
   closes the frontend with the core.
 - **Save states:** `MemStateRead` copies without checking the state's size, and each section's size
-  field is trusted. A truncated or altered state is read past its buffer.
-- **The recompiler:** eleven internal checks ("this shouldn't happen") call `exit()`.
+  field is trusted. A truncated or altered state is read past its buffer. Two values are checked:
+  the SH-2's pending-interrupt count and the saved picture's size.
+- **The recompiler:** six internal checks ("this shouldn't happen") call `exit()` in each build: four
+  in `sh2_dynarec.c`, two in its backend.
 - **The disc parsers** (`.cue`, `.ccd`, `.mds`) copy names into fixed buffers with `strcpy` and
   `sscanf`.
 - **No sanitizer or fuzzer has run over the core.** The switches are there: `DEBUG_ASAN`,

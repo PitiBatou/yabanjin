@@ -184,7 +184,12 @@ Each commit says what it changes, why, and what was checked.
 - Initialize with bit 0 resets the CD block's software and sets its end flags.
 - The auto region prefers Japan, the USA or Europe over a minor first region.
 - The file system's scope is as Mednafen answers it.
+- Get CD Device Connection (0x31) returns the connection, as Mednafen's does.
 - The low-level CD block (its SH-1) is removed.
+- A zipped disc's members are read by the zip's central directory and checked against their CRC-32.
+  A missing or damaged track fails the load.
+- A CHD's track list is checked: 99 tracks at most, each field within its buffer, and whole frames
+  in a hunk.
 
 **VDP1**
 - Every list is timed. Its status changes at the first HBlank. Its draw end comes at its modelled
@@ -250,6 +255,7 @@ Each commit says what it changes, why, and what was checked.
 - DIVU and DIVS take a time by the operands, counted as Mednafen counts it.
 - TAS, CHK's trap, the long ALU forms, the bit operations on a register and the immediate operands
   take the 68000's cycles. SingleStepTests' 680x0 set checks them (NOTES.md says where it differs).
+- A divide by zero keeps its divisor's fetch time and clears N, Z, V and C.
 - Its address space is as Mednafen's: nothing at 0x80000-0xFFFFF, and a halt above 0x1FFFFF.
 - Idle loops are skipped. That includes a driver that polls the slot monitor. The skip is exact
   against a run in full.
@@ -258,6 +264,9 @@ Each commit says what it changes, why, and what was checked.
 - A state keeps the sound chip's whole state.
 - The state's header is version 4: the signature, the byte order, the version and the size. The
   VDP1's timing section ends the state.
+- Each section has its own version; the sound section's is 7. A section of another version fails
+  the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
+  picture is skipped at load.
 - A state belongs to the build that wrote it. A state from an earlier format is refused. No build
   promises to load another's.
 - Backup RAM is written a second after the game writes it, atomically.
