@@ -161,7 +161,7 @@ void set_jump_target_fillslot(int addr,u32 target,int copy)
 }
 
 /* Literal pool */
-add_literal(int addr,int val)
+static void add_literal(int addr,int val)
 {
   literals[literalcount][0]=addr;
   literals[literalcount][1]=val;
@@ -2679,14 +2679,6 @@ void emit_extjump(pointer addr, int target)
   emit_loadlp(target,0);
   emit_loadlp(addr,1);
 //DEBUG >
-#ifdef DEBUG_CYCLE_COUNT
-  emit_readword((int)&last_count,ECX);
-  emit_add(HOST_CCREG,ECX,HOST_CCREG);
-  emit_readword((int)&next_interupt,ECX);
-  emit_writeword(HOST_CCREG,(int)&Count);
-  emit_sub(HOST_CCREG,ECX,HOST_CCREG);
-  emit_writeword(ECX,(int)&last_count);
-#endif
 //DEBUG <
   emit_jmp((pointer)dyna_linker);
 }

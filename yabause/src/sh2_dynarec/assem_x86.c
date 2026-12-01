@@ -2738,14 +2738,6 @@ void emit_extjump(pointer addr, int target)
   emit_movimm(target,EAX);
   emit_movimm(addr,EBX);
 //DEBUG >
-#ifdef DEBUG_CYCLE_COUNT
-  emit_readword((int)&last_count,ECX);
-  emit_add(HOST_CCREG,ECX,HOST_CCREG);
-  emit_readword((int)&next_interupt,ECX);
-  emit_writeword(HOST_CCREG,(int)&Count);
-  emit_sub(HOST_CCREG,ECX,HOST_CCREG);
-  emit_writeword(ECX,(int)&last_count);
-#endif
 //DEBUG <
   emit_jmp((pointer)dyna_linker);
 }
