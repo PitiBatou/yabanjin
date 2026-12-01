@@ -1304,12 +1304,8 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    char id[3];
    u8 endian;
    int headerversion, version, size, chunksize, headersize;
-   u8* buf;
-   int totalsize;
    int outputwidth;
    int outputheight;
-   int curroutputwidth;
-   int curroutputheight;
    int temp;
    u32 temp32;
    int test_endian;
@@ -1391,14 +1387,16 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
       // Revert back to old state here
       return -3;
    }
-   SH2LoadState(MSH2, stream, version, chunksize);
+   if (SH2LoadState(MSH2, stream, version, chunksize) < 0)
+      return -3;
 
    if (MemStateCheckRetrieveHeader(stream, "SSH2", &version, &chunksize) != 0)
    {
       // Revert back to old state here
       return -3;
    }
-   SH2LoadState(SSH2, stream, version, chunksize);
+   if (SH2LoadState(SSH2, stream, version, chunksize) < 0)
+      return -3;
 
    if (MemStateCheckRetrieveHeader(stream, "SCSP", &version, &chunksize) != 0)
    {
@@ -1474,28 +1472,16 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
       overflowed, handing the CD block and the SMPC up to 0.4 ms at once */
    YabauseChangeTiming(yabsys.CurSH2FreqType);
 
-   if (headerversion > 1) {
-
+   /* The saved picture: kept in the format, not shown (a frame goes to the
+      frontend only from retro_run). Skipped, its size held to the state's. */
    MemStateRead((void *)&outputwidth, sizeof(outputwidth), 1, stream);
    MemStateRead((void *)&outputheight, sizeof(outputheight), 1, stream);
-
-   totalsize=outputwidth * outputheight * sizeof(u32);
-
-   if ((buf = (u8 *)malloc(totalsize ? totalsize : 1)) == NULL)
-   {
-      return -2;
-   }
-
-   MemStateRead((void *)buf, totalsize, 1, stream);
-
-   YuiSwapBuffers();
-
-   VIDSoftGetGlSize(&curroutputwidth, &curroutputheight);
-   YuiSwapBuffers();
-   free(buf);
+   if (outputwidth < 0 || outputheight < 0 || (size_t)MemStateGetOffset() > size_stream
+       || (size_t)outputwidth * (size_t)outputheight > (size_stream - (size_t)MemStateGetOffset()) / sizeof(u32))
+      return -3;
+   MemStateSetOffset(MemStateGetOffset() + outputwidth * outputheight * (int)sizeof(u32));
 
    Vdp1TimeLoadState(stream, (int)size_stream);
-   }
 
    return 0;
 }

@@ -2076,6 +2076,13 @@ int SH2LoadState(SH2_struct *context, const void * stream, UNUSED int version, i
    }
    MemStateRead((void *)context->interrupts, sizeof(interrupt_struct), MAX_INTERRUPTS, stream);
    MemStateRead((void *)&context->NumberOfInterrupts, sizeof(u32), 1, stream);
+   /* the count indexes the pending list: a state that claims more than it
+      holds is refused */
+   if (context->NumberOfInterrupts > MAX_INTERRUPTS)
+   {
+      context->NumberOfInterrupts = 0;
+      return -1;
+   }
    SH2InterpreterSetInterrupts(context, context->NumberOfInterrupts, context->interrupts);
    MemStateRead((void *)context->AddressArray, sizeof(u32), 0x100, stream);
    MemStateRead((void *)context->DataArray, sizeof(u8), 0x1000, stream);
