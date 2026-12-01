@@ -66,10 +66,12 @@ struct retro_core_option_v2_definition option_defs_ar[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -84,7 +86,7 @@ struct retro_core_option_v2_definition option_defs_ar[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_AR },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -166,10 +168,12 @@ struct retro_core_option_v2_definition option_defs_ast[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -184,7 +188,7 @@ struct retro_core_option_v2_definition option_defs_ast[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_AST },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -266,10 +270,12 @@ struct retro_core_option_v2_definition option_defs_ca[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -284,7 +290,7 @@ struct retro_core_option_v2_definition option_defs_ca[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_CA },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -366,10 +372,12 @@ struct retro_core_option_v2_definition option_defs_chs[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -384,7 +392,7 @@ struct retro_core_option_v2_definition option_defs_chs[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_CHS },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -466,10 +474,12 @@ struct retro_core_option_v2_definition option_defs_cht[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -484,7 +494,7 @@ struct retro_core_option_v2_definition option_defs_cht[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_CHT },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -566,10 +576,12 @@ struct retro_core_option_v2_definition option_defs_cs[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -584,7 +596,7 @@ struct retro_core_option_v2_definition option_defs_cs[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_CS },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -666,10 +678,12 @@ struct retro_core_option_v2_definition option_defs_cy[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -684,7 +698,7 @@ struct retro_core_option_v2_definition option_defs_cy[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_CY },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -766,10 +780,12 @@ struct retro_core_option_v2_definition option_defs_da[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -784,7 +800,7 @@ struct retro_core_option_v2_definition option_defs_da[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_DA },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -866,10 +882,12 @@ struct retro_core_option_v2_definition option_defs_de[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -884,7 +902,7 @@ struct retro_core_option_v2_definition option_defs_de[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_DE },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -966,10 +984,12 @@ struct retro_core_option_v2_definition option_defs_el[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -984,7 +1004,7 @@ struct retro_core_option_v2_definition option_defs_el[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_EL },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1066,10 +1086,12 @@ struct retro_core_option_v2_definition option_defs_en[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1084,7 +1106,7 @@ struct retro_core_option_v2_definition option_defs_en[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_EN },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1166,10 +1188,12 @@ struct retro_core_option_v2_definition option_defs_eo[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1184,7 +1208,7 @@ struct retro_core_option_v2_definition option_defs_eo[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_EO },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1266,10 +1290,12 @@ struct retro_core_option_v2_definition option_defs_es[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1284,7 +1310,7 @@ struct retro_core_option_v2_definition option_defs_es[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_ES },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1366,10 +1392,12 @@ struct retro_core_option_v2_definition option_defs_fa[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1384,7 +1412,7 @@ struct retro_core_option_v2_definition option_defs_fa[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_FA },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1466,10 +1494,12 @@ struct retro_core_option_v2_definition option_defs_fi[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1484,7 +1514,7 @@ struct retro_core_option_v2_definition option_defs_fi[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_FI },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1566,10 +1596,12 @@ struct retro_core_option_v2_definition option_defs_fr[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1584,7 +1616,7 @@ struct retro_core_option_v2_definition option_defs_fr[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_FR },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1666,10 +1698,12 @@ struct retro_core_option_v2_definition option_defs_gl[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1684,7 +1718,7 @@ struct retro_core_option_v2_definition option_defs_gl[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_GL },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1766,10 +1800,12 @@ struct retro_core_option_v2_definition option_defs_he[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1784,7 +1820,7 @@ struct retro_core_option_v2_definition option_defs_he[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_HE },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1866,10 +1902,12 @@ struct retro_core_option_v2_definition option_defs_hr[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1884,7 +1922,7 @@ struct retro_core_option_v2_definition option_defs_hr[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_HR },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -1966,10 +2004,12 @@ struct retro_core_option_v2_definition option_defs_hu[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -1984,7 +2024,7 @@ struct retro_core_option_v2_definition option_defs_hu[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_HU },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2066,10 +2106,12 @@ struct retro_core_option_v2_definition option_defs_id[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2084,7 +2126,7 @@ struct retro_core_option_v2_definition option_defs_id[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_ID },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2166,10 +2208,12 @@ struct retro_core_option_v2_definition option_defs_it[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2184,7 +2228,7 @@ struct retro_core_option_v2_definition option_defs_it[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_IT },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2266,10 +2310,12 @@ struct retro_core_option_v2_definition option_defs_ja[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2284,7 +2330,7 @@ struct retro_core_option_v2_definition option_defs_ja[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_JA },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2366,10 +2412,12 @@ struct retro_core_option_v2_definition option_defs_ko[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2384,7 +2432,7 @@ struct retro_core_option_v2_definition option_defs_ko[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_KO },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2466,10 +2514,12 @@ struct retro_core_option_v2_definition option_defs_mt[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2484,7 +2534,7 @@ struct retro_core_option_v2_definition option_defs_mt[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_MT },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2566,10 +2616,12 @@ struct retro_core_option_v2_definition option_defs_nl[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2584,7 +2636,7 @@ struct retro_core_option_v2_definition option_defs_nl[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_NL },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2666,10 +2718,12 @@ struct retro_core_option_v2_definition option_defs_no[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2684,7 +2738,7 @@ struct retro_core_option_v2_definition option_defs_no[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_NO },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2766,10 +2820,12 @@ struct retro_core_option_v2_definition option_defs_oc[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2784,7 +2840,7 @@ struct retro_core_option_v2_definition option_defs_oc[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_OC },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2866,10 +2922,12 @@ struct retro_core_option_v2_definition option_defs_pl[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2884,7 +2942,7 @@ struct retro_core_option_v2_definition option_defs_pl[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_PL },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -2966,10 +3024,12 @@ struct retro_core_option_v2_definition option_defs_pt_br[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -2984,7 +3044,7 @@ struct retro_core_option_v2_definition option_defs_pt_br[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_PT_BR },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3066,10 +3126,12 @@ struct retro_core_option_v2_definition option_defs_pt_pt[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3084,7 +3146,7 @@ struct retro_core_option_v2_definition option_defs_pt_pt[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_PT_PT },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3166,10 +3228,12 @@ struct retro_core_option_v2_definition option_defs_ro[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3184,7 +3248,7 @@ struct retro_core_option_v2_definition option_defs_ro[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_RO },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3266,10 +3330,12 @@ struct retro_core_option_v2_definition option_defs_ru[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3284,7 +3350,7 @@ struct retro_core_option_v2_definition option_defs_ru[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_RU },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3366,10 +3432,12 @@ struct retro_core_option_v2_definition option_defs_si[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3384,7 +3452,7 @@ struct retro_core_option_v2_definition option_defs_si[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_SI },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3466,10 +3534,12 @@ struct retro_core_option_v2_definition option_defs_sk[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3484,7 +3554,7 @@ struct retro_core_option_v2_definition option_defs_sk[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_SK },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3566,10 +3636,12 @@ struct retro_core_option_v2_definition option_defs_sr[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3584,7 +3656,7 @@ struct retro_core_option_v2_definition option_defs_sr[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_SR },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3666,10 +3738,12 @@ struct retro_core_option_v2_definition option_defs_sv[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3684,7 +3758,7 @@ struct retro_core_option_v2_definition option_defs_sv[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_SV },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3766,10 +3840,12 @@ struct retro_core_option_v2_definition option_defs_tr[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3784,7 +3860,7 @@ struct retro_core_option_v2_definition option_defs_tr[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_TR },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3866,10 +3942,12 @@ struct retro_core_option_v2_definition option_defs_uk[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3884,7 +3962,7 @@ struct retro_core_option_v2_definition option_defs_uk[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_UK },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -3966,10 +4044,12 @@ struct retro_core_option_v2_definition option_defs_val[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -3984,7 +4064,7 @@ struct retro_core_option_v2_definition option_defs_val[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_VAL },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
@@ -4066,10 +4146,12 @@ struct retro_core_option_v2_definition option_defs_vn[] = {
       NULL,
       {
          { "disabled", NULL },
-         { "enabled", NULL },
+         { "auto", "Auto" },
+         { "auto_threshold", "Auto (Threshold)" },
+         { "fixed_interval", "Fixed Interval" },
          { NULL, NULL},
       },
-      "disabled"
+      "auto"
    },
    {
       "yabanjin_addon_cartridge",
@@ -4084,7 +4166,7 @@ struct retro_core_option_v2_definition option_defs_vn[] = {
          { "4M_ram", OPTION_VAL_4M_RAM_VN },
          { NULL, NULL},
       },
-      "none"
+      "4M_ram"
    },
    {
       "yabanjin_multitap_port1",
