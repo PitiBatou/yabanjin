@@ -797,6 +797,10 @@ void lsn(unsigned char hsn[], int i, int *preferred_reg)
   }
   if(itype[i]==SYSTEM && opcode[i]==12) { // TRAPA
     hsn[MOREG]=0;
+    // The cycle count is none of TRAPA's rs1-rs3: with every host register
+    // taken, R15 was given the count's, and the count system_assemble reads
+    // back there replaced the stack pointer
+    hsn[CCREG]=0;
   }
   // Don't remove the miniht registers
   if(itype[i]==UJUMP||itype[i]==RJUMP)
