@@ -4417,6 +4417,15 @@ M68KMAKE_OP(divs, 16, ., d)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
+	/* a divide by zero clears N, Z, V and C before the trap (SingleStepTests;
+	   the manual clears C and leaves the others undefined) */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+	{
+		FLAG_N = NFLAG_CLEAR;
+		FLAG_Z = ZFLAG_CLEAR;
+		FLAG_V = VFLAG_CLEAR;
+		FLAG_C = CFLAG_CLEAR;
+	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
 }
 
@@ -4455,6 +4464,20 @@ M68KMAKE_OP(divs, 16, ., .)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
+	/* a divide by zero clears N, Z, V and C before the trap (SingleStepTests;
+	   the manual clears C and leaves the others undefined) */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+	{
+		FLAG_N = NFLAG_CLEAR;
+		FLAG_Z = ZFLAG_CLEAR;
+		FLAG_V = VFLAG_CLEAR;
+		FLAG_C = CFLAG_CLEAR;
+	}
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the divisor: that time (the table's beyond the
+	   opcode's 4) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 4);
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
 }
 
@@ -4485,6 +4508,15 @@ M68KMAKE_OP(divu, 16, ., d)
 		FLAG_V = VFLAG_SET;
 		FLAG_C = CFLAG_CLEAR;
 		return;
+	}
+	/* a divide by zero clears N, Z, V and C before the trap (SingleStepTests;
+	   the manual clears C and leaves the others undefined) */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+	{
+		FLAG_N = NFLAG_CLEAR;
+		FLAG_Z = ZFLAG_CLEAR;
+		FLAG_V = VFLAG_CLEAR;
+		FLAG_C = CFLAG_CLEAR;
 	}
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
 }
@@ -4517,6 +4549,20 @@ M68KMAKE_OP(divu, 16, ., .)
 		FLAG_C = CFLAG_CLEAR;
 		return;
 	}
+	/* a divide by zero clears N, Z, V and C before the trap (SingleStepTests;
+	   the manual clears C and leaves the others undefined) */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+	{
+		FLAG_N = NFLAG_CLEAR;
+		FLAG_Z = ZFLAG_CLEAR;
+		FLAG_V = VFLAG_CLEAR;
+		FLAG_C = CFLAG_CLEAR;
+	}
+	/* the trap's time stands in for the instruction's, but the 68000 has
+	   already fetched the divisor: that time (the table's beyond the
+	   opcode's 4) stays */
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+		USE_CYCLES(CYC_INSTRUCTION[REG_IR] - 4);
 	m68ki_exception_trap(EXCEPTION_ZERO_DIVIDE);
 }
 
