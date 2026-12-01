@@ -4430,6 +4430,9 @@ int VIDSoftVdp1Reset(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* the band workers drawing (VidsoftWaitForLayerThreads waits for them) */
+static int vidsoft_bands_pending;
+
 /* The framebuffer mode a draw sets up (TVMR/FBCR): interlace, size, pixel
  * size. Also read by the sprite layer and the CPU framebuffer access. */
 static void VidsoftVdp1SetMode(const Vdp1 *regs)
@@ -4462,6 +4465,10 @@ static void VidsoftVdp1SetMode(const Vdp1 *regs)
    }
    if (interlace == vdp1interlace && width == vdp1width && height == vdp1height && pixelsize == vdp1pixelsize)
       return;
+   /* The band workers read the mode while they draw the sprite layer's
+      rows, as VIDSoftVdp2SetResolution has them finish first */
+   if (vidsoft_bands_pending)
+      VidsoftWaitForLayerThreads();
    /* The sprite layer thread (started at VBlank-OUT) reads the mode while
       it composes the frame's sprites: let it finish first, so it sees what
       the single-thread path sees */
@@ -7328,6 +7335,15 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
             continue;
          }
 
+         /* a line with no framebuffer row behind it has no sprite dots: the
+            row is read only below the framebuffer's height (a rotated
+            framebuffer finds its rows per dot, masked) */
+         if (!(vdp1_regs->TVMR & 2) && (unsigned)y >= (unsigned)vdp1height)
+         {
+            output_y++;
+            continue;
+         }
+
          if (fast)
          {
             const u16 *row = (const u16 *)vdp1_front_framebuffer + y * vdp1width;
@@ -7727,8 +7743,6 @@ static struct
    volatile int need[3], done[3];
    int y0[3], y1[3];
 } vidsoft_bands;
-static int vidsoft_bands_pending;
-
 static void VidsoftWaitForLayerThreads(void)
 {
    YAB_PROF_BEGIN(PROF_WAIT_LAYERS);
