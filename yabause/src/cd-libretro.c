@@ -34,10 +34,8 @@
 #include "debug.h"
 #include "junzip.h"
 #include "miniz.h"   /* libchdr's: zlib's inflate and CRC-32 */
-#ifdef ENABLE_CHD
-// Don't rely on libretro-common's chdr lib, somehow it's breaking this chd stuff
+// libchdr, upstream's (libchdr/): CHD images
 #include "libchdr/chd.h"
-#endif
 
 #include "streams/file_stream.h"
 #include "compat/posix_string.h"
@@ -417,11 +415,9 @@ static RFILE* OpenFile(char* buffer, const char* cue) {
    return ret_file;
 }
 
-#ifdef ENABLE_CHD
 static int LoadCHD(const char *chd_filename, RFILE *iso_file);
 static int ISOCDReadSectorFADFromCHD(u32 FAD, void *buffer);
 static void CHDClose(void);
-#endif
 
 // Places the tracks of a cue sheet on the disc and returns the lead-out FAD. A file's sectors
 // follow the previous file's (and its POSTGAP); inside a file the INDEX times are positions in
@@ -621,7 +617,6 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
    return 0;
 }
 
-#ifdef ENABLE_ZLIB 
 /* The member the central directory's header describes, whole, into
  * entry->zipBuffer (entry->size 0 if it can't be read). The central
  * directory's sizes stand, as some writers leave the local header's empty,
@@ -872,7 +867,6 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
 
    return 0;
 }
-#endif
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1444,14 +1438,12 @@ static int ISOCDInit(const char * iso) {
       imgtype = IMG_BINCUE;
       ret = LoadBinCue(iso, iso_file);
    }
-#ifdef ENABLE_ZLIB
    else if (strcasecmp(ext, ".ZIP") == 0)
    {
       // It's a BIN/CUE
       imgtype = IMG_BINCUE;
       ret = LoadBinCueInZip(iso, iso_file);
    }
-#endif
    else if (strcasecmp(ext, ".MDS") == 0 && strncmp(header, "MEDIA ", sizeof(header)) == 0)
    {
       // It's a MDS
@@ -1464,14 +1456,12 @@ static int ISOCDInit(const char * iso) {
 		imgtype = IMG_CCD;
 		ret = LoadCCD(iso, iso_file);
 	}
-#ifdef ENABLE_CHD
   else if (strcasecmp(ext, ".CHD") == 0)
   {
-    // It's a CCD
+    // It's a CHD
     imgtype = IMG_CHD;
     ret = LoadCHD(iso, iso_file);
   }
-#endif
    else
    {
       // Assume it's an ISO file
@@ -1499,9 +1489,7 @@ track_info_struct *currentTrack = NULL;
 
 static void ISOCDDeInit(void) {
    int i, j, k;
-#ifdef ENABLE_CHD
    CHDClose();
-#endif
    currentTrack = NULL;   // points into the track table freed below
    if (disc.session)
    {
@@ -1588,11 +1576,9 @@ static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
 
    assert(disc.session);
 
-#ifdef ENABLE_CHD
    if (IMG_CHD == imgtype) {
      return ISOCDReadSectorFADFromCHD(FAD,buffer);
    }
-#endif
 
    memset(buffer, 0, 2448);
 
@@ -1722,7 +1708,6 @@ static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-#ifdef ENABLE_CHD
 #define CD_MAX_SECTOR_DATA      (2352)
 #define CD_MAX_SUBCODE_DATA     (96)
 #define CD_FRAME_SIZE           (CD_MAX_SECTOR_DATA + CD_MAX_SUBCODE_DATA)
@@ -2035,4 +2020,3 @@ static int ISOCDReadSectorFADFromCHD(u32 FAD, void *buffer) {
 
   return 1;
 }
-#endif

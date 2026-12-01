@@ -5,7 +5,7 @@ LIBRETRO_COMM_DIR := $(CORE_DIR)/libretro-common
 endif
 LIBCHDR_DIR := $(SOURCE_DIR)/libchdr
 
-FLAGS += -D__LIBRETRO__ -DHAVE_STDINT_H=1
+FLAGS += -DHAVE_STDINT_H=1
 
 # The memory helpers (memory.h: T1/T2 reads and writes) read byte buffers as
 # 16- and 32-bit words; without this, -O3 and LTO may assume they can't alias.
@@ -50,7 +50,6 @@ SOURCES_C := $(SOURCE_DIR)/bios.c \
 
 # CHD images (libchdr, its codecs and their decoders, built as one file: unity.c) and zip files
 # (junzip, with libchdr's miniz for zlib's inflate and CRC-32: zipped discs and ST-V sets)
-FLAGS += -DENABLE_CHD=1 -DENABLE_ZLIB=1
 SOURCES_C += $(LIBCHDR_DIR)/unity.c \
 	$(SOURCE_DIR)/junzip.c
 
@@ -131,7 +130,6 @@ M68KMAKE_INC_SOURCES := $(SOURCE_DIR)/musashi/m68kops.h \
 	$(SOURCE_DIR)/musashi/m68kops.c
 
 OBJECTS_C += $(SOURCES_C:.c=.c.o)
-OBJECTS_CXX += $(SOURCES_CXX:.cpp=.cpp.o)
 
 
 ifeq ($(USE_RGB_565), 1)

@@ -7,15 +7,6 @@ FASTMATH = 0
 DYNAREC = 0
 HAVE_THREADS = 1
 USE_RGB_565 = 1
-HAVE_SYS_PARAM_H = 1
-HAVE_FSEEKO = 0
-
-SPACE :=
-SPACE := $(SPACE) $(SPACE)
-BACKSLASH :=
-BACKSLASH := \$(BACKSLASH)
-filter_out1 = $(filter-out $(firstword $1),$1)
-filter_out2 = $(call filter_out1,$(call filter_out1,$1))
 
 ifeq ($(platform),)
 	platform = unix
@@ -26,13 +17,9 @@ ifeq ($(platform),)
 	endif
 endif
 
-# system platform
-system_platform = unix
+# m68kmake's name where the shell is Windows'
 ifeq ($(shell uname -a),)
 	EXE_EXT = .exe
-	system_platform = win
-else ifneq ($(findstring MINGW,$(shell uname -a)),)
-	system_platform = win
 endif
 
 ifneq (,$(findstring armv,$(platform)))
@@ -86,12 +73,10 @@ ifneq (,$(findstring unix,$(platform)))
 		else ifneq (,$(findstring hardfloat,$(platform)))
 			FLAGS += -mfloat-abi=hard
 		endif
-		FLAGS += -DARM
 	endif
 
 	# aarch64 (the compiler's target, so a cross build counts too): the ARM64 SH-2 recompiler
 	ifneq ($(findstring aarch64,$(shell $(CC) -dumpmachine)),)
-		FLAGS += -DARM
 		DYNAREC = 4
 	endif
 
@@ -101,13 +86,12 @@ ifneq (,$(findstring unix,$(platform)))
 	endif
 
 # The Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), built with RikuGame's Buildroot
-# toolchain (CC=... on the command line), its code tuned for the A55 (NOTES.md, Build flags).
+# toolchain (CC=... on the command line), its code tuned for the A55.
 else ifeq ($(platform), arcs)
 	TARGET := $(TARGET_NAME)_libretro.so
 	fpic := -fPIC
 	SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
 	CC = aarch64-buildroot-linux-gnu-gcc
-	CXX = aarch64-buildroot-linux-gnu-g++
 	CC_AS = aarch64-buildroot-linux-gnu-gcc
 	AR = aarch64-buildroot-linux-gnu-ar
 	FLAGS += -pthread -fomit-frame-pointer
@@ -119,35 +103,21 @@ else ifeq ($(platform), arcs)
 else
 	TARGET := $(TARGET_NAME)_libretro.dll
 	CC ?= gcc
-	CXX ?= g++
 	SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
-	LDFLAGS += -static-libgcc -static-libstdc++ -lwinmm
-	HAVE_FSEEKO = 1
-
+	LDFLAGS += -static-libgcc -lwinmm
 endif
 
 include Makefile.common
 
-ifeq ($(HAVE_SYS_PARAM_H), 1)
-	FLAGS += -DHAVE_SYS_PARAM_H
-endif
-
-ifeq ($(HAVE_FSEEKO), 1)
-	FLAGS += -DHAVE_FSEEKO
-endif
-
 OBJECTS_ASM := $(OBJECTS_S:.s=.s.o)
-OBJECTS += $(OBJECTS_C) $(OBJECTS_CXX) $(OBJECTS_ASM)
+OBJECTS += $(OBJECTS_C) $(OBJECTS_ASM)
 
 LDFLAGS += $(fpic) $(SHARED)
 FLAGS += $(fpic)
 
 INCFLAGS := $(foreach dir,$(INCLUDE_DIRS),-I$(dir))
+FLAGS += $(INCFLAGS)
 
-WARNINGS :=
-FLAGS += $(INCFLAGS) $(ENDIANNESS_DEFINES) $(WARNINGS)
-
-CXXFLAGS += $(FLAGS)
 CFLAGS += $(FLAGS)
 
 CFLAGS += -std=gnu99
@@ -155,7 +125,7 @@ CFLAGS += -std=gnu99
 OBJOUT   = -o
 LINKOUT  = -o 
 
-LD = $(CXX)
+LD = $(CC)
 
 ifeq ($(DEBUG_ASAN), 1)
 	DEBUG = 1
@@ -188,10 +158,8 @@ endif
 
 ifeq ($(DEBUG), 1)
 	CFLAGS += -O0 -g -DDEBUG
-	CXXFLAGS += -O0 -g -DDEBUG
 else
 	CFLAGS += -O3 -DNDEBUG
-	CXXFLAGS += -O3 -DNDEBUG
 endif
 
 # A chip's own log lines (debug.h), to the frontend's log at its debug level:
@@ -215,15 +183,12 @@ LTO_JOBS ?= 4
 PGO_DIR ?= $(CURDIR)/pgo-profile/o
 ifeq ($(PGO),gen)
 	CFLAGS += -fprofile-generate=$(PGO_DIR) -fprofile-update=atomic
-	CXXFLAGS += -fprofile-generate=$(PGO_DIR) -fprofile-update=atomic
 	LDFLAGS += -fprofile-generate=$(PGO_DIR)
 else ifeq ($(PGO),use)
 	CFLAGS += -fprofile-use=$(PGO_DIR) -fprofile-correction -fno-unroll-loops -fno-peel-loops
-	CXXFLAGS += -fprofile-use=$(PGO_DIR) -fprofile-correction -fno-unroll-loops -fno-peel-loops
 endif
 ifeq ($(LTO),1)
 	CFLAGS += -flto
-	CXXFLAGS += -flto
 	# code is generated at link time: the link gets the compile's -O/-f/-m flags
 	LDFLAGS += $(filter -O% -f% -m%,$(CFLAGS)) -flto=$(LTO_JOBS) -fuse-linker-plugin
 endif
@@ -241,7 +206,7 @@ $(TARGET): $(OBJECTS)
 ifeq ($(STATIC_LINKING), 1)
 	$(AR) rcs $@ $(OBJECTS)
 else
-	$(LD) $(LDFLAGS) $(LINKOUT)$@ $(OBJECTS) $(LIBS)
+	$(LD) $(LDFLAGS) $(LINKOUT)$@ $(OBJECTS)
 endif
 
 %.S.o: %.S
@@ -249,9 +214,6 @@ endif
 
 %.s.o: %.s
 	$(CC_AS) $(CFLAGS) -c $^ -o $@
-
-%.cpp.o: %.cpp
-	$(CXX) -c $(OBJOUT)$@ $< $(CXXFLAGS)
 
 %.c.o: %.c
 	$(CC) -c $(OBJOUT)$@ $< $(CFLAGS)

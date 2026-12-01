@@ -24,7 +24,7 @@ endif
 
 include $(CLEAR_VARS)
 LOCAL_MODULE       := retro
-LOCAL_SRC_FILES    := $(SOURCES_CXX) $(SOURCES_C) $(OBJECTS_S)
+LOCAL_SRC_FILES    := $(SOURCES_C) $(OBJECTS_S)
 LOCAL_C_INCLUDES   := $(INCLUDE_DIRS)
 LOCAL_CFLAGS       := -std=gnu99 $(COREFLAGS)
 LOCAL_LDFLAGS      := -Wl,-version-script=$(CORE_DIR)/link.T
