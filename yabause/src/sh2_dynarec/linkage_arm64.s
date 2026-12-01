@@ -479,6 +479,33 @@ verify_code:
 	br	x0
 	.size	verify_code, .-verify_code
 
+/* Called (bl) from a store stub with a store that changes memory in a page
+   holding compiled code: w14 = the address. Returns w14 = 0 when the word is
+   work RAM that no block was compiled from, which the stub then stores
+   itself; non-zero for a word of code (cached_code_words, indexed as
+   invalidate_addr does) and for the BIOS ROM. Uses x12 and x13. */
+	.hidden	cached_code_words
+	.align	2
+	.global	store_code_test
+	.type	store_code_test, %function
+store_code_test:
+	tst	w14, #0x0FF00000
+	b.eq	1f			/* the BIOS ROM */
+	ubfx	w13, w14, #5, #18
+	ubfx	w12, w14, #26, #1	/* high work RAM: 0x400000 up */
+	orr	w13, w13, w12, lsl #17
+	adrp	x12, cached_code_words
+	add	x12, x12, #:lo12:cached_code_words
+	ldrb	w13, [x12, x13]
+	ubfx	w14, w14, #2, #3
+	lsr	w14, w13, w14
+	and	w14, w14, #1
+	ret
+1:
+	mov	w14, #1
+	ret
+	.size	store_code_test, .-store_code_test
+
 /* DIV1: w0 = Rn, w1 = Rm, w2 = SR; returns Rn in w0 and SR in w2, keeps w1 */
 	.align	2
 	.global	div1

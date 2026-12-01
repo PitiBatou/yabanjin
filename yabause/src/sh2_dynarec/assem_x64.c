@@ -275,6 +275,9 @@ void alloc_reg(struct regstat *cur,int i,signed char reg)
   if(reg==CCREG) preferred_reg=HOST_CCREG;
   if(reg==PTEMP) preferred_reg=12;
 
+  // No register (-1, an operand an instruction lacks): nothing to allocate
+  if(reg<0) return;
+
   // Don't allocate unused registers
   if((cur->u>>reg)&1) return;
 
@@ -1762,18 +1765,23 @@ static void emit_kick_yield(void)
 }
 #endif
 
-/* A store the inline path sends here (its page holds compiled code) of the
-   value already in memory changes nothing, so the stub compares and goes
-   straight back, without the call: games keep variables beside their code
-   and rewrite them unchanged thousands of times a frame. Not for an unmapped
-   page (bit 63: the address is no host memory), nor for a game with a cache
-   fix, whose stores DynarecCacheWrite also watches. The map register is the
-   one the inline path tested, in the bt just before the branch here
-   (do_map_w_branch: REX.W 0F BA /4 62). */
+/* A store the inline path sends here: its page holds compiled code.
+   - The value already in memory changes nothing: the stub compares and goes
+     straight back. Games keep variables beside their code and rewrite them
+     unchanged thousands of times a frame.
+   - A changed word of work RAM that no block was compiled from
+     (store_code_test, linkage_x64.s) is stored here, and the page keeps its
+     protection.
+   - A word of code, or the BIOS ROM, goes on to the call.
+   Not for an unmapped page (bit 63: the address is no host memory), nor for
+   a game with a cache fix, whose stores DynarecCacheWrite also watches. The
+   map register is the one the inline path tested, in the bt just before the
+   branch here (do_map_w_branch: REX.W 0F BA /4 62). */
+void store_code_test();
 static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer retaddr)
 {
   u8 *bt=(u8 *)branch-5;
-  pointer unmapped,differs;
+  pointer unmapped,differs,code;
   int map;
   if((bt[0]&0xFE)!=0x48||bt[1]!=0x0F||bt[2]!=0xBA||(bt[3]&0xF8)!=0xE0||bt[4]!=62||cachefix_get()) return;
   map=(bt[3]&7)|((bt[0]&1)<<3);
@@ -1792,8 +1800,24 @@ static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer reta
   differs=(pointer)out;
   emit_jcc(X_NE,0);
   emit_jmp(retaddr);
-  set_jump_target(unmapped,(pointer)out);
   set_jump_target(differs,(pointer)out);
+  x_mov32(HR(rs),X_T1);
+  output_byte(0xE8);                          // call: carry clear for a data word
+  x_rel32((pointer)store_code_test);
+  code=(pointer)out;
+  emit_jcc(X_C,0);
+  if(type==STOREL_STUB) {
+    x_mov32(HR(rt),X_T1);
+    x_shift(0,X_ROR,X_T1,16);
+    x_rm(0x89,X_T1,HR(rs),map,2,0);           // mov %edi,(rs,map,4)
+  } else if(type==STOREW_STUB) {
+    x_rm(X_66|0x89,HR(rt),HR(rs),map,2,0);
+  } else {
+    x_rm(X_BR|0x88,HR(rt),HR(rs),map,2,0);
+  }
+  emit_jmp(retaddr);
+  set_jump_target(unmapped,(pointer)out);
+  set_jump_target(code,(pointer)out);
   x_flags=0;
 }
 

@@ -643,6 +643,14 @@ void dirty_reg(struct regstat *cur,signed char reg)
   }
 }
 
+// A register's bit in a mask of registers (regstat's u): none for no
+// register (-1)
+static INLINE u64 regbit(int r) { return r>=0?1ULL<<r:0; }
+
+// Whether host register hr holds a constant in the mask doingcp (regstat's
+// wasdoingcp, isdoingcp): no host register (-1) holds none
+static INLINE int doingcp(u32 mask,int hr) { return hr>=0&&((mask>>hr)&1); }
+
 void set_const(struct regstat *cur,signed char reg,u64 value)
 {
   int hr;
@@ -789,6 +797,10 @@ void lsn(unsigned char hsn[], int i, int *preferred_reg)
   }
   if(itype[i]==SYSTEM && opcode[i]==12) { // TRAPA
     hsn[MOREG]=0;
+    // The cycle count is none of TRAPA's rs1-rs3: with every host register
+    // taken, R15 was given the count's, and the count system_assemble reads
+    // back there replaced the stack pointer
+    hsn[CCREG]=0;
   }
   // Don't remove the miniht registers
   if(itype[i]==UJUMP||itype[i]==RJUMP)
@@ -1414,11 +1426,7 @@ static int invalidate_word(u32 addr)
   return 1;
 }
 
-// Writes a frame to the data words of a page holding code that are let
-// through, trapped, before the page is invalidated
-#define INVALIDATE_PAGE_WRITES 1024
 u32 invalidate_frame;
-static u32 invalidate_page_frame[2048], invalidate_page_count[2048];
 
 // Code words a frame a page may take out block by block (Burning Rangers'
 // rewrites: up to about 36), past which the page is taken whole
@@ -1434,8 +1442,8 @@ static int invalidate_word_quota(u32 index)
   return invalidate_word_count[page]++<INVALIDATE_WORD_LIMIT;
 }
 
-// A page taken whole for its writes (the data limit, or the code words'
-// quota) is left unprotected for this many frames: get_addr protecting it
+// A page taken whole for its writes (the code words' quota) is left
+// unprotected for this many frames: get_addr protecting it
 // again at the next block restored brought the limit's invalidation back at
 // the page's next store, some sixty times a frame in Burning Rangers' 3D
 // routines, each one a walk of three pages' dirty entries
@@ -1446,32 +1454,25 @@ static int page_write_hot(u32 page)
   return (s32)(write_hot_until[page&2047]-invalidate_frame)>0;
 }
 
+// A store that changes work RAM in a page holding compiled code. The store
+// stubs come here for a word of code only: store_code_test (linkage_arm64.s,
+// linkage_x64.s) lets a data word through with the same test. The other
+// callers (a constant address, the read-modify-writes) bring data words too.
 void invalidate_addr(u32 addr)
 {
   u32 index=addr&0xDFFFFFFF;
   if(index>4194304) index=(addr|0x400000)&0x7fffff;
-  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)) {
-    // A page taking this many in a frame loses its protection (its blocks
-    // then compare their source on entry instead): counted by page, so that
-    // one page's data churn does not take another's away
-    u32 page=(index>>12)&2047;
-    if(invalidate_page_frame[page]!=invalidate_frame) {
-      invalidate_page_frame[page]=invalidate_frame;
-      invalidate_page_count[page]=0;
-    }
-    if(invalidate_page_count[page]++<INVALIDATE_PAGE_WRITES) {
-      if((restore_candidate[index>>15]>>((index>>12)&7))&1) {
-        recent_writes[recent_write_index]=addr;
-        recent_write_index=(recent_write_index+1)&7;
-      }
-      return;
-    }
-  }
+  // A data word beside code changes no block, however often it is written:
+  // the page keeps its protection and its blocks stay clean. Marvel Super
+  // Heroes vs. Street Fighter writes such words 1,600 times a frame and
+  // Grandia 7,700; a count of them that took the page's protection away left
+  // 9,100 and 6,900 source compares a frame at the entries of its blocks.
+  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)) return;
   // A changed code word takes out only the blocks holding it (it stays marked:
   // other blocks may hold it too), up to INVALIDATE_WORD_LIMIT times a frame in
-  // a page; a data word past its page's limit, a page past that one, or a page
-  // with an entry lacking its range, takes the pages whole
-  if(!((cached_code_words[index>>5]>>((index>>2)&7))&1)||!invalidate_word_quota(index)||invalidate_word(addr)<=0) {
+  // a page; a page past that, or one with an entry lacking its range, is taken
+  // whole
+  if(!invalidate_word_quota(index)||invalidate_word(addr)<=0) {
     write_hot_until[(index>>12)&2047]=invalidate_frame+WRITE_HOT_FRAMES;
     invalidate_blocks(addr>>12,addr>>12);
     assert(!((cached_code_words[index>>5]>>((index>>2)&7))&1));
@@ -3490,12 +3491,14 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       int offset=imm[i];
       int c;
       u32 constaddr;
+      // constaddr is read only where c is set
+      constaddr=0;
       if(addrmode[i]==DUALIND||addrmode[i]==GBRIND) {
-        c=(i_regs->wasdoingcp>>rs)&(i_regs->wasdoingcp>>ri)&1;
-        constaddr=cpmap[i][rs]+cpmap[i][ri];
+        c=doingcp(i_regs->wasdoingcp,rs)&&doingcp(i_regs->wasdoingcp,ri);
+        if(c) constaddr=cpmap[i][rs]+cpmap[i][ri];
       }else{
-        c=(i_regs->wasdoingcp>>rs)&1;
-        constaddr=cpmap[i][rs]+offset;
+        c=doingcp(i_regs->wasdoingcp,rs);
+        if(c) constaddr=cpmap[i][rs]+offset;
         // A constant address register has had its increment already
         // (load_alloc), except when it is also the register loaded
         // (MOV @Rm+,Rm: the constant ends there and was left as it was)
@@ -3584,12 +3587,13 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
       int offset=imm[i+1];
       int c;
       u32 constaddr;
+      constaddr=0;
       if(addrmode[i+1]==DUALIND||addrmode[i+1]==GBRIND) {
-        c=(regs[i+1].wasdoingcp>>rs)&(regs[i+1].wasdoingcp>>ri)&1;
-        constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
+        c=doingcp(regs[i+1].wasdoingcp,rs)&&doingcp(regs[i+1].wasdoingcp,ri);
+        if(c) constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
       }else{
-        c=(regs[i+1].wasdoingcp>>rs)&1;
-        constaddr=cpmap[i+1][rs]+offset;
+        c=doingcp(regs[i+1].wasdoingcp,rs);
+        if(c) constaddr=cpmap[i+1][rs]+offset;
         if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
@@ -3622,12 +3626,13 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
         ri=get_reg(regs[i+1].regmap,rs2[i+1]);
       }
       offset=imm[i+1];
+      constaddr=0;
       if(addrmode[i+1]==DUALIND||addrmode[i+1]==GBRIND) {
-        c=(regs[i+1].wasdoingcp>>rs)&(regs[i+1].wasdoingcp>>ri)&1;
-        constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
+        c=doingcp(regs[i+1].wasdoingcp,rs)&&doingcp(regs[i+1].wasdoingcp,ri);
+        if(c) constaddr=cpmap[i+1][rs]+cpmap[i+1][ri];
       }else{
-        c=(regs[i+1].wasdoingcp>>rs)&1;
-        constaddr=cpmap[i+1][rs]+offset;
+        c=doingcp(regs[i+1].wasdoingcp,rs);
+        if(c) constaddr=cpmap[i+1][rs]+offset;
         if(addrmode[i+1]==POSTINC&&!(itype[i+1]==LOAD&&rt1[i+1]==rt2[i+1])) constaddr-=1<<((opcode[i+1]==4)?2:(opcode2[i+1]&3));
       }
       if((opcode2[i+1]&3)==0||itype[i+1]==RMW) constaddr^=1; // byteswap for little-endian
@@ -4000,11 +4005,13 @@ void ds_assemble_entry(int i)
   }
   store_regs_bt(regs[t].regmap,regs[t].dirty,ba[i]+2);
   load_regs_bt(regs[t].regmap,regs[t].dirty,ba[i]+2);
+  // The instruction after the slot is another block's when it is this
+  // block's last or a PC-relative one (internal_branch): the registers
+  // are written back above and the jump is linked as an external one
   if(internal_branch(ba[i]+2))
     assem_debug("branch: internal\n");
   else
     assem_debug("branch: external\n");
-  assert(internal_branch(ba[i]+2));
   add_to_linker((pointer)out,ba[i]+2,internal_branch(ba[i]+2));
   emit_jmp(0);
 }
@@ -4327,7 +4334,7 @@ void ujump_assemble(int i,struct regstat *i_regs)
   address_generation(i+1,i_regs,regs[i].regmap_entry);
   ds_assemble(i+1,i_regs);
   bc_unneeded=regs[i].u;
-  bc_unneeded|=1LL<<rt1[i];
+  bc_unneeded|=regbit(rt1[i]);
   wb_invalidate_moved(regs[i].regmap,branch_regs[i].regmap,regs[i].dirty,branch_regs[i].dirty,
                 bc_unneeded);
   load_regs_moved(regs[i].regmap,branch_regs[i].regmap,CCREG,CCREG,CCREG);
@@ -4495,7 +4502,7 @@ void rjump_assemble(int i,struct regstat *i_regs)
   address_generation(i+1,i_regs,regs[i].regmap_entry);
   ds_assemble(i+1,i_regs);
   bc_unneeded=regs[i].u;
-  bc_unneeded|=1LL<<rt1[i];
+  bc_unneeded|=regbit(rt1[i]);
   bc_unneeded&=~(1LL<<rs1[i]);
   // RTE's SR is the popped one with what the slot did to it
   if(rte) bc_unneeded&=~(1LL<<SR);
@@ -5191,7 +5198,7 @@ void sjump_assemble(int i,struct regstat *i_regs)
       }
     } // if(!unconditional)
     ds_unneeded=regs[i].u;
-    ds_unneeded&=~((1LL<<rs1[i+1])|(1LL<<rs2[i+1])|(1LL<<rs3[i+1]));
+    ds_unneeded&=~(regbit(rs1[i+1])|regbit(rs2[i+1])|regbit(rs3[i+1]));
     // branch taken
     if(!nop) {
       if(taken) set_jump_target(taken,(pointer)out);
@@ -7877,7 +7884,7 @@ int sh2_recompile_block(int addr)
           branch_regs[i-1].isdoingcp=0;
           branch_regs[i-1].wasdoingcp=0;
           branch_regs[i-1].isconst=0;
-          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~((1LL<<rs1[i-1])|(1LL<<rs2[i-1]));
+          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~(regbit(rs1[i-1])|regbit(rs2[i-1]));
           alloc_cc(&branch_regs[i-1],i-1);
           dirty_reg(&branch_regs[i-1],CCREG);
           if(rt1[i-1]==PR) { // BSR
@@ -7892,7 +7899,7 @@ int sh2_recompile_block(int addr)
           branch_regs[i-1].isdoingcp=0;
           branch_regs[i-1].wasdoingcp=0;
           branch_regs[i-1].isconst=0;
-          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~((1LL<<rs1[i-1])|(1LL<<rs2[i-1]));
+          branch_regs[i-1].u=branch_unneeded_reg[i-1]&~(regbit(rs1[i-1])|regbit(rs2[i-1]));
           alloc_cc(&branch_regs[i-1],i-1);
           dirty_reg(&branch_regs[i-1],CCREG);
           alloc_reg(&branch_regs[i-1],i-1,rs1[i-1]);
