@@ -57,8 +57,6 @@ SH2_struct *CurrentSH2 = NULL;
 // The generated code and linkage call these with the calling convention the
 // recompiler was written for (no SH2 context argument); they forward to the
 // core's per-CPU memory and on-chip timer functions.
-void FRTExec(SH2_struct *sh, u32 cycles);
-void WDTExec(SH2_struct *sh, u32 cycles);
 
 u32 DynarecReadByte(u32 addr) { return MappedMemoryReadByteNocache(CurrentSH2, addr); }
 u32 DynarecReadWord(u32 addr) { return MappedMemoryReadWordNocache(CurrentSH2, addr); }
@@ -91,20 +89,21 @@ void DynarecWriteWord(u32 addr, u32 val)
   if (((addr >> 24) & 0xF) == 1) yab_kick[0] = 1;
   MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val);
 }
+/* Runs at every CPU switch, for the CPU whose slice ended: the bookkeeping only after a kick,
+   the bus waits, and the slice's cycles to its FRT and WDT (SH2TimersExec). */
 void DynarecFRTExec(u32 cycles)
 {
-  /* runs at every CPU switch: the bookkeeping only after a kick */
   if (__builtin_expect(yab_kick[0] | yab_kick[1] | yab_kick[2], 0)) {
     yab_kick[0] = 0;
     if (CurrentSH2 == MSH2) { master_cc += yab_kick[1]; yab_kick[1] = 0; }
     else { slave_cc += yab_kick[2]; yab_kick[2] = 0; }
   }
   DynarecChargeBusWait();
-  FRTExec(CurrentSH2, cycles);
+  SH2TimersExec(CurrentSH2, cycles);
 }
 #else
 void DynarecWriteWord(u32 addr, u32 val) { MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val); }
-void DynarecFRTExec(u32 cycles) { DynarecChargeBusWait(); FRTExec(CurrentSH2, cycles); }
+void DynarecFRTExec(u32 cycles) { DynarecChargeBusWait(); SH2TimersExec(CurrentSH2, cycles); }
 #endif
 void DynarecWriteLong(u32 addr, u32 val) { MappedMemoryWriteLongNocache(CurrentSH2, addr, val); }
 
@@ -129,7 +128,6 @@ void DynarecMapDataArrays(void)
     dataarray_map[0]=dataarray_map[1]=-1;
   }
 }
-void DynarecWDTExec(u32 cycles) { WDTExec(CurrentSH2, cycles); }
 
 // div1 in linkage_arm64.s (the code compiled for DIV1 calls it with Rn, Rm and SR;
 // linkage_arm.s does the same in assembly)

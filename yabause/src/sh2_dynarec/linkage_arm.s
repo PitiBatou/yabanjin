@@ -243,8 +243,6 @@ slave_entry:
 	str	r10, [fp, #master_cc-dynarec_local]
 	str	r14, [fp, #master_ip-dynarec_local]
 	bl	DynarecFRTExec
-	ldr	r0, [fp, #sh2cycles-dynarec_local]
-	bl	DynarecWDTExec
 	ldr	r4, [fp, #slave_ip-dynarec_local]
 	/*movw	r7, #:lower16:SSH2*/
 	/*movt	r7, #:upper16:SSH2*/
@@ -285,8 +283,6 @@ cc_interrupt:
 	str	r10, [fp, #slave_cc-dynarec_local]
 	str	r8, [fp, #slave_ip-dynarec_local]
 	bl	DynarecFRTExec
-	ldr	r0, [fp, #sh2cycles-dynarec_local]
-	bl	DynarecWDTExec
 	.size	cc_interrupt, .-cc_interrupt
 	.global	cc_interrupt_master
 	.type	cc_interrupt_master, %function
