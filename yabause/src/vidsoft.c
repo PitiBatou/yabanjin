@@ -33,6 +33,7 @@
 #include "vdp2.h"
 #include "titan/titan.h"
 #include "vidsoftkeep.h"
+#include "vidsoftpriv.h"
 
 extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see VIDSoftVdp2DrawStart */
 
@@ -44,39 +45,6 @@ extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see
 
 #include <stdlib.h>
 #include <limits.h>
-
-#if defined WORDS_BIGENDIAN
-static INLINE u32 COLSAT2YAB16(int priority,u32 temp)            { return (priority | (temp & 0x7C00) << 1 | (temp & 0x3E0) << 14 | (temp & 0x1F) << 27); }
-static INLINE u32 COLSAT2YAB32(int priority,u32 temp)            { return (((temp & 0xFF) << 24) | ((temp & 0xFF00) << 8) | ((temp & 0xFF0000) >> 8) | priority); }
-static INLINE u32 COLSAT2YAB32_2(int priority,u32 temp1,u32 temp2)   { return (((temp2 & 0xFF) << 24) | ((temp2 & 0xFF00) << 8) | ((temp1 & 0xFF) << 8) | priority); }
-static INLINE u32 COLSATSTRIPPRIORITY(u32 pixel)              { return (pixel | 0xFF); }
-#else
-static INLINE u32 COLSAT2YAB16(int priority,u32 temp) { return (priority << 24 | (temp & 0x1F) << 3 | (temp & 0x3E0) << 6 | (temp & 0x7C00) << 9); }
-static INLINE u32 COLSAT2YAB32(int priority, u32 temp) { return (priority << 24 | (temp & 0xFF0000) | (temp & 0xFF00) | (temp & 0xFF)); }
-static INLINE u32 COLSAT2YAB32_2(int priority,u32 temp1,u32 temp2)   { return (priority << 24 | ((temp1 & 0xFF) << 16) | (temp2 & 0xFF00) | (temp2 & 0xFF)); }
-static INLINE u32 COLSATSTRIPPRIORITY(u32 pixel) { return (0xFF000000 | pixel); }
-#endif
-
-#define COLOR_ADDt(b)		(b>0xFF?0xFF:(b<0?0:b))
-#define COLOR_ADDb(b1,b2)	COLOR_ADDt((signed) (b1) + (b2))
-#ifdef WORDS_BIGENDIAN
-#define COLOR_ADD(l,r,g,b)      (l & 0xFF) | \
-                                (COLOR_ADDb((l >> 8) & 0xFF, b) << 8) | \
-                                (COLOR_ADDb((l >> 16) & 0xFF, g) << 16) | \
-                                (COLOR_ADDb((l >> 24), r) << 24)
-#else
-#define COLOR_ADD(l,r,g,b)	COLOR_ADDb((l & 0xFF), r) | \
-                                (COLOR_ADDb((l >> 8) & 0xFF, g) << 8) | \
-                                (COLOR_ADDb((l >> 16) & 0xFF, b) << 16) | \
-				(l & 0xFF000000)
-#endif
-
-void VIDSoftCompositeFinish(void);
-void VIDSoftVdp2SetResolution(u16 TVMD);
-void VIDSoftVdp1SwapFrameBuffer(void);
-void VIDSoftVdp1EraseFrameBuffer(Vdp1* regs, u8 * back_framebuffer);
-void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * sprite_window_mask, u8* vdp1_front_framebuffer, u8 * vdp2_ram, Vdp1* vdp1_regs, Vdp2* vdp2_lines, u8*color_ram);
-int VidsoftDrawSprite8(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lines, u8 *color_ram, int vdp1width); /* vidsoftsprite8.c */
 
 pixel_t *dispbuffer=NULL;
 u8 *vdp1framebuffer[2]= { NULL, NULL };
@@ -91,17 +59,17 @@ extern u32 vidsoft_vdp1_front_gen;
 extern u32 vdp2_picture_frame;
 u8 sprite_window_mask[704 * 512];
 
-static int vdp1width;
-static int vdp1height;
-static int vdp1interlace;
-static int vdp1pixelsize;
+int vdp1width;
+int vdp1height;
+int vdp1interlace;
+int vdp1pixelsize;
 int vdp2width;
 int rbg0width = 0;
 int vdp2height;
 
 int vdp2_x_hires = 0;
 int vdp2_interlace = 0;
-static int rbg0height = 0;
+int rbg0height = 0;
 int vidsoft_num_layer_threads = 0;
 
 /* Bring a render thread's copy of VDP1 or VDP2 RAM up to date: only the
@@ -113,7 +81,7 @@ int vidsoft_num_layer_threads = 0;
 static int snapshot_verify = -1;
 static unsigned long snapshot_mismatches;
 
-static void VidsoftSyncRamCopy(u8 *dst, const u8 *src, u32 *dirty, const char *what)
+void VidsoftSyncRamCopy(u8 *dst, const u8 *src, u32 *dirty, const char *what)
 {
    int w;
    for (w = 0; w < 4; w++)
@@ -331,58 +299,23 @@ void Vdp1LogDrawEnd(const char *end, u32 visits)
 /* framebuffer row of VDP1 y coordinate y, as putpixel() computes it */
 #define VDP1_ROW(y) (vdp1interlace == 2 ? (y) / 2 : (y))
 
-struct VidsoftVdp1ThreadContext
-{
-   volatile int draw_finished;
-   volatile int need_draw;
-   Vdp1 regs;
-   u8 ram[0x80000];
-   // What the threads draw from: ram for a draw started at once, a
-   // deferred job's own snapshot otherwise (see Vdp1Job)
-   u8 *ramp;
-   // Drawn in place: every other access to the back framebuffer (CPU
-   // reads/writes, swaps) waits for the thread first
-   u8 *back_framebuffer;
-   // rows this thread draws, and its CPU time for the last frame (ns)
-   int row_lo, row_hi;
-   u64 cpu_ns;
-}vidsoft_vdp1_thread_context;
-
-/* The second VDP1 thread draws the same commands, from the first thread's
- * snapshot of VDP1 RAM, into the other rows of the framebuffer */
-struct VidsoftVdp1SplitContext
-{
-   volatile int draw_finished;
-   volatile int need_draw;
-   Vdp1 regs;
-   int row_lo, row_hi;
-   u64 cpu_ns;
-}vidsoft_vdp1b_context;
-
+struct VidsoftVdp1ThreadContext vidsoft_vdp1_thread_context;
+struct VidsoftVdp1SplitContext vidsoft_vdp1b_context;
 int vidsoft_vdp1_thread_enabled = 0;
 static int vdp1_split_enabled = -1;  // YAB_VDP1_SPLIT: 0 off, 2 every frame (for tests), else when worth it
-static int vdp1_split_row = 112;     // first row of the second thread, rebalanced each frame
+int vdp1_split_row = 112;     // first row of the second thread, rebalanced each frame
 static int vdp1_last_split;          // was the previous frame split?
-static unsigned long vdp1_frames_split, vdp1_frames_single;
+unsigned long vdp1_frames_split, vdp1_frames_single;
 static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer);
 
-typedef struct
-{
-   int pending;      /* captured, not drawn */
-   int erase;        /* erases before drawing (decided at capture) */
-   Vdp1 regs;
-   u8 *ram;          /* snapshot of VDP1 RAM at capture */
-   u32 stale[4];     /* pages of ram older than Vdp1Ram */
-   int clipx, clipy; /* the largest system clip its list draws with */
-} Vdp1Job;
-static Vdp1Job vdp1_job[2];               /* per vdp1framebuffer[] index */
-static u32 vdp1_ctx_stale[4];             /* the same for vidsoft_vdp1_thread_context.ram */
+Vdp1Job vdp1_job[2];               /* per vdp1framebuffer[] index */
+u32 vdp1_ctx_stale[4];             /* the same for vidsoft_vdp1_thread_context.ram */
 static int vdp1_lazy = -1;                /* YAB_VDP1_LAZY */
 static int vdp1_lazy_active;              /* this frame: skipping with exact VDP1 */
 static int vdp1_lazy_defer;               /* this frame's draws are deferred */
 static int vdp1_lazy_next_shown;          /* the next frame is shown */
 static int vdp1_swap_gap = 1, vdp1_since_swap; /* frames between frame changes */
-static unsigned long vdp1_st_eager, vdp1_st_captured, vdp1_st_replaced, vdp1_st_sync, vdp1_st_backoffs;
+unsigned long vdp1_st_eager, vdp1_st_captured, vdp1_st_replaced, vdp1_st_sync, vdp1_st_backoffs;
 unsigned long vdp1_st_run;   /* also read by vdp2.c (exact skip) */
 static int vdp1_lazy_shown, vdp1_lazy_misses, vdp1_lazy_backoff;
 
@@ -390,47 +323,7 @@ static int vdp1_lazy_shown, vdp1_lazy_misses, vdp1_lazy_backoff;
  * it saves (Princess Crown's sprites take about 3.5 ms on the Miyoo Mini) */
 #define VDP1_SPLIT_MIN_NS 5000000ull
 
-static void VidsoftWaitForLayerThreads(void);
-
 typedef struct { s16 x; s16 y; } vdp1vertex;
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE u32 FASTCALL Vdp2ColorRamGetColorCM(int colormode, u32 addr, u8* vdp2_color_ram)
-{
-   switch(colormode)
-   {
-      case 0:
-      {
-         u32 tmp;
-         addr <<= 1;
-         tmp = T2ReadWord(vdp2_color_ram, addr & 0xFFF);
-         /* we preserve MSB for special color calculation mode 3 (see Vdp2 user's manual 3.4 and 12.3) */
-         return (((tmp & 0x1F) << 3) | ((tmp & 0x03E0) << 6) | ((tmp & 0x7C00) << 9)) | ((tmp & 0x8000) << 16);
-      }
-      case 1:
-      {
-         u32 tmp;
-         addr <<= 1;
-         tmp = T2ReadWord(vdp2_color_ram, addr & 0xFFF);
-         /* we preserve MSB for special color calculation mode 3 (see Vdp2 user's manual 3.4 and 12.3) */
-         return (((tmp & 0x1F) << 3) | ((tmp & 0x03E0) << 6) | ((tmp & 0x7C00) << 9)) | ((tmp & 0x8000) << 16);
-      }
-      case 2:
-      {
-         addr <<= 2;   
-         return T2ReadLong(vdp2_color_ram, addr & 0xFFF);
-      }
-      default: break;
-   }
-
-   return 0;
-}
-
-static INLINE u32 FASTCALL Vdp2ColorRamGetColor(u32 addr, u8* vdp2_color_ram)
-{
-   return Vdp2ColorRamGetColorCM(Vdp2Internal.ColorMode, addr, vdp2_color_ram);
-}
 
 /* Vdp2ColorRamGetColorCM() for every address, built once per drawn frame
  * from the colour RAM the layers draw from (the threads' snapshot, or the
@@ -444,7 +337,7 @@ static u32 vidsoft_pal_mask;
 static int vidsoft_pal_mode = -1;
 static const u8 *vidsoft_pal_src;
 
-static void VidsoftBuildPalette(u8 *color_ram)
+void VidsoftBuildPalette(u8 *color_ram)
 {
    const int mode = Vdp2Internal.ColorMode;
    const int n = mode == 2 ? 1024 : 2048;
@@ -545,72 +438,9 @@ static INLINE void Vdp2PatternAddr(vdp2draw_struct *info, Vdp2* regs, u8* ram)
    }
 }
 
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE u32 FASTCALL DoNothing(UNUSED void *info, u32 pixel)
-{
-   return pixel;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-static INLINE u32 FASTCALL DoColorOffset(void *info, u32 pixel)
-{
-    return COLOR_ADD(pixel, ((vdp2draw_struct *)info)->cor,
-                     ((vdp2draw_struct *)info)->cog,
-                     ((vdp2draw_struct *)info)->cob);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 /* The picture's colour offsets are added after colour calculation, by the compositor: the layers
    leave their dots without them (TitanOffsetAfterCalc). */
 int vidsoft_ofs_late;
-
-static INLINE void ReadVdp2ColorOffset(Vdp2 * regs, vdp2draw_struct *info, int clofmask, int ccmask)
-{
-   if ((regs->CLOFEN & clofmask) && !vidsoft_ofs_late)
-   {
-      // color offset enable
-      if (regs->CLOFSL & clofmask)
-      {
-         // color offset B
-         info->cor = regs->COBR & 0xFF;
-         if (regs->COBR & 0x100)
-            info->cor |= 0xFFFFFF00;
-
-         info->cog = regs->COBG & 0xFF;
-         if (regs->COBG & 0x100)
-            info->cog |= 0xFFFFFF00;
-
-         info->cob = regs->COBB & 0xFF;
-         if (regs->COBB & 0x100)
-            info->cob |= 0xFFFFFF00;
-      }
-      else
-      {
-         // color offset A
-         info->cor = regs->COAR & 0xFF;
-         if (regs->COAR & 0x100)
-            info->cor |= 0xFFFFFF00;
-
-         info->cog = regs->COAG & 0xFF;
-         if (regs->COAG & 0x100)
-            info->cog |= 0xFFFFFF00;
-
-         info->cob = regs->COAB & 0xFF;
-         if (regs->COAB & 0x100)
-            info->cob |= 0xFFFFFF00;
-      }
-
-      /* an offset of 0, 0, 0 leaves every pixel as it is (games often keep
-       * the offset enabled at zero, e.g. NiGHTS and Sega Rally in play) */
-      info->PostPixelFetchCalc = (info->cor | info->cog | info->cob) ? &DoColorOffset : &DoNothing;
-   }
-   else // color offset disable
-      info->PostPixelFetchCalc = &DoNothing;
-
-}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -672,35 +502,6 @@ static INLINE int Vdp2FetchPixel(vdp2draw_struct *info, int x, int y, u32 *color
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE int TestWindow(int wctl, int enablemask, int inoutmask, clipping_struct *clip, int x, int y)
-{
-   if (wctl & enablemask) 
-   {
-      if (wctl & inoutmask)
-      {
-         // Draw inside of window
-         if (x < clip->xstart || x > clip->xend ||
-             y < clip->ystart || y > clip->yend)
-            return 0;
-      }
-      else
-      {
-         // Draw outside of window
-         if (x >= clip->xstart && x <= clip->xend &&
-             y >= clip->ystart && y <= clip->yend)
-            return 0;
-
-		 //it seems to overflow vertically on hardware
-		 if(clip->yend > vdp2height && (x >= clip->xstart && x <= clip->xend ))
-			 return 0;
-      }
-      return 1; // return inactive;
-   }
-   return 3; // return disabled | inactive;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 int TestSpriteWindow(int wctl, int x, int y)
 {
    int mask;
@@ -743,65 +544,11 @@ int WindowLogic(int wctl, int w0, int w1)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE int TestBothWindow(int wctl, clipping_struct *clip, int x, int y)
-{
-    int w0, w1, spr;
-
-    //all windows disabled
-    if ((wctl & 0x2a) == 0)
-    {
-       if ((wctl & 0x80) == 0x80)
-          return 0;
-       else
-          return 1;
-    }
-
-    // Only evaluate the windows that are enabled; a disabled window reports 3
-    // (disabled | inactive), same as TestWindow/TestSpriteWindow would.
-    w0 = (wctl & 0x2) ? TestWindow(wctl, 0x2, 0x1, &clip[0], x, y) : 3;
-    w1 = (wctl & 0x8) ? TestWindow(wctl, 0x8, 0x4, &clip[1], x, y) : 3;
-    spr = (wctl & 0x20) ? TestSpriteWindow(wctl, x, y) : 3;
-
-    //if only window 0 is enabled
-    if ((w1 & 2) && (spr & 2)) return w0 & 1;
-    //if only window 1 is enabled
-    if ((w0 & 2) && (spr & 2)) return w1 & 1;
-
-    //window 0 and 1, sprite disabled
-    if ((spr & 2))
-       return WindowLogic(wctl, w0, w1);
-
-    //if only sprite window is enabled
-    if ((w1 & 2) && (w0 & 2)) return spr & 1;
-
-    //window 0 and sprite enabled
-    if ((wctl & 0x2a) == 0x22)
-       return WindowLogic(wctl, w0, spr);
-
-    //window 1 and sprite enabled
-    if ((wctl & 0x2a) == 0x28)
-       return WindowLogic(wctl, w1, spr);
-
-    //all three windows enabled
-    if ((wctl & 0x2a) == 0x2a)
-    {
-       if ((wctl & 0x80) == 0x80)
-          return w0 || w1 || spr;//and logic
-       else
-          return w0 && w1 && spr;//or logic
-    }
-
-    return 1;
-
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 /* TestBothWindow(wctl, clip, x, y) for x = 0..width-1 of line y, into out[].
  * Without the sprite window the result depends on x only through
  * comparisons with the windows' xstart/xend, so it is constant between
  * those points: evaluate it once per run. */
-static void VidsoftWindowLine(int wctl, clipping_struct *clip, int y, int width, u8 *out)
+void VidsoftWindowLine(int wctl, clipping_struct *clip, int y, int width, u8 *out)
 {
    int bp[6], n = 0, k, j;
    bp[n++] = 0;
@@ -845,7 +592,7 @@ static const u8 *VidsoftWinTable(int wctl, clipping_struct *clip, int y, int wid
    draw a layer on several threads at once. Per-layer scratch buffers are per
    slot (large thread-local arrays would not fit the static TLS block a
    dlopened core's initial-exec variables need). */
-static VDP1_TLS int vidsoft_slot;
+VDP1_TLS int vidsoft_slot;
 static u8 vidsoft_win_buf[4][6][2][1024];
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1742,7 +1489,7 @@ SCROLL_ZOOM_FN(Vdp2DrawScrollZoom32bpp, 4)
    so another layer thread could read a half-built table) */
 static int mosaic_table[16][1024];
 
-static void VidsoftInitMosaicTable(void)
+void VidsoftInitMosaicTable(void)
 {
    int i, j;
    for (i = 0; i < 16; i++)
@@ -1826,15 +1573,15 @@ int VidsoftBandTest(void)
    band, [vidsoft_band_y0, vidsoft_band_y1), is set while a band's layers are
    drawn, vidsoft_band_y0 -1 otherwise (each layer then draws all its bands) */
 static int vidsoft_band_major = -1, vidsoft_band_workers = -1;
-static VDP1_TLS int vidsoft_band_y0 = -1, vidsoft_band_y1;
-static int vidsoft_band_major_frame;   /* this frame was composited band by band */
-static int VidsoftBandMajor(void)
+VDP1_TLS int vidsoft_band_y0 = -1, vidsoft_band_y1;
+int vidsoft_band_major_frame;   /* this frame was composited band by band */
+int VidsoftBandMajor(void)
 {
    if (vidsoft_band_major < 0)
       vidsoft_band_major = getenv("YAB_BAND_MAJOR") && getenv("YAB_BAND_MAJOR")[0] == '1' && VidsoftBandTest() > 0;
    return vidsoft_band_major;
 }
-static int VidsoftBandWorkers(void)
+int VidsoftBandWorkers(void)
 {
    if (vidsoft_band_workers < 0)
    {
@@ -3486,14 +3233,14 @@ static void Vdp2DrawLineScreenBand(int y0, int y1)
    }
 }
 
-static void Vdp2DrawBackScreen(void)
+void Vdp2DrawBackScreen(void)
 {
    int y0 = -1, y1, last;
    while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
       Vdp2DrawBackScreenBand(y0, y1);
 }
 
-static void Vdp2DrawLineScreen(void)
+void Vdp2DrawLineScreen(void)
 {
    int y0 = -1, y1, last;
    while (VidsoftNextBand(vdp2height, &y0, &y1, &last))
@@ -3511,7 +3258,7 @@ static void Vdp2DrawLineScreen(void)
    frame old, so a game that changes them during the VBlank (a fade) still
    sees the change in this frame, as before. Set by VidsoftCheckColorCalcLines
    before the layer threads are woken. */
-static int vidsoft_cc_lines = 0;
+int vidsoft_cc_lines = 0;
 
 /* info->alpha of a layer: bit = its CCCTL enable bit, ratio = its 5-bit
    colour calculation ratio */
@@ -3559,11 +3306,11 @@ static void LoadLineParamsNBG0(vdp2draw_struct * info, screeninfo_struct * sinfo
 //////////////////////////////////////////////////////////////////////////////
 
 #ifdef YAB_PROFILE
-static void Vdp2DrawNBG0Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
-static void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG0); Vdp2DrawNBG0Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG0); }
+void Vdp2DrawNBG0Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
+void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG0); Vdp2DrawNBG0Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG0); }
 #define Vdp2DrawNBG0 Vdp2DrawNBG0Body
 #endif
-static void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
 #ifdef YAB_PROFILE
 #undef Vdp2DrawNBG0
 #endif
@@ -3719,11 +3466,11 @@ static void LoadLineParamsNBG1(vdp2draw_struct * info, screeninfo_struct * sinfo
 //////////////////////////////////////////////////////////////////////////////
 
 #ifdef YAB_PROFILE
-static void Vdp2DrawNBG1Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
-static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG1); Vdp2DrawNBG1Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG1); }
+void Vdp2DrawNBG1Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
+void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG1); Vdp2DrawNBG1Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG1); }
 #define Vdp2DrawNBG1 Vdp2DrawNBG1Body
 #endif
-static void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
 #ifdef YAB_PROFILE
 #undef Vdp2DrawNBG1
 #endif
@@ -3835,11 +3582,11 @@ static void LoadLineParamsNBG2(vdp2draw_struct * info, screeninfo_struct * sinfo
 //////////////////////////////////////////////////////////////////////////////
 
 #ifdef YAB_PROFILE
-static void Vdp2DrawNBG2Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
-static void Vdp2DrawNBG2(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG2); Vdp2DrawNBG2Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG2); }
+void Vdp2DrawNBG2Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
+void Vdp2DrawNBG2(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG2); Vdp2DrawNBG2Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG2); }
 #define Vdp2DrawNBG2 Vdp2DrawNBG2Body
 #endif
-static void Vdp2DrawNBG2(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+void Vdp2DrawNBG2(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
 #ifdef YAB_PROFILE
 #undef Vdp2DrawNBG2
 #endif
@@ -3914,11 +3661,11 @@ static void LoadLineParamsNBG3(vdp2draw_struct * info, screeninfo_struct * sinfo
 //////////////////////////////////////////////////////////////////////////////
 
 #ifdef YAB_PROFILE
-static void Vdp2DrawNBG3Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
-static void Vdp2DrawNBG3(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG3); Vdp2DrawNBG3Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG3); }
+void Vdp2DrawNBG3Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
+void Vdp2DrawNBG3(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_NBG3); Vdp2DrawNBG3Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_NBG3); }
 #define Vdp2DrawNBG3 Vdp2DrawNBG3Body
 #endif
-static void Vdp2DrawNBG3(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+void Vdp2DrawNBG3(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
 #ifdef YAB_PROFILE
 #undef Vdp2DrawNBG3
 #endif
@@ -3992,11 +3739,11 @@ static void LoadLineParamsRBG0(vdp2draw_struct * info, screeninfo_struct * sinfo
 //////////////////////////////////////////////////////////////////////////////
 
 #ifdef YAB_PROFILE
-static void Vdp2DrawRBG0Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
-static void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_RBG0); Vdp2DrawRBG0Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_RBG0); }
+void Vdp2DrawRBG0Body(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data);
+void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data) { YAB_PROF_TBEGIN(PROF_L_RBG0); Vdp2DrawRBG0Body(lines, regs, ram, color_ram, cell_data); YAB_PROF_TEND(PROF_L_RBG0); }
 #define Vdp2DrawRBG0 Vdp2DrawRBG0Body
 #endif
-static void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
+void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data)
 #ifdef YAB_PROFILE
 #undef Vdp2DrawRBG0
 #endif
@@ -4147,16 +3894,7 @@ static void LoadLineParamsSprite(vdp2draw_struct * info, int line, Vdp2* lines, 
 
 //////////////////////////////////////////////////////////////////////////////
 
-struct {
-   volatile int need_draw[6];
-   volatile int draw_finished[6];
-   Vdp2 lines[270];
-   Vdp2 regs;
-   u8 ram[0x80000];
-   u8 color_ram[0x1000];
-   struct CellScrollData cell_scroll_data[270];
-   Vdp1 vdp1regs; // the sprite thread's copy, taken when it starts
-}vidsoft_thread_context;
+struct VidsoftThreadContext vidsoft_thread_context;
 
 #define DECLARE_THREAD(NAME, LAYER, FUNC) \
 void NAME(void * data) \
@@ -4431,7 +4169,7 @@ int VIDSoftVdp1Reset(void)
 //////////////////////////////////////////////////////////////////////////////
 
 /* the band workers drawing (VidsoftWaitForLayerThreads waits for them) */
-static int vidsoft_bands_pending;
+int vidsoft_bands_pending;
 
 /* The framebuffer mode a draw sets up (TVMR/FBCR): interlace, size, pixel
  * size. Also read by the sprite layer and the CPU framebuffer access. */
@@ -7737,13 +7475,8 @@ void VidsoftDrawSprite(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vdp1_front_fr
       VidsoftDrawSpriteBand(vdp2_regs, spr_window_mask, vdp1_front_framebuffer, vdp2_ram, vdp1_regs, vdp2_lines, color_ram, y0, y1);
 }
 
-/* The band workers' runs of lines (YAB_BAND_WORKERS) */
-static struct
-{
-   volatile int need[3], done[3];
-   int y0[3], y1[3];
-} vidsoft_bands;
-static void VidsoftWaitForLayerThreads(void)
+struct VidsoftBands vidsoft_bands;
+void VidsoftWaitForLayerThreads(void)
 {
    YAB_PROF_BEGIN(PROF_WAIT_LAYERS);
    if (vidsoft_bands_pending)
@@ -7886,19 +7619,10 @@ int CanUseSpriteThread()
    return 1;
 }
 
-/* The layers' inputs for the bands of this frame (VIDSoftVdp2DrawScreens) */
-struct VidsoftBandInputs
-{
-   Vdp2 *lines, *regs;
-   u8 *ram, *cram;
-   struct CellScrollData *cells;
-   Vdp1 *vdp1regs;
-   int sprite_first;   /* the sprite layer was drawn whole first */
-};
-static struct VidsoftBandInputs vidsoft_band_in;
+struct VidsoftBandInputs vidsoft_band_in;
 
 /* Every layer of display lines [y0, y1), then the lines composited */
-static void VidsoftDrawBand(int y0, int y1)
+void VidsoftDrawBand(int y0, int y1)
 {
    const struct VidsoftBandInputs *in = &vidsoft_band_in;
    vidsoft_band_y0 = y0;

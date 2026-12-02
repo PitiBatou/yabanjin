@@ -312,6 +312,13 @@ Each commit says what it changes, why, and what was checked.
   and R3.
 - Vertical cabinets are turned a quarter left.
 
+**Software renderer: its files**
+- `vidsoft.c` is the frame: start and stop, the VDP2 frame's start, screens and end, the picture's
+  size.
+- `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
+  with is inline there.
+- `titan/titan.c` composites the screens into the picture.
+
 **Build**
 - Strict aliasing is off and floating point is IEEE (no fast math), so a build repeats a run.
 - The ARC-S build is tuned for the Cortex-A55.
