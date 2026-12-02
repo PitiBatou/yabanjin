@@ -258,12 +258,14 @@ screen off.
   - MAC.L and MAC.W are C calls (4.3 %).
   - The VDP1 timing model is 5.8 % of the hangar's samples on the ARC-S. Its walk alone is 0.44 ms
     a frame (2.8 %); it is at most 3.5 % in any timing game.
-  - The emulation thread waits 2.3 ms a frame for the VDP1 threads in the hangar (frames
-    20,400-22,200 of the replay, the ARC-S at 1.104 GHz). The buffer swap finds them still
-    drawing about once in four frames and waits about 7 ms: 1.7 ms a frame. The fire, read out of
-    the framebuffer a longword at a time, makes 3,285 calls a frame; 0.3 of them wait, about 2 ms
-    each: 0.6 ms a frame. The other calls return at once. So the cost is VDP1's drawing time, not
-    the calls.
+  - The emulation thread waited 2.3 ms a frame for the VDP1 threads in the hangar (frames
+    20,400-22,200 of the replay, the ARC-S at 1.104 GHz): the buffer swap about 7 ms once in four
+    frames, the fire's framebuffer reads 0.6 ms. The fire's 3,285 reads a frame mostly return at
+    once. The game draws a small list, then its scene, every frame. The second VDP1 thread was
+    chosen from the previous list's time, so the scene ran on one thread. Each kind of list now
+    keeps its own history: the whole session goes from 10.71 to 10.00 ms a frame.
+  - The scene's hottest drawing function is `QuadRevCM1Gouraud`, Gouraud-shaded quads in colour
+    mode 1: 38 % of the VDP1 thread's samples.
 - **The sound queue** (DEVELOPMENT.md, SCSP), a plain build against the build before it, four
   rounds, 14 games and the recorded Burning Rangers session:
   - Faster: Panzer Dragoon Saga 6.29 to 5.54 ms a frame, Panzer Dragoon II 6.82 to 6.03, X-Men
