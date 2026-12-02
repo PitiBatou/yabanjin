@@ -303,6 +303,12 @@ screen off.
   6.85 to 6.92, Burning Rangers' replay 11.03 to 11.07. Every MAC of those bench runs took the
   new path. The cost is not the call: what is left is the registers written back and loaded
   again around each MAC (`alloc_all`), and the operands' loads.
+- **The SH2s' FRT and WDT stepped only when due:** they run when an event falls due or a register
+  is read. The 98 bench games under QEMU give the same pictures and sound as before.
+  - On the ARC-S at 1.104 GHz, plain builds, four rounds, every game is faster: X-Men vs. SF 8.77
+    to 8.53 ms a frame, Marvel vs. SF 8.64 to 8.46, Daytona USA 6.88 to 6.74, Grandia 8.69 to
+    8.57, Burning Rangers' replay 11.05 to 10.92.
+  - The least: Panzer Dragoon Saga 6.27 to 6.25 and Virtua Fighter 2 9.12 to 9.09.
 - **The code buffer at 32 MB** (`TARGET_SIZE_2` 25):
   - X-Men vs. SF, a plain build, goes from 11.53 to 11.41 ms. The game recompiles enough to wrap
     16 MB.
