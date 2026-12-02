@@ -315,6 +315,9 @@ Each commit says what it changes, why, and what was checked.
 **Software renderer: its files**
 - `vidsoft.c` is the frame: start and stop, the VDP2 frame's start, screens and end, the picture's
   size.
+- `vidsoftvdp1.c` draws VDP1: the framebuffer mode, its two drawing threads and the lists they are
+  given, lines and quads, the erase, the frame change, the CPU's framebuffer access.
+  `vidsoftquad.c` draws a quad's lines last first.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
   with is inline there.
 - `titan/titan.c` composites the screens into the picture.
