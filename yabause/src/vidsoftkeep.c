@@ -803,6 +803,33 @@ static INLINE void KeepMarkC(u32 *cm, int colormode, u32 idx)
    cm[a >> 10] |= 1u << ((a >> 5) & 31);
 }
 
+/* A run of marks gathered in a register: mostly in one word of the mask,
+   which is written when the run leaves it (and by the caller at the end) */
+struct KeepRun
+{
+   u32 word, bits;
+};
+
+static INLINE void KeepRunMark(u32 *mask, struct KeepRun *r, u32 word, u32 bit)
+{
+   if (word != r->word)
+   {
+      mask[r->word] |= r->bits;
+      r->word = word;
+      r->bits = 0;
+   }
+   r->bits |= 1u << bit;
+}
+
+/* KeepMarkVRange() into a run */
+static INLINE void KeepRunMarkV(u32 *vm, struct KeepRun *r, u32 a, u32 size)
+{
+   const u32 b = (a + size - 1) & 0x7FFFF;
+   a &= 0x7FFFF;
+   KeepRunMark(vm, r, a >> (VDP2_VCHG_SHIFT + 5), (a >> VDP2_VCHG_SHIFT) & 31);
+   KeepRunMark(vm, r, b >> (VDP2_VCHG_SHIFT + 5), (b >> VDP2_VCHG_SHIFT) & 31);
+}
+
 /* What one drawn line of a tile layer reads (Vdp2DrawScroll's pixel loop and
    its fast paths): the x of every pixel as that loop computes it (a range
    that covers it when zoomed), the tile of each 8-pixel block as
@@ -825,8 +852,17 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
    const int zoomed = L->zoom != 1.0f;
    /* the colour RAM blocks per mask word bit: 16 entries with 2-byte colours, 8 with 4-byte ones */
    const int cshift = colormode == 2 ? 3 : 4;
-   u32 charaddr = 0, paladdr = 0;
+   u32 charaddr = 0, paladdr = 0, addr = 0;
    int flipfunction = 0;
+   /* the layer's and the line's settings, read once: the marks written in
+      the loop could be taken for changes to them */
+   const int lsx = L->lsx, mapwh = info->mapwh, planew_bits = info->planew_bits, pagewh_bits = info->pagewh_bits;
+   const int namesize = info->patterndatasize, nameshift = info->patterndatasize_bits + 1;
+   const int patternwh = info->patternwh, auxmode = info->auxmode, cellw = info->cellw;
+   const u32 supplementdata = info->supplementdata, coloroffset = info->coloroffset;
+   const int bigvram = regs->VRSIZE & 0x8000;
+   /* the marks of the pattern names, of the tile rows and of the palettes */
+   struct KeepRun names = { 0, 0 }, rows = { 0, 0 }, pals = { 0, 0 };
    (void)layer;
 
    if (from <= to)
@@ -852,8 +888,8 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
    {
       int x = xx & xmask, y = y0, tx, ty, i;
       u32 row, len;
-      if (L->lsx)
-         x = (x + L->lsx) & xmask;
+      if (lsx)
+         x = (x + lsx) & xmask;
       /* every x from xs to xe is read: the walk goes to the next 8-pixel
          block, or to where xx wraps at the map's width (the line scroll can
          put that inside a block) */
@@ -866,47 +902,52 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
       if ((((y >> cellwh) << 16) | (x >> cellwh)) != lastcell)
       {
          /* Vdp2MapCalcXY + Vdp2PatternAddr */
-         const int planenum = ((y >> planepixelheight_bits) * info->mapwh) + (x >> planepixelwidth_bits);
-         const int xp = x & planepixelwidth_mask, yp = y & planepixelheight_mask;
-         u32 addr;
-         lastcell = ((y >> cellwh) << 16) | (x >> cellwh);
-         addr = planetbl[planenum];
-         addr += ((((yp >> 9) << pagesize_bits) << info->planew_bits) + ((xp >> 9) << pagesize_bits) +
-                  (((yp & 511) >> cellwh) << info->pagewh_bits) + ((xp & 511) >> cellwh)) << (info->patterndatasize_bits + 1);
-         if (info->patterndatasize == 1)
+         const int cell = ((y >> cellwh) << 16) | (x >> cellwh);
+         if (cell == lastcell + 1 && (x & 511) >> cellwh)
+            addr += 1u << nameshift;   /* the next cell of the same page */
+         else
+         {
+            const int planenum = ((y >> planepixelheight_bits) * mapwh) + (x >> planepixelwidth_bits);
+            const int xp = x & planepixelwidth_mask, yp = y & planepixelheight_mask;
+            addr = planetbl[planenum];
+            addr += ((((yp >> 9) << pagesize_bits) << planew_bits) + ((xp >> 9) << pagesize_bits) +
+                     (((yp & 511) >> cellwh) << pagewh_bits) + ((xp & 511) >> cellwh)) << nameshift;
+         }
+         lastcell = cell;
+         if (namesize == 1)
          {
             const u16 tmp = T1ReadWord(ram, addr & 0x7FFFF);
-            KeepMarkVRange(vm, addr, 2);
-            paladdr = cn == 0 ? ((tmp & 0xF000) >> 8) | ((info->supplementdata & 0xE0) << 3) : (tmp & 0x7000) >> 4;
-            if (info->auxmode == 0)
+            KeepRunMarkV(vm, &names, addr, 2);
+            paladdr = cn == 0 ? ((tmp & 0xF000) >> 8) | ((supplementdata & 0xE0) << 3) : (tmp & 0x7000) >> 4;
+            if (auxmode == 0)
             {
                flipfunction = (tmp & 0xC00) >> 10;
-               charaddr = info->patternwh == 1 ? (tmp & 0x3FF) | ((info->supplementdata & 0x1F) << 10) :
-                          ((tmp & 0x3FF) << 2) | (info->supplementdata & 0x3) | ((info->supplementdata & 0x1C) << 10);
+               charaddr = patternwh == 1 ? (tmp & 0x3FF) | ((supplementdata & 0x1F) << 10) :
+                          ((tmp & 0x3FF) << 2) | (supplementdata & 0x3) | ((supplementdata & 0x1C) << 10);
             }
             else
             {
                flipfunction = 0;
-               charaddr = info->patternwh == 1 ? (tmp & 0xFFF) | ((info->supplementdata & 0x1C) << 10) :
-                          ((tmp & 0xFFF) << 2) | (info->supplementdata & 0x3) | ((info->supplementdata & 0x10) << 10);
+               charaddr = patternwh == 1 ? (tmp & 0xFFF) | ((supplementdata & 0x1C) << 10) :
+                          ((tmp & 0xFFF) << 2) | (supplementdata & 0x3) | ((supplementdata & 0x10) << 10);
             }
          }
          else
          {
             const u16 tmp1 = T1ReadWord(ram, addr & 0x7FFFF), tmp2 = T1ReadWord(ram, (addr + 2) & 0x7FFFF);
-            KeepMarkVRange(vm, addr, 4);
+            KeepRunMarkV(vm, &names, addr, 4);
             charaddr = tmp2 & 0x7FFF;
             flipfunction = (tmp1 & 0xC000) >> 14;
             paladdr = cn == 0 ? (tmp1 & 0x7F) << 4 : (tmp1 & 0x70) << 4;
          }
-         if (!(regs->VRSIZE & 0x8000))
+         if (!bigvram)
             charaddr &= 0x3FFF;
          charaddr *= 0x20;
       }
       /* the pixel in the tile (Vdp2MapCalcXY): the row it reads */
       tx = x & planepixelwidth_mask;
       ty = y & planepixelheight_mask;
-      if (info->patternwh == 1)
+      if (patternwh == 1)
       {
          ty &= 7;
          if (flipfunction & 2)
@@ -940,19 +981,19 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
       /* Vdp2FetchPixelCN: dots (ty * cellw + 0..7) */
       if (cn > 4)
          continue;
-      row = bpp_shift < 0 ? charaddr + (u32)(ty * info->cellw) / 2 : charaddr + ((u32)(ty * info->cellw) << bpp_shift);
+      row = bpp_shift < 0 ? charaddr + (u32)(ty * cellw) / 2 : charaddr + ((u32)(ty * cellw) << bpp_shift);
       len = bpp_shift < 0 ? 4 : 8u << bpp_shift;
-      KeepMarkVRange(vm, row, len);
+      KeepRunMarkV(vm, &rows, row, len);
       if (colormode > 2)
          continue;   /* 24-bit colour RAM entries: none marked (KeepMarkC) */
-      if (cn == 0 && !((info->coloroffset | paladdr) & 15))
+      if (cn == 0 && !((coloroffset | paladdr) & 15))
       {
          /* a 16-colour palette starts on a block of colour RAM: with 2-byte
             colours it is that block whatever the dots are, with 4-byte ones
             that block for dots 0-7 and the next for dots 8-15 */
-         const u32 blk = ((info->coloroffset + paladdr) >> cshift) & 0x7F;
+         const u32 blk = ((coloroffset + paladdr) >> cshift) & 0x7F;
          if (colormode != 2)
-            cm[blk >> 5] |= 1u << (blk & 31);
+            KeepRunMark(cm, &pals, blk >> 5, blk & 31);
          else
          {
             u32 hi = 0, lo = 0;
@@ -966,11 +1007,11 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
             cm[blk >> 5] |= ((lo ? 1u : 0) | (hi ? 2u : 0)) << (blk & 31);
          }
       }
-      else if (cn == 1 && !((info->coloroffset | paladdr) & 255))
+      else if (cn == 1 && !((coloroffset | paladdr) & 255))
       {
          /* a 256-colour palette starts on a mask word boundary or halfway:
             its dots' blocks are gathered and marked in one go */
-         const u32 blk = ((info->coloroffset + paladdr) >> cshift) & 0x7F;
+         const u32 blk = ((coloroffset + paladdr) >> cshift) & 0x7F;
          u32 m = 0;
          for (i = 0; i < 8; i++)
             m |= 1u << (T1ReadByte(ram, (row + i) & 0x7FFFF) >> cshift);
@@ -981,12 +1022,15 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
          {
             const u32 dot = cn == 0 ? (T1ReadByte(ram, (row + i / 2) & 0x7FFFF) >> ((i & 1) ? 0 : 4)) & 0xF :
                                       T1ReadByte(ram, (row + i) & 0x7FFFF);
-            KeepMarkC(cm, colormode, info->coloroffset + (paladdr | dot));
+            KeepMarkC(cm, colormode, coloroffset + (paladdr | dot));
          }
       else if (cn == 2)
          for (i = 0; i < 8; i++)
-            KeepMarkC(cm, colormode, info->coloroffset + T1ReadWord(ram, (row + i * 2) & 0x7FFFF));
+            KeepMarkC(cm, colormode, coloroffset + T1ReadWord(ram, (row + i * 2) & 0x7FFFF));
    }
+   vm[names.word] |= names.bits;
+   vm[rows.word] |= rows.bits;
+   cm[pals.word] |= pals.bits;
 }
 
 /* The same for a bitmap line (unrotated RBG0 only: an NBG bitmap's address
