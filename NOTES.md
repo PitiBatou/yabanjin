@@ -256,7 +256,8 @@ screen off.
   - What is left is the two rewritten pages and the page before them, whose blocks run into them.
     Their blocks must switch between their forms as clean entries.
   - MAC.L and MAC.W are C calls (4.3 %).
-  - The VDP1 timing model's walk is 8.5 %.
+  - The VDP1 timing model is 5.8 % of the hangar's samples on the ARC-S. Its walk alone is 0.44 ms
+    a frame (2.8 %); it is at most 3.5 % in any timing game.
   - The emulation thread waits 2.3 ms a frame for the VDP1 threads in the hangar (frames
     20,400-22,200 of the replay, the ARC-S at 1.104 GHz). The buffer swap finds them still
     drawing about once in four frames and waits about 7 ms: 1.7 ms a frame. The fire, read out of
@@ -439,8 +440,16 @@ screen off.
   in `sh2_dynarec.c`, two in its backend.
 - **The disc parsers** (`.cue`, `.ccd`, `.mds`) copy names into fixed buffers with `strcpy` and
   `sscanf`.
-- **No sanitizer or fuzzer has run over the core.** The switches are there: `DEBUG_ASAN`,
-  `DEBUG_UBSAN` and `DEBUG_TSAN`.
+- **The sanitizers** (`DEBUG_ASAN`, `DEBUG_UBSAN`) have run over the bench on the x86-64
+  recompiler: the address sanitizer over 38 games, the undefined-behaviour sanitizer over 16. No
+  leaks, no use after free. Two findings are open:
+  - The 68000's idle-loop probe indexes below its array (`probe_classify`, index -1 to -4 into
+    `l.soff`) in 10 of the 16 games. A learned counter's offset is then taken from a status
+    register value, so a skipped loop advances its counter at the wrong cycle, the same in every
+    run. The cause is not established.
+  - A 16-bit slot with an odd start address reads a word across two samples (`op3` in
+    `scspnew.c`), in Burning Rangers. Mednafen drops the address's bit 0.
+  - The thread sanitizer (`DEBUG_TSAN`) has not run.
 
 ## Play, beyond the bench
 
