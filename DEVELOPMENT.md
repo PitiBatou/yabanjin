@@ -325,6 +325,7 @@ Each commit says what it changes, why, and what was checked.
   out of line.
 - `vidsoftsprite.c` draws the sprite layer from the VDP1 framebuffer. `vidsoftsprite8.c` is its loop
   for the 8-bit framebuffer.
+- `vidsoftthread.c` has the VDP2 threads: the layer threads, the sprite thread and the band workers.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
   with is inline there.
 - `titan/titan.c` composites the screens into the picture.
