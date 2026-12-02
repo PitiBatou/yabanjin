@@ -209,19 +209,25 @@ else
 	$(LD) $(LDFLAGS) $(LINKOUT)$@ $(OBJECTS)
 endif
 
+# Each C and .S object's header dependencies, in a .d file beside it: a changed header rebuilds
+# the objects that include it
+DEPFLAGS = -MMD -MP
+
 %.S.o: %.S
-	$(CC_AS) $(CFLAGS) -c $^ -o $@
+	$(CC_AS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 %.s.o: %.s
-	$(CC_AS) $(CFLAGS) -c $^ -o $@
+	$(CC_AS) $(CFLAGS) -c $< -o $@
 
 %.c.o: %.c
-	$(CC) -c $(OBJOUT)$@ $< $(CFLAGS)
+	$(CC) -c $(OBJOUT)$@ $< $(CFLAGS) $(DEPFLAGS)
+
+-include $(OBJECTS:.o=.d)
 
 # sh2_dynarec.c includes its backend (assem_*.c and assem_*.h)
 $(SOURCE_DIR)/sh2_dynarec/sh2_dynarec.c.o: $(wildcard $(SOURCE_DIR)/sh2_dynarec/assem_*.c $(SOURCE_DIR)/sh2_dynarec/assem_*.h)
 
 clean:
-	rm -f $(TARGET) $(OBJECTS) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE)
+	rm -f $(TARGET) $(OBJECTS) $(OBJECTS:.o=.d) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE)
 
 .PHONY: clean
