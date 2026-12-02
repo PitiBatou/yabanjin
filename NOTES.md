@@ -222,8 +222,9 @@ game by game.
   model than with the block model. They are the only two of the 98. In the others, the block model
   is 1.6-1.7x Mednafen's level. The levels of these two against Mednafen's are unmeasured.
 - **An interrupt the sound side raises from the queue is late.** With the sound thread on, the
-  first interrupt for the main CPUs after a reset reaches them up to 32 queue entries late, about
-  ten lines. So does any raised by a 68K that sets MCIEB itself.
+  first interrupt for the main CPUs after a reset reaches them at the emulation thread's next
+  touch of sound hardware, or 2,048 queue entries later at most, about two and a half frames.
+  So does any raised by a 68K that sets MCIEB itself.
   - 14 of the 98 test games have one such interrupt in their bench run. King of Fighters '96 is
     the only one whose sound differs from the option off: one second of it, from frame 3540.
   - It is the same in every run, and on the ARM64 and x86-64 builds.
@@ -256,23 +257,27 @@ screen off.
     Their blocks must switch between their forms as clean entries.
   - MAC.L and MAC.W are C calls (4.3 %).
   - The VDP1 timing model's walk is 8.5 %.
-- **The sound queue** (DEVELOPMENT.md, SCSP) is timed in one round only, a plain build against
-  the build before it, 14 games and the recorded Burning Rangers session.
-  - Faster: Panzer Dragoon Saga 6.37 to 5.67 ms a frame, Panzer Dragoon II 6.90 to 6.21, X-Men
-    vs. SF 9.80 to 9.01, Sega Rally 6.46 to 6.09, Marvel vs. SF 10.41 to 9.89, Grandia 9.43 to
-    9.22.
-  - Slower: Radiant Silvergun 8.35 to 9.22, Daytona USA CE 7.08 to 7.40, Fighters Megamix 6.50 to
-    6.77. The cause is unmeasured. In Radiant Silvergun the emulation thread's CPU time goes from
-    4.89 to 6.86 ms a frame.
-  - Within 1.2 %: Burning Rangers, its recorded session (11.04 and 10.98), Duke Nukem 3D, Quake,
-    Metal Slug and Virtua Fighter 2.
-  - Marvel vs. SF and X-Men vs. SF now make their samples on the sound thread. All threads
-    together use 1.7 to 2.1 ms a frame more CPU there, as the thread spins and wakes.
+- **The sound queue** (DEVELOPMENT.md, SCSP), a plain build against the build before it, four
+  rounds, 14 games and the recorded Burning Rangers session:
+  - Faster: Panzer Dragoon Saga 6.29 to 5.54 ms a frame, Panzer Dragoon II 6.82 to 6.03, X-Men
+    vs. SF 8.67 to 7.83, Marvel vs. SF 8.58 to 7.87, Sega Rally 6.39 to 5.94, Quake 6.49 to 6.28,
+    Grandia 8.61 to 8.33, Duke Nukem 3D 6.46 to 6.29, the recorded session 11.00 to 10.78.
+  - Within 2 %: Metal Slug, Burning Rangers, Virtua Fighter 2, Daytona USA CE (6.84 to 6.91) and
+    Fighters Megamix (6.47 to 6.56).
+  - **Radiant Silvergun is slower, 8.34 to 8.90 ms.** Its driver reads every slot's monitor in
+    turn, 6.8 reads a frame, and each read waits for all the samples queued. The 68K holds the
+    first stage meanwhile, and the emulation thread spins on it: its CPU time goes from 4.78 to
+    5.74 ms a frame. Stepping every slot it reads was slower still. Daytona USA CE reads the
+    monitors the same way.
+  - Marvel vs. SF and X-Men vs. SF make their samples on the sound thread. All threads together
+    use 0.8 to 1.9 ms a frame more CPU there.
   - The frame's end still waits for the samples of the frame's last lines. Handing them out a
     few lines late would end that wait, and delay the sound by as much.
   - With the 68K and the timers on the emulation thread in every game, Grandia was 1.7 ms a frame
     slower and Duke Nukem 3D 0.35 ms: their drivers are never idle. So they stay on the sound
     thread.
+  - `YAB_M68K_WAKE`, `YAB_M68K_SPIN` and `YAB_SCSP_LINE_WAKE` change Radiant Silvergun and
+    Daytona USA CE by under 0.1 ms a frame.
 - **The SCU DSP recompiler's next step** is flags worked out only where read, and counters in host
   registers.
   - The compiled code is 4 % of a Marvel vs. SF fight's frame. That leaves under 0.6 ms to save

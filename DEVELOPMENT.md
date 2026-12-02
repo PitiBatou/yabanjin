@@ -262,8 +262,9 @@ Each commit says what it changes, why, and what was checked.
   - The emulation thread waits for the 68000 before it touches sound hardware. It waits for
     samples only at the frame's end, and where a CPU reads what the samples' side makes: the
     slots' output stack, the effect DSP's data registers and the sound RAM the effect DSP writes.
-  - The slot monitor of a slot a driver reads is stepped beside the 68000 (`scsp_monitor_step`),
-    so its reads wait for nothing after the first.
+  - The slot monitor of a slot a driver polls is stepped beside the 68000 (`scsp_monitor_step`),
+    so its reads wait for nothing. The effect DSP's coefficients, addresses and program are read
+    from the CPUs' copy.
   - Once the sound side has interrupted the main CPUs, the 68000 and the timers run on the
     emulation thread while MCIEB has a bit set, in step with the main CPUs. The thread then makes
     the samples alone.
