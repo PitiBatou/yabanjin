@@ -415,7 +415,7 @@ static int Vdp1TimeWalkOn(void)
          const u32 srca = T1ReadWord(Vdp1Ram, addr + 8) * 8, size = T1ReadWord(Vdp1Ram, addr + 0xA);
          /* the corners as the chip reads them, 13 bits signed (Vdp1Coord); the
             clip corners 13 bits unsigned, the local origin 11 bits signed
-            (the renderer's reading, vidsoft.c) */
+            (the renderer's reading, vidsoftvdp1.c) */
          const u16 rxa = T1ReadWord(Vdp1Ram, addr + 0xC), rya = T1ReadWord(Vdp1Ram, addr + 0xE);
          const u16 rxc = T1ReadWord(Vdp1Ram, addr + 0x14), ryc = T1ReadWord(Vdp1Ram, addr + 0x16);
          const s32 xa = Vdp1Coord(rxa), ya = Vdp1Coord(rya);

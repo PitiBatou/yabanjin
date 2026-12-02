@@ -2326,7 +2326,7 @@ void retro_run(void)
    /* The mode set here is applied at this frame's VBlank-OUT and covers the
     * rendering shown during the next retro_run(). Skip decisions are made one
     * frame ahead. A skipped frame runs VDP1 and leaves its drawing for the
-    * frame shown (vidsoft.c, VIDSoftVdp1LazyFrame), so a shown frame is the
+    * frame shown (vidsoftvdp1.c, VIDSoftVdp1LazyFrame), so a shown frame is the
     * one a run without frameskip shows. */
    if (frameskip_type != FRAMESKIP_NONE)
    {

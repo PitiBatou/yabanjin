@@ -1168,7 +1168,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollLineZoom(const i
 }
 
 /* one out-of-line copy of the line loop per colour format. Not noinline:
-   vidsoft.c is at GCC's per-file inlining limit, and taking these out of
+   vidsoftlayer.c is at GCC's per-file inlining limit, and taking these out of
    Vdp2DrawScroll changed what got inlined in the rotation and sprite paths
    (Sega Rally's rotated RBG0 3% slower on the device). */
 #define SCROLL_LINE_FN(NAME, CN) \

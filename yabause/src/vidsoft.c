@@ -50,10 +50,10 @@ pixel_t *dispbuffer=NULL;
 u8 *vdp1framebuffer[2]= { NULL, NULL };
 u8 *vdp1frontframebuffer;
 u8 *vdp1backframebuffer;
-/* Exact skip (vdp2.c, where both are defined: this file sits at GCC's inlining
-   limit). Bumped when the shown sprite picture may change: a frame change or
-   a new framebuffer mode (how the buffer is read); a deferred draw into the
-   shown buffer counts in vdp1_st_run. */
+/* Exact skip (vdp2.c, where both are defined). Bumped when the shown sprite
+   picture may change: a frame change or a new framebuffer mode (how the
+   buffer is read); a deferred draw into the shown buffer counts in
+   vdp1_st_run. */
 extern u32 vidsoft_vdp1_front_gen;
 /* the field whose picture is on screen: drawn, or skipped as unchanged */
 extern u32 vdp2_picture_frame;

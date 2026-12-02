@@ -20,12 +20,11 @@
 
 /*! \file vidsoftsprite8.c
     \brief The software renderer's sprite layer from an 8-bit VDP1 framebuffer
-    (the common case of VidsoftDrawSprite() in vidsoft.c, same output).
+    (the common case of VidsoftDrawSprite() in vidsoftsprite.c, same output).
 
-    In a file of its own because vidsoft.c sits at GCC's per-file inlining
-    limit: code added there changes what gets inlined in its hot layer loops.
-    The few helpers it shares with vidsoft.c are copies (Sprite8*), kept the
-    same as the originals named in their comments.
+    In a file of its own, apart from the generic loops of vidsoftsprite.c.
+    The few helpers it shares with the renderer's other files are copies
+    (Sprite8*), kept the same as the originals named in their comments.
 */
 
 #include <limits.h>
@@ -35,12 +34,12 @@
 #include "vdp2.h"
 #include "titan/titan.h"
 
-void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable); /* vidsoft.c */
+void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable); /* vidsoftsprite.c */
 
 extern int vdp2width, vdp2height, vdp2_x_hires, vdp2_interlace;   /* vidsoft.c */
 extern int vidsoft_ofs_late;
 
-/* vidsoft.c's COLSAT2YAB16/COLSAT2YAB32 and COLOR_ADD */
+/* vidsoftpriv.h's COLSAT2YAB16/COLSAT2YAB32 and COLOR_ADD */
 #if defined WORDS_BIGENDIAN
 static INLINE u32 Sprite8Colsat16(int priority, u32 temp) { return (priority | (temp & 0x7C00) << 1 | (temp & 0x3E0) << 14 | (temp & 0x1F) << 27); }
 static INLINE u32 Sprite8Colsat32(int priority, u32 temp) { return (((temp & 0xFF) << 24) | ((temp & 0xFF00) << 8) | ((temp & 0xFF0000) >> 8) | priority); }
@@ -63,7 +62,7 @@ static INLINE u32 Sprite8Colsat32(int priority, u32 temp) { return (priority << 
                              (l & 0xFF000000)
 #endif
 
-/* vidsoft.c's Vdp2ColorRamGetColor() */
+/* vidsoftpriv.h's Vdp2ColorRamGetColor() */
 static u32 Sprite8ColorRamGetColor(u32 addr, u8 *vdp2_color_ram)
 {
    switch (Vdp2Internal.ColorMode)
@@ -86,7 +85,7 @@ static u32 Sprite8ColorRamGetColor(u32 addr, u8 *vdp2_color_ram)
 }
 
 /* The colour offset values ReadVdp2ColorOffset(regs, info, 0x40, 0x40) in
- * vidsoft.c sets (its PostPixelFetchCalc isn't used for sprites) */
+ * vidsoftpriv.h sets (its PostPixelFetchCalc isn't used for sprites) */
 static void Sprite8ColorOffset(const Vdp2 *regs, vdp2draw_struct *info)
 {
    if (!(regs->CLOFEN & 0x40))

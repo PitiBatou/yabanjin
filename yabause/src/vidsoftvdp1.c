@@ -2089,7 +2089,7 @@ static QuadPen QuadPlotLean8CM4(const QuadLine *Lp, QuadPen pen) { return QuadPl
  * and whether it is plotted are the same for every point, so only the point
  * tests are left (clip area, double interlace, this thread's rows, buffer
  * end). No mesh, user clipping (unless the whole line is inside it) or
- * Gouraud steps. Kept small: vidsoft.c is at GCC's inlining limit. */
+ * Gouraud steps. Kept small, for GCC's per-file inlining limit. */
 static __attribute__((noinline)) QuadPen QuadPlotFill8(const QuadLine *Lp, QuadPen pen)
 {
    const u32 *const pts = Lp->pts;
