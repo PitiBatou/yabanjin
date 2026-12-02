@@ -318,6 +318,11 @@ Each commit says what it changes, why, and what was checked.
 - `vidsoftvdp1.c` draws VDP1: the framebuffer mode, its two drawing threads and the lists they are
   given, lines and quads, the erase, the frame change, the CPU's framebuffer access.
   `vidsoftquad.c` draws a quad's lines last first.
+- `vidsoftlayer.c` draws the VDP2 screens: NBG0 to NBG3, RBG0, the back screen and the line colour
+  screen. `vidsoftkeep.c` keeps a layer line whose inputs are those of the last field.
+- GCC compiles `vidsoftlayer.c` with `--param inline-unit-growth=49` (`Makefile`). GCC sizes its
+  inlining by the file. With the default, 35 calls to per-pixel helpers in its loops stay
+  out of line.
 - `vidsoftsprite.c` draws the sprite layer from the VDP1 framebuffer. `vidsoftsprite8.c` is its loop
   for the 8-bit framebuffer.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws

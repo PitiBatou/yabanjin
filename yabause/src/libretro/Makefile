@@ -221,6 +221,13 @@ endif
 # sh2_dynarec.c includes its backend (assem_*.c and assem_*.h)
 $(SOURCE_DIR)/sh2_dynarec/sh2_dynarec.c.o: $(wildcard $(SOURCE_DIR)/sh2_dynarec/assem_*.c $(SOURCE_DIR)/sh2_dynarec/assem_*.h)
 
+# GCC sizes its inlining by the file, and vidsoftlayer.c's rotation loops need more room than
+# the default: with it, 35 calls to Vdp2ColorRamGetColorCM, TestBothWindow and two more
+# per-pixel helpers stay out of line (GCC 15.2, Cortex-A55).
+ifeq (,$(findstring clang,$(shell $(CC) --version 2>/dev/null)))
+$(SOURCE_DIR)/vidsoftlayer.c.o: CFLAGS += --param inline-unit-growth=49
+endif
+
 clean:
 	rm -f $(TARGET) $(OBJECTS) $(SOURCE_DIR)/musashi/$(M68KMAKE_EXE)
 
