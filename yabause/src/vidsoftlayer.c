@@ -35,7 +35,14 @@
 #include "vdp2.h"
 #include "titan/titan.h"
 #include "vidsoftkeep.h"
+#define VIDSOFT_EMIT_ONCE
 #include "vidsoftpriv.h"
+
+/* The one DoNothing and the one DoColorOffset (vidsoftpriv.h) */
+#ifdef __GNUC_STDC_INLINE__
+extern inline u32 FASTCALL DoNothing(void *info, u32 pixel);
+extern inline u32 FASTCALL DoColorOffset(void *info, u32 pixel);
+#endif
 #include "yui.h"
 #include "threads.h"
 #include "yabause.h"

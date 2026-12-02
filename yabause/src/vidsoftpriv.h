@@ -270,23 +270,42 @@ static INLINE u32 FASTCALL Vdp2ColorRamGetColor(u32 addr, u8* vdp2_color_ram)
    return Vdp2ColorRamGetColorCM(Vdp2Internal.ColorMode, addr, vdp2_color_ram);
 }
 
-/* Each file that includes this has its own DoNothing and DoColorOffset. A
-   PostPixelFetchCalc is compared with them only in the file that set it. */
+/* DoNothing and DoColorOffset are one function each: a PostPixelFetchCalc
+   set in one file compares equal to them in any other. Their bodies are here
+   for the loops to inline (C99 inline), and vidsoftlayer.c emits the
+   functions. A compiler without C99 inline has them as plain functions,
+   compiled in vidsoftlayer.c (VIDSOFT_EMIT_ONCE). */
+#ifdef __GNUC_STDC_INLINE__
+#pragma GCC visibility push(hidden)
+#define VIDSOFT_ONCE VIDSOFT_INLINE
+#elif defined(VIDSOFT_EMIT_ONCE)
+#define VIDSOFT_ONCE
+#endif
+
+#ifdef VIDSOFT_ONCE
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE u32 FASTCALL DoNothing(UNUSED void *info, u32 pixel)
+VIDSOFT_ONCE u32 FASTCALL DoNothing(UNUSED void *info, u32 pixel)
 {
    return pixel;
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-static VIDSOFT_INLINE u32 FASTCALL DoColorOffset(void *info, u32 pixel)
+VIDSOFT_ONCE u32 FASTCALL DoColorOffset(void *info, u32 pixel)
 {
     return COLOR_ADD(pixel, ((vdp2draw_struct *)info)->cor,
                      ((vdp2draw_struct *)info)->cog,
                      ((vdp2draw_struct *)info)->cob);
 }
+#else
+u32 FASTCALL DoNothing(void *info, u32 pixel);
+u32 FASTCALL DoColorOffset(void *info, u32 pixel);
+#endif
+
+#ifdef __GNUC_STDC_INLINE__
+#pragma GCC visibility pop
+#endif
 
 //////////////////////////////////////////////////////////////////////////////
 
