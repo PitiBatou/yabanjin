@@ -72,7 +72,7 @@
     emulation), no sprite window. With double-density interlace each field has
     its own Titan rows (titan.c row_base) and a row is compared with the field
     before the last, which drew it. Rotated
-    layers are always drawn. In a file of its own: vidsoft.c sits at GCC's
+    layers are always drawn. In a file of its own: vidsoftlayer.c sits at GCC's
     per-file inlining limit (code added there changes what gets inlined in its
     hot loops); Vdp2DrawScroll only calls VidsoftKeepRow() per line and
     VidsoftKeepDrawn() at the end.
@@ -454,7 +454,7 @@ static INLINE u32 KeepRotTable(const Vdp2 *r)
    return (r->RPTA.all << 1) & 0x000FFF7C;
 }
 
-/* TestBothWindow() of vidsoft.c for every dot of display line j, without the sprite window:
+/* TestBothWindow() of vidsoftpriv.h for every dot of display line j, without the sprite window:
    1 when the window (a layer's WCTL byte) lets them all through, 0 when none, -1 otherwise. Its
    answer changes along a line only where a window starts or ends. */
 static int KeepWindowWhole(int wctl, const Vdp2 *regs, int j)

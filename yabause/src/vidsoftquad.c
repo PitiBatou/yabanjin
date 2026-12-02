@@ -19,7 +19,7 @@
 */
 
 /*! \file vidsoftquad.c
-    \brief VDP1 quads drawn last line first (vidsoft.c's drawQuad()), same output.
+    \brief VDP1 quads drawn last line first (vidsoftvdp1.c's drawQuad()), same output.
 
     The VDP1 draws a quad as stacked lines, and where its sides are longer
     than its height the lines overlap: in Sega Rally most points plotted are
@@ -33,11 +33,11 @@
     counted along the line, as before); the points of one line are distinct
     pixels.
 
-    The loops here are the lean loops of vidsoft.c (QuadPlotCM1Gouraud(),
+    The loops here are the lean loops of vidsoftvdp1.c (QuadPlotCM1Gouraud(),
     QuadPlotLeanBody(), QuadPlotLeanRGBPlain()) with the
     stamp test before the texel read and the stamp written with the pixel;
-    keep them the same as those. In a file of their own because vidsoft.c sits
-    at GCC's per-file inlining limit.
+    keep them the same as those. In a file of their own, for GCC's per-file
+    inlining limit.
 
     The pen a line leaves behind (QuadPen: last texel, its visibility, the
     Gouraud colours) is not read again: every point sets the texel and its
@@ -53,7 +53,7 @@
 
 #define COLOR(r,g,b)    (((r)&0x1F)|(((g)&0x1F)<<5)|(((b)&0x1F)<<10) |0x8000 )
 
-/* vidsoft.c's gouraudAdjust() */
+/* vidsoftvdp1.c's gouraudAdjust() */
 static INLINE int QuadRevGouraud(int color, int tableValue)
 {
    color += (tableValue - 0x10);
@@ -63,7 +63,7 @@ static INLINE int QuadRevGouraud(int color, int tableValue)
 }
 
 /* Which quads can be drawn last line first: every line of them goes to one of
- * the loops below, and none reads the framebuffer: the lean loops of vidsoft.c on the
+ * the loops below, and none reads the framebuffer: the lean loops of vidsoftvdp1.c on the
  * 16-bit framebuffer (replace or Gouraud, textured, no end codes, mesh,
  * MSB-on, double interlace or user clipping "outside"). Untextured quads stay
  * as they are: their points cost no more than a stamp. Not the 8-bit
@@ -463,7 +463,7 @@ int QuadWalkTex(u32 *pts, u16 *tix, int x1, int y1, int x2, int y2, const QuadTe
    return n;
 }
 
-/* vidsoft.c's QuadLeanRun() */
+/* vidsoftvdp1.c's QuadLeanRun() */
 static INLINE __attribute__((always_inline)) void QuadRevRun(const QuadLine *Lp, int *k0p, int *k1p)
 {
    const u32 *const pts = Lp->pts;
@@ -781,7 +781,7 @@ static QuadPen QuadRevPlot(const QuadLine *Lp, QuadPen pen, int inbuf)
 
 /* DrawLineQuad(), for a line of a quad QuadRevStart() accepted: the line's
  * own values (the points are in DrawLineQuad()'s buffer), the pen
- * (vidsoft.c's currentPixel, currentPixelIsVisible, leftColumnColor) in and
+ * (vidsoftvdp1.c's currentPixel, currentPixelIsVisible, leftColumnColor) in and
  * out as there */
 void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, double xredstep, double xgreenstep, double xbluestep)
 {

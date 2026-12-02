@@ -327,6 +327,24 @@ Each commit says what it changes, why, and what was checked.
   and R3.
 - Vertical cabinets are turned a quarter left.
 
+**Software renderer: its files**
+- `vidsoft.c` is the frame: start and stop, the VDP2 frame's start, screens and end, the picture's
+  size.
+- `vidsoftvdp1.c` draws VDP1: the framebuffer mode, its two drawing threads and the lists they are
+  given, lines and quads, the erase, the frame change, the CPU's framebuffer access.
+  `vidsoftquad.c` draws a quad's lines last first.
+- `vidsoftlayer.c` draws the VDP2 screens: NBG0 to NBG3, RBG0, the back screen and the line colour
+  screen. `vidsoftkeep.c` keeps a layer line whose inputs are those of the last field.
+- GCC sizes its inlining by the file. Four per-pixel helpers are always inline (`VIDSOFT_INLINE`):
+  `Vdp2ColorRamGetColorCM`, `DoColorOffset`, `Vdp2FetchPixelCN` and `Vdp2FetchPixel`. Without it,
+  35 calls to per-pixel helpers in `vidsoftlayer.c`'s loops stay out of line.
+- `vidsoftsprite.c` draws the sprite layer from the VDP1 framebuffer. `vidsoftsprite8.c` is its loop
+  for the 8-bit framebuffer.
+- `vidsoftthread.c` has the VDP2 threads: the layer threads, the sprite thread and the band workers.
+- `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
+  with is inline there.
+- `titan/titan.c` composites the screens into the picture.
+
 **Build**
 - Strict aliasing is off and floating point is IEEE (no fast math), so a build repeats a run.
 - The ARC-S build is tuned for the Cortex-A55.

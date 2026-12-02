@@ -20,7 +20,7 @@
 
 /*! \file vidsoftquad.h
     \brief The per-line state of the software renderer's VDP1 quad plotting
-    (vidsoft.c) and the last-line-first plot loops in vidsoftquad.c.
+    (vidsoftvdp1.c) and the last-line-first plot loops in vidsoftquad.c.
 */
 
 #ifndef VIDSOFTQUAD_H
@@ -52,7 +52,7 @@ typedef struct {
    double lr, lg, lb;
 } QuadPen;
 
-/* the pen of vidsoft.c's VDP1 drawing threads (thread-local there) */
+/* the pen of vidsoftvdp1.c's VDP1 drawing threads (thread-local there) */
 typedef struct _COLOR_PARAMS
 {
    double r,g,b;

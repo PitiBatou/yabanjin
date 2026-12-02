@@ -23,7 +23,7 @@
 
 #include "vidshared.h"
 
-/* vidsoft.c's per-screen state of a tile layer draw */
+/* vidsoftlayer.c's per-screen state of a tile layer draw */
 typedef struct
 {
    int pagepixelwh, pagepixelwh_bits, pagepixelwh_mask;
@@ -65,7 +65,7 @@ void VidsoftKeepRotDrawn(vdp2draw_struct *info, u8 *ram);
 void VidsoftKeepDrawnLater(vdp2draw_struct *info, u8 *ram);
 void VidsoftKeepRotDrawnLater(vdp2draw_struct *info, u8 *ram);
 void VidsoftKeepDrawnPending(void);
-/* vidsoft.c: the tile lookup of a rotated line at (x, y), as the pixel loop does it */
+/* vidsoftlayer.c: the tile lookup of a rotated line at (x, y), as the pixel loop does it */
 void VidsoftRotLookup(vdp2draw_struct *info, screeninfo_struct *sinfo, Vdp2 *regs, u8 *ram, int x, int y);
 
 #endif

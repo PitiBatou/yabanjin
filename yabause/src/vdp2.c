@@ -845,7 +845,7 @@ void Vdp2ExactSkipVerifyPicture(const u16 *pic, int width, int height)
    - its output: Titan's sprite lines and, with the sprite window on,
      sprite_window_mask; only the sprite layer writes either.
    Decided at VBlank-OUT before VIDSoftVdp2DrawScreens (vdp2_sprite_kept, so
-   vidsoft.c, at GCC's inlining limit, only tests a flag); the kept lines are
+   the renderer only tests a flag); the kept lines are
    re-stamped after it, once TitanErase has started the new frame.
    Always drawn: interlace, rotated framebuffer and line windows (they read
    VDP2 RAM). YAB_SPRREUSE=0 turns it off, 1 also logs counts, 2 checks it:
