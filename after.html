@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yabanjin after 0.5.3</title>
+<meta name="description" content="Yabanjin after 0.5.3: the code cleanup, a code review by Claude Fable, what the ARC-S measured, the sound queue, the renderer split by part, and what is open and planned now.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=Space+Grotesk:wght@500;600&amp;display=swap">
+<style>
+/* One reading column. Wide figures and tables scroll inside their own box. */
+:root {
+  --bg: #f4f6f9; --panel: #ffffff; --fg: #1b2130; --muted: #5a6477; --line: #cdd3de;
+  --emu: #cfdcf3; --emu-edge: #4b6fb0;
+  --layer: #f5dfb4; --layer-edge: #a8731a;
+  --mix: #c3e6dd; --mix-edge: #217b66;
+  --wait: #8b94a7; --accent: #c2410c; --block-ink: #1b2130;
+  --display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11141b; --panel: #191e28; --fg: #e3e7ef; --muted: #9ba4b6; --line: #343b4b;
+  --emu: #243a63; --emu-edge: #86a8e8; --layer: #54401a; --layer-edge: #e3b15c;
+  --mix: #17463d; --mix-edge: #62d0b4; --wait: #6f7a90; --accent: #fb923c; --block-ink: #e3e7ef;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11141b; --panel: #191e28; --fg: #e3e7ef; --muted: #9ba4b6; --line: #343b4b;
+  --emu: #243a63; --emu-edge: #86a8e8; --layer: #54401a; --layer-edge: #e3b15c;
+  --mix: #17463d; --mix-edge: #62d0b4; --wait: #6f7a90; --accent: #fb923c; --block-ink: #e3e7ef;
+  color-scheme: dark }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 56px; scroll-behavior: smooth; }
+body { margin: 0; overflow-wrap: break-word; background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 56px; }
+main { max-width: 960px; margin: 0 auto; display: grid; gap: 40px; }
+main > *, section > *, header > * { min-width: 0; }
+header { display: grid; gap: 10px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 21px; margin: 0; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.tag { font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: .03em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 7px; }
+.tag.live { color: var(--accent); border-color: var(--accent); }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); font-size: 16px; }
+section { display: grid; gap: 12px; }
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 16px 12px; display: grid; gap: 10px; min-width: 0; }
+.scroll { overflow-x: auto; }
+figure svg { display: block; width: 100%; min-width: 680px; height: auto; color: var(--fg); }
+figcaption { font-size: 14px; color: var(--muted); max-width: 72ch; }
+figcaption b { color: var(--fg); font-weight: 600; }
+svg text { fill: var(--fg); font-family: var(--mono); font-size: 12px; }
+svg .lane { font-family: var(--body); font-size: 13px; font-weight: 500; }
+svg .sub { fill: var(--muted); font-size: 11px; }
+svg .bt { fill: var(--block-ink); font-size: 12px; }
+svg .acc { fill: var(--accent); font-size: 11.5px; font-weight: 500; }
+svg .emu { fill: var(--emu); stroke: var(--emu-edge); stroke-width: 1; }
+svg .layer { fill: var(--layer); stroke: var(--layer-edge); stroke-width: 1; }
+svg .mix { fill: var(--mix); stroke: var(--mix-edge); stroke-width: 1; }
+svg .waitbox { stroke: var(--wait); stroke-width: 1; }
+svg .hl { stroke: var(--wait); stroke-width: 1.2; }
+svg .store { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+svg .axis { stroke: var(--muted); stroke-width: 1; }
+svg .tick { stroke: var(--muted); stroke-width: 1; }
+svg .ghost { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+svg .arrow { stroke: var(--fg); stroke-width: 1.2; fill: none; }
+svg .ahead { fill: var(--fg); }
+svg .accline { stroke: var(--accent); stroke-width: 1.5; }
+svg .acchead { fill: var(--accent); }
+svg .sep { stroke: var(--emu-edge); stroke-width: 1; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 12px; border-radius: 2px; border: 1px solid; display: inline-block; }
+.sw.emu { background: var(--emu); border-color: var(--emu-edge); }
+.sw.layer { background: var(--layer); border-color: var(--layer-edge); }
+.sw.mix { background: var(--mix); border-color: var(--mix-edge); }
+.sw.wait { border-color: var(--wait); background: repeating-linear-gradient(135deg, var(--wait) 0 1.5px, transparent 1.5px 6px); }
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+thead th { font-family: var(--display); font-weight: 600; font-size: 15px; }
+tbody th { font-weight: 500; color: var(--muted); width: 16%; }
+tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+td code, p code { font-family: var(--mono); font-size: 13px; }
+
+/* provenance: Yabause (kept), inherited (Yabadabadoo, elderica), Yabanjin's, a model taken from another emulator */
+:root { --p-yab: #e4e7ed; --p-yab-edge: #8b94a6; --p-port: #e8def6; --p-port-edge: #6d47ad; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --p-yab: #2a303c; --p-yab-edge: #7f889b; --p-port: #3a2c56; --p-port-edge: #b89ff0; } }
+:root[data-theme="dark"] { --p-yab: #2a303c; --p-yab-edge: #7f889b; --p-port: #3a2c56; --p-port-edge: #b89ff0; }
+svg .yab { fill: var(--p-yab); stroke: var(--p-yab-edge); stroke-width: 1; }
+svg .inh { fill: var(--layer); stroke: var(--layer-edge); stroke-width: 1; }
+svg .ours { fill: var(--mix); stroke: var(--mix-edge); stroke-width: 1; }
+.part-title { font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.chipkey { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; color: var(--muted); }
+.chip { display: inline-block; font-size: 13px; line-height: 1.35; padding: 3px 8px; border-radius: 5px; border: 1px solid; margin: 0 4px 6px 0; color: var(--fg); }
+.chip.yab { background: var(--p-yab); border-color: var(--p-yab-edge); }
+.chip.inh { background: var(--layer); border-color: var(--layer-edge); }
+.chip.add { background: var(--mix); border-color: var(--mix-edge); }
+.chip.fix { background: transparent; border-color: var(--mix-edge); }
+.chip.port { background: var(--p-port); border-color: var(--p-port-edge); }
+.chip.gone { background: transparent; border-color: var(--line); color: var(--muted); text-decoration: line-through; }
+.chip.park { background: transparent; border-color: var(--mix-edge); border-style: dashed; color: var(--muted); }
+.lanes { display: grid; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lane { display: grid; grid-template-columns: 150px 1fr 1fr 1.6fr; border-top: 1px solid var(--line); }
+.lane:first-child { border-top: 0; }
+.lane > div { padding: 10px 12px; min-width: 0; }
+.lane > div + div { border-left: 1px solid var(--line); position: relative; }
+.lane > div + div + div::before { content: "→"; position: absolute; left: -9px; top: 10px; background: var(--panel); color: var(--muted); font-size: 13px; line-height: 1; padding: 2px 0; }
+.lane.head > div { font-family: var(--display); font-weight: 600; font-size: 14px; background: var(--bg); }
+.lane.head small { display: block; font-family: var(--body); font-weight: 400; font-size: 12px; color: var(--muted); }
+.lane .sys { font-family: var(--display); font-weight: 600; font-size: 15px; }
+.lane .sys small { display: block; font-family: var(--body); font-weight: 400; font-size: 12px; color: var(--muted); }
+@media (max-width: 760px) {
+  .lane { grid-template-columns: 1fr; }
+  .lane > div + div { border-left: 0; border-top: 1px dashed var(--line); }
+  .lane > div + div + div::before { display: none; }
+  .lane.head { display: none; }
+  .lane > div[data-stage]::before { content: attr(data-stage); display: block; position: static; padding: 0; background: none; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+}
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 1px; padding: 1px; }
+.day { padding: 10px 10px 12px; min-width: 0; background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
+.day h4 { margin: 0 0 6px; font-family: var(--mono); font-weight: 500; font-size: 13px; color: var(--muted); }
+.day ul { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.45; }
+.day li { margin-bottom: 4px; }
+.day.quiet { background: var(--bg); }
+.day.mark h4 { color: var(--accent); }
+.nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.num { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 2px; }
+.num b { font-family: var(--display); font-weight: 600; font-size: 22px; font-variant-numeric: tabular-nums; }
+.num span { font-size: 13px; color: var(--muted); }
+hr.part { border: 0; border-top: 1px solid var(--line); margin: 8px 0 0; }
+/* Speed chart: polarity of a step (gain, cost) as chart-only tokens, for both themes */
+:root { --gain: #0b8768; --cost: #c2410c; --flat: #8b94a7; --gridline: #e3e7ee; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gain: #22a283; --cost: #dd6a20; --flat: #6f7a90; --gridline: #2a303c; } }
+:root[data-theme="dark"] { --gain: #22a283; --cost: #dd6a20; --flat: #6f7a90; --gridline: #2a303c; }
+.speedfig { position: relative; }
+.speedfig svg { min-width: 760px; }
+svg .grid { stroke: var(--gridline); stroke-width: 1; }
+svg .seg { stroke-width: 2.5; stroke-linecap: round; fill: none; }
+svg .seg.cost { stroke: var(--cost); }
+svg .seg.gain { stroke: var(--gain); }
+svg .seg.flat { stroke: var(--flat); }
+svg .seg.side { stroke: var(--flat); stroke-dasharray: 4 4; stroke-width: 2; }
+svg .pt { fill: var(--fg); stroke: var(--panel); stroke-width: 2; }
+svg .pt.hollow { fill: var(--panel); stroke: var(--flat); stroke-width: 2; }
+svg .hit { fill: transparent; stroke: none; cursor: pointer; }
+svg .hit:focus { outline: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 2 3; }
+svg .delta { font-size: 12px; fill: var(--fg); }
+svg .val { font-size: 13px; font-weight: 500; fill: var(--fg); font-variant-numeric: tabular-nums; }
+svg .hash { font-size: 12px; fill: var(--fg); }
+svg .g.cost, .g.cost { fill: var(--cost); color: var(--cost); }
+svg .g.gain, .g.gain { fill: var(--gain); color: var(--gain); }
+svg .g.flat, .g.flat { fill: var(--flat); color: var(--flat); }
+.sw2 { width: 18px; height: 0; border-top: 3px solid; display: inline-block; }
+.sw2.cost { border-color: var(--cost); } .sw2.gain { border-color: var(--gain); } .sw2.flat { border-color: var(--flat); }
+.sw2.side { border-top: 2px dashed var(--flat); }
+.tip { position: absolute; z-index: 2; pointer-events: none; background: var(--panel); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 10px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.12); min-width: 200px; }
+.tip b { font-family: var(--mono); font-weight: 500; }
+.tip .row { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tip .row span:last-child { color: var(--fg); font-family: var(--mono); }
+table.steps { min-width: 900px; }
+table.steps tbody th { width: 13%; }
+table.steps tbody th code, table.games thead code { font-family: var(--mono); font-size: 13px; color: var(--fg); display: block; }
+table.steps tbody th small, table.games thead small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+td.chg { white-space: nowrap; }
+tr.sidebuild td, tr.sidebuild th { background: var(--bg); }
+table.games { min-width: 860px; }
+table.games tbody th { width: 17%; color: var(--fg); }
+tr.meanrow th, tr.meanrow td { font-weight: 600; border-top: 2px solid var(--line); }
+.note { font-size: 13px; color: var(--muted); max-width: 80ch; }
+/* The chip checks' tables, cards and the code meter */
+table.fixes { min-width: 1000px; font-size: 13.5px; }
+table.fixes tbody th { width: 21%; color: var(--fg); font-weight: 500; }
+table.fixes td:nth-child(2) { width: 30%; }
+table.fixes td:nth-child(3) { width: 17%; }
+table.fixes td:nth-child(4) { width: 18%; }
+table.fixes tr.grp td { background: var(--bg); font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .02em; color: var(--muted); padding-top: 8px; padding-bottom: 6px; }
+table.fixes tr.hl th { box-shadow: inset 3px 0 0 var(--accent); }
+table.tools { min-width: 760px; font-size: 14px; }
+table.tools tbody th { width: 20%; color: var(--fg); }
+table.code { min-width: 860px; font-size: 14px; }
+table.code tbody th { width: 26%; color: var(--fg); font-weight: 500; }
+table.code td { white-space: nowrap; }
+.meter { display: inline-block; width: 90px; height: 8px; border-radius: 2px; background: var(--bg); border: 1px solid var(--line); vertical-align: middle; margin-right: 6px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--layer-edge); }
+details.chipsec { display: grid; gap: 10px; }
+details.chipsec + details.chipsec { margin-top: 14px; }
+details.chipsec summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 6px 0; list-style-position: outside; }
+details.chipsec summary .sumt { font-family: var(--display); font-weight: 600; font-size: 17px; }
+details.chipsec summary .sumn { font-size: 13px; color: var(--muted); }
+details.chipsec summary::-webkit-details-marker { display: none; }
+details.chipsec summary::before { content: "▾"; color: var(--muted); font-size: 13px; width: 12px; }
+details.chipsec:not([open]) summary::before { content: "▸"; }
+details.chipsec > .tablewrap { margin-top: 8px; }
+details.chipsec > .note { margin-top: 10px; }
+ol.auth { margin: 0; padding-left: 22px; display: grid; gap: 8px; max-width: 80ch; }
+ol.auth b { font-weight: 600; }
+.play, .open { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pcard, .open > div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.pcard h3, .open h3 { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 0 0 6px; }
+.pcard p { font-size: 14px; }
+.open ul { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+/* Chapter navigation, chapter headings, lists in prose, the closing note */
+nav.chapters { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px))); margin-bottom: 32px; }
+nav.chapters .in { max-width: 992px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 6px; }
+nav.chapters ol { list-style: none; margin: 0; padding: 8px 0; display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: thin; }
+nav.chapters a { display: block; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none; padding: 5px 9px; border-radius: 5px; }
+nav.chapters a:hover, nav.chapters a:focus-visible { color: var(--fg); background: var(--panel); }
+nav.chapters button { font: 500 12px var(--mono); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+nav.chapters button:hover { color: var(--fg); }
+.chapter { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 28px; }
+.chapter h2 { font-size: clamp(22px, 3.2vw, 28px); line-height: 1.2; }
+.chapter .n { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--accent); letter-spacing: .04em; }
+h3.sub { font-family: var(--display); font-weight: 600; font-size: 19px; margin: 0; text-wrap: balance; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+ul.plain { margin: 0; padding-left: 20px; max-width: 72ch; display: grid; gap: 6px; }
+a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: 2px; }
+.about { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; }
+svg .bar-lab { font-family: var(--body); font-size: 13px; }
+svg .bv { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+svg .limit { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
+</style>
+</head>
+<body>
+<nav class="chapters" aria-label="Pages and parts"><div class="in">
+  <ol>
+    <li><a href="index.html">Design notes, to 0.5.3</a></li>
+    <li><a href="#cleanup">Cleanup</a></li>
+    <li><a href="#review">Code review</a></li>
+    <li><a href="#measured">On the ARC-S</a></li>
+    <li><a href="#queue">Sound queue</a></li>
+    <li><a href="#notkept">Not kept</a></li>
+    <li><a href="#split">Renderer split</a></li>
+    <li><a href="#open">Open</a></li>
+    <li><a href="#planned">Planned</a></li>
+  </ol>
+  <button type="button" id="theme" aria-label="Switch colour theme">theme: auto</button>
+</div></nav>
+<main>
+  <header>
+    <h1>Yabanjin after 0.5.3</h1>
+    <p class="lede">After 0.5.3 the code was cut to what its builds use, and its libraries were brought up to date. Then a code review by Claude Fable read the result. Its bugs were fixed. Its speed suggestions were measured on the ARC-S first, and the measurements set their order. The page ends with what is open and planned now. The <a href="index.html">design notes</a> cover the core from its origins to 0.5.3.</p>
+  </header>
+  <section>
+    <h3 class="sub" id="cleanup">The cleanup</h3>
+    <p>The cleanup began with a count of what no build uses. A function counted as unused when the ARM64 and x86-64 linkers both dropped it and no source named it elsewhere.</p>
+    <ul class="plain">
+      <li><b>Unused code.</b> 118 functions that no build calls went first: Yabause's desktop debugger hooks, the backup RAM manager, state slots. Whole modules followed. The input recorder went: it never ran in the core. So did the desktop front ends' game info and program loaders, and the on-screen messages, which the port never showed. The SH-2 tracer, Yabause's first profiler, the modem cartridges and the desktop debuggers went too. The recompiler's dead code went in a commit of its own, because elderica's fixes land in those files.</li>
+      <li><b>The core lists.</b> Yabause picks its sound output, input, 68000, renderer, SH-2 engine and CD reader from lists of interchangeable parts. Sound, input and the 68000 had one real member each. The renderer had one once Skip Polygon Drawing was gone. These four are now called by name. The SH-2 table stays, trimmed to what the interpreter and the recompiler do differently. The CD table stays too: the disc reader and the no-disc reader are swapped while the core runs.</li>
+      <li><b>Skip Polygon Drawing</b> went, with the dummy renderer it swapped in. In Shining Force III, the game its description named, it left the screen black from the title on. On the PC it was no faster. Two of its faults were fixed before it went: a VDP1 list still drawing at the swap lost its last commands, and a framebuffer read returned an unset value.</li>
+      <li><b>The libraries.</b> libchdr moves from 8baec6e to upstream's 72db197: 412 commits of fixes, and Zstandard CHDs. Its miniz replaces zlib, and dr_flac replaces FLAC. libretro-common was the Yabause port's old copy: 369 files, of which the core built 13. It is now upstream's ae22debd, cut to the 41 files the build uses.</li>
+      <li><b>The 68000.</b> Upstream Musashi's later fixes that apply are ported by hand, each commit naming its upstream commit and author. Then the cycle counts were checked against SingleStepTests' 680x0 set, one class of instruction at a time.</li>
+      <li><b>Smaller changes.</b> A plain <code>make</code> on x86-64 builds the recompiler, as on ARM64. The core options are in English only: the translations covered 3 of 25 options in 41 languages and had fallen behind. Save states move to version 4, so 0.5.3's states are refused. Every file that differs from elderica's branch says so in its first line.</li>
+    </ul>
+    <div class="nums">
+      <div class="num"><b>729 → 216</b><span>files in the repository, 0.5.3 against the cleaned tree (1577edc8)</span></div>
+      <div class="num"><b>157,264 → 138,494</b><span>lines in the core's own sources, the bundled libraries aside</span></div>
+      <div class="num"><b>369 → 41</b><span>files of libretro-common; libchdr and its codecs 203 → 45</span></div>
+      <div class="num"><b>12 of 14</b><span>timing games within ±0.6&nbsp;% of 0.5.3; Marvel and X-Men 2.2 and 2.3&nbsp;% faster (ARC-S, 1.104 GHz, PGO+LTO)</span></div>
+    </div>
+    <details class="chipsec">
+      <summary><span class="sumt">The 68000's cycles against SingleStepTests</span><span class="sumn">8 fixes, 731 tests left where the set disagrees with the manual</span></summary>
+      <div class="tablewrap">
+        <table class="tools">
+          <thead><tr><th>Instructions</th><th class="n">Cycle mismatches before</th><th class="n">After</th><th>The 98 test games</th></tr></thead>
+          <tbody>
+            <tr><th>DIVU, DIVS</th><td class="n">9,956</td><td class="n">0</td><td>Sound timing moves in 68 games</td></tr>
+            <tr><th>ADD, SUB, AND, OR, ADDA, SUBA, long, from a register</th><td class="n">about 7,500</td><td class="n">0</td><td>Sound timing moves in 84 games</td></tr>
+            <tr><th>TAS on memory</th><td class="n">6,828</td><td class="n">0</td><td>The same pictures and sound</td></tr>
+            <tr><th>MULU, MULS</th><td class="n">4,045 and 3,984</td><td class="n">0</td><td>Sound timing moves in 69 games</td></tr>
+            <tr><th>CHK</th><td class="n">3,821</td><td class="n">0</td><td>The same pictures and sound</td></tr>
+            <tr><th>BSET, BCLR, BCHG on a register</th><td class="n">1,908</td><td class="n">0</td><td>Sound timing moves in 83 games</td></tr>
+            <tr><th>Byte and word immediates, BTST</th><td class="n">1,153</td><td class="n">0</td><td>Sound timing moves in 43 games</td></tr>
+            <tr><th>ANDI.L to a data register</th><td class="n">75</td><td class="n">0</td><td>Sound timing moves in 70 games</td></tr>
+            <tr><th>ADDQ.L, SUBQ.L to an address register</th><td class="n">731</td><td class="n">731</td><td>Kept at 8 cycles: the manual and Mednafen give 8, the set 6</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Musashi took the worst case for every multiply and divide: 54 cycles for MULU and MULS, 140 for DIVU, 158 for DIVS. They now take the 68000's time by their operands. Where sound timing moves, no game stops or goes silent. Astra SuperStars and Final Fight Revenge play another way: the CPU picks another opponent. The last DIVU mismatch, a divide by zero, was fixed after the code review below.</p>
+    </details>
+    <p>Each step was built for the ARC-S, Android and x86-64. The 98 test games then gave the same pictures and sound on the PC. Only the cycle fixes move the sound, as the table shows. The 68000's generated sources come out of its generator byte for byte as committed.</p>
+    <p>The cleanup costs no speed. The PGO+LTO build of the cleaned code was timed against 0.5.3's core: four rotated rounds of the 14 timing games, on the ARC-S at 1.104 GHz. Twelve games are within ±0.6&nbsp;%, two are faster and none is slower. On the PC, a profile of the x86-64 build's own makes it about 11&nbsp;% faster a frame than its plain build.</p>
+  </section>
+
+  <section>
+    <h3 class="sub" id="review">A second code review, by Claude Fable</h3>
+    <p>The count of unused code was a first review. A second code review, by Claude Fable, read the tree the cleanup left. It had two parts: leftovers and bugs, and the core's state and speed. Its speed figures come from the PC, where the SCU and SCSP DSPs are interpreted. The ARC-S compiles both.</p>
+    <div class="nums">
+      <div class="num"><b>5 / 10</b><span>architecture: each recompiler keeps the interpreter as its reference; the frame loop is written four times, in C and three assembly files</span></div>
+      <div class="num"><b>6 / 10</b><span>cleanliness: comments give the what, the why and the measurement; 296 warnings under <code>-Wall -Wextra</code></span></div>
+      <div class="num"><b>4 / 10</b><span>modernity: no test or CI in the repository, and sanitizer switches that had never run</span></div>
+    </div>
+    <p>The review set Yabanjin beside pcsx_rearmed, which shares Ari64's recompiler and ships on the same device. pcsx_rearmed has an event scheduler in place of fixed slices, a NEON rasteriser, and a sound thread that never stalls the CPU. It is built by CI for many targets. Yabanjin is ahead on documentation and on testing against reference emulators.</p>
+    <p>It found 15 bugs. Three came from the cleanup itself: a CD loader left without its return value, an attribute that kept the 68000's run loop from being inlined, and a sound state of another layout loaded in part. The others are older. In one of them, a CD command ran the wrong handler, and the prune had removed the right one as unused. Most are fixed.</p>
+    <details class="chipsec">
+      <summary><span class="sumt">What the review found, and what the code does now</span><span class="sumn">12 commits, and the leftovers</span></summary>
+      <div class="tablewrap">
+        <table class="tools">
+          <thead><tr><th>Area</th><th>Found</th><th>Now</th></tr></thead>
+          <tbody>
+            <tr><th>CD, <code>.ccd</code> images</th><td>The cleanup left the loader without a return value.</td><td>It returns 0.</td></tr>
+            <tr><th>CD command 0x31</th><td>Get CD Device Connection ran Set's handler.</td><td>It returns the connection, as Mednafen's does.</td></tr>
+            <tr><th>68000 run loop</th><td>A <code>noinline</code> from the removed breakpoint code sat on it.</td><td>It may be inlined again.</td></tr>
+            <tr><th>CHD images</th><td>The file's own metadata was trusted. More than 100 tracks overflowed a table on the stack. A hunk of plain zlib could be read past its end.</td><td>Both are checked. More than 99 tracks fail the load.</td></tr>
+            <tr><th>Zipped discs</th><td>Sizes came from the local headers, empty in a zip written as a stream. No CRC was checked.</td><td>The central directory's sizes, and each member's CRC-32.</td></tr>
+            <tr><th>Save states</th><td>A sound section of another layout loaded with that section skipped. Two values used as indices were not checked.</td><td>Such a state is refused. The interrupt count and the picture's size are checked.</td></tr>
+            <tr><th>68000 divide by zero</th><td>With its divisor in memory, it trapped up to 8 cycles early.</td><td>It keeps the divisor's fetch time, as Mednafen counts it.</td></tr>
+            <tr><th>Cheats</th><td>The cheat count survived from one game to the next.</td><td>Each game's list starts empty.</td></tr>
+            <tr><th>A failed load</th><td>It kept what its init had built.</td><td>It frees it.</td></tr>
+            <tr><th>Android</th><td>It was built without <code>-fno-strict-aliasing</code>, which the memory helpers need.</td><td>It has the flag.</td></tr>
+            <tr><th>Windows</th><td>Its file access needed a libretro-common file the cut left out.</td><td>The file is vendored.</td></tr>
+            <tr><th>Leftovers</th><td>Dead branches, flags nothing reads, stale comments, mixed line endings, translated options with old values.</td><td>Removed or corrected. The 32-bit ARM recompiler compiles with current compilers.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Left as they are: a few sound values that a save state does not hold, listed in <code>memory.c</code>, and the 32-bit x86 backend, which still lacks emitters the shared code calls.</p>
+    </details>
+    <p>Before the recompiler changes below, the fuzzers ran again, and the sanitizers ran over the core for the first time. They found five more faults, all fixed:</p>
+    <ul class="plain">
+      <li>With every host register taken, TRAPA could lose the stack pointer to the cycle count. The SH-2 fuzzer found it on both recompilers.</li>
+      <li>A branch into a delay slot tripped an assertion in debug builds: in Marvel vs. SF, in X-Men vs. SF, and in 128 of 20,000 fuzzer programs of one seed.</li>
+      <li>Seven places in the recompiler shifted or indexed by a missing register, −1.</li>
+      <li>The undefined-behaviour run: the SCU DSP's data RAM port ran past a page into other registers in X-Men vs. SF. It now carries into the next page, as Mednafen's does.</li>
+      <li>The address-sanitizer run: the sprite layer read row 256 of a 256-row framebuffer in Virtua Fighter Remix.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h3 class="sub" id="measured">What the ARC-S measured <span class="tag">ARC-S · 1.104 GHz locked · plain builds</span></h3>
+    <p>The review ranked its speed suggestions by the PC's profiles. Before any was written, the core was profiled on the ARC-S: a sampler on the main thread, counters in the recompiler's assembly, and each thread's CPU time. It ran the 14 timing games and the recorded Burning Rangers session. The device changed the order.</p>
+    <div class="nums">
+      <div class="num"><b>5–34 %</b><span>of the main thread spent waiting for the sound thread, in 12 of the 14 timing games</span></div>
+      <div class="num"><b>14–30 ms</b><span>all threads' CPU time a frame: 0.85 to 1.8 cores at 60 fps</span></div>
+      <div class="num"><b>188 a frame</b><span>failed block lookups in Burning Rangers' hangar; none in any other game</span></div>
+    </div>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>The review's suggestion</th><th>On the ARC-S</th><th>What came of it</th></tr></thead>
+        <tbody>
+          <tr><th>Stop the main thread waiting for sound samples</th><td>The broadest cost. Panzer Dragoon Saga 31.8&nbsp;%, Sega Rally 30.2&nbsp;%, Quake 30.4&nbsp;% of the main thread.</td><td>The sound queue, below: up to 11.9&nbsp;% faster, one game 6.7&nbsp;% slower.</td></tr>
+          <tr><th>Timers stepped only when due</th><td>1.8–3.5&nbsp;% in every game. The FRT runs about 5,100 times a frame for about one event. The watchdog was never enabled.</td><td>Done. Every timing game is faster, by 0.3 to 2.8&nbsp;%.</td></tr>
+          <tr><th>Code marked per 64 bytes, not per 4 KB page</th><td>The source compares are 12.0&nbsp;% of Marvel vs. SF's main thread and 6.5&nbsp;% of X-Men's. In Marvel, X-Men and Grandia, 35 to 62&nbsp;% of the data stores beside code land in a 64-byte line that holds code.</td><td>Done another way: each store tests the existing 4-byte code marks. Marvel −16&nbsp;%, X-Men −10&nbsp;%, Grandia −7&nbsp;%, the rest unchanged.</td></tr>
+          <tr><th>MAC.L and MAC.W inlined</th><td>Grandia 6.5&nbsp;%, Virtua Fighter 2 5.9&nbsp;%, Burning Rangers 4.3&nbsp;%.</td><td>Compiled in place, and no gain shows. Not kept.</td></tr>
+          <tr><th>VDP1's timing walk cached</th><td>The walk alone is at most 3.5&nbsp;% of a frame, in Virtua Fighter 2.</td><td>Planned.</td></tr>
+          <tr><th>Several compiled forms of a rewritten block</th><td>Failed lookups in Burning Rangers only.</td><td>Planned, as the last of the recompiler's items.</td></tr>
+          <tr><th>VDP2 drawn in smaller strips, 4-byte pixels, NEON</th><td>The drawing threads use 2.7–12.6 ms of CPU a frame, often more than the main thread. The limit in play is heat.</td><td>Planned, for heat.</td></tr>
+          <tr><th>One frame loop in C, then an event scheduler</th><td>No speed of its own for the loop.</td><td>Planned, last.</td></tr>
+          <tr><th>A GPU renderer</th><td>Not recommended by the review: months of work, accuracy at risk, and VDP1 a poor fit.</td><td>Not planned.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Two costs were not on the review's list. <code>KeepWalkLine</code> notes what each drawn line of a tile layer reads, so that a line whose inputs have not changed is kept. It runs on the main thread: 11&nbsp;% of Radiant Silvergun's and 7.9&nbsp;% of Fighters Megamix's. And in Burning Rangers' hangar the main thread waits 2.3 ms a frame for the VDP1 threads.</p>
+    <p>Those waits looked like a fault of the calls. The fire is read out of VDP1's framebuffer a longword at a time, 3,285 calls a frame. Counted by caller, almost all of them return at once: 0.3 a frame wait, about 2 ms each, 0.6 ms a frame. The buffer swap finds the threads still drawing about once in four frames and waits about 7 ms: 1.7 ms a frame. So the cost is VDP1's drawing time, not the calls. Where the VDP1 threads spend that time in the hangar is the next measurement.</p>
+  </section>
+
+  <section>
+    <h3 class="sub" id="queue">The sound queue</h3>
+    <p>The sound thread works in two stages. The first runs the 68000 and the timers. The main thread waits for it before it touches sound hardware, as before. The second stage makes the samples, from a sound RAM and slots of its own. The first stage's writes reach it in order with the lines. So a wait for the 68000 never waits for samples.</p>
+    <ul class="plain">
+      <li>The main thread waits for samples only at the frame's end, and where a CPU reads what the samples make: the output stack, the effect DSP's registers and the sound RAM it writes.</li>
+      <li>A slot whose monitor a driver polls is stepped in the first stage, once it is read 256 times in 64 frames. Its reads then wait for nothing.</li>
+      <li>Once the sound side interrupts the main CPUs, the first stage runs on the main thread while MCIEB has a bit set. The interrupts then arrive in step, and the samples stay on the sound thread. In 0.5.3, Marvel vs. SF and X-Men vs. SF turn the queue off there. They now make their samples on the sound thread too, at 0.8 to 1.9 ms a frame more CPU across all threads.</li>
+      <li>The main thread can queue 2,048 entries ahead of the first stage.</li>
+    </ul>
+    <p>The review proposed the 68000 on the main thread in every game. That was measured and not kept: Grandia was 1.7 ms a frame slower and Duke Nukem 3D 0.35 ms, as their sound drivers never idle.</p>
+    <details class="chipsec">
+      <summary><span class="sumt">Its timings, game by game</span><span class="sumn">ARC-S, 1.104 GHz, plain builds, ms a frame, the mean of four rounds against the build before</span></summary>
+      <div class="tablewrap">
+        <table class="tools">
+          <thead><tr><th>Game</th><th class="n">Before</th><th class="n">With the queue</th><th class="n">Change</th></tr></thead>
+          <tbody>
+            <tr><th>Panzer Dragoon Saga</th><td class="n">6.29</td><td class="n">5.54</td><td class="n">−11.9&nbsp;%</td></tr>
+            <tr><th>Panzer Dragoon II</th><td class="n">6.82</td><td class="n">6.03</td><td class="n">−11.6&nbsp;%</td></tr>
+            <tr><th>X-Men vs. SF</th><td class="n">8.67</td><td class="n">7.83</td><td class="n">−9.7&nbsp;%</td></tr>
+            <tr><th>Marvel vs. SF</th><td class="n">8.58</td><td class="n">7.87</td><td class="n">−8.3&nbsp;%</td></tr>
+            <tr><th>Sega Rally</th><td class="n">6.39</td><td class="n">5.94</td><td class="n">−7.0&nbsp;%</td></tr>
+            <tr><th>Grandia</th><td class="n">8.61</td><td class="n">8.33</td><td class="n">−3.3&nbsp;%</td></tr>
+            <tr><th>Quake</th><td class="n">6.49</td><td class="n">6.28</td><td class="n">−3.2&nbsp;%</td></tr>
+            <tr><th>Duke Nukem 3D</th><td class="n">6.46</td><td class="n">6.29</td><td class="n">−2.6&nbsp;%</td></tr>
+            <tr><th>Burning Rangers, the recorded session</th><td class="n">11.00</td><td class="n">10.78</td><td class="n">−2.0&nbsp;%</td></tr>
+            <tr><th>Metal Slug</th><td class="n">5.25</td><td class="n">5.15</td><td class="n">−1.9&nbsp;%</td></tr>
+            <tr><th>Burning Rangers (bench)</th><td class="n">6.62</td><td class="n">6.54</td><td class="n">−1.2&nbsp;%</td></tr>
+            <tr><th>Virtua Fighter 2</th><td class="n">9.12</td><td class="n">9.02</td><td class="n">−1.1&nbsp;%</td></tr>
+            <tr><th>Daytona USA CE</th><td class="n">6.84</td><td class="n">6.91</td><td class="n">+1.0&nbsp;%</td></tr>
+            <tr><th>Fighters Megamix</th><td class="n">6.47</td><td class="n">6.56</td><td class="n">+1.4&nbsp;%</td></tr>
+            <tr><th>Radiant Silvergun</th><td class="n">8.34</td><td class="n">8.90</td><td class="n">+6.7&nbsp;%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+    <p><b>Radiant Silvergun is slower,</b> 8.34 to 8.90 ms a frame. Its sound driver reads every slot's monitor in turn, 6.8 reads a frame. Each read waits for all the samples queued. Stepping every slot it reads was slower still. Daytona USA CE reads the monitors the same way.</p>
+    <p>The 98 test games give the pictures and sound of the build before, but for King of Fighters '96. An interrupt raised from the queue reaches the main CPUs at a fixed point, up to about two and a half frames late. Fourteen of the 98 games raise one in their bench run. Only King of Fighters '96's sound shows it: one second, the same in every run.</p>
+  </section>
+
+  <section>
+    <h3 class="sub" id="notkept">Tried and not kept</h3>
+    <ul class="plain">
+      <li><b>MAC.L and MAC.W compiled in place.</b> Every MAC of the bench runs took the new path, and nothing gained: Grandia 8.72 to 8.64 ms, Virtua Fighter 2 9.12 and 9.12, Burning Rangers' session 11.03 to 11.07. The call was not the cost. The cost is the registers written back and loaded again around each MAC, and the operands' loads.</li>
+      <li><b>Pages re-protected once quiet.</b> Once a frame, 64 pages in turn, each dirty block's source compared. Fighters Megamix gains 2.5&nbsp;%. X-Men vs. SF loses 37&nbsp;% and Grandia 30&nbsp;%: their many dirty blocks are compared every frame.</li>
+      <li><b>The 68000 on the main thread in every game,</b> above.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h3 class="sub" id="split">The renderer, split by part</h3>
+    <p>The review named <code>vidsoft.c</code> as the file to split. At the split it held 8,280 lines. It becomes six files, by what each part draws:</p>
+    <div class="tablewrap">
+      <table class="tools">
+        <thead><tr><th>File</th><th class="n">Lines</th><th>What it holds</th></tr></thead>
+        <tbody>
+          <tr><th><code>vidsoft.c</code></th><td class="n">706</td><td>The frame: start and stop, VDP2's frame, the picture's size</td></tr>
+          <tr><th><code>vidsoftvdp1.c</code></th><td class="n">3,061</td><td>VDP1: its two drawing threads, lines and quads, the erase, the CPU's framebuffer access</td></tr>
+          <tr><th><code>vidsoftlayer.c</code></th><td class="n">3,503</td><td>The VDP2 screens: NBG0 to NBG3, RBG0, the back and line colour screens</td></tr>
+          <tr><th><code>vidsoftsprite.c</code></th><td class="n">634</td><td>The sprite layer, drawn from VDP1's framebuffer</td></tr>
+          <tr><th><code>vidsoftthread.c</code></th><td class="n">294</td><td>The VDP2 threads: layer threads, sprite thread, band workers</td></tr>
+          <tr><th><code>vidsoftpriv.h</code></th><td class="n">441</td><td>What the parts share</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The lines move unchanged, and a script checks that. Three things did not survive the move as they were:</p>
+    <ul class="plain">
+      <li><b>The erase loop went scalar.</b> Once <code>vdp1width</code> was shared between files, GCC could no longer prove that the loop's stores leave it alone. It read the width again for every dot. A local copy of the width keeps the loop vectorised.</li>
+      <li><b>Inlining stopped.</b> GCC sizes its inlining budget by the file. In <code>vidsoftlayer.c</code>'s loops, 35 per-pixel calls stayed out of line. Four helpers are now always inline.</li>
+      <li><b>A function compared by its address must exist once.</b> As static inline functions in the header, each file had its own copy of two of them, and a pointer set in one file did not match in another. They are C99 inline now, with one copy behind each address.</li>
+    </ul>
+    <p>On the ARC-S the split costs nothing measurable. Over four rotated rounds of plain builds at 1.104 GHz, the 14 timing games and the recorded Burning Rangers session move by −1.0 to +0.2&nbsp;%: Quake 6.26 to 6.20 ms a frame, Burning Rangers' bench 6.51 to 6.53, the recorded session 10.76 to 10.71. One round's spread is 0.01 to 0.06 ms.</p>
+  </section>
+
+  <section>
+    <h3 class="sub" id="open">What is open now</h3>
+    <p>These hold for the code after 0.5.3, with the cleanup and the speed work above.</p>
+    <div class="open">
+      <div><h3>Games</h3><ul>
+        <li>On 0.5.3, Marvel Super Heroes vs. Street Fighter runs just under full speed in fights on the ARC-S: 59.9 fps. The data-store change and the sound queue then take 16&nbsp;% and 8.3&nbsp;% off its bench frame.</li>
+        <li>Waku Waku 7: shadows flicker at the start of a fight, voices sound brighter than on Mednafen, and the select music plays on over the pick's voice.</li>
+        <li>Die Hard Trilogy's loading screen shows a garbled title. The game plays on.</li>
+        <li>Discworld's studio logos run shorter than on Mednafen.</li>
+        <li>Theme Park's intro movie is cut short.</li>
+      </ul></div>
+      <div><h3>Speed and sound</h3><ul>
+        <li>Radiant Silvergun is 6.7&nbsp;% slower with the sound queue: its driver reads every slot's monitor in turn.</li>
+        <li>Burning Rangers' hangar waits 2.3 ms a frame for VDP1's drawing.</li>
+        <li>An interrupt raised from the sound queue can reach the main CPUs about two and a half frames late. Only King of Fighters '96 shows it: one second of sound.</li>
+      </ul></div>
+      <div><h3>x86-64</h3><ul>
+        <li>Eight pictures of the recorded Burning Rangers session differ from the ARM64 build's: polygon edges are a dot off.</li>
+        <li>King of Fighters '96's last second of sound varies from run to run.</li>
+        <li>A plain <code>make</code> builds the recompiler, with both differences. <code>DYNAREC=0</code> builds the interpreter.</li>
+      </ul></div>
+      <div><h3>Fast forward and heat</h3><ul>
+        <li>Fast forward gains nothing on a woven interlaced screen: Virtua Fighter 2, Fighting Vipers. With the Bob deinterlacer, the hidden fields are skipped.</li>
+        <li>After half an hour of play the RK3566 sits near 70 °C and runs at 1.1–1.4 GHz. The core's part is headroom at those clocks.</li>
+      </ul></div>
+      <div><h3>ST-V</h3><ul>
+        <li>The EEPROM is not kept between starts, so high scores and settings reset.</li>
+        <li>The 315-5881 and 315-5838 chips are not modelled: Final Fight Revenge, Astra SuperStars, Decathlete, Steep Slope Sliders.</li>
+      </ul></div>
+      <div><h3>Controllers and regions</h3><ul>
+        <li>Controllers are the standard pad and the 6Player. Light-gun games run with a pad.</li>
+        <li>PAL is lightly tested: two games of the test set run at 50 Hz.</li>
+      </ul></div>
+      <div><h3>Save states</h3><ul>
+        <li>A save state belongs to the build that wrote it. Another build refuses it.</li>
+        <li>A state does not hold the size of the last picture. A state loaded while the display is off can give a black picture of another width, until the game turns the display on.</li>
+        <li>A truncated or altered state is read past its end. Two of its values are checked.</li>
+      </ul></div>
+      <div><h3>Robustness</h3><ul>
+        <li>A zipped disc is held whole in memory. A 600 MB track fails on the ARC-S's 1 GB, and the failure closes the frontend.</li>
+        <li>Six internal checks in the recompiler call <code>exit()</code>.</li>
+      </ul></div>
+    </div>
+    <p class="note">The repository's README lists every known issue and plan in a line each. NOTES.md holds what is known about each.</p>
+  </section>
+
+  <section>
+    <h3 class="sub" id="planned">Planned</h3>
+    <p>Speed and heat come first, in the order the ARC-S's measurements give. Each step is measured on the device before the next.</p>
+    <ol class="auth">
+      <li><b>The struct offsets generated.</b> The assembly frame loops keep the recompiler's struct offsets by hand. Generated from C, they cannot drift, and nothing that runs changes. Beside it, the Makefile's header dependencies: without them an incremental build can mix objects made against an older header, and such builds gave silent cores.</li>
+      <li><b><code>KeepWalkLine</code>,</b> which notes what each drawn layer line reads, for main-thread time: 11&nbsp;% of Radiant Silvergun's.</li>
+      <li><b>VDP2 drawn in strips that fit the cache,</b> for heat. The drawing threads use 2.7–12.6 ms of CPU a frame. Smaller layer pixels and NEON in the compositor go with it.</li>
+      <li><b>The VDP1 timing walk cached,</b> by a hash of its command table: at most 3.5&nbsp;% of a frame.</li>
+      <li><b>Several compiled forms of a block the game rewrites,</b> so that a routine the game switches between runs clean. Only Burning Rangers needs it.</li>
+      <li><b>One frame loop in C,</b> with the recompiler entered as “run this SH-2 to cycle N”, ARM64 first. It brings no speed of its own and may cost about 1&nbsp;%. It is for upkeep, and the way to the scheduler.</li>
+      <li><b>An event scheduler,</b> each SH-2 run to the next event in place of fixed slices. It has the most headroom. A change of interleaving moves 16 games' pictures, so every game is checked again against Mednafen and Ymir.</li>
+    </ol>
+    <p>Beyond speed:</p>
+    <ul class="plain">
+      <li>The SCU DSP recompiler: flags worked out only where they are read, and counters kept in host registers.</li>
+      <li>ST-V: the EEPROM kept as the game's save; the 315-5881 and 315-5838 chips; the split clone sets.</li>
+      <li>Windows: first the SH-2 interpreter, then the x86-64 recompiler with Win64's calling convention.</li>
+      <li>The 32-bit x86 recompiler backend: it lacks emitters the shared code calls. It is brought up to date or removed.</li>
+      <li>Recompiled code through a dual mapping, for hosts that refuse memory that is both writable and executable.</li>
+      <li>A safety pass: errors in place of exits, save states read within their size, and fuzzers for the disc and state loaders.</li>
+      <li>Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.</li>
+      <li>King of Fighters '96's last second of sound on x86-64. It comes last.</li>
+      <li>The fixes that apply to elderica's branch, offered there.</li>
+    </ul>
+  </section>
+
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById('theme'), root = document.documentElement, order = ['auto', 'light', 'dark'];
+  if (!b) return;
+  function set(t) { if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t); b.textContent = 'theme: ' + t; }
+  var t = 'auto';
+  try { t = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+  if (order.indexOf(t) < 0) t = 'auto';
+  set(t);
+  b.addEventListener('click', function () {
+    t = order[(order.indexOf(t) + 1) % 3]; set(t);
+    try { localStorage.setItem('theme', t); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
+
