@@ -257,6 +257,12 @@ screen off.
     Their blocks must switch between their forms as clean entries.
   - MAC.L and MAC.W are C calls (4.3 %).
   - The VDP1 timing model's walk is 8.5 %.
+  - The emulation thread waits 2.3 ms a frame for the VDP1 threads in the hangar (frames
+    20,400-22,200 of the replay, the ARC-S at 1.104 GHz). The buffer swap finds them still
+    drawing about once in four frames and waits about 7 ms: 1.7 ms a frame. The fire, read out of
+    the framebuffer a longword at a time, makes 3,285 calls a frame; 0.3 of them wait, about 2 ms
+    each: 0.6 ms a frame. The other calls return at once. So the cost is VDP1's drawing time, not
+    the calls.
 - **The sound queue** (DEVELOPMENT.md, SCSP), a plain build against the build before it, four
   rounds, 14 games and the recorded Burning Rangers session:
   - Faster: Panzer Dragoon Saga 6.29 to 5.54 ms a frame, Panzer Dragoon II 6.82 to 6.03, X-Men
