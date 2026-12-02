@@ -128,7 +128,7 @@ static u32 scsp_front_noise;     // the noise generator's steps, counted with sc
 static u32 scsp_track;           // the slots whose state scsp_front steps with the lines, for the monitor
 static u16 scsp_mon_count[32];   // each slot's monitor reads in the last SQ_TRACK_FRAMES frames or fewer
 #define SQ_TRACK_FRAMES 64
-#define SQ_TRACK_READS 1         // the reads in that time from which a slot is stepped
+#define SQ_TRACK_READS 256       // the reads in that time from which a slot is stepped
 static int scsp_front_dac18b;    // DAC18B as written; scsp_dac18b is the one the samples take
 /* The effect DSP's coefficients, addresses and program as the CPUs wrote them: only they write
    these, so they read them back without the samples' side */
@@ -2205,11 +2205,12 @@ M68KExecInline (s32 cycles)
 // The slot monitor (CA, SGC, EG) shows a slot's address and envelope. They
 // follow from the slot's own registers and state, not from sample data, so the
 // first stage steps them itself, in scsp_front, for the slots a driver
-// reads the monitor of (scsp_track), with each line it queues
-// (scsp_monitor_step). The first read of a slot's monitor waits for the
-// samples and takes the slot's state from their side. The slot is stepped
-// from then on, its monitor answered at once, until SQ_TRACK_FRAMES frames
-// pass without a read of it.
+// polls (scsp_track), with each line it queues (scsp_monitor_step). Another
+// slot's monitor waits for the samples when it is read. A slot read
+// SQ_TRACK_READS times within SQ_TRACK_FRAMES frames takes its state from
+// the samples' side at such a wait and is stepped from then on, its monitor
+// answered at once, until it is read less often. Stepping costs more than
+// the waits of a driver that reads every slot's monitor a few times a second.
 //
 // What else the samples' side makes and a CPU reads waits for the samples:
 // - the slots' output stack (0x600-0x6FF), for the last line queued;
@@ -2250,7 +2251,7 @@ enum { M68KQ_EXEC,     /* a 68K chunk: its cycles */
 static struct { s32 type, arg; u32 res; } m68kq[M68KQ_SIZE];   // res: what the entry left (M68KQ_RES_*)
 enum { M68KQ_RES_MCI = 1,   /* MCIEB has a bit set after it */
        M68KQ_RES_INT = 2 }; /* it raised an interrupt for the main CPUs */
-#define M68KQ_LAG 32                      // the entries the emulation thread queues ahead of the first stage, at most
+#define M68KQ_LAG 2048                    // the entries the emulation thread queues ahead of the first stage, at most
 static volatile int m68kq_lock;           // held while a first-stage entry runs
 static u32 m68k_wake = 16;                // first-stage entries queued before a sleeping thread is woken (YAB_M68K_WAKE)
 static void scsp_front_line(u32 n, u32 cdn, u32 cdstart);
@@ -2274,7 +2275,6 @@ static u32 sq_spin = 2000;                // polls of an empty queue before slee
 static u32 sq_sleep_lines;                // lines queued since the thread was seen asleep
 static volatile int m68k_thread_run;
 static volatile int m68k_thread_sleeping;   // the thread sleeps, and no wake is on its way
-static volatile int m68k_thread_idle;       // the thread sleeps or is about to
 static int sq_check;                      // YAB_SCSP_QUEUE_CHECK
 static u32 sq_check_bad;
 static u32 sq_frames;
@@ -2462,14 +2462,19 @@ ScspQueueThreadMain (void *arg)
       int ran = 0;
       if (!q1 && !q2)
         break;
+      /* A lock is held for one first-stage entry, or for the writes up to a line and the line:
+         when the thread loses its core, the emulation thread waits for that much at most, and
+         runs the rest itself */
       if (q1 && M68KQueueTryLock())
       {
         YAB_PROF_TBEGIN(PROF_T_M68K);
-        while (__atomic_load_n(&m68kq_head, __ATOMIC_ACQUIRE) != m68kq_tail)
+        if (__atomic_load_n(&m68kq_head, __ATOMIC_ACQUIRE) != m68kq_tail)
           M68KQueueRunOne();
         YAB_PROF_TEND(PROF_T_M68K);
         M68KQueueUnlock();
         ran = 1;
+        if (__atomic_load_n(&m68kq_head, __ATOMIC_ACQUIRE) != __atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE))
+          continue;
       }
       if (__atomic_load_n(&sq_head, __ATOMIC_ACQUIRE) != __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE) &&
           ScspQueueTryLock())
@@ -2479,7 +2484,7 @@ ScspQueueThreadMain (void *arg)
         {
           const int line = sq[sq_tail % SQ_SIZE].a >> 28 == SQ_LINE;
           ScspQueueRunOne();
-          if (line && __atomic_load_n(&m68kq_head, __ATOMIC_ACQUIRE) != __atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE))
+          if (line)
             break;
         }
         YAB_PROF_TEND(PROF_T_M68K);
@@ -2500,14 +2505,12 @@ ScspQueueThreadMain (void *arg)
         M68K_CPU_RELAX();
         continue;
       }
-      __atomic_store_n(&m68k_thread_idle, 1, __ATOMIC_SEQ_CST);
       __atomic_store_n(&m68k_thread_sleeping, 1, __ATOMIC_SEQ_CST);
       if (__atomic_load_n(&m68kq_head, __ATOMIC_SEQ_CST) == __atomic_load_n(&m68kq_tail, __ATOMIC_SEQ_CST) &&
           __atomic_load_n(&sq_head, __ATOMIC_SEQ_CST) == __atomic_load_n(&sq_tail, __ATOMIC_SEQ_CST) &&
           __atomic_load_n(&m68k_thread_run, __ATOMIC_SEQ_CST))
         YabThreadSleep();
       __atomic_store_n(&m68k_thread_sleeping, 0, __ATOMIC_SEQ_CST);
-      __atomic_store_n(&m68k_thread_idle, 0, __ATOMIC_SEQ_CST);
       break;
     }
   }
@@ -2612,11 +2615,7 @@ ScspQueueDrainTo (u32 idx)
   YAB_PROF_TBEGIN(PROF_W_M68K);
   while ((s32)(__atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE) - idx) <= 0)
   {
-    /* The emulation thread leaves the samples to a thread that is up, and waits: the thread
-       has their state in its cache. The thread itself, in its first stage, makes them here. */
-    const int mine = YabThreadSelfId() == YAB_THREAD_SCSP || m68k_thread_idle ||
-                     !__atomic_load_n(&m68k_thread_run, __ATOMIC_ACQUIRE);
-    if (mine && ScspQueueTryLock())
+    if (ScspQueueTryLock())
     {
       while ((s32)(__atomic_load_n(&sq_tail, __ATOMIC_RELAXED) - idx) <= 0)
       {
@@ -2656,7 +2655,8 @@ scsp_wait_stat (int which)
 }
 
 /* The monitor of a slot the CPUs' side doesn't step is read: once everything queued is done,
-   the samples' side has set it. The slot is stepped from here on, from the state it has there. */
+   the samples' side has set it. A slot read often enough is stepped from here on, from the
+   state it has there. */
 static void
 ScspQueueMonitor (void)
 {
@@ -2712,7 +2712,7 @@ ScspQueueCheck (void)
 
 /* Queues an entry for the samples' side and returns its index. The first stage calls it, on
    either thread. A sleeping thread is woken once the emulation thread has queued sq_wake lines,
-   or half the queue. */
+   or the frame's hand-out. */
 static u32
 ScspQueuePush (u32 type, u32 a, u32 b)
 {
@@ -2725,18 +2725,23 @@ ScspQueuePush (u32 type, u32 a, u32 b)
   sq[h % SQ_SIZE].a = (type << 28) | a;
   sq[h % SQ_SIZE].b = b;
   sq_stat[SQS_QUEUED]++;
-  __atomic_store_n(&sq_head, h + 1, __ATOMIC_SEQ_CST);
-  if (__atomic_load_n(&m68k_thread_sleeping, __ATOMIC_SEQ_CST))
+  __atomic_store_n(&sq_head, h + 1, __ATOMIC_RELEASE);
+  /* The thread's sleep is looked at with a line and with the frame's hand-out only: the writes
+     between two lines wait for the next one with it */
+  if (type >= SQ_LINE)
   {
-    if ((type == SQ_LINE && ++sq_sleep_lines >= sq_wake) ||
-        h + 1 - __atomic_load_n(&sq_tail, __ATOMIC_SEQ_CST) >= SQ_SIZE / 2)
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&m68k_thread_sleeping, __ATOMIC_SEQ_CST))
     {
-      sq_sleep_lines = 0;
-      ScspQueueWake();
+      if (type == SQ_OUT || ++sq_sleep_lines >= sq_wake)
+      {
+        sq_sleep_lines = 0;
+        ScspQueueWake();
+      }
     }
+    else
+      sq_sleep_lines = 0;
   }
-  else
-    sq_sleep_lines = 0;
   return h;
 }
 
