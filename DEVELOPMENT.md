@@ -318,6 +318,8 @@ Each commit says what it changes, why, and what was checked.
 - `vidsoftvdp1.c` draws VDP1: the framebuffer mode, its two drawing threads and the lists they are
   given, lines and quads, the erase, the frame change, the CPU's framebuffer access.
   `vidsoftquad.c` draws a quad's lines last first.
+- `vidsoftsprite.c` draws the sprite layer from the VDP1 framebuffer. `vidsoftsprite8.c` is its loop
+  for the 8-bit framebuffer.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
   with is inline there.
 - `titan/titan.c` composites the screens into the picture.

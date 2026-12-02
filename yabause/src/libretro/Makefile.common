@@ -69,6 +69,7 @@ SOURCES_C +=  $(SOURCE_DIR)/vdp1.c \
 	$(SOURCE_DIR)/vidshared.c \
 	$(SOURCE_DIR)/vidsoft.c \
 	$(SOURCE_DIR)/vidsoftvdp1.c \
+	$(SOURCE_DIR)/vidsoftsprite.c \
 	$(SOURCE_DIR)/vidsoftkeep.c \
 	$(SOURCE_DIR)/vidsoftsprite8.c \
 	$(SOURCE_DIR)/vidsoftquad.c \
