@@ -36,6 +36,14 @@
 #include "vidshared.h"
 #include "vdp2.h"
 
+/* A per-pixel helper that stays inline in every loop, whatever inlining
+   budget the compiler gives the file */
+#if defined(__GNUC__) || defined(__clang__)
+#define VIDSOFT_INLINE inline __attribute__((always_inline))
+#else
+#define VIDSOFT_INLINE INLINE
+#endif
+
 /* the frame and the picture's size */
 extern u8 *vdp1framebuffer[2];
 extern u8 *vdp1frontframebuffer;
@@ -226,7 +234,7 @@ static INLINE u32 COLSATSTRIPPRIORITY(u32 pixel) { return (0xFF000000 | pixel); 
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE u32 FASTCALL Vdp2ColorRamGetColorCM(int colormode, u32 addr, u8* vdp2_color_ram)
+static VIDSOFT_INLINE u32 FASTCALL Vdp2ColorRamGetColorCM(int colormode, u32 addr, u8* vdp2_color_ram)
 {
    switch(colormode)
    {
@@ -273,7 +281,7 @@ static INLINE u32 FASTCALL DoNothing(UNUSED void *info, u32 pixel)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE u32 FASTCALL DoColorOffset(void *info, u32 pixel)
+static VIDSOFT_INLINE u32 FASTCALL DoColorOffset(void *info, u32 pixel)
 {
     return COLOR_ADD(pixel, ((vdp2draw_struct *)info)->cor,
                      ((vdp2draw_struct *)info)->cog,

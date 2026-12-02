@@ -160,7 +160,7 @@ static INLINE void Vdp2PatternAddr(vdp2draw_struct *info, Vdp2* regs, u8* ram)
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE int Vdp2FetchPixelCN(int colornumber, int colormode, vdp2draw_struct *info, int x, int y, u32 *color, u32 *dot, u8 * ram, int charaddr, int paladdr, u8* vdp2_color_ram)
+static VIDSOFT_INLINE int Vdp2FetchPixelCN(int colornumber, int colormode, vdp2draw_struct *info, int x, int y, u32 *color, u32 *dot, u8 * ram, int charaddr, int paladdr, u8* vdp2_color_ram)
 {
    switch(colornumber)
    {
@@ -211,7 +211,7 @@ static INLINE int Vdp2FetchPixelCN(int colornumber, int colormode, vdp2draw_stru
    }
 }
 
-static INLINE int Vdp2FetchPixel(vdp2draw_struct *info, int x, int y, u32 *color, u32 *dot, u8 * ram, int charaddr, int paladdr, u8* vdp2_color_ram)
+static VIDSOFT_INLINE int Vdp2FetchPixel(vdp2draw_struct *info, int x, int y, u32 *color, u32 *dot, u8 * ram, int charaddr, int paladdr, u8* vdp2_color_ram)
 {
    return Vdp2FetchPixelCN(info->colornumber, Vdp2Internal.ColorMode, info, x, y, color, dot, ram, charaddr, paladdr, vdp2_color_ram);
 }

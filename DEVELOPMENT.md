@@ -320,9 +320,9 @@ Each commit says what it changes, why, and what was checked.
   `vidsoftquad.c` draws a quad's lines last first.
 - `vidsoftlayer.c` draws the VDP2 screens: NBG0 to NBG3, RBG0, the back screen and the line colour
   screen. `vidsoftkeep.c` keeps a layer line whose inputs are those of the last field.
-- GCC compiles `vidsoftlayer.c` with `--param inline-unit-growth=49` (`Makefile`). GCC sizes its
-  inlining by the file. With the default, 35 calls to per-pixel helpers in its loops stay
-  out of line.
+- GCC sizes its inlining by the file. Four per-pixel helpers are always inline (`VIDSOFT_INLINE`):
+  `Vdp2ColorRamGetColorCM`, `DoColorOffset`, `Vdp2FetchPixelCN` and `Vdp2FetchPixel`. Without it,
+  35 calls to per-pixel helpers in `vidsoftlayer.c`'s loops stay out of line.
 - `vidsoftsprite.c` draws the sprite layer from the VDP1 framebuffer. `vidsoftsprite8.c` is its loop
   for the 8-bit framebuffer.
 - `vidsoftthread.c` has the VDP2 threads: the layer threads, the sprite thread and the band workers.
