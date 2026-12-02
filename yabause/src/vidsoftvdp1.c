@@ -231,8 +231,15 @@ struct VidsoftVdp1ThreadContext vidsoft_vdp1_thread_context;
 struct VidsoftVdp1SplitContext vidsoft_vdp1b_context;
 int vidsoft_vdp1_thread_enabled = 0;
 static int vdp1_split_enabled = -1;  // YAB_VDP1_SPLIT: 0 off, 2 every frame (for tests), else when worth it
-int vdp1_split_row = 112;     // first row of the second thread, rebalanced each frame
-static int vdp1_last_split;          // was the previous frame split?
+int vdp1_split_row = 112;     // first row of the second thread, for the list being drawn
+/* What the threads did with the last list of each kind, a kind being its draw mode (PTMR) and
+ * whether it erases. A game can alternate lists of very different sizes: Burning Rangers draws a
+ * small list, then its scene, every frame. Each kind is split and balanced on its own history. */
+typedef struct { u64 a_ns, b_ns; int split, row; } Vdp1ListKind;
+static Vdp1ListKind vdp1_kinds[8] = {
+   { 0, 0, 0, 112 }, { 0, 0, 0, 112 }, { 0, 0, 0, 112 }, { 0, 0, 0, 112 },
+   { 0, 0, 0, 112 }, { 0, 0, 0, 112 }, { 0, 0, 0, 112 }, { 0, 0, 0, 112 } };
+static int vdp1_last_kind = -1;      // the kind of the list the threads drew last
 unsigned long vdp1_frames_split, vdp1_frames_single;
 static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer);
 
@@ -472,6 +479,7 @@ static void VidsoftVdp1FoldDirty(void)
 static void VidsoftVdp1Start(u8 *ram, const Vdp1 *regs, int erase, u8 *fb)
 {
    int split;
+   Vdp1ListKind *kind;
 
    vidsoft_vdp1_thread_context.ramp = ram;
    memcpy(&vidsoft_vdp1_thread_context.regs, regs, sizeof(Vdp1));
@@ -491,27 +499,40 @@ static void VidsoftVdp1Start(u8 *ram, const Vdp1 *regs, int erase, u8 *fb)
       const char *env = getenv("YAB_VDP1_SPLIT");
       vdp1_split_enabled = !env ? 1 : env[0] == '0' ? 0 : env[0] == '2' ? 2 : 1;
    }
+   /* The threads are idle (the caller waited): the last list's times are final */
+   if (vdp1_last_kind >= 0)
    {
-      u64 last_ns = vidsoft_vdp1_thread_context.cpu_ns + (vdp1_last_split ? vidsoft_vdp1b_context.cpu_ns : 0);
+      Vdp1ListKind *last = &vdp1_kinds[vdp1_last_kind];
+      last->a_ns = vidsoft_vdp1_thread_context.cpu_ns;
+      last->b_ns = last->split ? vidsoft_vdp1b_context.cpu_ns : 0;
+   }
+   kind = &vdp1_kinds[((regs->PTMR & 3) << 1) | (erase ? 1 : 0)];
+   vdp1_last_kind = (int)(kind - vdp1_kinds);
+   {
+      u64 last_ns = kind->a_ns + kind->b_ns;
       YAB_PROF_BEGIN(PROF_VDP1_SCAN);
       split = vdp1_split_enabled && (vdp1_split_enabled == 2 || last_ns >= VDP1_SPLIT_MIN_NS) &&
               !Vdp1ListNeedsOneThread(ram, vidsoft_vdp1_thread_context.regs.addr);
       YAB_PROF_END(PROF_VDP1_SCAN);
    }
-   vdp1_last_split = split;
 
    if (split)
    {
-      /* Move the boundary towards the thread that had less work last
-       * frame. Where it lies doesn't change the picture. */
-      u64 a = vidsoft_vdp1_thread_context.cpu_ns, b = vidsoft_vdp1b_context.cpu_ns;
+      /* Move the boundary towards the thread that had less work the last
+       * time a list of this kind was split. Where it lies doesn't change
+       * the picture. */
+      u64 a = kind->a_ns, b = kind->b_ns;
       int rows = vdp1height > 0 ? vdp1height : 256;
-      if (a > b + b / 8)
-         vdp1_split_row -= 4;
-      else if (b > a + a / 8)
-         vdp1_split_row += 4;
-      if (vdp1_split_row < 8) vdp1_split_row = 8;
-      if (vdp1_split_row > rows - 8) vdp1_split_row = rows - 8;
+      if (kind->split)
+      {
+         if (a > b + b / 8)
+            kind->row -= 4;
+         else if (b > a + a / 8)
+            kind->row += 4;
+      }
+      if (kind->row < 8) kind->row = 8;
+      if (kind->row > rows - 8) kind->row = rows - 8;
+      vdp1_split_row = kind->row;
 
       vidsoft_vdp1_thread_context.row_lo = INT_MIN;
       vidsoft_vdp1_thread_context.row_hi = vdp1_split_row;
@@ -526,6 +547,7 @@ static void VidsoftVdp1Start(u8 *ram, const Vdp1 *regs, int erase, u8 *fb)
       vidsoft_vdp1_thread_context.row_hi = INT_MAX;
       vdp1_frames_single++;
    }
+   kind->split = split;
 
    //start thread
    vidsoft_vdp1_thread_context.draw_finished = 0;
