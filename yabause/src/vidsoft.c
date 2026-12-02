@@ -8225,6 +8225,8 @@ static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer)
 {
    int i,i2;
    int w,h;
+   /* read once: the compiler takes the stores below as able to change it */
+   const int width = vdp1width;
 
    {
       h = (regs->EWRR & 0x1FF) + 1;
@@ -8241,7 +8243,7 @@ static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer)
          for (i2 = (regs->EWLR & 0x1FF); i2 < h; i2++)
          {
             for (i = ((regs->EWLR >> 6) & 0x1F8); i < w; i++)
-               ((u16 *)back_framebuffer)[(i2 * vdp1width) + i] = regs->EWDR;
+               ((u16 *)back_framebuffer)[(i2 * width) + i] = regs->EWDR;
          }
       }
       else
@@ -8253,7 +8255,7 @@ static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer)
          {
             for (i = ((regs->EWLR >> 6) & 0x1F8); i < w; i++)
             {
-               int pos = (i2 * vdp1width) + i;
+               int pos = (i2 * width) + i;
 
                if (pos < 0x3FFFF)
                   back_framebuffer[pos] = regs->EWDR & 0xFF;
