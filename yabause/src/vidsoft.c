@@ -65,6 +65,7 @@ int vdp2height;
 
 int vdp2_x_hires = 0;
 int vdp2_interlace = 0;
+int vidsoft_color_mode;
 int rbg0height = 0;
 int vidsoft_num_layer_threads = 0;
 
@@ -347,6 +348,7 @@ void VIDSoftVdp2DrawStart(void)
    vidsoft_render_regs.TVMD = Vdp2Regs->TVMD;
    TitanSetRenderRegs(&vidsoft_render_regs);
    if (vdp2_skip_draw) return;
+   vidsoft_color_mode = Vdp2Internal.ColorMode;   /* the line screen's, below */
    ccctl = VidsoftCheckColorCalcLines();
    vidsoft_ofs_late = TitanOffsetAfterCalc(Vdp2Lines, Vdp2DisplayLines(Vdp2Regs->TVMD));
    if (ccctl & 0x100) titanblendmode = TITAN_BLEND_ADD;
@@ -450,6 +452,7 @@ void VIDSoftVdp2DrawScreens(void)
    int num_threads_dispatched = 0;
 
    if (vdp2_skip_draw) return;
+   vidsoft_color_mode = Vdp2Internal.ColorMode;
 
    {
       /* The draw start drew the back and line screens before the picture's size is set here:
@@ -549,6 +552,7 @@ void VIDSoftVdp2DrawScreens(void)
          first, whole; otherwise each band draws its own rows (the condition
          under which the renderer without bands uses its sprite thread) */
       in->sprite_first = !CanUseSpriteThread();
+      in->sprite_kept = vdp2_sprite_kept;
       if (!vdp2_sprite_kept && in->sprite_first)
          VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
       if (vdp2_sprite_kept)
@@ -702,5 +706,7 @@ void VIDSoftGetGlSize(int *width, int *height)
 void VIDSoftVdp2DispOff()
 {
    if (vdp2_skip_draw) return;
+   if (vidsoft_bands_pending)   /* the band workers still composite */
+      VidsoftWaitForLayerThreads();
    TitanErase();
 }

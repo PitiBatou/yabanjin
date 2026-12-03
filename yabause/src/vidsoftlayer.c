@@ -66,7 +66,7 @@ static const u8 *vidsoft_pal_src;
 
 void VidsoftBuildPalette(u8 *color_ram)
 {
-   const int mode = Vdp2Internal.ColorMode;
+   const int mode = vidsoft_color_mode;
    const int n = mode == 2 ? 1024 : 2048;
    int i;
 
@@ -220,7 +220,7 @@ static VIDSOFT_INLINE int Vdp2FetchPixelCN(int colornumber, int colormode, vdp2d
 
 static VIDSOFT_INLINE int Vdp2FetchPixel(vdp2draw_struct *info, int x, int y, u32 *color, u32 *dot, u8 * ram, int charaddr, int paladdr, u8* vdp2_color_ram)
 {
-   return Vdp2FetchPixelCN(info->colornumber, Vdp2Internal.ColorMode, info, x, y, color, dot, ram, charaddr, paladdr, vdp2_color_ram);
+   return Vdp2FetchPixelCN(info->colornumber, vidsoft_color_mode, info, x, y, color, dot, ram, charaddr, paladdr, vdp2_color_ram);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1461,8 +1461,12 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
       else
          info->LoadLineParams(info, &sinfo, j, lines);
 
+      /* a line the layer is off on stays empty; the next is drawn at its own row */
       if (!info->enable)
+      {
+         output_y++;
          continue;
+      }
 
       /* another band's line */
       if (j < band_y0)
@@ -1522,7 +1526,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
 
          if (fast && !skip_line)
          {
-            const int colormode = Vdp2Internal.ColorMode;
+            const int colormode = vidsoft_color_mode;
             /* the spans to draw: a window's, or a kept row's ends (its window lets every dot
                through) */
             const u8 *const span_tab = ends ? keep_ends : win_tab;
@@ -1822,7 +1826,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
    u8 *const ram = L->ram, *const color_ram = L->color_ram;
    u8 *const coef_cram = Vdp2CoefCram;
    const int j = L->j;
-   const int colormode = Vdp2Internal.ColorMode;
+   const int colormode = vidsoft_color_mode;
    const int win_fixed = (info->wctl & 0x2a) == 0, win_pass = !(info->wctl & 0x80);
    const int p2_coef = p2 != NULL && p2->coefenab;
    const int priority = info->priority;
@@ -2125,7 +2129,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
 static void NAME(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, screeninfo_struct *qs, fixed32 Xs, fixed32 Ys, \
    Vdp2 *regs, u8 *ram, u8 *color_ram, const u8 *wintab, clipping_struct *clip, int j) \
 { \
-   switch (Vdp2Internal.ColorMode) \
+   switch (vidsoft_color_mode) \
    { \
    case 0: Vdp2DrawRotationKLineBody(CN, BM, HR, 0, info, q, qs, Xs, Ys, regs, ram, color_ram, wintab, clip, j); break; \
    case 1: Vdp2DrawRotationKLineBody(CN, BM, HR, 1, info, q, qs, Xs, Ys, regs, ram, color_ram, wintab, clip, j); break; \
@@ -2287,10 +2291,11 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    }
 }
 
-/* Draws the display lines [band_y0, band_y1) of a rotation screen, the earlier lines walked for
-   what they carry (the start coordinates, the coefficient table row, the line colour table
-   address, the line window addresses) and not drawn; as Vdp2DrawScrollBand. parameter is
-   rewritten as coefficients are read: each band starts from a copy of the frame's */
+/* Draws the rows [band_y0, band_y1) of a rotation screen (interlaced, a field's rows: half the
+   display lines), the earlier rows walked for what they carry (the start coordinates, the
+   coefficient table row, the line colour table address, the line window addresses) and not
+   drawn; as Vdp2DrawScrollBand. parameter is rewritten as coefficients are read: each band
+   starts from a copy of the frame's */
 static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationparameterfp_struct *parameter, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
                                             int band_y0, int band_y1, int last)
 {
@@ -2356,7 +2361,7 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
             /* (the lean line knows no screen-over mode: for a line that never leaves the area) */
             if (!vdp2_x_hires && !info->isbitmap && info->colornumber == 1 && info->patternwh == 1 && info->cellw == 8 &&
                 p->kx == tofixed(1) && p->ky == tofixed(1) && (info->wctl & 0xaa) == 0 && info->specialcolormode <= 1 &&
-                info->PostPixelFetchCalc == &DoNothing && Vdp2Internal.ColorMode == vidsoft_pal_mode && color_ram == vidsoft_pal_src &&
+                info->PostPixelFetchCalc == &DoNothing && vidsoft_color_mode == vidsoft_pal_mode && color_ram == vidsoft_pal_src &&
                 (p->screenover == 0 || Vdp2RotLineInside(p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
                                                          Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul))))
                Vdp2RotLeanLine(info, p, &sinfo, Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul),
@@ -2742,6 +2747,13 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
       return;
    }
 
+   /* the scroll loop counts display lines: interlaced, two to a row */
+   if (vdp2_interlace)
+   {
+      band_y0 *= 2;
+      if (band_y1 != INT_MAX)
+         band_y1 *= 2;
+   }
    Vdp2DrawScrollBand(info, lines, regs, ram, color_ram, cell_data, band_y0, band_y1, last);
 }
 

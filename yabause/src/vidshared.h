@@ -25,6 +25,7 @@
 #include "core.h"
 #include "vdp2.h"
 #include "debug.h"
+#include "vidsoftquad.h"   /* VDP1_TLS */
 
 typedef struct 
 {
@@ -273,8 +274,12 @@ void FASTCALL Vdp2ParameterAPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
 void FASTCALL Vdp2ParameterBPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
 /* Colour RAM while RAMCTL's CRKTE puts the coefficient tables there (its
    upper half, 0x800-0xFFF, the address taken modulo 0x800), else NULL:
-   set by the rotation drawing (Mednafen's ReadCoeff) */
-extern u8 *Vdp2CoefCram;
+   set by the rotation drawing (Mednafen's ReadCoeff), each band worker its own */
+extern VDP1_TLS u8 *Vdp2CoefCram;
+
+/* RAMCTL's colour RAM mode as the frame's drawing started (vidsoft.c): the
+   band workers draw while the emulation thread may write RAMCTL */
+extern int vidsoft_color_mode;
 
 static INLINE u32 Vdp2CoefReadWord(u8 *ram, u32 addr)
 {

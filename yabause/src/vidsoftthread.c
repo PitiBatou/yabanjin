@@ -259,7 +259,7 @@ void VidsoftDrawBand(int y0, int y1)
    const struct VidsoftBandInputs *in = &vidsoft_band_in;
    vidsoft_band_y0 = y0;
    vidsoft_band_y1 = y1;
-   if (!vdp2_sprite_kept && !in->sprite_first &&
+   if (!in->sprite_kept && !in->sprite_first &&
        !(vdp1pixelsize == 1 && VidsoftDrawSprite8(in->regs, vdp1frontframebuffer, in->vdp1regs, in->lines, in->cram, vdp1width)))
       VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
    Vdp2DrawNBG0(in->lines, in->regs, in->ram, in->cram, in->cells);

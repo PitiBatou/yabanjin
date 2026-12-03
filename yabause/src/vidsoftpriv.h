@@ -153,6 +153,9 @@ struct VidsoftBandInputs
    struct CellScrollData *cells;
    Vdp1 *vdp1regs;
    int sprite_first;   /* the sprite layer was drawn whole first */
+   int sprite_kept;    /* vdp2_sprite_kept for this frame: the emulation thread
+                          clears that flag (Vdp2SpriteLayerStarted) while the
+                          bands may still be starting */
 };
 
 /* Hidden: what follows stays out of the core's dynamic symbols, so a
@@ -267,7 +270,7 @@ static VIDSOFT_INLINE u32 FASTCALL Vdp2ColorRamGetColorCM(int colormode, u32 add
 
 static INLINE u32 FASTCALL Vdp2ColorRamGetColor(u32 addr, u8* vdp2_color_ram)
 {
-   return Vdp2ColorRamGetColorCM(Vdp2Internal.ColorMode, addr, vdp2_color_ram);
+   return Vdp2ColorRamGetColorCM(vidsoft_color_mode, addr, vdp2_color_ram);
 }
 
 /* DoNothing and DoColorOffset are one function each: a PostPixelFetchCalc

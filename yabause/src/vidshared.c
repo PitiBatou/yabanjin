@@ -422,7 +422,7 @@ void FASTCALL Vdp2ParameterBPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs)
 
 //////////////////////////////////////////////////////////////////////////////
 
-u8 *Vdp2CoefCram;
+VDP1_TLS u8 *Vdp2CoefCram;
 
 fixed32 Vdp2ReadCoefficientMode0_2FP(vdp2rotationparameterfp_struct *parameter, u32 addr, u8* ram)
 {
