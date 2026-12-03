@@ -1249,6 +1249,7 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
 
    /* Every slot is finished in this sample, the last ones in the steps past 31. Their writes to the
       sound stack alone wait for the next sample's first steps (op6), as on the chip */
+   const u64 live4 = (u64)live << 4;   /* bit n + 4: slot n is live (none below 0 or past 31) */
    for (step_num = 0; step_num < 36; step_num++)
    {
       const int s1 = step_num - 1, s2 = step_num - 2, s3 = step_num - 3, s4 = step_num - 4;
@@ -1256,7 +1257,7 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
          number, its amplitude LFO a step on. The stages below run 2 and 4 slots behind */
       const u32 noise_at = new_scsp_noise_base + step_num;
 
-#define LIVE(n) ((n) >= 0 && (n) < 32 && (live & (1u << (n))))
+#define LIVE(n) ((live4 >> ((n) + 4)) & 1)
       if (LIVE(step_num))
          op1(&s->slots[step_num], noise_at);     /* phase, pitch LFO */
       if (LIVE(s1))
@@ -1277,9 +1278,10 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       }
    }
 
-   for (i = 0; i < 32; i++)
+   /* (a slot that isn't live has an output of 0) */
+   for (; live; live &= live - 1)
    {
-      const struct Slot *slot = &s->slots[i];
+      const struct Slot *slot = &s->slots[new_scsp_ctz32(live)];
       if (slot->state.output == 0)
          continue;
       out[0] += ((s32)slot->state.output * slot->dvol[0]) >> 14;
