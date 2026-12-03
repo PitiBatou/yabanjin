@@ -934,9 +934,11 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
          currentPixel = Vdp1ReadPattern16(characterAddress + (linenumber*(characterWidth >> 1)), currentlineindex, ram);
 			if(isTextured && endcodesEnabled && currentPixel == endcode)
 				return 1;
+			/* Only the code 0 is transparent: a colour of 0 from the table is drawn. Such a dot
+			   carries bit 16, which the mask below sees and no store keeps. */
 			if (!(currentPixel == 0 && !SPD))
-				currentPixel = T1ReadWord(ram, (currentPixel * 2 + colorlut) & 0x7FFFF);
-			currentPixelIsVisible = 0xffff;
+				currentPixel = T1ReadWord(ram, (currentPixel * 2 + colorlut) & 0x7FFFF) | 0x10000;
+			currentPixelIsVisible = 0x1ffff;
 			break;
 		case 0x2://8pp bank (64 color)
 		case 0x3://128 color
@@ -1508,8 +1510,8 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
       case 1:
          cp = Vdp1ReadPattern16(L.rowaddr, idx, L.ram);
          if (L.endcodes && cp == 0xf) { endcode = 1; break; }
-         if (!(cp == 0 && !L.SPD)) cp = T1ReadWord(L.ram, (cp * 2 + L.colorlut) & 0x7FFFF);
-         vis = 0xffff;
+         if (!(cp == 0 && !L.SPD)) cp = T1ReadWord(L.ram, (cp * 2 + L.colorlut) & 0x7FFFF) | 0x10000;
+         vis = 0x1ffff;   /* as getpixel() */
          break;
       case 2:
       case 3:
@@ -1630,9 +1632,8 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
       cp = (idx & 1) ? (dots & 0xF) : (dots >> 4);
       if (cp == 0 && !SPD)
          continue;                                     /* transparent */
-      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-      if (SPD || cp)
-         VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
+      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
+      VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
                          gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                          gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
    }
@@ -1738,8 +1739,8 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
          if (CM == 0)
             cp = (colorbank & 0xfff0) | cp;
          else
-            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-         if (!(SPD || (cp & (CM == 0 ? 0xf : 0xffff))))
+            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
+         if (CM == 0 && !(SPD || (cp & 0xf)))
             continue;
       }
       else /* CM == 4 */
@@ -2061,9 +2062,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
          cp = (colorbank & 0xf0) | t;
       else if (CM == 1)
       {
-         cp = T1ReadWord((u8 *)ram, (t * 2 + colorlut) & 0x7FFFF) & 0xFF;
-         if (cp == 0 && !SPD)
-            continue;
+         cp = T1ReadWord((u8 *)ram, (t * 2 + colorlut) & 0x7FFFF) & 0xFF;   /* drawn, 0 too */
       }
       else if (CM == 3)
          cp = (colorbank & 0x80) | t;

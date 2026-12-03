@@ -531,14 +531,11 @@ static __attribute__((noinline)) QuadPen QuadRevCM1Gouraud(const QuadLine *Lp, Q
       cp = (idx & 1) ? (dots & 0xF) : (dots >> 4);
       if (cp == 0 && !SPD)
          continue;                                     /* transparent */
-      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-      if (SPD || cp)
-      {
-         fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
-                         QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
-                         QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
-         stamp[pos] = gen;
-      }
+      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
+      fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
+                      QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
+                      QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
+      stamp[pos] = gen;
    }
 
    pen.cp = cp;
@@ -601,8 +598,8 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevLeanBody(const int C
          if (CM == 0)
             cp = (colorbank & 0xfff0) | cp;
          else
-            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-         if (!(SPD || (cp & (CM == 0 ? 0xf : 0xffff))))
+            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
+         if (CM == 0 && !(SPD || (cp & 0xf)))
             continue;
       }
       else /* CM == 4 */
@@ -742,9 +739,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevCM1Body(const int FL
       t = (idx & 1) ? (dots & 0xF) : (dots >> 4);
       if (!SPD && t == 0)
          continue;
-      c = __builtin_bswap16(*(const u16 *)(lut + 2 * t));
-      if (!SPD && c == 0)
-         continue;
+      c = __builtin_bswap16(*(const u16 *)(lut + 2 * t));   /* drawn, 0 too */
       fb[pos] = c;
       stamp[pos] = gen;
    }

@@ -214,6 +214,8 @@ Each commit says what it changes, why, and what was checked.
   - the local origin is 11 bits signed.
 - These are as the chip draws them (0.5.1): the command list's links and wrap, zoom points, 64- and
   128-colour dots, Gouraud shading, lines and texture steps.
+- A texel through a colour lookup table is transparent by its code (0), not its colour: a colour of
+  0 from the table is drawn, and shaded.
 - Shading and half luminance keep the dot's top bit. A palette dot stays a palette index with its three
   5-bit parts shaded: libyaul's vdp1-uv-coords maps a texture that way.
 - Framebuffer reads are 32-bit.
