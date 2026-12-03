@@ -596,6 +596,7 @@ void Cs2GetSectorData(void)
    // Setup Data Transfer
    Cs2Area->cdwnum = 0;
    Cs2Area->datatranstype = CDB_DATATRANSTYPE_GETSECTOR;
+   Cs2Area->infotranstype = -1;
    Cs2Area->datatranspartition = Cs2Area->partition + gsdbufno;
    Cs2Area->datatranspartitionnum = (u8)gsdbufno;
    Cs2Area->datatransoffset = 0;
@@ -699,6 +700,7 @@ void Cs2GetThenDeleteSectorData(void)
    // Setup Data Transfer
    Cs2Area->cdwnum = 0;
    Cs2Area->datatranstype = CDB_DATATRANSTYPE_GETDELSECTOR;
+   Cs2Area->infotranstype = -1;
    Cs2Area->datatranspartition = Cs2Area->partition + gtdsdbufno;
    Cs2Area->datatransoffset = 0;
    Cs2Area->datanumsecttrans = 0;

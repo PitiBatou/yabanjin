@@ -196,6 +196,8 @@ Each commit says what it changes, why, and what was checked.
 - The auto region prefers Japan, the USA or Europe over a minor first region.
 - The file system's scope is as Mednafen answers it.
 - Get CD Device Connection (0x31) returns the connection, as Mednafen's does.
+- Its registers answer at every mirror of their addresses, in 16 and 32 bits. The data port gives the
+  transfer in hand, information or sectors (`Cs2DataReadWord`, `Cs2SectorRead`).
 - The low-level CD block (its SH-1) is removed.
 - A zipped disc's members are read by the zip's central directory and checked against their CRC-32.
   A missing or damaged track fails the load.

@@ -57,6 +57,188 @@ void FASTCALL Cs2WriteByte(SH2_struct *sh, u32 addr, u8 val)
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* The data port, for the transfer in hand. The sectors of Get Sector Data and
+   Get Then Delete Sector: n is 2 or 4 bytes of them. */
+static INLINE u32 Cs2SectorRead(const int n)
+{
+   s32 i;
+   u32 val = 0;
+
+   if (Cs2Area->datatranstype != CDB_DATATRANSTYPE_INVALID)
+   {
+      // get sector: Get Sector Data / Get Then Delete Sector
+      // Data start at the sector offset the command asked for
+      // (datatranssectpos); reading from the partition's first
+      // sector made VF2 play one sector of a voice over and over
+
+      // Make sure we still have sectors to transfer
+      if (Cs2Area->datanumsecttrans < Cs2Area->datasectstotrans)
+      {
+         // Transfer Data
+         const u8 *ptr = &Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->data[Cs2Area->datatransoffset];
+
+         if (Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans] == NULL)
+         {
+            CDLOG("cs2\t: datatranspartition->block[Cs2Area->datanumsecttrans] was NULL");
+            return 0;
+         }
+         if (n == 2)
+            val = (ptr[0] << 8) | ptr[1];
+         else
+#ifdef WORDS_BIGENDIAN
+            val = *((const u32 *) ptr);
+#else
+            val = BSWAP32(*((const u32 *) ptr));
+#endif
+
+         // increment datatransoffset/cdwnum
+         Cs2Area->cdwnum += n;
+         Cs2Area->datatransoffset += n;
+
+         // Make sure we're not beyond the sector size boundary
+         if (Cs2Area->datatransoffset >= Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->size)
+         {
+            Cs2Area->datatransoffset = 0;
+            Cs2Area->datanumsecttrans++;
+         }
+      }
+      else
+      {
+         if (Cs2Area->datatranstype == CDB_DATATRANSTYPE_GETDELSECTOR)
+         {
+            // Ok, so we don't have any more sectors to
+            // transfer, might as well delete them all.
+
+            Cs2Area->datatranstype = CDB_DATATRANSTYPE_INVALID;
+
+            // free blocks
+            for (i = Cs2Area->datatranssectpos; i < (Cs2Area->datatranssectpos+Cs2Area->datasectstotrans); i++)
+            {
+               Cs2FreeBlock(Cs2Area->datatranspartition->block[i]);
+               Cs2Area->datatranspartition->block[i] = NULL;
+               Cs2Area->datatranspartition->blocknum[i] = 0xFF;
+            }
+
+            // sort remaining blocks
+            Cs2SortBlocks(Cs2Area->datatranspartition);
+
+            Cs2Area->datatranspartition->size -= Cs2Area->cdwnum;
+            Cs2Area->datatranspartition->numblocks -= Cs2Area->datasectstotrans;
+
+            CDLOG("cs2\t: datatranspartition->size = %x\n", Cs2Area->datatranspartition->size);
+         }
+      }
+   }
+
+   return val;
+}
+
+/* A word of the information a command made ready (the table of contents, a
+   file's, the subcodes), or of the sectors */
+static u16 Cs2DataReadWord(void)
+{
+   u16 val = 0;
+
+   if (Cs2Area->infotranstype == -1)
+      return (u16)Cs2SectorRead(2);
+
+  switch (Cs2Area->infotranstype) {
+     case 0:
+             // Get Toc Data
+             if (Cs2Area->transfercount % 4 == 0)
+                val = (u16)((Cs2Area->TOC[Cs2Area->transfercount >> 2] & 0xFFFF0000) >> 16);
+             else
+                val = (u16)Cs2Area->TOC[Cs2Area->transfercount >> 2];
+
+             Cs2Area->transfercount += 2;
+             Cs2Area->cdwnum += 2;
+
+             if (Cs2Area->transfercount > (0xCC * 2))
+             {
+                Cs2Area->transfercount = 0;
+                Cs2Area->infotranstype = -1;
+             }
+             break;
+     case 1:
+             // Get File Info(1 file info)
+             val = (Cs2Area->transfileinfo[Cs2Area->transfercount] << 8) |
+                    Cs2Area->transfileinfo[Cs2Area->transfercount + 1];
+             Cs2Area->transfercount += 2;
+             Cs2Area->cdwnum += 2;
+
+             if (Cs2Area->transfercount > (0x6 * 2))
+             {
+                Cs2Area->transfercount = 0;
+                Cs2Area->infotranstype = -1;
+             }
+
+             break;
+     case 2:
+             // Get File Info(254 file info)
+
+             // Do we need to retrieve the next file info?
+             if (Cs2Area->transfercount % (0x6 * 2) == 0) {
+               // yes we do
+               Cs2SetupFileInfoTransfer(2 + (Cs2Area->transfercount / (0x6 * 2)));
+             }
+
+             val = (Cs2Area->transfileinfo[Cs2Area->transfercount % (0x6 * 2)] << 8) |
+                    Cs2Area->transfileinfo[Cs2Area->transfercount % (0x6 * 2) + 1];
+
+             Cs2Area->transfercount += 2;
+             Cs2Area->cdwnum += 2;
+
+             if (Cs2Area->transfercount > (254 * (0x6 * 2)))
+             {
+                Cs2Area->transfercount = 0;
+                Cs2Area->infotranstype = -1;
+             }
+
+             break;
+     case 3:
+             // Get Subcode Q
+             val = (Cs2Area->transscodeq[Cs2Area->transfercount] << 8) |
+                    Cs2Area->transscodeq[Cs2Area->transfercount + 1];
+
+             Cs2Area->transfercount += 2;
+             Cs2Area->cdwnum += 2;
+
+             if (Cs2Area->transfercount > (5 * 2))
+             {
+                Cs2Area->transfercount = 0;
+                Cs2Area->infotranstype = -1;
+             }
+             break;
+     case 4:
+             // Get Subcode RW
+             val = (Cs2Area->transscoderw[Cs2Area->transfercount] << 8) |
+                    Cs2Area->transscoderw[Cs2Area->transfercount + 1];
+
+             Cs2Area->transfercount += 2;
+             Cs2Area->cdwnum += 2;
+
+             if (Cs2Area->transfercount > (12 * 2))
+             {
+                Cs2Area->transfercount = 0;
+                Cs2Area->infotranstype = -1;
+             }
+             break;
+     default: break;
+  }
+
+   return val;
+}
+
+/* The registers are in the first 4 KB of every 32 KB, by the address's low six
+   bits (Mednafen). An address the tables below don't name, as the one they do;
+   itself when there is none. */
+static u32 Cs2RegMirror(u32 addr)
+{
+   if ((addr & 0x7FFF) >= 0x1000)
+      return addr;
+   return (addr & 0x3C) ? 0x90000 | (addr & 0x3F) : 0x98000;
+}
+
 /*!
  * Reads word from CS2 memory region
  * @param[in]  sh   The current SH2 context
@@ -156,93 +338,10 @@ u16 FASTCALL Cs2ReadWord(SH2_struct *sh, u32 addr) {
                   return val;
     case 0x90028:
     case 0x9002A: return Cs2Area->reg.MPEGRGB;
-    case 0x98000:
-                  // transfer info
-                  switch (Cs2Area->infotranstype) {
-                     case 0:
-                             // Get Toc Data
-                             if (Cs2Area->transfercount % 4 == 0)
-                                val = (u16)((Cs2Area->TOC[Cs2Area->transfercount >> 2] & 0xFFFF0000) >> 16);
-                             else
-                                val = (u16)Cs2Area->TOC[Cs2Area->transfercount >> 2];
-
-                             Cs2Area->transfercount += 2;
-                             Cs2Area->cdwnum += 2;
-
-                             if (Cs2Area->transfercount > (0xCC * 2))
-                             {
-                                Cs2Area->transfercount = 0;
-                                Cs2Area->infotranstype = -1;
-                             }
-                             break;
-                     case 1:
-                             // Get File Info(1 file info)
-                             val = (Cs2Area->transfileinfo[Cs2Area->transfercount] << 8) |
-                                    Cs2Area->transfileinfo[Cs2Area->transfercount + 1];
-                             Cs2Area->transfercount += 2;
-                             Cs2Area->cdwnum += 2;
-
-                             if (Cs2Area->transfercount > (0x6 * 2))
-                             {
-                                Cs2Area->transfercount = 0;
-                                Cs2Area->infotranstype = -1;
-                             }
-
-                             break;
-                     case 2:
-                             // Get File Info(254 file info)
-
-                             // Do we need to retrieve the next file info?
-                             if (Cs2Area->transfercount % (0x6 * 2) == 0) {
-                               // yes we do
-                               Cs2SetupFileInfoTransfer(2 + (Cs2Area->transfercount / (0x6 * 2)));
-                             }
-
-                             val = (Cs2Area->transfileinfo[Cs2Area->transfercount % (0x6 * 2)] << 8) |
-                                    Cs2Area->transfileinfo[Cs2Area->transfercount % (0x6 * 2) + 1];
-
-                             Cs2Area->transfercount += 2;
-                             Cs2Area->cdwnum += 2;
-
-                             if (Cs2Area->transfercount > (254 * (0x6 * 2)))
-                             {
-                                Cs2Area->transfercount = 0;
-                                Cs2Area->infotranstype = -1;
-                             }
-
-                             break;
-                     case 3:
-                             // Get Subcode Q
-                             val = (Cs2Area->transscodeq[Cs2Area->transfercount] << 8) |
-                                    Cs2Area->transscodeq[Cs2Area->transfercount + 1];
-
-                             Cs2Area->transfercount += 2;
-                             Cs2Area->cdwnum += 2;
-
-                             if (Cs2Area->transfercount > (5 * 2))
-                             {
-                                Cs2Area->transfercount = 0;
-                                Cs2Area->infotranstype = -1;
-                             }
-                             break;
-                     case 4:
-                             // Get Subcode RW
-                             val = (Cs2Area->transscoderw[Cs2Area->transfercount] << 8) |
-                                    Cs2Area->transscoderw[Cs2Area->transfercount + 1];
-
-                             Cs2Area->transfercount += 2;
-                             Cs2Area->cdwnum += 2;
-
-                             if (Cs2Area->transfercount > (12 * 2))
-                             {
-                                Cs2Area->transfercount = 0;
-                                Cs2Area->infotranstype = -1;
-                             }
-                             break;
-                     default: break;
-                  }
-                  break;
+    case 0x98000: return Cs2DataReadWord();
     default:
+             if (Cs2RegMirror(addr) != addr)
+                return Cs2ReadWord(sh, Cs2RegMirror(addr));
              LOG("cs2\t: Undocumented register read %08X\n", addr);
              break;
   }
@@ -289,6 +388,11 @@ void FASTCALL Cs2WriteWord(SH2_struct *sh, u32 addr, u16 val) {
     case 0x9002A: Cs2Area->reg.MPEGRGB = val;
                   return;
     default:
+             if (Cs2RegMirror(addr) != addr && (addr & 0x3C))
+             {
+                Cs2WriteWord(sh, Cs2RegMirror(addr), val);
+                return;
+             }
              LOG("cs2\t:Undocumented register write %08X\n", addr);
              break;
   }
@@ -335,70 +439,24 @@ u32 FASTCALL Cs2ReadLong(SH2_struct *sh, u32 addr) {
     case 0x90028: return ((Cs2Area->reg.MPEGRGB << 16) | Cs2Area->reg.MPEGRGB);
     case 0x18000:
                   // transfer data
-                  if (Cs2Area->datatranstype != CDB_DATATRANSTYPE_INVALID)
+                  if (Cs2Area->infotranstype != -1)
                   {
-                     // get sector: Get Sector Data / Get Then Delete Sector
-                     // Data start at the sector offset the command asked for
-                     // (datatranssectpos); reading from the partition's first
-                     // sector made VF2 play one sector of a voice over and over
-
-                     // Make sure we still have sectors to transfer
-                     if (Cs2Area->datanumsecttrans < Cs2Area->datasectstotrans)
-                     {
-                        // Transfer Data
-                        const u8 *ptr = &Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->data[Cs2Area->datatransoffset];
-
-                        if (Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans] == NULL)
-                        {
-                           CDLOG("cs2\t: datatranspartition->block[Cs2Area->datanumsecttrans] was NULL");
-                           return 0;
-                        }
-#ifdef WORDS_BIGENDIAN
-                        val = *((const u32 *) ptr);
-#else
-                        val = BSWAP32(*((const u32 *) ptr));
-#endif
-
-                        // increment datatransoffset/cdwnum
-                        Cs2Area->cdwnum += 4;
-                        Cs2Area->datatransoffset += 4;
-
-                        // Make sure we're not beyond the sector size boundary
-                        if (Cs2Area->datatransoffset >= Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->size)
-                        {
-                           Cs2Area->datatransoffset = 0;
-                           Cs2Area->datanumsecttrans++;
-                        }
-                     }
-                     else
-                     {
-                        if (Cs2Area->datatranstype == CDB_DATATRANSTYPE_GETDELSECTOR)
-                        {
-                           // Ok, so we don't have any more sectors to
-                           // transfer, might as well delete them all.
-
-                           Cs2Area->datatranstype = CDB_DATATRANSTYPE_INVALID;
-
-                           // free blocks
-                           for (i = Cs2Area->datatranssectpos; i < (Cs2Area->datatranssectpos+Cs2Area->datasectstotrans); i++)
-                           {
-                              Cs2FreeBlock(Cs2Area->datatranspartition->block[i]);
-                              Cs2Area->datatranspartition->block[i] = NULL;
-                              Cs2Area->datatranspartition->blocknum[i] = 0xFF;
-                           }
-
-                           // sort remaining blocks
-                           Cs2SortBlocks(Cs2Area->datatranspartition);
-
-                           Cs2Area->datatranspartition->size -= Cs2Area->cdwnum;
-                           Cs2Area->datatranspartition->numblocks -= Cs2Area->datasectstotrans;
-
-                           CDLOG("cs2\t: datatranspartition->size = %x\n", Cs2Area->datatranspartition->size);
-                        }
-                     }
+                     val = (u32)Cs2DataReadWord() << 16;
+                     return val | Cs2DataReadWord();
                   }
-                  break;
+                  return Cs2SectorRead(4);
     default:
+             /* a long at the data port's other addresses. In the upper half the
+                CD block takes the first of the two accesses alone (Mednafen). */
+             if ((addr & 0x7FFF) < 0x1000 && !(addr & 0x3C))
+             {
+                if (!(addr & 0x80000))
+                   return Cs2ReadLong(sh, 0x18000);
+                val = Cs2DataReadWord();
+                return (val << 16) | val;
+             }
+             if (Cs2RegMirror(addr) != addr)
+                return Cs2ReadLong(sh, Cs2RegMirror(addr));
              LOG("cs2\t: Undocumented register read %08X\n", addr);
              break;
   }
@@ -1372,6 +1430,7 @@ void Cs2EndDataTransfer(void) {
 
   // stop any transfers that may be going(this is still probably wrong), and
   // set/clear the appropriate flags
+  Cs2Area->infotranstype = -1;
 
   switch (Cs2Area->datatranstype)
   {
