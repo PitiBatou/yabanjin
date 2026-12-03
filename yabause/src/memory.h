@@ -33,26 +33,26 @@ u8 * T1MemoryInit(u32);
 void T1MemoryDeInit(u8 *);
 void YabReleasePages(void *p, size_t size);
 
-static INLINE u8 T1ReadByte(u8 * mem, u32 addr)
+static INLINE u8 T1ReadByte(const u8 * mem, u32 addr)
 {
    return mem[addr];
 }
 
-static INLINE u16 T1ReadWord(u8 * mem, u32 addr)
+static INLINE u16 T1ReadWord(const u8 * mem, u32 addr)
 {
 #ifdef WORDS_BIGENDIAN
-   return *((u16 *) (mem + addr));
+   return *((const u16 *) (mem + addr));
 #else
-   return BSWAP16L(*((u16 *) (mem + addr)));
+   return BSWAP16L(*((const u16 *) (mem + addr)));
 #endif
 }
 
-static INLINE u32 T1ReadLong(u8 * mem, u32 addr)
+static INLINE u32 T1ReadLong(const u8 * mem, u32 addr)
 {
 #ifdef WORDS_BIGENDIAN
-   return *((u32 *) (mem + addr));
+   return *((const u32 *) (mem + addr));
 #else
-   return BSWAP32(*((u32 *) (mem + addr)));
+   return BSWAP32(*((const u32 *) (mem + addr)));
 #endif
 }
 

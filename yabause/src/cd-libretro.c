@@ -1431,7 +1431,7 @@ void BuildTOC()
 
 static int ISOCDInit(const char * iso) {
    char header[6];
-   char *ext;
+   const char *ext;
    int ret;
    RFILE *iso_file;
    size_t num_read = 0;
@@ -1450,6 +1450,8 @@ static int ISOCDInit(const char * iso) {
 
    num_read = filestream_read(iso_file, (void *)header, 6);
    ext = strrchr(iso, '.');
+   if (ext == NULL)   /* a name without a dot: an image by its contents */
+      ext = "";
 
    // Figure out what kind of image format we're dealing with
    if (strcasecmp(ext, ".CUE") == 0)
