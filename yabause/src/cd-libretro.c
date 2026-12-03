@@ -495,7 +495,7 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
    filestream_seek(iso_file, 0, RETRO_VFS_SEEK_POSITION_START);
 
    // Allocate buffer with enough space for reading cue
-   if ((temp_buffer = (char *)calloc(size, 1)) == NULL)
+   if ((temp_buffer = (char *)calloc(size + 1, 1)) == NULL)
       return -1;
 
    // Time to generate TOC
@@ -527,6 +527,13 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
          // Handle accordingly
          if (filestream_scanf(iso_file, "%d %[^\r\n]\r\n", &track_num, temp_buffer) == EOF)
             break;
+         /* tracks are numbered 1-99: trk[] holds 100, one past the last */
+         if (track_num < 1 || track_num > 99)
+         {
+            YabSetError(YAB_ERR_FILEREAD, cuefilename);
+            free(temp_buffer);
+            return -1;
+         }
 
          trk[track_num-1].fp = trackfp;
          trk[track_num-1].file_size = trackfp_size;
@@ -634,8 +641,10 @@ static void zipReadEntry(JZFile *zip, const JZFileHeader *central, ZipEntry *ent
     local.uncompressedSize = central->uncompressedSize;
     local.compressionMethod = central->compressionMethod;
     CDLOG("uncompressed %d %f %f\n", local.uncompressedSize, local.uncompressedSize/2448.0, local.uncompressedSize/2352.0);
-    if ((entry->zipBuffer = (u8*)malloc(local.uncompressedSize ? local.uncompressedSize : 1)) == NULL)
+    /* one byte more, 0: a cue sheet is parsed as a string */
+    if ((entry->zipBuffer = (u8*)malloc(local.uncompressedSize + 1)) == NULL)
         return;
+    entry->zipBuffer[local.uncompressedSize] = 0;
     if (jzReadData(zip, &local, entry->zipBuffer) == Z_OK
         && (u32)crc32(0, entry->zipBuffer, local.uncompressedSize) == central->crc32)
         entry->size = local.uncompressedSize;
@@ -649,7 +658,7 @@ int deflateFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void
     long offset;
     offset = zip->tell(zip); // store current position
     ZipEntry *entry = (ZipEntry*)user_data;
-   if (entry == NULL) exit(-1);
+   if (entry == NULL) return 0; // abort
     if(zip->seek(zip, header->offset, SEEK_SET)) {
         printf("Cannot seek in zip file!\n");
         return 0; // abort
@@ -679,6 +688,7 @@ int deflateFile(JZFile *zip, int idx, JZFileHeader *header, char *filename, void
 
 static ZipEntry* getZipFileLocalInfo(JZFile *zip, JZEndRecord* endRecord, char* filename) {
    ZipEntry* entry = (ZipEntry*)malloc(sizeof(ZipEntry));
+   if (entry == NULL) return NULL;
    entry->filename = NULL;
    entry->zipBuffer = NULL;
    entry->size = 0;
@@ -741,7 +751,7 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
 
    data = cue->zipBuffer;
    // Allocate buffer with enough space for reading cue
-   if ((temp_buffer = (char *)calloc(size, 1)) == NULL)
+   if ((temp_buffer = (char *)calloc(size + 1, 1)) == NULL)
       return -1;
    // Time to generate TOC
    int index = 0;
@@ -775,6 +785,13 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
          if (sscanf(&data[index], "%d %[^\r\n]\r\n%n", &track_num, temp_buffer, &pos) == EOF)
             break;
          index+= pos;
+         /* tracks are numbered 1-99: trk[] holds 100, one past the last */
+         if (track_num < 1 || track_num > 99)
+         {
+            YabSetError(YAB_ERR_FILEREAD, filename);
+            free(temp_buffer);
+            return -1;
+         }
          trk[track_num-1].isZip = 1;
          trk[track_num-1].filename = trackfp;
          trk[track_num-1].file_size = trackfp_size;
@@ -939,7 +956,7 @@ int LoadMDSTracks(const char *mds_filename, RFILE *iso_file, mds_session_struct 
                char img_filename[512];
                memset(img_filename, 0, 512);
 
-               if (filestream_scanf(iso_file, "%512c", img_filename) != 1)
+               if (filestream_scanf(iso_file, "%511c", img_filename) != 1)
                {
                   YabSetError(YAB_ERR_FILEREAD, mds_filename);
                   free(session->track);
@@ -958,10 +975,12 @@ int LoadMDSTracks(const char *mds_filename, RFILE *iso_file, mds_session_struct 
                   }
                   strcpy(filename, mds_filename);
                   ext = strrchr(filename, '.');
-                  strcpy(ext, img_filename+1);
+                  if (ext == NULL)
+                     ext = filename + mds_filename_len;
+                  snprintf(ext, sizeof(filename) - (ext - filename), "%s", img_filename+1);
                }
                else
-                  strcpy(filename, img_filename);
+                  snprintf(filename, sizeof(filename), "%s", img_filename);
 
                fp = filestream_open(filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
 
@@ -1173,8 +1192,7 @@ int LoadParseCCD(RFILE *ccd_fp, ccd_struct *ccd)
 			else
 			{
 				end[0] = '\0';
-				memset(section, 0, sizeof(section));
-				strncpy(section, start + 1, sizeof(section));
+				snprintf(section, sizeof(section), "%s", start + 1);
 				old_name[0] = '\0';
 			}
 		}
@@ -1188,8 +1206,7 @@ int LoadParseCCD(RFILE *ccd_fp, ccd_struct *ccd)
 				name = StripPreSuffixWhitespace(start);
 				value = StripPreSuffixWhitespace(end + 1);
 
-				memset(old_name, 0, sizeof(old_name));
-				strncpy(old_name, name, sizeof(old_name));
+				snprintf(old_name, sizeof(old_name), "%s", name);
 				if (ccd->num_dict+1 > max_size)
 				{
 					max_size *= 2;
@@ -1200,9 +1217,10 @@ int LoadParseCCD(RFILE *ccd_fp, ccd_struct *ccd)
 						return -2;
 					}
 				}
-				strcpy(ccd->dict[ccd->num_dict].section, section);
-				strcpy(ccd->dict[ccd->num_dict].name, name);
-				strcpy(ccd->dict[ccd->num_dict].value, value);
+				/* cut to the fields' sizes: a line holds up to 59 characters */
+				snprintf(ccd->dict[ccd->num_dict].section, CCD_MAX_SECTION, "%s", section);
+				snprintf(ccd->dict[ccd->num_dict].name, CCD_MAX_NAME, "%s", name);
+				snprintf(ccd->dict[ccd->num_dict].value, CCD_MAX_VALUE, "%s", value);
 				ccd->num_dict++;
 			}
 			else
@@ -1250,7 +1268,7 @@ static int LoadCCD(const char *ccd_filename, RFILE *iso_file)
 	RFILE *fp;
    size_t ccd_filename_len = strlen(ccd_filename);
 
-   if (ccd_filename_len >= 512)
+   if (ccd_filename_len >= 512 - 4)
    {
       YabSetError(YAB_ERR_FILEREAD, ccd_filename);
       return -1;
@@ -1258,6 +1276,8 @@ static int LoadCCD(const char *ccd_filename, RFILE *iso_file)
 
 	strcpy(img_filename, ccd_filename);
 	ext = strrchr(img_filename, '.');
+	if (ext == NULL)
+		ext = img_filename + ccd_filename_len;
 	strcpy(ext, ".img");
 	fp = filestream_open(img_filename, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);
 
