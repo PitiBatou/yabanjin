@@ -873,7 +873,9 @@ void TitanKeepLayerLines(int layer, u32 from)
 void TitanKeepLayerLine(int layer, int y)
 {
    tt_context.line_frame[layer][TitanRow(layer, y)] = tt_context.frame;
-   tt_context.layer_dirtied[layer] = 1;
+   /* band workers keep lines of the same layers (TitanClaimLayerLine) */
+   if (!__atomic_load_n(&tt_context.layer_dirtied[layer], __ATOMIC_RELAXED))
+      __atomic_store_n(&tt_context.layer_dirtied[layer], 1, __ATOMIC_RELAXED);
 }
 
 u32 TitanLineFrame(int layer, int y)

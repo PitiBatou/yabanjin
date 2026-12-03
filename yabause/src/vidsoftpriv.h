@@ -270,7 +270,7 @@ static VIDSOFT_INLINE u32 FASTCALL Vdp2ColorRamGetColorCM(int colormode, u32 add
 
 static INLINE u32 FASTCALL Vdp2ColorRamGetColor(u32 addr, u8* vdp2_color_ram)
 {
-   return Vdp2ColorRamGetColorCM(Vdp2Internal.ColorMode, addr, vdp2_color_ram);
+   return Vdp2ColorRamGetColorCM(vidsoft_color_mode, addr, vdp2_color_ram);
 }
 
 /* DoNothing and DoColorOffset are one function each: a PostPixelFetchCalc

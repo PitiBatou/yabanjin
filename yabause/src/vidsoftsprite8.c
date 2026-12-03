@@ -65,7 +65,7 @@ static INLINE u32 Sprite8Colsat32(int priority, u32 temp) { return (priority << 
 /* vidsoftpriv.h's Vdp2ColorRamGetColor() */
 static u32 Sprite8ColorRamGetColor(u32 addr, u8 *vdp2_color_ram)
 {
-   switch (Vdp2Internal.ColorMode)
+   switch (vidsoft_color_mode)
    {
       case 0:
       case 1:

@@ -838,7 +838,7 @@ static INLINE void KeepRunMarkV(u32 *vm, struct KeepRun *r, u32 a, u32 size)
 static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, const struct VidsoftKeepLine *L,
                          const Vdp2 *regs, u8 *ram, u32 *vm, u32 *cm, int from, int to)
 {
-   const int colormode = Vdp2Internal.ColorMode;
+   const int colormode = vidsoft_color_mode;
    const int cn = info->colornumber;
    const int planepixelwidth_bits = 8 + info->planew, planepixelheight_bits = 8 + info->planeh;
    const int planepixelwidth_mask = (1 << planepixelwidth_bits) - 1;
@@ -1038,7 +1038,7 @@ static void KeepWalkLine(int layer, vdp2draw_struct *info, const u32 *planetbl, 
    width wraps, then the line scroll) and the dot there */
 static void KeepWalkBitmapLine(vdp2draw_struct *info, const struct VidsoftKeepLine *L, u8 *ram, u32 *vm, u32 *cm)
 {
-   const int colormode = Vdp2Internal.ColorMode;
+   const int colormode = vidsoft_color_mode;
    const int cn = info->colornumber, cellw = info->cellw, xmask = info->cellw - 1, y = L->y;
    const u32 charaddr = info->charaddr, paladdr = info->paladdr;
    const int zoomed = L->zoom != 1.0f;
@@ -1546,7 +1546,7 @@ int VidsoftKeepRot(vdp2draw_struct *info, vdp2rotationparameterfp_struct *q, scr
 static void KeepWalkRot(vdp2draw_struct *info, const s32 *g, const screeninfo_struct *qs, const Vdp2 *regs, u8 *ram,
                         u32 *vm, u32 *cm)
 {
-   const int colormode = Vdp2Internal.ColorMode;
+   const int colormode = vidsoft_color_mode;
    const int cn = info->colornumber, bm = info->isbitmap, w = rbg0width;
    const int pagesize_bits = info->pagewh_bits * 2;
    const int cellwh = 2 + info->patternwh;
