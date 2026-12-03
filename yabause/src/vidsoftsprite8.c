@@ -248,13 +248,14 @@ static int VidsoftDrawSprite8Band(Vdp2 *regs, u8 *fb, Vdp1 *vdp1_regs, Vdp2 *lin
        !(Vdp1External.disptoggle && (regs->TVMD & 0x8000)))
       return 0;
 
-   /* its tables are the frame's: lines with priorities or colour
-      calculation ratios of their own take the generic loop */
+   /* its tables are the frame's: lines with priorities, colour calculation
+      conditions or ratios or line colour insertion of their own take the generic loop */
    for (i2 = 0; i2 < vdp2height && i2 <= 270; i2++)
    {
       const Vdp2 *l = lines + i2;
       if (l->PRISA != regs->PRISA || l->PRISB != regs->PRISB || l->PRISC != regs->PRISC || l->PRISD != regs->PRISD ||
-          l->CCRSA != regs->CCRSA || l->CCRSB != regs->CCRSB || l->CCRSC != regs->CCRSC || l->CCRSD != regs->CCRSD)
+          l->CCRSA != regs->CCRSA || l->CCRSB != regs->CCRSB || l->CCRSC != regs->CCRSC || l->CCRSD != regs->CCRSD ||
+          ((l->LNCLEN ^ regs->LNCLEN) & 0x20) || ((l->SPCTL ^ regs->SPCTL) & 0x3700))
          return 0;
    }
    VidsoftSpriteTables(regs, prioritytable, colorcalctable);

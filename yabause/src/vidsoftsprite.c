@@ -68,17 +68,22 @@ void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable
    colorcalctable[7] = ((~regs->CCRSD >> 7) & 0x3E) + 1;
 }
 
-/* A line's colour offset, priorities and colour calculation ratios: games
-   change them in the HBlank (Resident Evil's title menu raises the sprite
-   priority of its text's lines) */
-static void LoadLineParamsSprite(vdp2draw_struct * info, int line, Vdp2* lines, u8 *prioritytable, u8 *colorcalctable)
+/* A line's colour offset, priorities, colour calculation condition and ratios and line colour
+   insertion: games change them in the HBlank (Resident Evil's title menu raises the sprite priority
+   of its text's lines; Silhouette Mirage's text box blends every sprite dot) */
+static void LoadLineParamsSprite(vdp2draw_struct * info, int line, Vdp2* lines, u8 *prioritytable, u8 *colorcalctable,
+   int *spcccs, int *spccn)
 {
    Vdp2 * regs;
 
    regs = Vdp2RestoreRegs(line, lines);
    if (regs == NULL) return;
+   *spcccs = (regs->SPCTL >> 12) & 0x3;
+   *spccn = (regs->SPCTL >> 8) & 0x7;
    ReadVdp2ColorOffset(regs, info, 0x40, 0x40);
    VidsoftSpriteTables(regs, prioritytable, colorcalctable);
+   if (vidsoft_lnclen_lines)
+      info->linescreen = (regs->LNCLEN >> 5) & 1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -209,9 +214,9 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
          ReadLineWindowClip(islinewindow, clip, &linewnd0addr, &linewnd1addr, vdp2_ram, vdp2_regs);
 
          if (vdp2_interlace)
-            LoadLineParamsSprite(&info, i2 / 2, vdp2_lines, prioritytable, colorcalctable);
+            LoadLineParamsSprite(&info, i2 / 2, vdp2_lines, prioritytable, colorcalctable, &SPCCCS, &SPCCN);
          else
-            LoadLineParamsSprite(&info, i2, vdp2_lines, prioritytable, colorcalctable);
+            LoadLineParamsSprite(&info, i2, vdp2_lines, prioritytable, colorcalctable, &SPCCCS, &SPCCN);
          post_calc = clof_on && (info.cor | info.cog | info.cob);
 
          if (vdp2_interlace)

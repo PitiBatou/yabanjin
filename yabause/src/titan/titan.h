@@ -124,6 +124,10 @@ void TitanSetBlendingMode(int blend_mode);
    changes inside the display (0 otherwise): the frame then needs full
    compositing even if the register at VBlank-OUT has it off */
 void TitanSetLineColorCalc(u16 ccctl);
+/* The blend mode (TITAN_BLEND_*) of each layer line, when CCCTL's mode bits change inside the
+   display, or NULL: the lines are then composited each with its own mode, and those past n with
+   the last one's */
+void TitanSetLineBlendModes(const u8 *modes, int n);
 
 void TitanPutBackHLine(s32 y, u32 color);
 

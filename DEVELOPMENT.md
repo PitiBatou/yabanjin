@@ -240,7 +240,10 @@ Each commit says what it changes, why, and what was checked.
 - The line scroll table steps from line 0.
 - A manual frame change ends VDP1's frame status (CEF) at VBlank-IN or VBlank-OUT, wherever it is
   taken.
-- The sprite layer's priorities and colour calculation ratios are read per line.
+- The sprite layer's priorities and colour calculation condition and ratios are read per line.
+- A screen's line colour insertion (LNCLEN) is read per line when it changes inside the display. RBG0
+  takes the frame's.
+- The blend mode (CCCTL bits 8 and 9) is per line when it changes inside the display.
 - Rotation coefficients come from colour RAM when CRKTE is set.
 - It is checked against Mednafen and Ymir with `vdp2fuzz` (0.5.1). The checks cover:
   - NTSC's 224 and 240 lines;

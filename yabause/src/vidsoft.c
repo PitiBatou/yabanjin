@@ -260,16 +260,16 @@ int VIDSoftVdp1Reset(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
-/* Sets vidsoft_cc_lines (see there) from the displayed lines of Vdp2Lines and
+/* Sets vidsoft_cc_lines and vidsoft_lnclen_lines (see there) from the displayed lines of Vdp2Lines and
    gives Titan their CCCTL; returns the CCCTL that selects the blend mode: the
    lines' when colour calculation changes inside the display and the lines agree
    on the mode (bits 8-9), else the register's. A mode that changes inside the
-   display is not drawn per line. */
+   display is given to Titan line by line (Silhouette Mirage's text box). */
 static u16 VidsoftCheckColorCalcLines(void)
 {
    const int n = Vdp2DisplayLines(Vdp2Regs->TVMD);
    const Vdp2 *l = Vdp2Lines;
-   u16 ctl_or = 0, ctl_and = 0xFFFF, diff = 0;
+   u16 ctl_or = 0, ctl_and = 0xFFFF, diff = 0, ln_or = 0, ln_diff = 0;
    int i;
 
    for (i = 0; i < n; i++)
@@ -278,9 +278,23 @@ static u16 VidsoftCheckColorCalcLines(void)
       ctl_and &= l[i].CCCTL;
       diff |= (l[i].CCCTL ^ l[0].CCCTL) | (l[i].CCRNA ^ l[0].CCRNA) |
               (l[i].CCRNB ^ l[0].CCRNB) | (l[i].CCRR ^ l[0].CCRR);
+      ln_or |= l[i].LNCLEN;
+      ln_diff |= l[i].LNCLEN ^ l[0].LNCLEN;
    }
    vidsoft_cc_lines = diff != 0;
+   vidsoft_lnclen_lines = ln_diff != 0;
+   vidsoft_lnclen_any = ln_or;
    TitanSetLineColorCalc(vidsoft_cc_lines ? ctl_or : 0);
+   if (vidsoft_cc_lines && ((ctl_or ^ ctl_and) & 0x300))
+   {
+      /* the add mode (bit 8) before the second screen's ratio (bit 9), as the frame's below */
+      static u8 modes[270];
+      for (i = 0; i < n && i < 270; i++)
+         modes[i] = (l[i].CCCTL & 0x100) ? TITAN_BLEND_ADD : (l[i].CCCTL & 0x200) ? TITAN_BLEND_BOTTOM : TITAN_BLEND_TOP;
+      TitanSetLineBlendModes(modes, i);
+   }
+   else
+      TitanSetLineBlendModes(NULL, 0);
    if (vidsoft_cc_lines && (ctl_or & 0x300) == (ctl_and & 0x300))
       return ctl_or;
    return vidsoft_render_regs.CCCTL;

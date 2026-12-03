@@ -183,6 +183,8 @@ extern unsigned long vdp1_st_eager, vdp1_st_captured, vdp1_st_replaced, vdp1_st_
 /* the VDP2 screens */
 extern VDP1_TLS int vidsoft_slot;
 extern int vidsoft_cc_lines;
+extern int vidsoft_lnclen_lines;
+extern u16 vidsoft_lnclen_any;
 void VidsoftBuildPalette(u8 *color_ram);
 void VidsoftWindowLine(int wctl, clipping_struct *clip, int y, int width, u8 *out);
 void VidsoftInitMosaicTable(void);

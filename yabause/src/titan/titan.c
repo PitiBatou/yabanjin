@@ -123,6 +123,10 @@ static struct PixelData titan_empty_line[704];
    byte a channel as in a dot, the screens by their TITAN_ number and the back screen last. */
 static const u32 (*tt_line_ofs)[7][2];
 
+/* see TitanSetLineBlendModes; tt_line_mode_on is 0 when every line takes tt_context.blend_mode */
+static u8 tt_line_mode[270];
+static int tt_line_mode_on;
+
 /* The buffer row of a layer's line y. Lines from 256 on are never composited
    (a field has at most 256); an interlaced rotation layer draws up to the
    frame's height (448/480) anyway: those go to a row of their own (512), as
@@ -698,6 +702,19 @@ void TitanSetLineColorCalc(u16 ccctl)
    tt_context.line_ccctl = ccctl;
 }
 
+void TitanSetLineBlendModes(const u8 *modes, int n)
+{
+   int i;
+   tt_line_mode_on = modes != NULL && n > 0;
+   if (!tt_line_mode_on)
+      return;
+   if (n > 270)
+      n = 270;
+   memcpy(tt_line_mode, modes, n);
+   for (i = n; i < 270; i++)
+      tt_line_mode[i] = modes[n - 1];
+}
+
 int TitanOffsetAfterCalc(const Vdp2 *l, int n)
 {
    /* CLOFEN's bit of each screen as the table has them */
@@ -1203,7 +1220,7 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
    }
 }
 
-static void TitanRenderLinesPlain(pixel_t * dispbuffer, int start_line, int end_line);
+static void TitanRenderLinesPlain(int mode, pixel_t * dispbuffer, int start_line, int end_line);
 
 /* The lines of a picture: late, with the colour offsets added after colour calculation
    (TitanOffsetAfterCalc); a constant of each of its two copies below. */
@@ -1245,7 +1262,7 @@ static INLINE __attribute__((always_inline)) void TitanRenderLinesML(const int m
          /* a line none of whose screens has an offset */
          if (!any)
          {
-            TitanRenderLinesPlain(dispbuffer, y - interlace_line, y + 1);
+            TitanRenderLinesPlain(mode, dispbuffer, y - interlace_line, y + 1);
             layer_y++;
             continue;
          }
@@ -1309,9 +1326,9 @@ static __attribute__((noinline)) void TitanRenderLinesOffsetM(const int mode, pi
    TitanRenderLinesML(mode, 1, dispbuffer, start_line, end_line);
 }
 
-static void TitanRenderLinesPlain(pixel_t * dispbuffer, int start_line, int end_line)
+static void TitanRenderLinesPlain(int mode, pixel_t * dispbuffer, int start_line, int end_line)
 {
-   switch (tt_context.blend_mode)
+   switch (mode)
    {
    case TITAN_BLEND_BOTTOM: TitanRenderLinesM(TITAN_BLEND_BOTTOM, dispbuffer, start_line, end_line); break;
    case TITAN_BLEND_ADD:    TitanRenderLinesM(TITAN_BLEND_ADD, dispbuffer, start_line, end_line); break;
@@ -1326,10 +1343,32 @@ void TitanRenderLines(pixel_t * dispbuffer, int start_line, int end_line)
       return;
    }
 
+   if (tt_line_mode_on)
+   {
+      /* runs of lines with one mode; a layer line is two display rows when interlaced */
+      const int unit = vdp2_interlace ? 2 : 1;
+      int a = start_line;
+      while (a < end_line)
+      {
+         const int ly = a / unit, mode = tt_line_mode[ly < 270 ? ly : 269];
+         int b = (ly + 1) * unit;
+         while (b < end_line && tt_line_mode[b / unit < 270 ? b / unit : 269] == mode)
+            b += unit;
+         if (b > end_line)
+            b = end_line;
+         if (tt_line_ofs)
+            TitanRenderLinesOffsetM(mode, dispbuffer, a, b);
+         else
+            TitanRenderLinesPlain(mode, dispbuffer, a, b);
+         a = b;
+      }
+      return;
+   }
+
    if (tt_line_ofs)
       TitanRenderLinesOffsetM(tt_context.blend_mode, dispbuffer, start_line, end_line);
    else
-      TitanRenderLinesPlain(dispbuffer, start_line, end_line);
+      TitanRenderLinesPlain(tt_context.blend_mode, dispbuffer, start_line, end_line);
 }
 
 //num + 1 needs to be an even number to avoid issues with interlace modes

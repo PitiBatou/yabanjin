@@ -2853,8 +2853,8 @@ static void Vdp2DrawLineScreenBand(int y0, int y1)
    int i;
 	int alpha;
 
-   /* no need to go further if no screen is using the line screen */
-   if (vidsoft_render_regs.LNCLEN == 0)
+   /* no need to go further if no screen is using the line screen on any line */
+   if ((vidsoft_render_regs.LNCLEN | (vidsoft_lnclen_lines ? vidsoft_lnclen_any : 0)) == 0)
       return;
 
    if (vidsoft_render_regs.VRSIZE & 0x8000)
@@ -2917,6 +2917,14 @@ void Vdp2DrawLineScreen(void)
    before the layer threads are woken. */
 int vidsoft_cc_lines = 0;
 
+/* The line colour screen per line (Silhouette Mirage's text box): a game may insert it under its
+   screens on some lines only (LNCLEN). When LNCLEN differs between the lines of the display
+   (Vdp2Lines), vidsoft_lnclen_lines is set and each line of a layer, and of the sprites, takes its
+   insertion from its own line; vidsoft_lnclen_any holds the bits set on any line, for the line
+   colour table. RBG0 takes its insertion once a frame still. */
+int vidsoft_lnclen_lines = 0;
+u16 vidsoft_lnclen_any = 0;
+
 /* info->alpha of a layer: bit = its CCCTL enable bit, ratio = its 5-bit
    colour calculation ratio */
 static __attribute__((noinline)) int VidsoftLayerAlpha(const Vdp2 *regs, u16 bit, u16 ratio)
@@ -2953,6 +2961,8 @@ static void LoadLineParamsNBG0(vdp2draw_struct * info, screeninfo_struct * sinfo
    if (regs == NULL) return;
    if (vidsoft_cc_lines)
       info->alpha = VidsoftLayerAlpha(regs, 0x1, regs->CCRNA);
+   if (vidsoft_lnclen_lines)
+      info->linescreen = regs->LNCLEN & 0x1;
    ReadVdp2ColorOffset(regs, info, 0x1, 0x1);
    info->specialprimode = regs->SFPRMD & 0x3;
    LoadLinePriority(info, sinfo, regs->PRINA & 0x7);
@@ -3113,6 +3123,8 @@ static void LoadLineParamsNBG1(vdp2draw_struct * info, screeninfo_struct * sinfo
    if (regs == NULL) return;
    if (vidsoft_cc_lines)
       info->alpha = VidsoftLayerAlpha(regs, 0x2, regs->CCRNA >> 8);
+   if (vidsoft_lnclen_lines)
+      info->linescreen = (regs->LNCLEN >> 1) & 1;
    ReadVdp2ColorOffset(regs, info, 0x2, 0x2);
    info->specialprimode = (regs->SFPRMD >> 2) & 0x3;
    LoadLinePriority(info, sinfo, (regs->PRINA >> 8) & 0x7);
@@ -3229,6 +3241,8 @@ static void LoadLineParamsNBG2(vdp2draw_struct * info, screeninfo_struct * sinfo
    if (regs == NULL) return;
    if (vidsoft_cc_lines)
       info->alpha = VidsoftLayerAlpha(regs, 0x4, regs->CCRNB);
+   if (vidsoft_lnclen_lines)
+      info->linescreen = (regs->LNCLEN >> 2) & 1;
    ReadVdp2ColorOffset(regs, info, 0x4, 0x4);
    info->specialprimode = (regs->SFPRMD >> 4) & 0x3;
    LoadLinePriority(info, sinfo, regs->PRINB & 0x7);
@@ -3308,6 +3322,8 @@ static void LoadLineParamsNBG3(vdp2draw_struct * info, screeninfo_struct * sinfo
    if (regs == NULL) return;
    if (vidsoft_cc_lines)
       info->alpha = VidsoftLayerAlpha(regs, 0x8, regs->CCRNB >> 8);
+   if (vidsoft_lnclen_lines)
+      info->linescreen = (regs->LNCLEN >> 3) & 1;
    ReadVdp2ColorOffset(regs, info, 0x8, 0x8);
    info->specialprimode = (regs->SFPRMD >> 6) & 0x3;
    LoadLinePriority(info, sinfo, (regs->PRINB >> 8) & 0x7);
