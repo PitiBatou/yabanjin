@@ -118,8 +118,11 @@ game by game.
 - **SH-2 DMA, its time:** a transfer is done at once. libyaul's cpu-dmac counts 65,287, 48,333 and
   27,658 timer ticks for a megabyte by bytes, words and longs on Mednafen, and 0 to 21 here.
 - **The SCU DMA:**
-  - It takes less time than Mednafen's: 45 ticks against 140 in libyaul's vdp1-balls. libyaul's first
-    screen update ends a frame earlier for that, so its smpc-rtc reads the clock before it is there.
+  - It takes less time than Mednafen's: 45 ticks against 140 in libyaul's vdp1-balls.
+- **libyaul's smpc-rtc reads the clock before it is there.** The SMPC returns the time, but the program
+  reads it once, before its first INTBACK's collection ends. Neither a SCU DMA four times slower nor the
+  SH-2's wait cycles on the B-bus change that. What makes the program get there sooner than on Mednafen
+  is not found.
   - StrikerX3's SCU DMA test, every setting run by itself. The usual strides match Mednafen's bytes at
     any offset and length: 2 to the B-bus, 4 to work RAM. So do the others with aligned addresses and
     lengths, apart from a stride of 2 to work RAM. The others with an unaligned address or a length
