@@ -926,6 +926,140 @@ void TitanPutPixel(int priority, s32 x, s32 y, u32 color, int linescreen, vdp2dr
 #define TITAN_PLD 32
 #endif
 
+#if defined(__aarch64__) && !defined(WORDS_BIGENDIAN)
+#include <arm_neon.h>
+#define TITAN_MIX8 1
+/* One row's four dots, taken where their key is above the best so far. A key is the priority in
+   the top byte and the row's tie under it: TitanLineM's order. */
+static INLINE __attribute__((always_inline)) void TitanPick4(uint32x4_t tie, const u32 *s, uint32x4_t *best, uint32x4_t *px, uint32x4_t *mt,
+   const int late, const u32 *row_ofs, uint32x4_t *up, uint32x4_t *down)
+{
+   const uint32x4x2_t v2 = vld2q_u32(s);
+   const uint32x4_t p = v2.val[0], m = v2.val[1];
+   const uint32x4_t key = vsliq_n_u32(tie, m, 24);
+   const uint32x4_t over = vcgtq_u32(key, *best);
+   *best = vmaxq_u32(*best, key);
+   *px = vbslq_u32(over, p, *px);
+   *mt = vbslq_u32(over, m, *mt);
+   if (late)
+   {
+      *up = vbslq_u32(over, vdupq_n_u32(row_ofs[0]), *up);
+      *down = vbslq_u32(over, vdupq_n_u32(row_ofs[1]), *down);
+   }
+}
+
+/* Four dots' finish: blended with the dot under them where they take part, offset, written */
+static INLINE __attribute__((always_inline)) int TitanFinish4(const int mode, const int late, const int N, pixel_t *out,
+   struct PixelData *const *sorted, const uint32x4_t *tie, int x, uint32x4_t back_px, uint32x4_t best, uint32x4_t px, uint32x4_t mt,
+   uint32x4_t up, uint32x4_t down)
+{
+   const uint32x4_t none = vdupq_n_u32(0x00FFFFFF), full = vdupq_n_u32(0x3F000000);
+   const uint32x4_t odd = vandq_u32(mt, vdupq_n_u32(0x00FFFF00));
+   uint32x4_t trans, f;
+   int i;
+
+   if (mode == TITAN_BLEND_TOP)
+      trans = vcgtq_u32(full, vandq_u32(px, full));
+   else
+      trans = vreinterpretq_u32_s32(vshrq_n_s32(vreinterpretq_s32_u32(px), 31));
+   f = vorrq_u32(odd, trans);
+   if (vgetq_lane_u64(vreinterpretq_u64_u32(vpmaxq_u32(f, f)), 0))
+   {
+      uint32x4_t best2 = none, px2 = back_px, mt2 = vdupq_n_u32(0), mixed;
+      if (vmaxvq_u32(odd))
+         return 0;
+      for (i = 0; i < N; i++)
+      {
+         const u32 *s = (const u32 *)&sorted[i][x];
+         const uint32x4x2_t v2 = vld2q_u32(s);
+         const uint32x4_t p = v2.val[0], m = v2.val[1];
+         const uint32x4_t key = vsliq_n_u32(tie[i], m, 24);
+         const uint32x4_t over = vandq_u32(vcgtq_u32(key, best2), vcgtq_u32(best, key));
+         best2 = vbslq_u32(over, key, best2);
+         px2 = vbslq_u32(over, p, px2);
+         mt2 = vbslq_u32(over, m, mt2);
+      }
+      /* (a shadow dot under a blended one) */
+      if (vmaxvq_u32(vandq_u32(trans, vceqq_u32(vandq_u32(mt2, vdupq_n_u32(0x00FF0000)), vdupq_n_u32(TITAN_NORMAL_SHADOW << 16)))))
+         return 0;
+      if (mode == TITAN_BLEND_ADD)
+         mixed = vorrq_u32(vandq_u32(vreinterpretq_u32_u8(vqaddq_u8(vreinterpretq_u8_u32(px), vreinterpretq_u8_u32(px2))), vdupq_n_u32(0x00FFFFFF)), full);
+      else
+      {
+         const uint32x4_t k = vandq_u32(vshrq_n_u32(mode == TITAN_BLEND_BOTTOM ? px2 : px, 25), vdupq_n_u32(0x1F));
+         const uint8x16_t kb = vreinterpretq_u8_u32(vmulq_n_u32(k, 0x00010101));
+         const uint8x16_t jb = vsubq_u8(vreinterpretq_u8_u32(vdupq_n_u32(0x00202020)), kb);
+         const uint8x16_t t = vreinterpretq_u8_u32(px), u = vreinterpretq_u8_u32(px2);
+         const uint16x8_t lo = vmlal_u8(vmull_u8(vget_low_u8(t), vget_low_u8(kb)), vget_low_u8(u), vget_low_u8(jb));
+         const uint16x8_t hi = vmlal_high_u8(vmull_high_u8(t, kb), u, jb);
+         mixed = vreinterpretq_u32_u8(vshrn_high_n_u16(vshrn_n_u16(lo, 5), hi, 5));
+         /* (the alpha byte came out 0) */
+         mixed = vorrq_u32(mixed, mode == TITAN_BLEND_BOTTOM ? vandq_u32(px, full) : full);
+      }
+      px = vbslq_u32(trans, mixed, px);
+   }
+   if (late)
+      px = vreinterpretq_u32_u8(vqsubq_u8(vqaddq_u8(vreinterpretq_u8_u32(px), vreinterpretq_u8_u32(up)), vreinterpretq_u8_u32(down)));
+#ifdef USE_RGB_565
+   {
+      /* R, G and B, a byte each, to the top 16 bits: 5, 5 with a 0 under it, and 5 */
+      uint32x4_t v = vshlq_n_u32(px, 24);
+      v = vsriq_n_u32(v, vshlq_n_u32(px, 16), 5);
+      v = vsriq_n_u32(v, vshlq_n_u32(px, 8), 11);
+      vst1_u16(out, vand_u16(vshrn_n_u32(v, 16), vdup_n_u16(0xFFDF)));
+   }
+#elif defined(USE_RGB_555)
+   {
+      uint32x4_t v = vandq_u32(vshlq_n_u32(px, 7), vdupq_n_u32(0x7C00));
+      v = vorrq_u32(v, vandq_u32(vshrq_n_u32(px, 6), vdupq_n_u32(0x3C0)));
+      v = vorrq_u32(v, vandq_u32(vshrq_n_u32(px, 19), vdupq_n_u32(0x1F)));
+      vst1_u16(out, vmovn_u32(v));
+   }
+#else
+   {
+      const uint32x4_t v = vaddq_u32(vorrq_u32(vshlq_n_u32(vandq_u32(px, full), 2), vandq_u32(px, vdupq_n_u32(0x00FFFFFF))), vdupq_n_u32(0x03000000));
+      vst1q_u32(out, vandq_u32(v, vtstq_u32(px, px)));
+   }
+#endif
+   return 1;
+}
+
+/* Eight dots at once, for the in-order cores (Cortex-A55): no test from dot to dot, so nothing waits
+   on a load. Every row is compared in turn, and after each row one test stops where every dot's best
+   is above what the rows left can hold. Colour calculation and the late colour offset are done here
+   too. Returns which fours are done (bit 0, bit 1): a four with a dot that needs the line colour or a
+   shadow isn't, and TitanLineM's loop does it.
+   tie, max: each row's tie, and its highest key, in every lane; the rest as TitanLineM's. */
+static INLINE __attribute__((always_inline)) int TitanMix8(const int mode, const int late, const int N, pixel_t *out,
+   struct PixelData *const *sorted, const uint32x4_t *tie, const u32 *max, int x, const struct PixelData *back,
+   const u32 (*sorted_ofs)[2], const u32 *back_ofs)
+{
+   const uint32x4_t none = vdupq_n_u32(0x00FFFFFF);
+   uint32x4_t best0 = none, best1 = none, px0, px1, mt0, mt1, up0, up1, down0, down1, back0, back1;
+   int i, done;
+
+   {
+      const uint32x4_t a = vld1q_u32((const u32 *)back), b = vld1q_u32((const u32 *)(back + 2));
+      const uint32x4_t c = vld1q_u32((const u32 *)(back + 4)), d = vld1q_u32((const u32 *)(back + 6));
+      px0 = back0 = vuzp1q_u32(a, b); mt0 = vuzp2q_u32(a, b);
+      px1 = back1 = vuzp1q_u32(c, d); mt1 = vuzp2q_u32(c, d);
+   }
+   up0 = up1 = vdupq_n_u32(late ? back_ofs[0] : 0);
+   down0 = down1 = vdupq_n_u32(late ? back_ofs[1] : 0);
+   for (i = 0; i < N; i++)
+   {
+      const u32 *s = (const u32 *)&sorted[i][x];
+      TitanPick4(tie[i], s, &best0, &px0, &mt0, late, late ? sorted_ofs[i] : NULL, &up0, &down0);
+      TitanPick4(tie[i], s + 8, &best1, &px1, &mt1, late, late ? sorted_ofs[i] : NULL, &up1, &down1);
+      if (i < N - 1 && vminvq_u32(vminq_u32(best0, best1)) > max[i + 1])
+         break;
+   }
+   done = TitanFinish4(mode, late, N, out, sorted, tie, x, back0, best0, px0, mt0, up0, down0);
+   done |= TitanFinish4(mode, late, N, out + 4, sorted, tie, x + 4, back1, best1, px1, mt1, up1, down1) << 1;
+   return done;
+}
+#endif
+
 /* One line of TitanRenderLinesM() for N rows (N constant per copy): find the
  * top pixel, stopping once no remaining row can beat it, with the next row's
  * priority loaded before the current one is compared. On the Miyoo's
@@ -941,6 +1075,11 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
    struct PixelData *sorted[7];
    int tie[6], smax[6];
    int i, x;
+#ifdef TITAN_MIX8
+   uint32x4_t tiev[6];
+   u32 maxk[6];
+   int done = 0;
+#endif
 
    for (i = 0; i < N; i++)
    {
@@ -949,12 +1088,36 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
       smax[i] = sorted_max_in[i];
    }
    sorted[N] = titan_empty_line;
+#ifdef TITAN_MIX8
+   for (i = 0; i < N; i++)
+   {
+      tiev[i] = vdupq_n_u32(tie[i]);
+      maxk[i] = ((u32)(smax[i] >> 3) << 24) | tie[i];
+   }
+#endif
 
    for (x = 0; x < width; x++, layer_pos++)
    {
       struct PixelData *top = NULL;
       int topi = 0;
       u32 dot;
+
+#ifdef TITAN_MIX8
+      /* eight dots; a four left undone goes through the loop, the next one over it */
+      if ((x & 7) == 0 && x + 8 <= width)
+         done = TitanMix8(mode, late, N, disp_row + x, sorted, tiev, maxk, x, &tt_context.backscreen[layer_pos], sorted_ofs, late ? ofs[num_rows] : NULL);
+      if ((x & 3) == 0 && done)
+      {
+         const int skip = done & 1;
+         done >>= 1;
+         if (skip)
+         {
+            x += 3;
+            layer_pos += 3;
+            continue;
+         }
+      }
+#endif
 
 #if TITAN_PLD
       /* Once per cache line (8 pixels) of each row: the rows are written by
@@ -1316,7 +1479,13 @@ void TitanRenderStart(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanR
    written reads as empty rows). -1: nothing to composite with. */
 static int TitanRenderSetup(int all_layers)
 {
-   int can_use_simplified_rendering = 1;
+#ifdef TITAN_MIX8
+   /* the eight-dot mixer does the per-pixel path's work faster than the fast compositor its own */
+   const int simple_allowed = 0;
+#else
+   const int simple_allowed = 1;
+#endif
+   int can_use_simplified_rendering = simple_allowed;
    int i;
 
    if (!tt_context.inited || (!tt_context.trans))
