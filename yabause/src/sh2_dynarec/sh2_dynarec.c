@@ -1644,7 +1644,7 @@ void do_consts(int i,u32 *isconst,u32 *constmap)
         if((u32)((addr-start)>>1)<slen) {
           int value;
           if(opcode[i]==9) value=(s16)source[((pcrel_pc(i)+4)+imm[i]-start)>>1]; // MOV.W
-          else value=(source[(addr-start)>>1]<<16)+source[(addr+2-start)>>1]; // MOV.L
+          else value=((u32)source[(addr-start)>>1]<<16)+source[(addr+2-start)>>1]; // MOV.L
           sh2_set_const(isconst,constmap,rt1[i],value);
         }
         else sh2_clear_const(isconst,constmap,rt1[i]);
@@ -1661,7 +1661,7 @@ void do_consts(int i,u32 *isconst,u32 *constmap)
       if(opcode[i]==0x7) { // ADD
         if(((*isconst)>>rs1[i])&1) {
           int v=constmap[rs1[i]];
-          sh2_set_const(isconst,constmap,rt1[i],v+imm[i]);
+          sh2_set_const(isconst,constmap,rt1[i],(int)((u32)v+imm[i]));   /* wraps as the SH-2's ADD */
         }
         else sh2_clear_const(isconst,constmap,rt1[i]);
       }
@@ -2046,7 +2046,7 @@ void pcrel_alloc(struct regstat *current,int i)
       set_const(current,rt1[i],(s16)source[(addr-start)>>1]);
     }
     else // MOV.L
-      set_const(current,rt1[i],(source[(addr-start)>>1]<<16)+source[(addr+2-start)>>1]);
+      set_const(current,rt1[i],((u32)source[(addr-start)>>1]<<16)+source[(addr+2-start)>>1]);
   }
   else {
     // Do actual load
@@ -4677,7 +4677,7 @@ static int idle_loop(int i)
     // is often compiled as a block of its own, so it is read from the
     // source. The yield resumes at the BRA, which goes back to the top.
     u16 op=source[(ba[i]-start)>>1];
-    u32 top=ba[i]+4+((s32)((op&0xFFF)<<20)>>19);
+    u32 top=ba[i]+4+((s32)((u32)op<<20)>>19);
     if((op&0xF000)!=0xA000) return 0; // BRA
     if(source[((ba[i]-start)>>1)+1]!=0x0009) return 0; // NOP in the delay slot
     if(top<start||top>start+i*2) return 0;
@@ -6115,10 +6115,10 @@ void disassemble_inst(int i)
         if (opcode[i]==9 && (unsigned)(i+(imm[i]>>1))<slen)
           printf(" [%x]\n",(s16)source[((start+i*2+4)+imm[i]-start)>>1]); // MOV.W
         else if (opcode[i]==13 && (unsigned)(i+(imm[i]>>1))<slen)
-          printf(" [%8x]\n",(source[(((start+i*2+4)&~3)+imm[i]-start)>>1]<<16)+source[(((start+i*2+4)&~3)+imm[i]+2-start)>>1]); // MOV.L
+          printf(" [%8x]\n",((u32)source[(((start+i*2+4)&~3)+imm[i]-start)>>1]<<16)+source[(((start+i*2+4)&~3)+imm[i]+2-start)>>1]); // MOV.L
         else printf("\n");
         if (opcode[i]==13 && (unsigned)(i+(imm[i]>>1))<slen)
-          if((source[(((start+i*2+4)&~3)+imm[i]-start)>>1]<<16)+source[(((start+i*2+4)&~3)+imm[i]+2-start)>>1]-(start+i*2)<(unsigned)1024)
+          if(((u32)source[(((start+i*2+4)&~3)+imm[i]-start)>>1]<<16)+source[(((start+i*2+4)&~3)+imm[i]+2-start)>>1]-(start+i*2)<(unsigned)1024)
             printf("Within 1024\n");
         break;
       case ALU:
@@ -7340,9 +7340,9 @@ int sh2_recompile_block(int addr)
     do_consts(i,&p_isconst,p_constmap);
     /* Calculate branch target addresses */
     if(type==UJUMP)
-      ba[i]=start+i*2+4+((((signed int)source[i])<<20)>>19);
+      ba[i]=start+i*2+4+((s32)((u32)source[i]<<20)>>19);
     else if(type==CJUMP||type==SJUMP)
-      ba[i]=start+i*2+4+((((signed int)source[i])<<24)>>23);
+      ba[i]=start+i*2+4+((s32)((u32)source[i]<<24)>>23);
     else 
     {
       ba[i]=-1;
@@ -7394,11 +7394,11 @@ int sh2_recompile_block(int addr)
           u32 branch_addr;
           for(j=(firstbt-start)>>1;j<MAXBLOCK;j++) {
             if((source[j]&0xF900)==0x8900) { //BT(S)/BF(S)
-              branch_addr=start+j*2+4+((((signed int)source[j])<<24)>>23);
+              branch_addr=start+j*2+4+((s32)((u32)source[j]<<24)>>23);
               if(branch_addr>start+i*2&&branch_addr<firstbt) firstbt=branch_addr;
             }
             if((source[j]&0xE000)==0xA000) { //BRA/BSR
-              branch_addr=start+j*2+4+((((signed int)source[j])<<20)>>19);
+              branch_addr=start+j*2+4+((s32)((u32)source[j]<<20)>>19);
               if(branch_addr>start+i*2&&branch_addr<firstbt) firstbt=branch_addr;
               if((source[j]&0xF000)==0xA000) break; //BRA (stop after unconditional branch)
             }

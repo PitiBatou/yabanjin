@@ -23,9 +23,18 @@
 #define MEMORY_H
 
 #include <stdlib.h>
+#include <string.h>
 #include "core.h"
 
 typedef struct SH2_struct SH2_struct;
+
+/* A word or a long at any address: the SH-2s and the DMA reach memory at
+   addresses that are not multiples of the size, and memcpy compiles to the
+   one load or store the host does unaligned */
+static INLINE u16 MemLoad16(const u8 *p) { u16 v; memcpy(&v, p, 2); return v; }
+static INLINE u32 MemLoad32(const u8 *p) { u32 v; memcpy(&v, p, 4); return v; }
+static INLINE void MemStore16(u8 *p, u16 v) { memcpy(p, &v, 2); }
+static INLINE void MemStore32(u8 *p, u32 v) { memcpy(p, &v, 4); }
 
 /* Type 1 Memory, faster for byte (8 bits) accesses */
 
@@ -33,26 +42,26 @@ u8 * T1MemoryInit(u32);
 void T1MemoryDeInit(u8 *);
 void YabReleasePages(void *p, size_t size);
 
-static INLINE u8 T1ReadByte(u8 * mem, u32 addr)
+static INLINE u8 T1ReadByte(const u8 * mem, u32 addr)
 {
    return mem[addr];
 }
 
-static INLINE u16 T1ReadWord(u8 * mem, u32 addr)
+static INLINE u16 T1ReadWord(const u8 * mem, u32 addr)
 {
 #ifdef WORDS_BIGENDIAN
-   return *((u16 *) (mem + addr));
+   return MemLoad16(mem + addr);
 #else
-   return BSWAP16L(*((u16 *) (mem + addr)));
+   return BSWAP16L(MemLoad16(mem + addr));
 #endif
 }
 
-static INLINE u32 T1ReadLong(u8 * mem, u32 addr)
+static INLINE u32 T1ReadLong(const u8 * mem, u32 addr)
 {
 #ifdef WORDS_BIGENDIAN
-   return *((u32 *) (mem + addr));
+   return MemLoad32(mem + addr);
 #else
-   return BSWAP32(*((u32 *) (mem + addr)));
+   return BSWAP32(MemLoad32(mem + addr));
 #endif
 }
 
@@ -64,18 +73,18 @@ static INLINE void T1WriteByte(u8 * mem, u32 addr, u8 val)
 static INLINE void T1WriteWord(u8 * mem, u32 addr, u16 val)
 {
 #ifdef WORDS_BIGENDIAN
-   *((u16 *) (mem + addr)) = val;
+   MemStore16(mem + addr, val);
 #else
-   *((u16 *) (mem + addr)) = BSWAP16L(val);
+   MemStore16(mem + addr, BSWAP16L(val));
 #endif
 }
 
 static INLINE void T1WriteLong(u8 * mem, u32 addr, u32 val)
 {
 #ifdef WORDS_BIGENDIAN
-   *((u32 *) (mem + addr)) = val;
+   MemStore32(mem + addr, val);
 #else
-   *((u32 *) (mem + addr)) = BSWAP32(val);
+   MemStore32(mem + addr, BSWAP32(val));
 #endif
 }
 
@@ -95,15 +104,15 @@ static INLINE u8 T2ReadByte(u8 * mem, u32 addr)
 
 static INLINE u16 T2ReadWord(u8 * mem, u32 addr)
 {
-   return *((u16 *) (mem + addr));
+   return MemLoad16(mem + addr);
 }
 
 static INLINE u32 T2ReadLong(u8 * mem, u32 addr)
 {
 #ifdef WORDS_BIGENDIAN
-   return *((u32 *) (mem + addr));
+   return MemLoad32(mem + addr);
 #else
-   return WSWAP32(*((u32 *) (mem + addr)));
+   return WSWAP32(MemLoad32(mem + addr));
 #endif
 }
 
@@ -118,15 +127,15 @@ static INLINE void T2WriteByte(u8 * mem, u32 addr, u8 val)
 
 static INLINE void T2WriteWord(u8 * mem, u32 addr, u16 val)
 {
-   *((u16 *) (mem + addr)) = val;
+   MemStore16(mem + addr, val);
 }
 
 static INLINE void T2WriteLong(u8 * mem, u32 addr, u32 val)
 {
 #ifdef WORDS_BIGENDIAN
-   *((u32 *) (mem + addr)) = val;
+   MemStore32(mem + addr, val);
 #else
-   *((u32 *) (mem + addr)) = WSWAP32(val);
+   MemStore32(mem + addr, WSWAP32(val));
 #endif
 }
 

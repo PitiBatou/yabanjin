@@ -156,33 +156,39 @@ static int is_callersave(int hr)
 
 /* Linker */
 
+/* An instruction's fields sit at any byte: they are read and written by memcpy */
+static inline u32 code_r32(const u8 *p) { u32 v; memcpy(&v,p,4); return v; }
+static inline u64 code_r64(const u8 *p) { u64 v; memcpy(&v,p,8); return v; }
+static inline void code_w32(u8 *p,u32 v) { memcpy(p,&v,4); }
+static inline void code_w64(u8 *p,u64 v) { memcpy(p,&v,8); }
+
 // The 32-bit displacement of a jmp, call, jcc or "lea target(%rip),reg" (the
 // last in do_miniht_insert)
-static s32 *branch_rel32(pointer addr)
+static u8 *branch_rel32(pointer addr)
 {
   u8 *ptr=(u8 *)addr;
   if(ptr[0]==0x0F) {
     assert((ptr[1]&0xF0)==0x80); // jcc
-    return (s32 *)(ptr+2);
+    return ptr+2;
   }
-  if(ptr[0]==0xE8||ptr[0]==0xE9) return (s32 *)(ptr+1); // call, jmp
+  if(ptr[0]==0xE8||ptr[0]==0xE9) return ptr+1; // call, jmp
   assert((ptr[0]&0xFB)==0x48&&ptr[1]==0x8D&&(ptr[2]&0xC7)==0x05); // lea
-  return (s32 *)(ptr+3);
+  return ptr+3;
 }
 
 void set_jump_target(pointer addr,pointer target)
 {
-  s32 *rel=branch_rel32(addr);
+  u8 *rel=branch_rel32(addr);
   s64 offset=(s64)target-(s64)((pointer)rel+4);
   assert(offset>=-2147483648LL&&offset<2147483648LL);
-  *rel=(s32)offset;
+  code_w32(rel,(u32)offset);
 }
 
 // Target of a jmp, call or jcc
 static pointer branch_target(pointer addr)
 {
-  s32 *rel=branch_rel32(addr);
-  return (pointer)rel+4+*rel;
+  u8 *rel=branch_rel32(addr);
+  return (pointer)rel+4+(s32)code_r32(rel);
 }
 
 void set_jump_target_fillslot(pointer addr,pointer target,int copy)
@@ -203,7 +209,7 @@ static pointer extjump_branch(void *stub)
 {
   u8 *ptr=(u8 *)stub;
   assert(ptr[0]==0xB8&&ptr[5]==0x48&&ptr[6]==0x8D&&ptr[7]==0x35);
-  return (pointer)ptr+12+*(s32 *)(ptr+8);
+  return (pointer)ptr+12+(s32)code_r32(ptr+8);
 }
 
 void *kill_pointer(void *stub)
@@ -253,15 +259,15 @@ int verify_dirty(pointer addr)
 {
   u8 *ptr=(u8 *)addr;
   assert(ptr[30]==0xE8); // call verify_code
-  return !memcmp((void *)*(u64 *)(ptr+2),(void *)*(u64 *)(ptr+12),*(u32 *)(ptr+21));
+  return !memcmp((void *)code_r64(ptr+2),(void *)code_r64(ptr+12),code_r32(ptr+21));
 }
 
 void get_bounds(pointer addr,pointer *start,pointer *end)
 {
   u8 *ptr=(u8 *)addr;
   assert(ptr[30]==0xE8); // call verify_code
-  *start=*(u64 *)(ptr+2);
-  *end=*start+*(u32 *)(ptr+21);
+  *start=code_r64(ptr+2);
+  *end=*start+code_r32(ptr+21);
 }
 
 /* Register allocation */
@@ -587,12 +593,12 @@ static void output_byte(u8 byte)
 }
 void output_w32(u32 word)
 {
-  *((u32 *)out)=word;
+  code_w32(out,word);
   out+=4;
 }
 static void output_w64(u64 word)
 {
-  *((u64 *)out)=word;
+  code_w64(out,word);
   out+=8;
 }
 

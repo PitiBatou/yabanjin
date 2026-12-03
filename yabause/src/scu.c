@@ -2256,7 +2256,7 @@ static u32 ScuDspSteps(scudspregs_struct * const dsp, u32 timing, int *scu_dma_c
             break;
          case 0xF: // RL8
 
-            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)((u32)(dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF))) | ((u64)dsp->AC.all & 0xffff00000000ull));
+            dsp->ALU.all = DSP_SEXT48((u64)(u32)((s64)(((u32)dsp->AC.part.L << 8) | ((dsp->AC.part.L >> 24) & 0xFF))) | ((u64)dsp->AC.all & 0xffff00000000ull));
 
             dsp->ProgControlPort.part.Z = (dsp->ALU.part.L == 0) ? 1 : 0;
 

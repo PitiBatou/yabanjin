@@ -1394,7 +1394,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
             y8 = linescrolly_fix[j] + info->yfrac + incy8 * since;
          }
          else
-            y8 = (info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
+            y8 = (int)((u32)info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
 
          //line zoom
          if (info->islinescroll & 0x4)
@@ -1403,7 +1403,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
          }
       }
       else
-         y8 = (info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
+         y8 = (int)((u32)info->y << 8) + info->yfrac + incy8 * mosaic_y[j];
       if (fixed)
          y = y8 >> 8;
       else
@@ -1872,8 +1872,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
       {
          if ((p2 == NULL) || (p2->coefenab && p2->msb)) continue;
 
-         x = touint(mulfixed(p2->kx, (fixed32)((u32)L->Xsp2 + cdx2)) + p2->Xp);
-         y = touint(mulfixed(p2->ky, (fixed32)((u32)L->Ysp2 + cdy2)) + p2->Yp);
+         x = touint((u32)mulfixed(p2->kx, (fixed32)((u32)L->Xsp2 + cdx2)) + (u32)p2->Xp);
+         y = touint((u32)mulfixed(p2->ky, (fixed32)((u32)L->Ysp2 + cdy2)) + (u32)p2->Yp);
          if (info->isbitmap)
             info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
@@ -1902,8 +1902,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
       else if (p->msb) continue;
       else
       {
-         x = touint(mulfixed(p->kx, (fixed32)((u32)L->Xsp + cdx)) + p->Xp);
-         y = touint(mulfixed(p->ky, (fixed32)((u32)L->Ysp + cdy)) + p->Yp);
+         x = touint((u32)mulfixed(p->kx, (fixed32)((u32)L->Xsp + cdx)) + (u32)p->Xp);
+         y = touint((u32)mulfixed(p->ky, (fixed32)((u32)L->Ysp + cdy)) + (u32)p->Yp);
          if (p2 != NULL && info->isbitmap)
             info->charaddr = info->bmcharaddr[info->rotatenum];
 
@@ -2030,8 +2030,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
       if (win_fixed ? !win_pass : !WIN_AT(wintab, wctl, clip, i, j))
          continue;
 
-      x = touint(mulfixed(kx, (fixed32)cx) + Xp);
-      y = touint(mulfixed(ky, (fixed32)cy) + Yp);
+      x = touint((u32)mulfixed(kx, (fixed32)cx) + (u32)Xp);
+      y = touint((u32)mulfixed(ky, (fixed32)cy) + (u32)Yp);
       if (over == 0)
       {
          x &= xmask;
