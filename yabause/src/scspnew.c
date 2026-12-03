@@ -422,7 +422,7 @@ static void op2(struct Slot * slot, struct Scsp * s)
       s32 xd = (s16)s->sound_stack[px];
       s32 yd = (s16)s->sound_stack[py];
       s32 sum = xd + yd;
-      s32 modalizer = ((sum << 6) >> (0x10 - slot->regs.mdl)) & ~1;
+      s32 modalizer = ((s32)((u32)sum << 6) >> (0x10 - slot->regs.mdl)) & ~1;
       s32 sia;
 
       if (slot->regs.mdl <= 4)

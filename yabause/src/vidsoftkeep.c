@@ -718,8 +718,8 @@ static void KeepBegin(int layer, vdp2draw_struct *info)
       pos->ok = (layer == TITAN_NBG0 || layer == TITAN_NBG1) && !info->islinescroll && !info->isverticalscroll &&
                 info->mosaicymask == 1 && !info->islinewindow && !info->isbitmap && (xmask & (xmask + 1)) == 0;
    }
-   pos->x8 = (info->x << 8) + info->xfrac;
-   pos->y8 = (info->y << 8) + info->yfrac;
+   pos->x8 = (int)((u32)info->x << 8) + info->xfrac;
+   pos->y8 = (int)((u32)info->y << 8) + info->yfrac;
    pos->incx8 = (int)(info->coordincx * 256.0f);
    pos->incy8 = (int)(info->coordincy * 256.0f);
    /* (a zoomed layer: its scroll registers' fractions move it by parts of a dot) */
@@ -1374,8 +1374,8 @@ static void KeepBeginRot(vdp2draw_struct *info)
 static INLINE int RotPos(const s32 *g, const screeninfo_struct *qs, int i, int *px, int *py)
 {
    const u32 cx = (u32)g[0] + (u32)g[6] * (u32)i, cy = (u32)g[1] + (u32)g[7] * (u32)i;
-   int x = touint(mulfixed(g[2], (fixed32)cx) + g[4]);
-   int y = touint(mulfixed(g[3], (fixed32)cy) + g[5]);
+   int x = touint((u32)mulfixed(g[2], (fixed32)cx) + (u32)g[4]);
+   int y = touint((u32)mulfixed(g[3], (fixed32)cy) + (u32)g[5]);
    const int over = g[8] & 3;
    if (over <= 1)
    {
@@ -1398,8 +1398,8 @@ static INLINE int RotPos(const s32 *g, const screeninfo_struct *qs, int i, int *
 static INLINE void RotRaw(const s32 *g, int i, int *px, int *py)
 {
    const u32 cx = (u32)g[0] + (u32)g[6] * (u32)i, cy = (u32)g[1] + (u32)g[7] * (u32)i;
-   *px = touint(mulfixed(g[2], (fixed32)cx) + g[4]);
-   *py = touint(mulfixed(g[3], (fixed32)cy) + g[5]);
+   *px = touint((u32)mulfixed(g[2], (fixed32)cx) + (u32)g[4]);
+   *py = touint((u32)mulfixed(g[3], (fixed32)cy) + (u32)g[5]);
 }
 
 /* the pixel loop's window test (a table, or one answer for the line) */

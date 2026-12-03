@@ -896,7 +896,7 @@ unsigned int  m68k_read_memory_32(unsigned int address)
    if (UNLIKELY(m68k_unmapped(address)))
       return 0;
    u16 val1 = c68k_word_read(address);
-   u32 v = (val1 << 16 | c68k_word_read(address + 2));
+   u32 v = ((u32)val1 << 16 | c68k_word_read(address + 2));
    if (UNLIKELY(probe_active)) probe_log(address, 4, v, 0, 0);
    return v;
 }

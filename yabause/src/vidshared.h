@@ -322,7 +322,7 @@ static INLINE int GenerateRotatedXPosFP(vdp2rotationparameterfp_struct *p, int x
 {
    fixed32 Xsp = Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul);
 
-   return touint(mulfixed(p->kx, (Xsp + mulfixed(p->dX, tofixed(x)))) + p->Xp);
+   return touint((u32)mulfixed(p->kx, (Xsp + mulfixed(p->dX, tofixed(x)))) + (u32)p->Xp);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -331,7 +331,7 @@ static INLINE int GenerateRotatedYPosFP(vdp2rotationparameterfp_struct *p, int x
 {
    fixed32 Ysp = Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul);
 
-   return touint(mulfixed(p->ky, (Ysp + mulfixed(p->dY, tofixed(x)))) + p->Yp);
+   return touint((u32)mulfixed(p->ky, (Ysp + mulfixed(p->dY, tofixed(x)))) + (u32)p->Yp);
 }
 
 //////////////////////////////////////////////////////////////////////////////
