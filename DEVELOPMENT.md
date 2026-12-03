@@ -214,6 +214,11 @@ Each commit says what it changes, why, and what was checked.
   - the local origin is 11 bits signed.
 - These are as the chip draws them (0.5.1): the command list's links and wrap, zoom points, 64- and
   128-colour dots, Gouraud shading, lines and texture steps.
+- Gouraud shading counts as the chip does, in whole steps (Mednafen's stepper): each edge moves its
+  levels on as it moves, each line once a step along its major axis, the dot a minor step adds
+  taking the next step's levels. Each line's levels are worked out with its walk
+  (`Vdp1ShadeLine()`, `vidsoftquad.c`), so a quad's lines can be drawn in any order. A polyline's
+  sides go A to B, B to C, C to D and D to A, each from its start's table entry.
 - A texel through a colour lookup table is transparent by its code (0), not its colour: a colour of
   0 from the table is drawn, and shaded.
 - Shading and half luminance keep the dot's top bit. A palette dot stays a palette index with its three
