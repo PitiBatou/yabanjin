@@ -48,6 +48,7 @@
 #define YAB_CALLCAP 256
 #endif
 #define YAB_KICKYIELD
+#define YAB_KICKDEBT 4096
 #endif
 
 // The SH2 whose code is currently executing; maintained by the frame loop in
@@ -82,21 +83,30 @@ static INLINE void DynarecChargeBusWait(void)
    list", skipped the frame's job, and the master waited forever). So the writer's slice ends at
    the next cycle check: the word-write stubs see yab_kick[0], set the cycle counter so the next
    check ends the slice, and keep the cycles left over in yab_kick[1 + slave], which the switch
-   adds back to that CPU's counter (no time lost). */
+   adds back to that CPU's counter (no time lost).
+   A CPU that wakes the other at every turn of a loop would run one turn a slice, each ending at
+   the same instruction: in libyaul's cpu-dual the one after a TAS.B, with the lock the other CPU
+   waits for held, for good. So one with more than YAB_KICKDEBT cycles left over runs its next slice
+   to the end, its wake-ups no longer ending it (yab_kick_off). Of the bench's 98 games one goes
+   past it, Dungeons & Dragons Collection in one burst; the others leave 3,300 at most. */
 u32 yab_kick[3];
+static u32 yab_kick_off[2];
 void DynarecWriteWord(u32 addr, u32 val)
 {
-  if (((addr >> 24) & 0xF) == 1) yab_kick[0] = 1;
+  if (((addr >> 24) & 0xF) == 1 && !yab_kick_off[CurrentSH2 != MSH2]) yab_kick[0] = 1;
   MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val);
 }
 /* Runs at every CPU switch, for the CPU whose slice ended: the bookkeeping only after a kick,
    the bus waits, and the slice's cycles to its FRT and WDT (SH2TimersExec). */
 void DynarecFRTExec(u32 cycles)
 {
-  if (__builtin_expect(yab_kick[0] | yab_kick[1] | yab_kick[2], 0)) {
+  if (__builtin_expect(yab_kick[0] | yab_kick[1] | yab_kick[2] | yab_kick_off[0] | yab_kick_off[1], 0)) {
+    const int n = CurrentSH2 != MSH2;
+    int *const cc = n ? &slave_cc : &master_cc;
     yab_kick[0] = 0;
-    if (CurrentSH2 == MSH2) { master_cc += yab_kick[1]; yab_kick[1] = 0; }
-    else { slave_cc += yab_kick[2]; yab_kick[2] = 0; }
+    *cc += yab_kick[1 + n];
+    yab_kick_off[n] = yab_kick[1 + n] && *cc < -YAB_KICKDEBT;
+    yab_kick[1 + n] = 0;
   }
   DynarecChargeBusWait();
   SH2TimersExec(CurrentSH2, cycles);
