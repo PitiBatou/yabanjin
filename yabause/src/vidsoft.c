@@ -549,6 +549,7 @@ void VIDSoftVdp2DrawScreens(void)
          first, whole; otherwise each band draws its own rows (the condition
          under which the renderer without bands uses its sprite thread) */
       in->sprite_first = !CanUseSpriteThread();
+      in->sprite_kept = vdp2_sprite_kept;
       if (!vdp2_sprite_kept && in->sprite_first)
          VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
       if (vdp2_sprite_kept)

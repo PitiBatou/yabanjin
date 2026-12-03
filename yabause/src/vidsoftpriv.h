@@ -153,6 +153,9 @@ struct VidsoftBandInputs
    struct CellScrollData *cells;
    Vdp1 *vdp1regs;
    int sprite_first;   /* the sprite layer was drawn whole first */
+   int sprite_kept;    /* vdp2_sprite_kept for this frame: the emulation thread
+                          clears that flag (Vdp2SpriteLayerStarted) while the
+                          bands may still be starting */
 };
 
 /* Hidden: what follows stays out of the core's dynamic symbols, so a

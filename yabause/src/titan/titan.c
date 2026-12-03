@@ -831,7 +831,10 @@ struct PixelData *TitanGetLayerLine(int layer, int y)
 int TitanClaimLayerLine(int layer, int y)
 {
    y = TitanRow(layer, y);
-   tt_context.layer_dirtied[layer] = 1;
+   /* every band worker claims lines of the same layers: the flag is written
+      once, not by each line of each worker (one cache line between the cores) */
+   if (!__atomic_load_n(&tt_context.layer_dirtied[layer], __ATOMIC_RELAXED))
+      __atomic_store_n(&tt_context.layer_dirtied[layer], 1, __ATOMIC_RELAXED);
    tt_context.line_maxprio[layer][y] = 7;
    if (tt_context.line_frame[layer][y] == tt_context.frame)
       return 0;

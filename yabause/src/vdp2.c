@@ -377,6 +377,10 @@ void Vdp2DeInit(void) {
 //////////////////////////////////////////////////////////////////////////////
 
 void Vdp2Reset(void) {
+   /* the band workers may still be drawing the last picture from these
+      registers (an SMPC clock change resets VDP2 mid-frame) */
+   extern void VidsoftWaitForLayerThreads(void);
+   VidsoftWaitForLayerThreads();
    Vdp2ExactSkipInvalidate();
    if (vdp2_picture_waiting)
    {
