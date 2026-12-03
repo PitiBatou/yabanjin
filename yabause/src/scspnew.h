@@ -54,7 +54,7 @@ struct SlotRegs
    u8 d1r;
    u8 hold;
    u8 ar;
-   u8 unknown1;
+   u8 eg_bypass;   /* the envelope has no effect on the level, nor ends the sound (Mednafen) */
    u8 ls;
    u8 krs;
    u8 dl;
@@ -93,7 +93,7 @@ struct SlotState
    enum EnvelopeStates envelope;
    s16 output;
    u16 attenuation;
-   int step_count;
+   int wave_on;   /* the waveform is being read, for eg_bypass: from the key on to its end */
    s32 waveform_phase_value;
    s32 sample_offset;
    u32 read_addr;        /* the waveform address of the last sample read (16 bits; the monitor's CA) */

@@ -50,17 +50,6 @@ These were seen on builds before 0.5.3 and are still to check on it.
   in a 24-frame fight sample. Yabause's cache model shows only two stale reads at a load.
 - **X-Men vs. Street Fighter, a super on Ryu's stage:** a narrow dark strip shows between the canopy
   and the trunk, at the top centre, during the super. It is uncompared with Mednafen on that stage.
-- **Die Hard Trilogy's loading screen:**
-  - The red DIE HARD TRILOGY is NBG1, map 0x60000, priority 7. It shows the big blue LOADING's
-    glyphs over "HARD TRI", flickering. Then "TRI" goes blank. This is the PC build, frames
-    3030-3090.
-  - The cause: the game rewrites NBG1's tiles while the screen is up.
-  - Colour offset is 0 there, and TVMD has the display on.
-  - Mednafen (60-frame samples) shows the title clean, with the small LOADING (NBG3) under it, and
-    black between the screens. The tile writes land while its display is dark.
-  - So the CD data arrives at another point against the display, as with Discworld's logos.
-  - The game plays on to LEVEL 1 GARAGE either way.
-  - To look at: Mednafen's frames one by one across that stretch, and when its tile writes come.
 - **Discworld's studio logos:** each runs shorter than Mednafen's at boot, so their sounds are cut
   sooner. On Mednafen the next logo's CD play comes 4-12 s later. Ymir is like Yabanjin.
 - **Theme Park:** its intro movie is cut short. Mednafen plays it, with the SH-2 cache emulated
@@ -104,7 +93,7 @@ game by game.
   - The games the bench flags as "end still" all play on when run to 6,600 frames.
 - **The cases to recheck after any change here:**
   - the pause before Discworld's logos (Seek 0xFFFFFF);
-  - the three games above: Discworld, Die Hard Trilogy, and Waku Waku 7's select music.
+  - the two games above: Discworld, and Waku Waku 7's select music.
 
 ## Differences from the chips, no game known to need them
 
@@ -126,6 +115,17 @@ game by game.
   - Need for Speed takes the per-pixel path, because colour calculation is on.
   - A game that changes a priority mid-frame, with nothing else forcing that path, sorts wrong.
   - The fix: the per-pixel path when any line's PRINA, PRINB or PRIR differs from the frame's.
+- **SH-2 DMA, its time:** a transfer is done at once. libyaul's cpu-dmac counts 65,287, 48,333 and
+  27,658 timer ticks for a megabyte by bytes, words and longs on Mednafen, and 0 to 21 here.
+- **The SCU DMA:**
+  - It takes less time than Mednafen's: 45 ticks against 140 in libyaul's vdp1-balls. libyaul's first
+    screen update ends a frame earlier for that, so its smpc-rtc reads the clock before it is there.
+  - StrikerX3's SCU DMA test, every setting run by itself. The usual strides match Mednafen's bytes at
+    any offset and length: 2 to the B-bus, 4 to work RAM. So do the others with aligned addresses and
+    lengths, apart from a stride of 2 to work RAM. The others with an unaligned address or a length
+    that isn't a multiple of 4 differ.
+- **The product code T-99901G** is the Real Bout Garou Densetsu demo's and libyaul's own. So a program
+  built with libyaul gets that demo's 1 MB cartridge (`rom_cart_for_disc`, `libretro.c`).
 - **SH-2 DMA, write notice:** `dma_tick` passes `*DAR + dst_increment` as the length to
   `SH2WriteNotify`. So a stepped SH-2 DMA invalidates far more compiled code than it wrote. This is
   a cost only.
@@ -148,9 +148,15 @@ game by game.
   - The filling dots of slanted Gouraud lines.
   - Mode 5. The references differ.
 - **SCSP:**
-  - KYONEX is taken a line at a time. The chip takes it at the next sample.
+  - The 68K and the samples go a line at a time: two or three samples together, with one sample
+    interrupt (bit 10) for them all, and a KYONEX in between taken by the line's first sample.
+    - celeriyacon's scspadpcm counts 12 sample interrupts between a KYONEX and a correction of the
+      slots' pitch, and so does libyaul's scsp-adpcm, with the same driver. Their ADPCM voices come
+      out noisy here.
+    - An experiment ran 256 cycles of the 68K, then a sample, in turn (sound thread and idle skip
+      off). The voice at 14 s is then Ymir's, correlation 1.0000. Others differ still.
+    - Doing it means a queue entry a sample, 44,100 a second for 15,700. No game is known to need it.
   - Key off's envelope step.
-  - Slots 26-31 are a sample late.
   - SBCTL on an ended waveform.
   - Noise with SDIR.
   - Addresses past 512 KB.

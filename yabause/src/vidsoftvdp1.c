@@ -1136,7 +1136,7 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
 				VDP1W(*(iPix)) = ((*iPix & 0x7BDE) >> 1) | 0x8000;
 			break;
 		case 2: // half luminance
-			VDP1W(*(iPix)) = ((currentPixel & ~0x8421) >> 1) | (1 << 15);
+			VDP1W(*(iPix)) = ((currentPixel & 0x7BDE) >> 1) | (currentPixel & 0x8000);
 			break;
 		case 3: // half transparent
 			if ( *(iPix) & (1 << 15) )//only if MSB of framebuffer data is set 
@@ -1145,23 +1145,10 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
 				VDP1W(*(iPix)) = currentPixel;
 			break;
 		case 4: //gouraud
-			#define COLOR(r,g,b)    (((r)&0x1F)|(((g)&0x1F)<<5)|(((b)&0x1F)<<10) |0x8000 )
-
-			//handle the special case demonstrated in the sgl chrome demo
-			//if we are in a paletted bank mode and the other two colors are unused, adjust the index value instead of rgb
-			if(
-				(((cmd->CMDPMOD >> 3) & 0x7) != 5) &&
-				(((cmd->CMDPMOD >> 3) & 0x7) != 1) && 
-				(int)leftColumnColor.g == 16 && 
-				(int)leftColumnColor.b == 16) 
-			{
-				int c = (int)(leftColumnColor.r-0x10);
-				if(c < 0) c = 0;
-				currentPixel = currentPixel+c;
-				VDP1W(*(iPix)) = currentPixel;
-				break;
-			}
-			VDP1W(*(iPix)) = COLOR(
+			/* A shaded dot: its three 5-bit parts, and the top bit of the dot it comes from (cp).
+			   Without that bit the dot stays a palette index, its parts shaded the same */
+			#define COLOR(cp,r,g,b)    (((r)&0x1F)|(((g)&0x1F)<<5)|(((b)&0x1F)<<10)|((cp)&0x8000))
+			VDP1W(*(iPix)) = COLOR(currentPixel,
 				gouraudAdjust(
 				currentPixel&0x001F,
 				(int)leftColumnColor.r),
@@ -1180,12 +1167,12 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
 			{
 				/* the dot is shaded first; mode 6 halves it, mode 7 averages it with the
 				   framebuffer's dot where that is an RGB one (as modes 2 and 3 do unshaded) */
-				const u16 shaded = COLOR(
+				const u16 shaded = COLOR(currentPixel,
 					gouraudAdjust(currentPixel&0x001F, (int)leftColumnColor.r),
 					gouraudAdjust((currentPixel&0x03e0) >> 5, (int)leftColumnColor.g),
 					gouraudAdjust((currentPixel&0x7c00) >> 10, (int)leftColumnColor.b));
 				if ((cmd->CMDPMOD & 0x7) == 6)
-					VDP1W(*(iPix)) = ((shaded & ~0x8421) >> 1) | (1 << 15);
+					VDP1W(*(iPix)) = ((shaded & 0x7BDE) >> 1) | (shaded & 0x8000);
 				else if (*(iPix) & (1 << 15))
 					VDP1W(*(iPix)) = (((*iPix & shaded & 0x7FFF) + (((*iPix ^ shaded) & 0x7BDE) >> 1))) | 0x8000;
 				else
@@ -1193,7 +1180,7 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
 			}
 			break;
 		default: // 5: gouraud with shadow
-			VDP1W(*(iPix)) = alphablend16( COLOR((int)leftColumnColor.r,(int)leftColumnColor.g, (int)leftColumnColor.b), currentPixel, (1 << 7) ) | (1 << 15);
+			VDP1W(*(iPix)) = alphablend16( COLOR(0x8000, (int)leftColumnColor.r,(int)leftColumnColor.g, (int)leftColumnColor.b), currentPixel, (1 << 7) ) | (1 << 15);
 			break;
 		}
 	}
@@ -1403,7 +1390,7 @@ static int Vdp1QuadSetup(Vdp1QuadState *st, Vdp1 *regs, vdp1cmd_struct *cmd)
 }
 
 /* the drawing modes of putpixel() */
-static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode, const int colormode, const int SPD,
+static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode, const int SPD,
    u16 *iPix, int cp, double lr, double lg, double lb)
 {
    switch (drawmode)
@@ -1417,7 +1404,7 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
          VDP1W(*iPix) = ((*iPix & 0x7BDE) >> 1) | 0x8000;
       break;
    case 2: // half luminance
-      VDP1W(*iPix) = ((cp & ~0x8421) >> 1) | (1 << 15);
+      VDP1W(*iPix) = ((cp & 0x7BDE) >> 1) | (cp & 0x8000);
       break;
    case 3: // half transparent
       if (*iPix & (1 << 15))
@@ -1426,26 +1413,18 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
          VDP1W(*iPix) = cp;
       break;
    case 4: // gouraud
-      if (colormode != 5 && colormode != 1 && (int)lg == 16 && (int)lb == 16)
-      {
-         int c = (int)(lr - 0x10);
-         if (c < 0) c = 0;
-         cp = cp + c;
-         VDP1W(*iPix) = cp;
-         break;
-      }
-      VDP1W(*iPix) = COLOR(gouraudAdjust(cp & 0x001F, (int)lr),
+      VDP1W(*iPix) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
                     gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                     gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
       break;
    case 6: // gouraud, then half luminance
    case 7: // gouraud, then half transparent (as putpixel())
       {
-         const u16 shaded = COLOR(gouraudAdjust(cp & 0x001F, (int)lr),
+         const u16 shaded = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
                                   gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                                   gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
          if (drawmode == 6)
-            VDP1W(*iPix) = ((shaded & ~0x8421) >> 1) | (1 << 15);
+            VDP1W(*iPix) = ((shaded & 0x7BDE) >> 1) | (shaded & 0x8000);
          else if (*iPix & (1 << 15))
             VDP1W(*iPix) = (((*iPix & shaded & 0x7FFF) + (((*iPix ^ shaded) & 0x7BDE) >> 1))) | 0x8000;
          else
@@ -1453,7 +1432,7 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
       }
       break;
    default: // 5: gouraud with shadow
-      VDP1W(*iPix) = alphablend16(COLOR((int)lr, (int)lg, (int)lb), cp, (1 << 7)) | (1 << 15);
+      VDP1W(*iPix) = alphablend16(COLOR(0x8000, (int)lr, (int)lg, (int)lb), cp, (1 << 7)) | (1 << 15);
       break;
    }
    return cp;
@@ -1596,7 +1575,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
                if (L.msbon && cp)
                   VDP1W(L.fb[pos]) |= 0x8000;
                else if (L.SPD || (cp & vis))
-                  cp = Vdp1QuadPut(drawmode, colormode, L.SPD, &L.fb[pos], cp, lr, lg, lb);
+                  cp = Vdp1QuadPut(drawmode, L.SPD, &L.fb[pos], cp, lr, lg, lb);
             }
          }
       }
@@ -1653,7 +1632,7 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
          continue;                                     /* transparent */
       cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
       if (SPD || cp)
-         VDP1W(fb[pos]) = COLOR(gouraudAdjust(cp & 0x001F, (int)lr),
+         VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
                          gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                          gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
    }
@@ -1775,7 +1754,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
       if (DM == 0)
          VDP1W(fb[pos]) = cp;
       else
-         VDP1W(fb[pos]) = COLOR(gouraudAdjust(cp & 0x001F, (int)lr),
+         VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
                          gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                          gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
    }
@@ -1874,7 +1853,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
             if (DM == 0)
                VDP1W(fb[pos]) = cp;
             else
-               VDP1W(fb[pos]) = COLOR(gouraudAdjust(cp & 0x001F, (int)lr),
+               VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
                                gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
                                gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
          }
@@ -1928,7 +1907,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
          if (DM == 0) \
             VDP1W(fb[pos]) = cp; \
          else \
-            VDP1W(fb[pos]) = COLOR(QuadGouraud5(cp & 0x001F, (int)lr), \
+            VDP1W(fb[pos]) = COLOR(cp, QuadGouraud5(cp & 0x001F, (int)lr), \
                             QuadGouraud5((cp & 0x03e0) >> 5, (int)lg), \
                             QuadGouraud5((cp & 0x7c00) >> 10, (int)lb));
 
@@ -3028,6 +3007,28 @@ void VIDSoftVdp1SwapFrameBuffer(void)
 }
 
 //////////////////////////////////////////////////////////////////////////////
+
+/* A frame changed with no list to draw (PTMR not 2), in the automatic mode:
+ * the chip erases the buffer it stops showing all the same (Mednafen). A draw
+ * erases the back buffer as it starts; without one, this does. */
+void VIDSoftVdp1EraseUndrawn(void)
+{
+   const int idx = VidsoftFbIndex(vdp1backframebuffer);
+
+   if (vidsoft_vdp1_thread_enabled)
+   {
+      /* a list kept for this buffer: gone if the erase covers it */
+      if (vdp1_job[idx].pending && VidsoftModeKey(&vdp1_job[idx].regs) == VidsoftModeKey(Vdp1Regs) &&
+          VidsoftEraseCovers(Vdp1Regs, &vdp1_job[idx]))
+      {
+         vdp1_job[idx].pending = 0;
+         vdp1_st_replaced++;
+      }
+      VidsoftVdp1RunJob(idx);
+      VidsoftWaitForVdp1Thread();
+   }
+   VidsoftVdp1Erase(Vdp1Regs, vdp1backframebuffer);
+}
 
 void VIDSoftVdp1EraseFrameBuffer(Vdp1* regs, u8 * back_framebuffer)
 {

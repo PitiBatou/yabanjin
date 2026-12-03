@@ -51,7 +51,7 @@
 #include "vidsoftquad.h"
 #include "memory.h"
 
-#define COLOR(r,g,b)    (((r)&0x1F)|(((g)&0x1F)<<5)|(((b)&0x1F)<<10) |0x8000 )
+#define COLOR(cp,r,g,b)    (((r)&0x1F)|(((g)&0x1F)<<5)|(((b)&0x1F)<<10)|((cp)&0x8000))
 
 /* vidsoftvdp1.c's gouraudAdjust() */
 static INLINE int QuadRevGouraud(int color, int tableValue)
@@ -534,7 +534,7 @@ static __attribute__((noinline)) QuadPen QuadRevCM1Gouraud(const QuadLine *Lp, Q
       cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
       if (SPD || cp)
       {
-         fb[pos] = COLOR(QuadRevGouraud(cp & 0x001F, (int)lr),
+         fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
                          QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
                          QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
          stamp[pos] = gen;
@@ -617,7 +617,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevLeanBody(const int C
       if (DM == 0)
          fb[pos] = cp;
       else
-         fb[pos] = COLOR(QuadRevGouraud(cp & 0x001F, (int)lr),
+         fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
                          QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
                          QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
       stamp[pos] = gen;
@@ -684,7 +684,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevRGBBody(const int DM
          if (DM == 0)
             fb[pos] = cp;
          else
-            fb[pos] = COLOR(QuadRevGouraud(cp & 0x001F, (int)lr),
+            fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
                             QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
                             QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
          stamp[pos] = gen;

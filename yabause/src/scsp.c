@@ -228,7 +228,8 @@ typedef struct scsp_t
   u8 midincnt;          // midi in buffer size
   u8 midoutcnt;         // midi out buffer size
   u8 midflag;           // midi flag (empty, full, overflow ...)
-  u8 midflag2;          // midi flag 2 (here only for alignement)
+  u8 midoutbits;        // bits of the byte being sent still to go
+  u8 midoutdiv;         // the sender's clock, in 45ths of a bit
 
   s32 timacnt;          // timer A counter
   u32 timasd;           // timer A step diviser
@@ -444,7 +445,7 @@ scsp_monitor_front (void)
   const struct Slot *m = &scsp_front.slots[scsp.mslc];
   scsp.ca = m->state.read_addr >> 5;
   scsp.sgc = m->state.envelope;
-  scsp.eg = m->state.attenuation >> 5;
+  scsp.eg = m->regs.eg_bypass ? 0 : m->state.attenuation >> 5;
   scsp_mon_valid = 1;
 }
 
@@ -767,8 +768,8 @@ scsp_get_b (u32 a)
     case 0x05: // MIBUF
       return scsp_midi_in_read();
 
-    case 0x07: // MOBUF
-      return scsp_midi_out_read();
+    case 0x07: // MOBUF, write only
+      return 0;
 
     case 0x08: // CA(highest 3 bits)
       scsp_monitor_read ();
@@ -823,8 +824,8 @@ scsp_get_w (u32 a)
       return d;
     }
 
-    case 0x06: // MOBUF
-      return scsp_midi_out_read();
+    case 0x06: // MOBUF, write only
+      return 0;
 
     case 0x08: // CA/SGC/EG
       scsp_monitor_read ();
@@ -880,12 +881,49 @@ scsp_update_monitor(void)
       to the next) */
    scsp.ca = new_scsp.slots[scsp.mslc].state.read_addr >> 5;
    scsp.sgc = new_scsp.slots[scsp.mslc].state.envelope;
-   scsp.eg = new_scsp.slots[scsp.mslc].state.attenuation >> 5;
+   scsp.eg = new_scsp.slots[scsp.mslc].regs.eg_bypass ? 0 : new_scsp.slots[scsp.mslc].state.attenuation >> 5;
+}
+
+/* A sample's time for the MIDI output: 31,250 bits a second, 32 in 45 samples,
+   ten bits a byte (Mednafen). A byte leaves the buffer as its first bit goes;
+   the last one leaving raises the MIDI output interrupt. Nothing is at the
+   other end: programs print their messages there and wait for room. */
+static void
+scsp_midi_out_run (void)
+{
+  scsp.midoutdiv += 32;
+  if (scsp.midoutdiv < 45)
+    return;
+  scsp.midoutdiv -= 45;
+
+  if (!scsp.midoutbits && scsp.midoutcnt)
+    {
+      scsp.midoutbits = 10;
+      scsp.midoutcnt--;
+      memmove (scsp.midoutbuf, scsp.midoutbuf + 1, 3);
+      scsp.midflag &= ~SCSP_MIDI_OUT_FUL;
+      if (!scsp.midoutcnt)
+        {
+          scsp.midflag |= SCSP_MIDI_OUT_EMP;
+          scsp_sound_interrupt (0x200);
+          scsp_main_interrupt (0x200);
+        }
+    }
+
+  if (scsp.midoutbits)
+    scsp.midoutbits--;
 }
 
 void
 scsp_update_timer (u32 len)
 {
+   if (scsp.midoutcnt | scsp.midoutbits)
+   {
+      u32 k;
+      for (k = 0; k < len; k++)
+         scsp_midi_out_run ();
+   }
+
    scsp.timacnt += len << (8 - scsp.timasd);
 
    if (scsp.timacnt >= 0xFF00)
@@ -935,9 +973,13 @@ scsp_update_timer (u32 len)
 void
 scsp_midi_out_send (u8 data)
 {
-  scsp.midflag &= ~SCSP_MIDI_OUT_EMP;
-
   if (scsp.midoutcnt > 3) return;
+
+  scsp.midflag &= ~SCSP_MIDI_OUT_EMP;
+  /* the write takes the output interrupt's request back (Mednafen) */
+  scsp.scipd &= ~0x200u;
+  scsp.mcipd &= ~0x200u;
+  scsp_check_sound_interrupt ();
 
   scsp.midoutbuf[scsp.midoutcnt++] = data;
 
@@ -980,48 +1022,6 @@ scsp_midi_in_read (void)
           scsp.midinbuf[0] = scsp.midinbuf[1];
           scsp.midinbuf[1] = scsp.midinbuf[2];
           scsp.midinbuf[2] = scsp.midinbuf[3];
-          break;
-        }
-
-      return data;
-    }
-
-  return 0xFF;
-}
-
-u8
-scsp_midi_out_read (void)
-{
-  u8 data;
-
-  scsp.midflag &= ~SCSP_MIDI_OUT_FUL;
-
-  if (scsp.midoutcnt > 0)
-    {
-      if (scsp.midoutcnt == 1)
-        {
-          scsp.midflag |= SCSP_MIDI_OUT_EMP;
-          scsp_sound_interrupt(0x200);
-          scsp_main_interrupt(0x200);
-        }
-
-      data = scsp.midoutbuf[0];
-
-      switch (--scsp.midoutcnt & 3)
-        {
-        case 1:
-          scsp.midoutbuf[0] = scsp.midoutbuf[1];
-          break;
-
-        case 2:
-          scsp.midoutbuf[0] = scsp.midoutbuf[1];
-          scsp.midoutbuf[1] = scsp.midoutbuf[2];
-          break;
-
-        case 3:
-          scsp.midoutbuf[0] = scsp.midoutbuf[1];
-          scsp.midoutbuf[1] = scsp.midoutbuf[2];
-          scsp.midoutbuf[2] = scsp.midoutbuf[3];
           break;
         }
 
@@ -1099,7 +1099,14 @@ static u16 scsp_dsp_data_r (u32 a)
 static void
 scsp_dsp_w_w (u32 a, u16 d)
 {
-  if (a >= 0x700 && a < 0x780)
+  if (a < 0x700)
+  {
+     /* a word of the slots' output stack, kept by a slot that inhibits its own
+        write to it (STWINH): a constant to modulate with */
+     new_scsp.sound_stack[((a - 0x600) / 2) & 0x3f] = d;
+     return;
+  }
+  else if (a >= 0x700 && a < 0x780)
   {
      u32 address = (a - 0x700) / 2;
      dsp_inf.set_coef(d >> 3, address);//lower 3 bits seem to be discarded
@@ -1278,8 +1285,11 @@ scsp_front_dsp_r_w (u32 a)
   return 0;
 }
 
-/* A CPU's write of a DSP register (0x700-0xEE3). With the queue on it is queued, and the CPUs'
-   copy of the coefficients, addresses and program takes it; a step's MWT and TABLE bits (bits 14
+/* A word of the output stack written by a CPU waits in the queue */
+static int scsp_stack_write_queued;
+
+/* A CPU's write of the output stack or a DSP register (0x600-0xEE3). With the queue on it is
+   queued, and the CPUs' copy of the coefficients, addresses and program takes it; a step's MWT and TABLE bits (bits 14
    and 15 of its third word) are kept for the RAM the DSP may write. */
 static void
 scsp_dsp_cpu_w_w (u32 a, u16 d)
@@ -1289,7 +1299,9 @@ scsp_dsp_cpu_w_w (u32 a, u16 d)
       scsp_dsp_w_w (a, d);
       return;
     }
-  if (a < 0xC00)
+  if (a < 0x700)
+    scsp_stack_write_queued = 1;
+  else if (a < 0xC00)
     scsp_front_dsp_w_w (a, d);
   if (a >= 0x800 && a < 0xC00 && (a & 6) == 4)
     scsp_front_mwt ((a - 0x800) >> 3, ((d >> 14) & 1) | (((d >> 14) & (d >> 15) & 1) << 1));
@@ -1304,7 +1316,9 @@ scsp_dsp_cpu_w_b (u32 a, u8 d)
       scsp_back_w_b (a, d);
       return;
     }
-  if (a < 0xC00)
+  if (a < 0x700)
+    scsp_stack_write_queued = 1;
+  else if (a < 0xC00)
     {
       u16 w = scsp_front_dsp_r_w (a & ~1);
       w = (a & 1) ? ((w & 0xFF00) | d) : ((w & 0x00FF) | (d << 8));
@@ -1329,6 +1343,12 @@ scsp_dsp_cpu_r_w (u32 a)
         {
           scsp_wait_stat (0);
           ScspQueueSync ();
+        }
+      else if (scsp_stack_write_queued)
+        {
+          scsp_wait_stat (1);
+          ScspQueueSync ();
+          scsp_stack_write_queued = 0;
         }
       else if (scsp_lines_queued)
         {
@@ -1356,10 +1376,6 @@ scsp_w_b (u32 a, u8 d)
           scsp_set_b (a, d);
           return;
         }
-    }
-  else if (a < 0x700)
-    {
-
     }
   else if (a < 0xee4)
     {
@@ -1394,10 +1410,6 @@ scsp_w_w (u32 a, u16 d)
           scsp_set_w (a, d);
           return;
         }
-    }
-  else if (a < 0x700)
-    {
-
     }
   else if (a < 0xee4)
     {
@@ -1569,7 +1581,8 @@ scsp_reset (void)
   scsp.midincnt  = 0;
   scsp.midoutcnt = 0;
   scsp.midflag   = SCSP_MIDI_IN_EMP | SCSP_MIDI_OUT_EMP;
-  scsp.midflag2  = 0;
+  scsp.midoutbits = 0;
+  scsp.midoutdiv = 0;
 
   scsp.timacnt   = 0xFF00;
   scsp.timbcnt   = 0xFF00;
@@ -2336,7 +2349,7 @@ ScspQueueRunOne (void)
     const struct Slot *m = &new_scsp.slots[b & 0x1F];
     scsp_mon_back.ca = m->state.read_addr >> 5;
     scsp_mon_back.sgc = m->state.envelope;
-    scsp_mon_back.eg = m->state.attenuation >> 5;
+    scsp_mon_back.eg = m->regs.eg_bypass ? 0 : m->state.attenuation >> 5;
     break;
   }
   case SQ_LINE:  // a: CD start / 4 | count << 17 | CD count << 21; b: MVOL | RBL << 4 | RBP << 6 | MSLC << 13 | DAC18B << 18
@@ -2346,7 +2359,7 @@ ScspQueueRunOne (void)
     scsp_line_samples((a >> 17) & 15, (a >> 21) & 15, (a & 0x1FFFF) * 4, (b >> 6) & 0x7F, (b >> 4) & 3, b & 15, 0);
     scsp_mon_back.ca = m->state.read_addr >> 5;
     scsp_mon_back.sgc = m->state.envelope;
-    scsp_mon_back.eg = m->state.attenuation >> 5;
+    scsp_mon_back.eg = m->regs.eg_bypass ? 0 : m->state.attenuation >> 5;
     break;
   }
   case SQ_OUT:
@@ -3259,7 +3272,7 @@ SoundSaveState (void ** stream)
   ScspQueueSync();
   int offset;
 
-  offset = MemStateWriteHeader(stream, "SCSP", 7);
+  offset = MemStateWriteHeader(stream, "SCSP", 8);
 
   M68KMusashiIdleSync();
 
@@ -3335,6 +3348,8 @@ SoundSaveState (void ** stream)
   MemStateWrite((void *)&cdda_next_in, 4, 1, stream);
   MemStateWrite((void *)&cdda_out_left, 4, 1, stream);
   MemStateWrite((void *)cddabuf.data, sizeof(cddabuf.data), 1, stream);
+  MemStateWrite((void *)&scsp.midoutbits, 1, 1, stream);   /* version 8 */
+  MemStateWrite((void *)&scsp.midoutdiv, 1, 1, stream);
 
   return MemStateFinishHeader(stream, offset);
 }
@@ -3347,8 +3362,9 @@ SoundLoadState (const void * stream, int version, int size)
   M68KCatchUp();
   ScspQueueSync();
 
-  /* new_scsp and the DSP are saved whole: another layout can't be read */
-  if (version != 7)
+  /* new_scsp and the DSP are saved whole: another layout can't be read. 8 is
+     7 with the MIDI output's sender at the end. */
+  if (version != 7 && version != 8)
     return -1;
 
   MemStateRead((void *)&IsM68KRunning, 1, 1, stream);
@@ -3427,6 +3443,12 @@ SoundLoadState (const void * stream, int version, int size)
   MemStateRead((void *)&cdda_next_in, 4, 1, stream);
   MemStateRead((void *)&cdda_out_left, 4, 1, stream);
   MemStateRead((void *)cddabuf.data, sizeof(cddabuf.data), 1, stream);
+  scsp.midoutbits = scsp.midoutdiv = 0;
+  if (version >= 8)
+  {
+    MemStateRead((void *)&scsp.midoutbits, 1, 1, stream);
+    MemStateRead((void *)&scsp.midoutdiv, 1, 1, stream);
+  }
   if (cdda_next_in >= sizeof(cddabuf.data) || cdda_out_left > sizeof(cddabuf.data))
     cdda_next_in = cdda_out_left = 0;
   /* A state saved with more buffered plays on from its newest 6 sectors, as

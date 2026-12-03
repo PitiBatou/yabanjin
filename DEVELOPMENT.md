@@ -196,6 +196,8 @@ Each commit says what it changes, why, and what was checked.
 - The auto region prefers Japan, the USA or Europe over a minor first region.
 - The file system's scope is as Mednafen answers it.
 - Get CD Device Connection (0x31) returns the connection, as Mednafen's does.
+- Its registers answer at every mirror of their addresses, in 16 and 32 bits. The data port gives the
+  transfer in hand, information or sectors (`Cs2DataReadWord`, `Cs2SectorRead`).
 - The low-level CD block (its SH-1) is removed.
 - A zipped disc's members are read by the zip's central directory and checked against their CRC-32.
   A missing or damaged track fails the load.
@@ -212,8 +214,11 @@ Each commit says what it changes, why, and what was checked.
   - the local origin is 11 bits signed.
 - These are as the chip draws them (0.5.1): the command list's links and wrap, zoom points, 64- and
   128-colour dots, Gouraud shading, lines and texture steps.
+- Shading and half luminance keep the dot's top bit. A palette dot stays a palette index with its three
+  5-bit parts shaded: libyaul's vdp1-uv-coords maps a texture that way.
 - Framebuffer reads are 32-bit.
 - The erase window stops before X3.
+- In the automatic mode the frame change erases, with or without a list to draw (PTMR 0 or 1).
 - The VBlank erase is decided at VBlank-OUT, from VBE at either end of the VBlank. That is before
   the frame change and its list.
 - Its registers start at zero.
@@ -249,6 +254,12 @@ Each commit says what it changes, why, and what was checked.
   it.
 - It is made to agree with Mednafen's. That includes its levels and its output stage (DAC18B, the
   27/32 analogue stage).
+- The MIDI output sends a byte every 14 samples, as Mednafen's, so its buffer empties. Programs print
+  messages there and wait for room.
+- A sample is finished with all 32 slots in it. Their writes to the sound stack alone wait for the
+  next sample, as on the chip.
+- The envelope bypass (slot register 5, bit 15) and the CPUs' writes to the sound stack (0x600-0x6FF)
+  are modelled.
 - These are as the chip (0.5.1): loops, noise, FM, the sound stack, the slot monitor, the key-on
   sample and the envelope's edges.
 - Silent slots skip their stages.
@@ -290,8 +301,8 @@ Each commit says what it changes, why, and what was checked.
 - A state keeps the sound chip's whole state.
 - The state's header is version 4: the signature, the byte order, the version and the size. The
   VDP1's timing section ends the state.
-- Each section has its own version; the sound section's is 7. A section of another version fails
-  the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
+- Each section has its own version; the sound section's is 8, and 7 loads too. A section of another
+  version fails the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
   picture is skipped at load.
 - A state belongs to the build that wrote it. A state from an earlier format is refused. No build
   promises to load another's.
