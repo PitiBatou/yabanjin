@@ -477,8 +477,10 @@ static void op3(struct Slot * slot, u32 noise_at)
 
          if (!slot->regs.pcm8b)
          {
-            addr0 = ((u32)slot->regs.sa + i0 * 2) & 0x7FFFF;
-            addr1 = ((u32)slot->regs.sa + i1 * 2) & 0x7FFFF;
+            /* a 16-bit slot reads whole words: bit 0 of its address is dropped, as at key on,
+               also when SA or PCM8B is written while it plays (Burning Rangers) */
+            addr0 = ((u32)slot->regs.sa + i0 * 2) & 0x7FFFE;
+            addr1 = ((u32)slot->regs.sa + i1 * 2) & 0x7FFFE;
             s0 = (s16)(T2ReadWord(SoundRam, addr0) ^ sbxor);
             s1 = (s16)(T2ReadWord(SoundRam, addr1) ^ sbxor);
          }
