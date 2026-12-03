@@ -250,6 +250,8 @@ Each commit says what it changes, why, and what was checked.
   it.
 - It is made to agree with Mednafen's. That includes its levels and its output stage (DAC18B, the
   27/32 analogue stage).
+- The MIDI output sends a byte every 14 samples, as Mednafen's, so its buffer empties. Programs print
+  messages there and wait for room.
 - These are as the chip (0.5.1): loops, noise, FM, the sound stack, the slot monitor, the key-on
   sample and the envelope's edges.
 - Silent slots skip their stages.
