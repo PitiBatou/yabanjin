@@ -1285,7 +1285,8 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       out[0] += ((s32)slot->state.output * slot->dvol[0]) >> 14;
       out[1] += ((s32)slot->state.output * slot->dvol[1]) >> 14;
       if (slot->regs.imxl)
-         dsp_inf.set_mixs(slot->regs.isel, (u32)(s32)(slot->state.output >> (7 - slot->regs.imxl)));
+         /* in the mix's 20 bits, four below the sample's: the level keeps what it shifts out */
+         dsp_inf.set_mixs(slot->regs.isel, (u32)(((s32)slot->state.output * 16) >> (7 - slot->regs.imxl)));
    }
 
    new_scsp_noise_base += 32;

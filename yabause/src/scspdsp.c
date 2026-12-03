@@ -356,7 +356,7 @@ void int_set_exts(u32 l, u32 r)
 
 void int_set_mixs(u32 i, u32 data)
 {
-   scsp_dsp.mixs[i] += data << 4;
+   scsp_dsp.mixs[i] += data;
 
 }
 
