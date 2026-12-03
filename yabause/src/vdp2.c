@@ -875,7 +875,8 @@ static u32 sprreuse_fields, sprreuse_kept, sprreuse_misses;
 int vdp2_sprite_kept;
 
 /* What the sprite layer reads of a display line (LoadLineParamsSprite): its
-   priorities and colour calculation ratios, and its colour offset if on */
+   priorities, colour calculation condition and ratios and line colour insertion, and its colour
+   offset if on */
 static void Vdp2SpriteLineKey(u16 *k, const Vdp2 *l, int clof)
 {
    memset(k, 0, 16 * sizeof(u16));
@@ -887,6 +888,8 @@ static void Vdp2SpriteLineKey(u16 *k, const Vdp2 *l, int clof)
    }
    k[8] = l->PRISA; k[9] = l->PRISB; k[10] = l->PRISC; k[11] = l->PRISD;
    k[12] = l->CCRSA; k[13] = l->CCRSB; k[14] = l->CCRSC; k[15] = l->CCRSD;
+   /* (beside CLOFEN's bit 6) */
+   k[0] |= (l->LNCLEN & 0x20) | (l->SPCTL & 0x3700);
 }
 
 /* VBlank-OUT, right before the software renderer draws the field's layers */
