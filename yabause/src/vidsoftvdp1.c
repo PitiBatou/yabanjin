@@ -3029,6 +3029,28 @@ void VIDSoftVdp1SwapFrameBuffer(void)
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* A frame changed with no list to draw (PTMR not 2), in the automatic mode:
+ * the chip erases the buffer it stops showing all the same (Mednafen). A draw
+ * erases the back buffer as it starts; without one, this does. */
+void VIDSoftVdp1EraseUndrawn(void)
+{
+   const int idx = VidsoftFbIndex(vdp1backframebuffer);
+
+   if (vidsoft_vdp1_thread_enabled)
+   {
+      /* a list kept for this buffer: gone if the erase covers it */
+      if (vdp1_job[idx].pending && VidsoftModeKey(&vdp1_job[idx].regs) == VidsoftModeKey(Vdp1Regs) &&
+          VidsoftEraseCovers(Vdp1Regs, &vdp1_job[idx]))
+      {
+         vdp1_job[idx].pending = 0;
+         vdp1_st_replaced++;
+      }
+      VidsoftVdp1RunJob(idx);
+      VidsoftWaitForVdp1Thread();
+   }
+   VidsoftVdp1Erase(Vdp1Regs, vdp1backframebuffer);
+}
+
 void VIDSoftVdp1EraseFrameBuffer(Vdp1* regs, u8 * back_framebuffer)
 {
    if (((regs->FBCR & 2) == 0) || Vdp1External.manualerase)

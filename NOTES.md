@@ -50,17 +50,6 @@ These were seen on builds before 0.5.3 and are still to check on it.
   in a 24-frame fight sample. Yabause's cache model shows only two stale reads at a load.
 - **X-Men vs. Street Fighter, a super on Ryu's stage:** a narrow dark strip shows between the canopy
   and the trunk, at the top centre, during the super. It is uncompared with Mednafen on that stage.
-- **Die Hard Trilogy's loading screen:**
-  - The red DIE HARD TRILOGY is NBG1, map 0x60000, priority 7. It shows the big blue LOADING's
-    glyphs over "HARD TRI", flickering. Then "TRI" goes blank. This is the PC build, frames
-    3030-3090.
-  - The cause: the game rewrites NBG1's tiles while the screen is up.
-  - Colour offset is 0 there, and TVMD has the display on.
-  - Mednafen (60-frame samples) shows the title clean, with the small LOADING (NBG3) under it, and
-    black between the screens. The tile writes land while its display is dark.
-  - So the CD data arrives at another point against the display, as with Discworld's logos.
-  - The game plays on to LEVEL 1 GARAGE either way.
-  - To look at: Mednafen's frames one by one across that stretch, and when its tile writes come.
 - **Discworld's studio logos:** each runs shorter than Mednafen's at boot, so their sounds are cut
   sooner. On Mednafen the next logo's CD play comes 4-12 s later. Ymir is like Yabanjin.
 - **Theme Park:** its intro movie is cut short. Mednafen plays it, with the SH-2 cache emulated
@@ -104,7 +93,7 @@ game by game.
   - The games the bench flags as "end still" all play on when run to 6,600 frames.
 - **The cases to recheck after any change here:**
   - the pause before Discworld's logos (Seek 0xFFFFFF);
-  - the three games above: Discworld, Die Hard Trilogy, and Waku Waku 7's select music.
+  - the two games above: Discworld, and Waku Waku 7's select music.
 
 ## Differences from the chips, no game known to need them
 

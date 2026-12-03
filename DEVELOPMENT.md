@@ -214,6 +214,7 @@ Each commit says what it changes, why, and what was checked.
   128-colour dots, Gouraud shading, lines and texture steps.
 - Framebuffer reads are 32-bit.
 - The erase window stops before X3.
+- In the automatic mode the frame change erases, with or without a list to draw (PTMR 0 or 1).
 - The VBlank erase is decided at VBlank-OUT, from VBE at either end of the VBlank. That is before
   the frame change and its list.
 - Its registers start at zero.

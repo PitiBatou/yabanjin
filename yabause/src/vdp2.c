@@ -1164,6 +1164,11 @@ static void Vdp2FrameStart(int hidden_frames)
       else
          Vdp2PictureStart();
       if (draw) Vdp1Draw();
+      else if (!(Vdp1Regs->FBCR & 2) && Vdp1Regs->PTMR != 2)
+      {
+         extern void VIDSoftVdp1EraseUndrawn(void);
+         VIDSoftVdp1EraseUndrawn();
+      }
       /* the list wasn't finished yet: draw it again next frame */
       if (draw && Vdp1ListIncomplete && !vdp1_draw_every_frame)
          vdp1_draw_pending = 1;
