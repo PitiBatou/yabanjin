@@ -115,6 +115,17 @@ game by game.
   - Need for Speed takes the per-pixel path, because colour calculation is on.
   - A game that changes a priority mid-frame, with nothing else forcing that path, sorts wrong.
   - The fix: the per-pixel path when any line's PRINA, PRINB or PRIR differs from the frame's.
+- **SH-2 DMA, its time:** a transfer is done at once. libyaul's cpu-dmac counts 65,287, 48,333 and
+  27,658 timer ticks for a megabyte by bytes, words and longs on Mednafen, and 0 to 21 here.
+- **The SCU DMA:**
+  - It takes less time than Mednafen's: 45 ticks against 140 in libyaul's vdp1-balls. libyaul's first
+    screen update ends a frame earlier for that, so its smpc-rtc reads the clock before it is there.
+  - StrikerX3's SCU DMA test, every setting run by itself. The usual strides match Mednafen's bytes at
+    any offset and length: 2 to the B-bus, 4 to work RAM. So do the others with aligned addresses and
+    lengths, apart from a stride of 2 to work RAM. The others with an unaligned address or a length
+    that isn't a multiple of 4 differ.
+- **The product code T-99901G** is the Real Bout Garou Densetsu demo's and libyaul's own. So a program
+  built with libyaul gets that demo's 1 MB cartridge (`rom_cart_for_disc`, `libretro.c`).
 - **SH-2 DMA, write notice:** `dma_tick` passes `*DAR + dst_increment` as the length to
   `SH2WriteNotify`. So a stepped SH-2 DMA invalidates far more compiled code than it wrote. This is
   a cost only.
@@ -140,7 +151,8 @@ game by game.
   - The 68K and the samples go a line at a time: two or three samples together, with one sample
     interrupt (bit 10) for them all, and a KYONEX in between taken by the line's first sample.
     - celeriyacon's scspadpcm counts 12 sample interrupts between a KYONEX and a correction of the
-      slots' pitch. Its ADPCM voices come out noisy here.
+      slots' pitch, and so does libyaul's scsp-adpcm, with the same driver. Their ADPCM voices come
+      out noisy here.
     - An experiment ran 256 cycles of the 68K, then a sample, in turn (sound thread and idle skip
       off). The voice at 14 s is then Ymir's, correlation 1.0000. Others differ still.
     - Doing it means a queue entry a sample, 44,100 a second for 15,700. No game is known to need it.
