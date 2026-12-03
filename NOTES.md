@@ -137,9 +137,14 @@ game by game.
   - The filling dots of slanted Gouraud lines.
   - Mode 5. The references differ.
 - **SCSP:**
-  - KYONEX is taken a line at a time. The chip takes it at the next sample.
+  - The 68K and the samples go a line at a time: two or three samples together, with one sample
+    interrupt (bit 10) for them all, and a KYONEX in between taken by the line's first sample.
+    - celeriyacon's scspadpcm counts 12 sample interrupts between a KYONEX and a correction of the
+      slots' pitch. Its ADPCM voices come out noisy here.
+    - An experiment ran 256 cycles of the 68K, then a sample, in turn (sound thread and idle skip
+      off). The voice at 14 s is then Ymir's, correlation 1.0000. Others differ still.
+    - Doing it means a queue entry a sample, 44,100 a second for 15,700. No game is known to need it.
   - Key off's envelope step.
-  - Slots 26-31 are a sample late.
   - SBCTL on an ended waveform.
   - Noise with SDIR.
   - Addresses past 512 KB.

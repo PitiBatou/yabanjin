@@ -254,6 +254,10 @@ Each commit says what it changes, why, and what was checked.
   27/32 analogue stage).
 - The MIDI output sends a byte every 14 samples, as Mednafen's, so its buffer empties. Programs print
   messages there and wait for room.
+- A sample is finished with all 32 slots in it. Their writes to the sound stack alone wait for the
+  next sample, as on the chip.
+- The envelope bypass (slot register 5, bit 15) and the CPUs' writes to the sound stack (0x600-0x6FF)
+  are modelled.
 - These are as the chip (0.5.1): loops, noise, FM, the sound stack, the slot monitor, the key-on
   sample and the envelope's edges.
 - Silent slots skip their stages.
@@ -295,8 +299,8 @@ Each commit says what it changes, why, and what was checked.
 - A state keeps the sound chip's whole state.
 - The state's header is version 4: the signature, the byte order, the version and the size. The
   VDP1's timing section ends the state.
-- Each section has its own version; the sound section's is 7. A section of another version fails
-  the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
+- Each section has its own version; the sound section's is 8, and 7 loads too. A section of another
+  version fails the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
   picture is skipped at load.
 - A state belongs to the build that wrote it. A state from an earlier format is refused. No build
   promises to load another's.
