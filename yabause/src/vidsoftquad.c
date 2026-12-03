@@ -705,7 +705,8 @@ static __attribute__((noinline)) QuadPen QuadRevRGBG(const QuadLine *Lp, QuadPen
  * through a colour table, replace), with what the general copy keeps in
  * registers cut down so the loop doesn't spill: the flip and SPD are
  * constants of a copy, the texel row and the colour table are pointers (the
- * caller checked that neither wraps at the end of VDP1 RAM), every point of
+ * caller checked that neither wraps at the end of VDP1 RAM, and that the row
+ * has a texel: a flipped row 0 texels wide is read at -1), every point of
  * the run is inside the framebuffer (quad_rev_inbuf). The same pixels and
  * stamps as QuadRevLeanBody(1, 0, ...). */
 static INLINE __attribute__((always_inline)) QuadPen QuadRevCM1Body(const int FLIP, const int SPD, const QuadLine *Lp,
@@ -764,7 +765,7 @@ static QuadPen QuadRevPlot(const QuadLine *Lp, QuadPen pen, int inbuf)
    {
    case 0 * 8 + 0: return QuadRevLeanCM0(Lp, pen);
    case 1 * 8 + 0:
-      if (inbuf &&
+      if (inbuf && Lp->cw > 0 &&
           Lp->rowaddr + ((u32)Lp->cw >> 1) <= 0x80000 && Lp->colorlut + 32 <= 0x80000)
       {
          if (Lp->flip & 1)
