@@ -934,9 +934,11 @@ static int getpixel(int linenumber, int currentlineindex, vdp1cmd_struct *cmd, u
          currentPixel = Vdp1ReadPattern16(characterAddress + (linenumber*(characterWidth >> 1)), currentlineindex, ram);
 			if(isTextured && endcodesEnabled && currentPixel == endcode)
 				return 1;
+			/* Only the code 0 is transparent: a colour of 0 from the table is drawn. Such a dot
+			   carries bit 16, which the mask below sees and no store keeps. */
 			if (!(currentPixel == 0 && !SPD))
-				currentPixel = T1ReadWord(ram, (currentPixel * 2 + colorlut) & 0x7FFFF);
-			currentPixelIsVisible = 0xffff;
+				currentPixel = T1ReadWord(ram, (currentPixel * 2 + colorlut) & 0x7FFFF) | 0x10000;
+			currentPixelIsVisible = 0x1ffff;
 			break;
 		case 0x2://8pp bank (64 color)
 		case 0x3://128 color
@@ -1278,9 +1280,7 @@ static int iterateOverLine(int x1, int y1, int x2, int y2, int greedy, void *dat
 typedef struct {
 	double linenumber;
 	const u16 *tix;   /* each point's place in the texture row (QuadWalkTex), or NULL */
-	double xredstep;
-	double xgreenstep;
-	double xbluestep;
+	const u16 *gt;    /* each point's Gouraud levels (Vdp1ShadeLine), or NULL */
 	int endcodesdetected;
 	int previousStep;
 } DrawLineData;
@@ -1290,9 +1290,13 @@ static int DrawLineCallback(int x, int y, int i, void *data, Vdp1* regs, vdp1cmd
 	int currentStep;
 	DrawLineData *linedata = data;
 
-	leftColumnColor.r += linedata->xredstep;
-	leftColumnColor.g += linedata->xgreenstep;
-	leftColumnColor.b += linedata->xbluestep;
+	if (linedata->gt)
+	{
+		const u32 g = linedata->gt[i];
+		leftColumnColor.r = g & 0x1F;
+		leftColumnColor.g = (g >> 5) & 0x1F;
+		leftColumnColor.b = (g >> 10) & 0x1F;
+	}
 
 	currentStep = linedata->tix ? linedata->tix[i] : 0;
 	if (getpixel(linedata->linenumber, currentStep, cmd, ram)) {
@@ -1312,15 +1316,13 @@ static int DrawLineCallback(int x, int y, int i, void *data, Vdp1* regs, vdp1cmd
 }
 
 /* not inlined: drawQuad() only falls back to it for rare modes */
-static __attribute__((noinline)) int DrawLine(int x1, int y1, int x2, int y2, int greedy, double linenumber, const u16 *tix, double xredstep, double xgreenstep, double xbluestep, Vdp1* regs, vdp1cmd_struct *cmd, u8 * ram, u8* back_framebuffer)
+static __attribute__((noinline)) int DrawLine(int x1, int y1, int x2, int y2, int greedy, double linenumber, const u16 *tix, const u16 *gt, Vdp1* regs, vdp1cmd_struct *cmd, u8 * ram, u8* back_framebuffer)
 {
 	DrawLineData data;
 
 	data.linenumber = linenumber;
 	data.tix = tix;
-	data.xredstep = xredstep;
-	data.xgreenstep = xgreenstep;
-	data.xbluestep = xbluestep;
+	data.gt = gt;
 	data.endcodesdetected = 0;
 	data.previousStep = 123456789;
 
@@ -1391,7 +1393,7 @@ static int Vdp1QuadSetup(Vdp1QuadState *st, Vdp1 *regs, vdp1cmd_struct *cmd)
 
 /* the drawing modes of putpixel() */
 static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode, const int SPD,
-   u16 *iPix, int cp, double lr, double lg, double lb)
+   u16 *iPix, int cp, u32 g)
 {
    switch (drawmode)
    {
@@ -1413,16 +1415,16 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
          VDP1W(*iPix) = cp;
       break;
    case 4: // gouraud
-      VDP1W(*iPix) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
-                    gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
-                    gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
+      VDP1W(*iPix) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)(g & 0x1F)),
+                         gouraudAdjust((cp & 0x03e0) >> 5, (int)((g >> 5) & 0x1F)),
+                         gouraudAdjust((cp & 0x7c00) >> 10, (int)((g >> 10) & 0x1F)));
       break;
    case 6: // gouraud, then half luminance
    case 7: // gouraud, then half transparent (as putpixel())
       {
-         const u16 shaded = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
-                                  gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
-                                  gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
+         const u16 shaded = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)(g & 0x1F)),
+                         gouraudAdjust((cp & 0x03e0) >> 5, (int)((g >> 5) & 0x1F)),
+                         gouraudAdjust((cp & 0x7c00) >> 10, (int)((g >> 10) & 0x1F)));
          if (drawmode == 6)
             VDP1W(*iPix) = ((shaded & 0x7BDE) >> 1) | (shaded & 0x8000);
          else if (*iPix & (1 << 15))
@@ -1432,7 +1434,7 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
       }
       break;
    default: // 5: gouraud with shadow
-      VDP1W(*iPix) = alphablend16(COLOR(0x8000, (int)lr, (int)lg, (int)lb), cp, (1 << 7)) | (1 << 15);
+      VDP1W(*iPix) = alphablend16(COLOR(0x8000, (int)(g & 0x1F), (int)((g >> 5) & 0x1F), (int)((g >> 10) & 0x1F)), cp, (1 << 7)) | (1 << 15);
       break;
    }
    return cp;
@@ -1443,6 +1445,10 @@ static INLINE __attribute__((always_inline)) int Vdp1QuadPut(const int drawmode,
 static u32 quad_pt_buf[2][2048];
 /* and, of a textured line, each point's place in the texture row (QuadWalkTex()) */
 static u16 quad_tx_buf[2][2048];
+/* a shaded line's Gouraud levels at each point (Vdp1ShadeLine()), and a shaded quad's two edges' at
+   each of their steps (Vdp1ShadeEdge()) */
+static u16 quad_gt_buf[2][2048];
+static u16 quad_edge_buf[2][2][1000];
 /* the quad's lines' texture steps: worked out again when a line's length differs from the
    last one's (drawQuad() empties it for each quad) */
 static QuadTexStep quad_tex_step[2];
@@ -1457,7 +1463,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
    const int colormode = CM >= 0 ? CM : L.colormode;
    const int drawmode = DM >= 0 ? DM : L.drawmode;
    int k, cp = pen.cp, vis = pen.vis;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
    int endcodesdetected = 0, previousStep = 123456789;
 
    for (k = 0; k < L.n; k++)
@@ -1466,7 +1471,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
       int currentStep, endcode = 0;
       u32 idx;
 
-      lr += L.xredstep; lg += L.xgreenstep; lb += L.xbluestep;
       currentStep = L.tix[k];
       idx = (L.flip & 1) ? (u32)(L.cw - currentStep - 1) : (u32)currentStep;
 
@@ -1508,8 +1512,8 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
       case 1:
          cp = Vdp1ReadPattern16(L.rowaddr, idx, L.ram);
          if (L.endcodes && cp == 0xf) { endcode = 1; break; }
-         if (!(cp == 0 && !L.SPD)) cp = T1ReadWord(L.ram, (cp * 2 + L.colorlut) & 0x7FFFF);
-         vis = 0xffff;
+         if (!(cp == 0 && !L.SPD)) cp = T1ReadWord(L.ram, (cp * 2 + L.colorlut) & 0x7FFFF) | 0x10000;
+         vis = 0x1ffff;   /* as getpixel() */
          break;
       case 2:
       case 3:
@@ -1575,7 +1579,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
                if (L.msbon && cp)
                   VDP1W(L.fb[pos]) |= 0x8000;
                else if (L.SPD || (cp & vis))
-                  cp = Vdp1QuadPut(drawmode, L.SPD, &L.fb[pos], cp, lr, lg, lb);
+                  cp = Vdp1QuadPut(drawmode, L.SPD, &L.fb[pos], cp, L.gt ? L.gt[k] : 0);
             }
          }
       }
@@ -1587,9 +1591,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
 
    pen.cp = cp;
    pen.vis = vis;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 }
 
@@ -1609,8 +1610,7 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
    const u16 *const tix = Lp->tix;
    const int n = Lp->n;
-   const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
+   const u16 *const gt = Lp->gt;
    int cp = pen.cp, k;
 
    for (k = 0; k < n; k++)
@@ -1619,8 +1619,6 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
       const int px = (s16)pt, py = (s32)pt >> 16;
       int cs, pos;
       u32 idx, dots;
-
-      lr += rs; lg += gs; lb += bs;
       cs = tix[k];
       pos = py * width + px;
       if (py < row_lo || py >= row_hi || pos >= 0x20000)
@@ -1630,18 +1628,14 @@ static QuadPen QuadPlotCM1Gouraud(const QuadLine *Lp, QuadPen pen)
       cp = (idx & 1) ? (dots & 0xF) : (dots >> 4);
       if (cp == 0 && !SPD)
          continue;                                     /* transparent */
-      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-      if (SPD || cp)
-         VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
-                         gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
-                         gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
+      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
+      VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)(gt[k] & 0x1F)),
+                         gouraudAdjust((cp & 0x03e0) >> 5, (int)((gt[k] >> 5) & 0x1F)),
+                         gouraudAdjust((cp & 0x7c00) >> 10, (int)((gt[k] >> 10) & 0x1F)));
    }
 
    pen.cp = cp;
    pen.vis = 0xffff;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 }
 
@@ -1696,30 +1690,19 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
    const u16 *const tix = Lp->tix;
-   const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
+   const u16 *const gt = Lp->gt;
    int cp = pen.cp, k, k0, k1, read = 0;
 
-   QuadLeanRun(Lp, &k0, &k1);   /* none: k1 < k0; the colours still advance */
+   (void)n;
+   QuadLeanRun(Lp, &k0, &k1);   /* none: k1 < k0 */
 
-   /* Replace mode has no Gouraud steps (they are 0, the colours stay as
-    * they are). With Gouraud the colours are summed in one loop over every
-    * point, as QuadPlotPoints() does: the core is built with -ffast-math, and
-    * split loops get summed in a different order (different low bits, and
-    * (int)lr can land on the other side of an integer). */
-   for (k = DM == 4 ? 0 : k0; k <= (DM == 4 ? n - 1 : k1); k++)
+   for (k = k0; k <= k1; k++)
    {
       u32 pt;
       int px, py;
       int cs, pos;
       u32 idx;
 
-      if (DM == 4)
-      {
-         lr += rs; lg += gs; lb += bs;
-         if (k < k0 || k > k1)
-            continue;
-      }
       pt = pts[k];
       px = (s16)pt;
       py = (s32)pt >> 16;
@@ -1738,8 +1721,8 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
          if (CM == 0)
             cp = (colorbank & 0xfff0) | cp;
          else
-            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-         if (!(SPD || (cp & (CM == 0 ? 0xf : 0xffff))))
+            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
+         if (CM == 0 && !(SPD || (cp & 0xf)))
             continue;
       }
       else /* CM == 4 */
@@ -1754,16 +1737,13 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanBody(const int 
       if (DM == 0)
          VDP1W(fb[pos]) = cp;
       else
-         VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
-                         gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
-                         gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
+         VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)(gt[k] & 0x1F)),
+                         gouraudAdjust((cp & 0x03e0) >> 5, (int)((gt[k] >> 5) & 0x1F)),
+                         gouraudAdjust((cp & 0x7c00) >> 10, (int)((gt[k] >> 10) & 0x1F)));
    }
    pen.cp = cp;
    if (read)  /* as QuadPlotPoints(): set by the texel reads only */
       pen.vis = CM == 0 ? 0xf : CM == 4 ? 0xff : 0xffff;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 }
 
@@ -1806,16 +1786,14 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
    const u16 *const tix = Lp->tix;
-   const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
+   const u16 *const gt = Lp->gt;
    int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast;
    int endcodes = 0, previousStep = 123456789;
 
    QuadLeanRun(Lp, &k0, &k1);
-   /* without end codes, points outside the run are skipped before anything
-    * is read; with Gouraud the colours still advance on every point */
-   kfirst = ENDC || DM == 4 ? 0 : k0;
-   klast = ENDC || DM == 4 ? n - 1 : k1;
+   /* without end codes, points outside the run are skipped before anything is read */
+   kfirst = ENDC ? 0 : k0;
+   klast = ENDC ? n - 1 : k1;
 
    for (k = kfirst; k <= klast; k++)
    {
@@ -1824,11 +1802,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
       const int inside = k >= k0 && k <= k1;
       int cs, pos;
       u32 idx;
-
-      if (DM == 4)
-      {
-         lr += rs; lg += gs; lb += bs;
-      }
       cs = tix[k];
       pos = py * width + px;
       if (!ENDC && (!inside || pos >= 0x20000))
@@ -1853,9 +1826,9 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
             if (DM == 0)
                VDP1W(fb[pos]) = cp;
             else
-               VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)lr),
-                               gouraudAdjust((cp & 0x03e0) >> 5, (int)lg),
-                               gouraudAdjust((cp & 0x7c00) >> 10, (int)lb));
+               VDP1W(fb[pos]) = COLOR(cp, gouraudAdjust(cp & 0x001F, (int)(gt[k] & 0x1F)),
+                         gouraudAdjust((cp & 0x03e0) >> 5, (int)((gt[k] >> 5) & 0x1F)),
+                         gouraudAdjust((cp & 0x7c00) >> 10, (int)((gt[k] >> 10) & 0x1F)));
          }
       }
       if (ENDC && endcodes == 2 && k < n - 1)
@@ -1863,9 +1836,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
    }
    pen.cp = cp;
    pen.vis = vis;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 }
 
@@ -1890,8 +1860,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
    /* cwm1 - cs, or cs: (cs ^ fmask) + fadd */
    const u32 fmask = 0u - (u32)(Lp->flip & 1), fadd = fmask & (u32)Lp->cw;
    const u16 *const tix = Lp->tix;
-   const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
+   const u16 *const gt = Lp->gt;
    int cp = pen.cp, k, k0, k1;
 
    QuadLeanRun(Lp, &k0, &k1);
@@ -1907,9 +1876,9 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
          if (DM == 0) \
             VDP1W(fb[pos]) = cp; \
          else \
-            VDP1W(fb[pos]) = COLOR(cp, QuadGouraud5(cp & 0x001F, (int)lr), \
-                            QuadGouraud5((cp & 0x03e0) >> 5, (int)lg), \
-                            QuadGouraud5((cp & 0x7c00) >> 10, (int)lb));
+            VDP1W(fb[pos]) = COLOR(cp, QuadGouraud5(cp & 0x001F, (int)(gt[k] & 0x1F)), \
+                            QuadGouraud5((cp & 0x03e0) >> 5, (int)((gt[k] >> 5) & 0x1F)), \
+                            QuadGouraud5((cp & 0x7c00) >> 10, (int)((gt[k] >> 10) & 0x1F)));
 
    int endcodes = 0, previousStep = 123456789;
 
@@ -1920,11 +1889,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
       const int pos = ((s32)pt >> 16) * width + (s16)pt;
       int cs;
       u32 idx;
-
-      if (DM == 4)
-      {
-         lr += rs; lg += gs; lb += bs;
-      }
       QUAD_RGB_TEXEL(k)
       if (cp == 0x7fff)
       {
@@ -1943,9 +1907,6 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
    }
    pen.cp = cp;
    pen.vis = 0xffff;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 #undef QUAD_RGB_TEXEL
 #undef QUAD_RGB_PLOT
@@ -2061,9 +2022,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLean8Body(const int
          cp = (colorbank & 0xf0) | t;
       else if (CM == 1)
       {
-         cp = T1ReadWord((u8 *)ram, (t * 2 + colorlut) & 0x7FFFF) & 0xFF;
-         if (cp == 0 && !SPD)
-            continue;
+         cp = T1ReadWord((u8 *)ram, (t * 2 + colorlut) & 0x7FFFF) & 0xFF;   /* drawn, 0 too */
       }
       else if (CM == 3)
          cp = (colorbank & 0x80) | t;
@@ -2138,7 +2097,7 @@ static __attribute__((noinline)) QuadPen QuadPlotOther8CM0(const QuadLine *Lp, Q
 }
 
 static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2, double linenumber,
-   double xredstep, double xgreenstep, double xbluestep, Vdp1 *regs, vdp1cmd_struct *cmd, u8 *ram, u8 *back_framebuffer)
+   const u16 *gt, Vdp1 *regs, vdp1cmd_struct *cmd, u8 *ram, u8 *back_framebuffer)
 {
    /* Everything used per pixel is a local: the texture reads go through a
     * u8 pointer, after which the compiler would otherwise have to reload
@@ -2202,7 +2161,7 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
    if (st->rev)
    {
       /* drawn last line first (vidsoftquad.c) */
-      QuadRevLine(vdp1_tid, n, rowaddr, noclip, xredstep, xgreenstep, xbluestep);
+      QuadRevLine(vdp1_tid, n, rowaddr, noclip, gt);
       return;
    }
 
@@ -2218,9 +2177,8 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       L.mesh = mesh; L.msbon = msbon; L.dil_skip = dil_skip; L.cw = cw;
       L.interlace = interlace; L.width = width; L.noclip = noclip; L.n = n; L.user_clip = st->user_clip;
       L.row_lo = vdp1_row_lo; L.row_hi = vdp1_row_hi;
-      L.xredstep = xredstep; L.xgreenstep = xgreenstep; L.xbluestep = xbluestep;
+      L.gt = gt;
       pen.cp = currentPixel; pen.vis = currentPixelIsVisible;
-      pen.lr = leftColumnColor.r; pen.lg = leftColumnColor.g; pen.lb = leftColumnColor.b;
       if (st->fb8)
       {
          /* 8-bit framebuffer: MSB-on and the drawing mode don't apply
@@ -2239,9 +2197,6 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
          }
          currentPixel = pen.cp;
          currentPixelIsVisible = pen.vis;
-         leftColumnColor.r = pen.lr;
-         leftColumnColor.g = pen.lg;
-         leftColumnColor.b = pen.lb;
          return;
       }
 
@@ -2263,9 +2218,6 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
             pen = L.drawmode == 4 ? QuadPlotLeanRGBG(&L, pen) : QuadPlotLeanRGB(&L, pen);
          currentPixel = pen.cp;
          currentPixelIsVisible = pen.vis;
-         leftColumnColor.r = pen.lr;
-         leftColumnColor.g = pen.lg;
-         leftColumnColor.b = pen.lb;
          return;
       }
 
@@ -2301,64 +2253,7 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
 
       currentPixel = pen.cp;
       currentPixelIsVisible = pen.vis;
-      leftColumnColor.r = pen.lr;
-      leftColumnColor.g = pen.lg;
-      leftColumnColor.b = pen.lb;
    }
-}
-
-/* 1 / (2 n) for a line's major length n (0 for n = 0: one dot), so that a shaded line divides
-   nothing: filled by the first quad that shades */
-static double vdp1_half_inv[1024];
-
-/* The chip's shading from level a to level b (5 bits) over `length` dots, as the start and
-   step of a sum cut down to whole levels: dot k has (int)(*start + k * *step). The chip counts
-   with whole numbers: where the levels are fewer than the dots it puts both ends on their
-   levels and changes level at the half-way points (the lower level at a tie); where they are
-   as many or more, it spreads the levels over the dots like a shrunk pattern. A hair is added
-   so that the sum, in doubles, never falls short of a whole level it should reach. */
-static INLINE void Vdp1GouraudRamp(int a, int b, int length, double inv, double *start, double *step)
-{
-   /* inv: 1 / (2 (length - 1)), shared by a line's three channels (0 for one dot) */
-   const int adg = abs(b - a), neg = b < a;
-   double slope, off, last;
-
-   if (length <= adg)
-   {
-      const double i2 = 1.0 / (2.0 * length);
-      slope = 2.0 * (adg + 1) * i2;
-      off = (adg + 1 - neg) * i2;
-      last = 1.0 - i2;
-   }
-   else
-   {
-      slope = 2.0 * adg * inv;
-      off = (length - 2 + neg) * inv;
-      last = 1.0 - inv;
-   }
-   if (!neg)
-   {
-      *start = a + off + 1e-7;
-      *step = slope;
-   }
-   else
-   {
-      /* a - floor(x) as a floor: x is a whole number of the fractions above */
-      *start = a - off + last + 1e-7;
-      *step = -slope;
-   }
-}
-
-static INLINE double interpolate(double start, double end, int numberofsteps) {
-
-	double stepvalue = 0;
-
-	if(numberofsteps == 0)
-		return 1;
-
-	stepvalue = (end - start) / numberofsteps;
-
-	return stepvalue;
 }
 
 typedef union _COLOR { // xbgr x555
@@ -2460,14 +2355,11 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 	int *const xleft = xleft_buf[vdp1_tid], *const yleft = yleft_buf[vdp1_tid];
 	int *const xright = xright_buf[vdp1_tid], *const yright = yright_buf[vdp1_tid];
 
-	COLOR_PARAMS topLeftToBottomLeftColorStep = {0,0,0}, topRightToBottomRightColorStep = {0,0,0};
-	COLOR_PARAMS leftColumnStart = {0,0,0}, rightColumnStart = {0,0,0};
+	const int gouraud = (cmd->CMDPMOD & (1 << 2)) != 0;
+	u16 *const edgel = quad_edge_buf[vdp1_tid][0], *const edger = quad_edge_buf[vdp1_tid][1];
 		
 	//how quickly we step through the line arrays
 	int leftneg = 0, rightneg = 0, li, ri;
-
-	//a lookup table for the gouraud colors
-	COLOR colors[4] = { { 0 } };   /* set and read only for gouraud shading */
 
 	Vdp1QuadState quad_state;
 	int quad_fast;
@@ -2489,17 +2381,6 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
       if (br_y < miny) miny = br_y; if (br_y > maxy) maxy = br_y;
       if (VDP1_ROW(maxy) < vdp1_row_lo || VDP1_ROW(miny) >= vdp1_row_hi)
       {
-         /* Line and polyline commands take their first Gouraud colours
-          * from the table the previous command loaded (gouraudLineSetup()'s
-          * arguments are read before it loads its own). Load it here too, as
-          * a thread that draws all rows would, or the colours depend on
-          * where the VDP1 split row lies (it moves with timing: Panzer
-          * Dragoon's reticle lines changed colour now and then). */
-         characterWidth = ((cmd->CMDSIZE >> 8) & 0x3F) * 8;
-         characterHeight = cmd->CMDSIZE & 0xFF;
-         if ((cmd->CMDPMOD & (1 << 2)) &&   /* drawQuad() returns before it for huge shapes */
-             !(abs(bl_x - tl_x) > 999 || abs(bl_y - tl_y) > 999 || abs(br_x - tr_x) > 999 || abs(br_y - tr_y) > 999))
-            gouraudTable(ram, regs, cmd);
          VDP1RLOG_WHY("other-thread-rows");
          return;
       }
@@ -2524,28 +2405,13 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 
 	total = totalleft > totalright ? totalleft : totalright;
 
-   if (cmd->CMDPMOD & (1 << 2)) {
-
+	/* Gouraud: each edge takes its levels from its two corners of the table, stepping them as it
+	   moves on (the chip's edge stepping); each line then from its two ends' (DrawLineQuad()) */
+	if (gouraud)
+	{
 		gouraudTable(ram, regs, cmd);
-
-		{ colors[0] = gouraudA; colors[1] = gouraudD; colors[2] = gouraudB; colors[3] = gouraudC; }
-
-		if (vdp1_half_inv[1] == 0)
-		{
-			int n;
-			for (n = 1023; n > 0; n--)
-				vdp1_half_inv[n] = 0.5 / n;
-		}
-		/* each side shades over its own points */
-		const double leftinv = totalleft > 1 ? 1.0 / (2.0 * (totalleft - 1)) : 0;
-		const double rightinv = totalright > 1 ? 1.0 / (2.0 * (totalright - 1)) : 0;
-		Vdp1GouraudRamp(colors[0].r, colors[1].r, totalleft, leftinv, &leftColumnStart.r, &topLeftToBottomLeftColorStep.r);
-		Vdp1GouraudRamp(colors[0].g, colors[1].g, totalleft, leftinv, &leftColumnStart.g, &topLeftToBottomLeftColorStep.g);
-		Vdp1GouraudRamp(colors[0].b, colors[1].b, totalleft, leftinv, &leftColumnStart.b, &topLeftToBottomLeftColorStep.b);
-
-		Vdp1GouraudRamp(colors[2].r, colors[3].r, totalright, rightinv, &rightColumnStart.r, &topRightToBottomRightColorStep.r);
-		Vdp1GouraudRamp(colors[2].g, colors[3].g, totalright, rightinv, &rightColumnStart.g, &topRightToBottomRightColorStep.g);
-		Vdp1GouraudRamp(colors[2].b, colors[3].b, totalright, rightinv, &rightColumnStart.b, &topRightToBottomRightColorStep.b);
+		Vdp1ShadeEdge(edgel, totalleft, gouraudA.value, gouraudD.value);
+		Vdp1ShadeEdge(edger, totalright, gouraudB.value, gouraudC.value);
 	}
 
 	/* The two sides are stepped together, one line for each point of the longer; the shorter
@@ -2571,8 +2437,7 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 	for(ii = 0; ii < total; ii++) {
 
 		int xlinelength, ldx, ldy;
-
-		COLOR_PARAMS leftToRightStep = {0,0,0};
+		const u16 *gt = NULL;
 
 		i = quad_state.rev ? total - 1 - ii : ii;
 		li = ri = i;
@@ -2609,54 +2474,10 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 		ldy = abs(yright[ri] - yleft[li]);
 		xlinelength = (ldx > 999 || ldy > 999) ? INT_MAX : ldx + ldy + 1;
 
-		//gouraud interpolation
-		if(cmd->CMDPMOD & (1 << 2)) {
-
-			//for each new line we need to step once more through each column
-			//and add the orignal color + the number of steps taken times the step value to the bottom of the shape
-			//to get the current colors to use to interpolate across the line
-
-			/* the two sides' levels on this line, whole, then the line's own shading between
-			   them: over its major length as the chip counts it; the line's loops add a step
-			   before each point (the filling points of a slanted line among them, which share
-			   out the same span) */
-			{
-				const int lr = (int)(leftColumnStart.r + topLeftToBottomLeftColorStep.r * li);
-				const int lg = (int)(leftColumnStart.g + topLeftToBottomLeftColorStep.g * li);
-				const int lb = (int)(leftColumnStart.b + topLeftToBottomLeftColorStep.b * li);
-				const int rr = (int)(rightColumnStart.r + topRightToBottomRightColorStep.r * ri);
-				const int rg = (int)(rightColumnStart.g + topRightToBottomRightColorStep.g * ri);
-				const int rb = (int)(rightColumnStart.b + topRightToBottomRightColorStep.b * ri);
-				const int major = ldx > ldy ? ldx : ldy;
-				const int len = major + 1, dr = rr - lr, dg = rg - lg, db = rb - lb;
-				const double inv = vdp1_half_inv[major < 1024 ? major : 0];
-
-				if (len > 31 || (abs(dr) < len && abs(dg) < len && abs(db) < len))
-				{
-					/* Vdp1GouraudRamp() where the levels are fewer than the dots, the three
-					   channels together: the step is the levels over the major length, the start
-					   half a step short of the next level (rising) or just under it (falling) */
-					const double inv2 = inv + inv, up = (len - 2) * inv + 1e-7, down = 1.0 - len * inv + 1e-7;
-					leftToRightStep.r = dr * inv2; leftColumnColor.r = lr + (dr < 0 ? down : up);
-					leftToRightStep.g = dg * inv2; leftColumnColor.g = lg + (dg < 0 ? down : up);
-					leftToRightStep.b = db * inv2; leftColumnColor.b = lb + (db < 0 ? down : up);
-				}
-				else
-				{
-					Vdp1GouraudRamp(lr, rr, len, inv, &leftColumnColor.r, &leftToRightStep.r);
-					Vdp1GouraudRamp(lg, rg, len, inv, &leftColumnColor.g, &leftToRightStep.g);
-					Vdp1GouraudRamp(lb, rb, len, inv, &leftColumnColor.b, &leftToRightStep.b);
-				}
-				if (ldx && ldy && xlinelength != INT_MAX)
-				{
-					/* a slanted line: each point's share of a major step */
-					const double share = (double)major / (xlinelength - 1);
-					leftToRightStep.r *= share; leftToRightStep.g *= share; leftToRightStep.b *= share;
-				}
-				leftColumnColor.r -= leftToRightStep.r;
-				leftColumnColor.g -= leftToRightStep.g;
-				leftColumnColor.b -= leftToRightStep.b;
-			}
+		if (gouraud && xlinelength != INT_MAX)
+		{
+			Vdp1ShadeLine(quad_gt_buf[vdp1_tid], xleft[li], yleft[li], xright[ri], yright[ri], 1, edgel[li], edger[ri]);
+			gt = quad_gt_buf[vdp1_tid];
 		}
 
 		if (quad_fast)
@@ -2666,9 +2487,7 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 				xright[ri],
 				yright[ri],
 				(rowa * i + rowb) / rowd,
-				leftToRightStep.r,
-				leftToRightStep.g,
-				leftToRightStep.b,
+				gt,
 				regs, cmd, ram, back_framebuffer);
 		else
 		DrawLine(
@@ -2683,9 +2502,7 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
 				(QuadTexStepSet(&quad_tex_step[vdp1_tid], ldx > ldy ? ldx : ldy, characterWidth, (cmd->CMDCTRL >> 4) & 1, -1),
 				 QuadWalkTex(quad_pt_buf[vdp1_tid], quad_tx_buf[vdp1_tid], xleft[li], yleft[li], xright[ri], yright[ri],
 				             &quad_tex_step[vdp1_tid], -1, 0), quad_tx_buf[vdp1_tid]) : NULL,
-			leftToRightStep.r,
-			leftToRightStep.g,
-			leftToRightStep.b,
+			gt,
          regs,
          cmd,
          ram, back_framebuffer
@@ -2803,28 +2620,25 @@ void VIDSoftVdp1DistortedSpriteDraw(u8* ram, Vdp1*regs, u8 * back_framebuffer) {
     drawQuad(xa, ya, xd, yd, xb, yb, xc, yc, ram, regs, &cmd, back_framebuffer);
 }
 
-static void gouraudLineSetup(double * redstep, double * greenstep, double * bluestep, int length, COLOR table1, COLOR table2, u8* ram, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_framebuffer) {
-
-	gouraudTable(ram ,regs, cmd);
-
-	*redstep =interpolate(table1.r,table2.r,length);
-	*greenstep =interpolate(table1.g,table2.g,length);
-	*bluestep =interpolate(table1.b,table2.b,length);
-
-	leftColumnColor.r = table1.r;
-	leftColumnColor.g = table1.g;
-	leftColumnColor.b = table1.b;
+/* A line command's Gouraud levels at each point, from table entry a at (x1, y1) to b at (x2, y2), or
+   NULL without Gouraud (the table loaded first: gouraudTable()) */
+static const u16 *Vdp1LineShade(int x1, int y1, int x2, int y2, const COLOR *a, const COLOR *b, const vdp1cmd_struct *cmd)
+{
+	if (!(cmd->CMDPMOD & (1 << 2)) || abs(x2 - x1) > 999 || abs(y2 - y1) > 999)
+		return NULL;
+	Vdp1ShadeLine(quad_gt_buf[vdp1_tid], x1, y1, x2, y2, 0, a->value, b->value);
+	return quad_gt_buf[vdp1_tid];
 }
 
 void VIDSoftVdp1PolylineDraw(u8* ram, Vdp1*regs, u8 * back_framebuffer)
 {
 	int X[4];
 	int Y[4];
-	double redstep = 0, greenstep = 0, bluestep = 0;
-	int length;
    vdp1cmd_struct cmd;
 
    Vdp1ReadCommand(&cmd, regs->addr, ram);
+   if (cmd.CMDPMOD & (1 << 2))
+      gouraudTable(ram, regs, &cmd);
 
 	X[0] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0C));
 	Y[0] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0E));
@@ -2835,40 +2649,28 @@ void VIDSoftVdp1PolylineDraw(u8* ram, Vdp1*regs, u8 * back_framebuffer)
 	X[3] = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x18));
 	Y[3] = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x1A));
 
-   length = iterateOverLine(X[0], Y[0], X[1], Y[1], 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
-   gouraudLineSetup(&redstep, &greenstep, &bluestep, length, gouraudA, gouraudB, ram, regs, &cmd, back_framebuffer);
-   DrawLine(X[0], Y[0], X[1], Y[1], 0, 0, 0, redstep, greenstep, bluestep, regs, &cmd, ram, back_framebuffer);
-
-   length = iterateOverLine(X[1], Y[1], X[2], Y[2], 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
-   gouraudLineSetup(&redstep, &greenstep, &bluestep, length, gouraudB, gouraudC, ram, regs, &cmd, back_framebuffer);
-   DrawLine(X[1], Y[1], X[2], Y[2], 0, 0, 0, redstep, greenstep, bluestep, regs, &cmd, ram, back_framebuffer);
-
-   length = iterateOverLine(X[2], Y[2], X[3], Y[3], 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
-   gouraudLineSetup(&redstep, &greenstep, &bluestep, length, gouraudD, gouraudC, ram, regs, &cmd, back_framebuffer);
-   DrawLine(X[3], Y[3], X[2], Y[2], 0, 0, 0, redstep, greenstep, bluestep, regs, &cmd, ram, back_framebuffer);
-
-   length = iterateOverLine(X[3], Y[3], X[0], Y[0], 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
-   gouraudLineSetup(&redstep, &greenstep, &bluestep, length, gouraudA, gouraudD, ram, regs, &cmd, back_framebuffer);
-   DrawLine(X[0], Y[0], X[3], Y[3], 0, 0, 0, redstep, greenstep, bluestep, regs, &cmd, ram, back_framebuffer);
+   /* A to B, B to C, C to D, D to A, each from its start's table entry to its end's */
+   DrawLine(X[0], Y[0], X[1], Y[1], 0, 0, 0, Vdp1LineShade(X[0], Y[0], X[1], Y[1], &gouraudA, &gouraudB, &cmd), regs, &cmd, ram, back_framebuffer);
+   DrawLine(X[1], Y[1], X[2], Y[2], 0, 0, 0, Vdp1LineShade(X[1], Y[1], X[2], Y[2], &gouraudB, &gouraudC, &cmd), regs, &cmd, ram, back_framebuffer);
+   DrawLine(X[2], Y[2], X[3], Y[3], 0, 0, 0, Vdp1LineShade(X[2], Y[2], X[3], Y[3], &gouraudC, &gouraudD, &cmd), regs, &cmd, ram, back_framebuffer);
+   DrawLine(X[3], Y[3], X[0], Y[0], 0, 0, 0, Vdp1LineShade(X[3], Y[3], X[0], Y[0], &gouraudD, &gouraudA, &cmd), regs, &cmd, ram, back_framebuffer);
 }
 
 void VIDSoftVdp1LineDraw(u8* ram, Vdp1*regs, u8* back_framebuffer)
 {
 	int x1, y1, x2, y2;
-	double redstep = 0, greenstep = 0, bluestep = 0;
-	int length;
    vdp1cmd_struct cmd;
 
    Vdp1ReadCommand(&cmd, regs->addr, ram);
+   if (cmd.CMDPMOD & (1 << 2))
+      gouraudTable(ram, regs, &cmd);
 
 	x1 = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0C));
 	y1 = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x0E));
 	x2 = (int)regs->localX + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x10));
 	y2 = (int)regs->localY + (int)Vdp1Coord(T1ReadWord(ram, regs->addr + 0x12));
 
-   length = iterateOverLine(x1, y1, x2, y2, 1, NULL, NULL, regs, &cmd, ram, back_framebuffer);
-   gouraudLineSetup(&redstep, &bluestep, &greenstep, length, gouraudA, gouraudB, ram, regs, &cmd, back_framebuffer);
-   DrawLine(x1, y1, x2, y2, 0, 0, 0, redstep, greenstep, bluestep, regs, &cmd, ram, back_framebuffer);
+   DrawLine(x1, y1, x2, y2, 0, 0, 0, Vdp1LineShade(x1, y1, x2, y2, &gouraudA, &gouraudB, &cmd), regs, &cmd, ram, back_framebuffer);
 }
 
 //////////////////////////////////////////////////////////////////////////////

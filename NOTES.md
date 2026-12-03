@@ -145,7 +145,6 @@ game by game.
 - **VDP1:**
   - End codes on texels a shrink skips.
   - A 64- or 128-colour dot of 0 with a colour bank of 0. The chip writes it.
-  - The filling dots of slanted Gouraud lines.
   - Mode 5. The references differ.
 - **SCSP:**
   - The 68K and the samples go a line at a time: two or three samples together, with one sample

@@ -42,14 +42,13 @@ typedef struct {
    int colormode, drawmode, flip, SPD, endcodes, isTextured, untexturedColor;
    int mesh, msbon, dil_skip, cw, interlace, width, noclip, n, user_clip;
    int row_lo, row_hi;
-   double xredstep, xgreenstep, xbluestep;
+   const u16 *gt;    /* each point's Gouraud levels (Vdp1ShadeLine), or NULL */
    u8 *stamp;   /* last-line-first quads (vidsoftquad.c only): the pixels later lines wrote */
    u32 gen;     /* the value of stamp[] that marks them */
 } QuadLine;
 
 typedef struct {
    int cp, vis;
-   double lr, lg, lb;
 } QuadPen;
 
 /* the pen of vidsoftvdp1.c's VDP1 drawing threads (thread-local there) */
@@ -101,6 +100,10 @@ typedef struct {
 } QuadTexStep;
 void QuadTexStepSet(QuadTexStep *s, int major, int cw, int flip, int eos);
 int QuadWalkTex(u32 *pts, u16 *tix, int x1, int y1, int x2, int y2, const QuadTexStep *s, int clipx, int clipy);
-void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, double xredstep, double xgreenstep, double xbluestep);
+void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, const u16 *gt);
+/* The chip's Gouraud levels, packed as in the Gouraud table: of an edge at each of its n steps, of a
+   line at each point of its walk */
+void Vdp1ShadeEdge(u16 *out, int n, u16 g0, u16 g1);
+int Vdp1ShadeLine(u16 *out, int x1, int y1, int x2, int y2, int greedy, u16 g0, u16 g1);
 
 #endif

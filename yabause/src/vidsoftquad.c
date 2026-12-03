@@ -39,10 +39,9 @@
     keep them the same as those. In a file of their own, for GCC's per-file
     inlining limit.
 
-    The pen a line leaves behind (QuadPen: last texel, its visibility, the
-    Gouraud colours) is not read again: every point sets the texel and its
-    visibility before it plots, and every Gouraud line starts from its own
-    colours (drawQuad()). The visibility left behind is kept as it was; the
+    The pen a line leaves behind (QuadPen: last texel, its visibility) is not
+    read again: every point sets the texel and its visibility before it plots.
+    Gouraud levels come with each point (QuadLine.gt). The visibility left behind is kept as it was; the
     texel is that of the last point read, which now is another one.
 */
 
@@ -60,6 +59,103 @@ static INLINE int QuadRevGouraud(int color, int tableValue)
    if (color < 0) color = 0;
    if (color > 0x1f) color = 0x1f;
    return color;
+}
+
+/* The chip's Gouraud shading (Mednafen's GourauderTheTerrible): the three 5-bit levels of a colour,
+   packed as in the Gouraud table, each moved from its start to its end over `length` steps by an
+   error term of its own, the way a line moves along its minor axis. A step moves every level by
+   intinc, and by one more where its error term runs out. */
+typedef struct {
+   u32 g, intinc;
+   s32 ginc[3], err[3], inc[3], adj[3];
+} Vdp1Gour;
+
+static void Vdp1GourSetup(Vdp1Gour *s, int length, u16 gstart, u16 gend)
+{
+   int c;
+   s->g = gstart & 0x7FFF;
+   s->intinc = 0;
+   for (c = 0; c < 3; c++)
+   {
+      const int dg = ((gend >> (c * 5)) & 0x1F) - ((gstart >> (c * 5)) & 0x1F);
+      const int adg = abs(dg), neg = dg < 0;
+      s->ginc[c] = (s32)((u32)(dg >= 0 ? 1 : -1) << (c * 5));
+      if (length <= adg)
+      {
+         /* more levels than steps: whole levels a step, and the rest by the error term */
+         s->inc[c] = (adg + 1) * 2;
+         s->adj[c] = length * 2;
+         s->err[c] = adg + 1 - (length * 2 + neg);
+         while (s->err[c] >= 0) { s->g += s->ginc[c]; s->err[c] -= s->adj[c]; }
+         while (s->inc[c] >= s->adj[c]) { s->intinc += s->ginc[c]; s->inc[c] -= s->adj[c]; }
+      }
+      else
+      {
+         s->inc[c] = adg * 2;
+         s->adj[c] = (length - 1) * 2;
+         s->err[c] = length - (length * 2 - neg);
+         if (s->err[c] >= 0) { s->g += s->ginc[c]; s->err[c] -= s->adj[c]; }
+         if (s->inc[c] >= s->adj[c]) { s->intinc += s->ginc[c]; s->inc[c] -= s->adj[c]; }
+      }
+      s->err[c] = ~s->err[c];
+   }
+}
+
+static INLINE void Vdp1GourStep(Vdp1Gour *s)
+{
+   int c;
+   s->g += s->intinc;
+   for (c = 0; c < 3; c++)
+   {
+      s32 m;
+      s->err[c] -= s->inc[c];
+      m = s->err[c] >> 31;
+      s->g += (u32)(s->ginc[c] & m);
+      s->err[c] += s->adj[c] & m;
+   }
+}
+
+/* An edge's levels at each of its n steps: the edge moves its levels on with itself */
+void Vdp1ShadeEdge(u16 *out, int n, u16 g0, u16 g1)
+{
+   Vdp1Gour s;
+   int k;
+   Vdp1GourSetup(&s, n, g0, g1);
+   for (k = 0; k < n; k++)
+   {
+      out[k] = (u16)s.g;
+      Vdp1GourStep(&s);
+   }
+}
+
+/* A line's levels at each of the points its walk visits (QuadWalk() for greedy, the line commands'
+   walk without the added dots otherwise), |dx| + |dy| + 1 or the major length + 1 of them: one step
+   for each step along the major axis. The dot a minor step adds takes the next step's levels, as
+   on the chip, where it is drawn with that step. Returns how many. */
+int Vdp1ShadeLine(u16 *out, int x1, int y1, int x2, int y2, int greedy, u16 g0, u16 g1)
+{
+   const int adx = abs(x2 - x1), ady = abs(y2 - y1);
+   const int major = adx >= ady ? adx : ady, minor2 = 2 * (adx >= ady ? ady : adx), major2 = 2 * major;
+   Vdp1Gour s;
+   int j, k = 0, b = -major - 1;
+
+   Vdp1GourSetup(&s, major + 1, g0, g1);
+   for (j = 0; j < major; j++)
+   {
+      out[k++] = (u16)s.g;
+      Vdp1GourStep(&s);
+      if (greedy)
+      {
+         b += minor2;
+         if (b >= 0)
+         {
+            b -= major2;
+            out[k++] = (u16)s.g;
+         }
+      }
+   }
+   out[k++] = (u16)s.g;
+   return k;
 }
 
 /* Which quads can be drawn last line first: every line of them goes to one of
@@ -508,8 +604,7 @@ static __attribute__((noinline)) QuadPen QuadRevCM1Gouraud(const QuadLine *Lp, Q
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
    const u16 *const tix = Lp->tix;
    const int n = Lp->n;
-   const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
+   const u16 *const gt = Lp->gt;
    int cp = pen.cp, k;
 
    for (k = 0; k < n; k++)
@@ -519,7 +614,6 @@ static __attribute__((noinline)) QuadPen QuadRevCM1Gouraud(const QuadLine *Lp, Q
       int cs, pos;
       u32 idx, dots;
 
-      lr += rs; lg += gs; lb += bs;
       cs = tix[k];
       pos = py * width + px;
       if (py < row_lo || py >= row_hi || pos >= 0x20000)
@@ -531,21 +625,18 @@ static __attribute__((noinline)) QuadPen QuadRevCM1Gouraud(const QuadLine *Lp, Q
       cp = (idx & 1) ? (dots & 0xF) : (dots >> 4);
       if (cp == 0 && !SPD)
          continue;                                     /* transparent */
-      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-      if (SPD || cp)
+      cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
       {
-         fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
-                         QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
-                         QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
-         stamp[pos] = gen;
+         const u32 g = gt[k];
+         fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)(g & 0x1F)),
+                      QuadRevGouraud((cp & 0x03e0) >> 5, (int)((g >> 5) & 0x1F)),
+                      QuadRevGouraud((cp & 0x7c00) >> 10, (int)((g >> 10) & 0x1F)));
       }
+      stamp[pos] = gen;
    }
 
    pen.cp = cp;
    pen.vis = 0xffff;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 }
 
@@ -560,27 +651,19 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevLeanBody(const int C
    const u32 rowaddr = Lp->rowaddr, colorlut = Lp->colorlut, colorbank = Lp->colorbank;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const u16 *const tix = Lp->tix;
-   const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
+   const u16 *const tix = Lp->tix, *const gt = Lp->gt;
    int cp = pen.cp, k, k0, k1, read = 0;
 
+   (void)n;
    QuadRevRun(Lp, &k0, &k1);
 
-
-   for (k = DM == 4 ? 0 : k0; k <= (DM == 4 ? n - 1 : k1); k++)
+   for (k = k0; k <= k1; k++)
    {
       u32 pt;
       int px, py;
       int cs, pos;
       u32 idx;
 
-      if (DM == 4)
-      {
-         lr += rs; lg += gs; lb += bs;
-         if (k < k0 || k > k1)
-            continue;
-      }
       pt = pts[k];
       px = (s16)pt;
       py = (s32)pt >> 16;
@@ -601,8 +684,8 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevLeanBody(const int C
          if (CM == 0)
             cp = (colorbank & 0xfff0) | cp;
          else
-            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);
-         if (!(SPD || (cp & (CM == 0 ? 0xf : 0xffff))))
+            cp = T1ReadWord((u8 *)ram, (cp * 2 + colorlut) & 0x7FFFF);   /* drawn, 0 too */
+         if (CM == 0 && !(SPD || (cp & 0xf)))
             continue;
       }
       else /* CM == 4 */
@@ -617,17 +700,17 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevLeanBody(const int C
       if (DM == 0)
          fb[pos] = cp;
       else
-         fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
-                         QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
-                         QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
+      {
+         const u32 g = gt[k];
+         fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)(g & 0x1F)),
+                      QuadRevGouraud((cp & 0x03e0) >> 5, (int)((g >> 5) & 0x1F)),
+                      QuadRevGouraud((cp & 0x7c00) >> 10, (int)((g >> 10) & 0x1F)));
+      }
       stamp[pos] = gen;
    }
    pen.cp = cp;
    if (read)
       pen.vis = CM == 0 ? 0xf : CM == 4 ? 0xff : 0xffff;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 }
 
@@ -647,30 +730,22 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevRGBBody(const int DM
    const u32 rowaddr = Lp->rowaddr;
    const int SPD = Lp->SPD, width = Lp->width, n = Lp->n;
    const int flip = Lp->flip & 1, cwm1 = Lp->cw - 1;
-   const u16 *const tix = Lp->tix;
-   const double rs = Lp->xredstep, gs = Lp->xgreenstep, bs = Lp->xbluestep;
-   double lr = pen.lr, lg = pen.lg, lb = pen.lb;
-   int cp = pen.cp, vis = pen.vis, k, k0, k1, kfirst, klast;
+   const u16 *const tix = Lp->tix, *const gt = Lp->gt;
+   int cp = pen.cp, vis = pen.vis, k, k0, k1;
 
+   (void)n;
    QuadRevRun(Lp, &k0, &k1);
-   kfirst = DM == 4 ? 0 : k0;
-   klast = DM == 4 ? n - 1 : k1;
 
-   for (k = kfirst; k <= klast; k++)
+   for (k = k0; k <= k1; k++)
    {
       const u32 pt = pts[k];
       const int px = (s16)pt, py = (s32)pt >> 16;
-      const int inside = k >= k0 && k <= k1;
       int cs, pos;
       u32 idx;
 
-      if (DM == 4)
-      {
-         lr += rs; lg += gs; lb += bs;
-      }
       cs = tix[k];
       pos = py * width + px;
-      if (!inside || pos >= 0x20000)
+      if (pos >= 0x20000)
          continue;
       vis = 0xffff;
       if (stamp[pos] == gen)
@@ -684,17 +759,17 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevRGBBody(const int DM
          if (DM == 0)
             fb[pos] = cp;
          else
-            fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)lr),
-                            QuadRevGouraud((cp & 0x03e0) >> 5, (int)lg),
-                            QuadRevGouraud((cp & 0x7c00) >> 10, (int)lb));
+         {
+            const u32 g = gt[k];
+            fb[pos] = COLOR(cp, QuadRevGouraud(cp & 0x001F, (int)(g & 0x1F)),
+                      QuadRevGouraud((cp & 0x03e0) >> 5, (int)((g >> 5) & 0x1F)),
+                      QuadRevGouraud((cp & 0x7c00) >> 10, (int)((g >> 10) & 0x1F)));
+         }
          stamp[pos] = gen;
       }
    }
    pen.cp = cp;
    pen.vis = vis;
-   pen.lr = lr;
-   pen.lg = lg;
-   pen.lb = lb;
    return pen;
 }
 
@@ -742,9 +817,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadRevCM1Body(const int FL
       t = (idx & 1) ? (dots & 0xF) : (dots >> 4);
       if (!SPD && t == 0)
          continue;
-      c = __builtin_bswap16(*(const u16 *)(lut + 2 * t));
-      if (!SPD && c == 0)
-         continue;
+      c = __builtin_bswap16(*(const u16 *)(lut + 2 * t));   /* drawn, 0 too */
       fb[pos] = c;
       stamp[pos] = gen;
    }
@@ -782,23 +855,17 @@ static QuadPen QuadRevPlot(const QuadLine *Lp, QuadPen pen, int inbuf)
 
 /* DrawLineQuad(), for a line of a quad QuadRevStart() accepted: the line's
  * own values (the points are in DrawLineQuad()'s buffer), the pen
- * (vidsoftvdp1.c's currentPixel, currentPixelIsVisible, leftColumnColor) in and
+ * (vidsoftvdp1.c's currentPixel, currentPixelIsVisible) in and
  * out as there */
-void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, double xredstep, double xgreenstep, double xbluestep)
+void QuadRevLine(int tid, int n, u32 rowaddr, int noclip, const u16 *gt)
 {
    QuadLine *L = &quad_rev_line[tid];
    QuadPen pen;
    pen.cp = currentPixel;
    pen.vis = currentPixelIsVisible;
-   pen.lr = leftColumnColor.r;
-   pen.lg = leftColumnColor.g;
-   pen.lb = leftColumnColor.b;
    L->n = n; L->rowaddr = rowaddr; L->noclip = noclip;
-   L->xredstep = xredstep; L->xgreenstep = xgreenstep; L->xbluestep = xbluestep;
+   L->gt = gt;
    pen = QuadRevPlot(L, pen, quad_rev_inbuf[tid]);
    currentPixel = pen.cp;
    currentPixelIsVisible = pen.vis;
-   leftColumnColor.r = pen.lr;
-   leftColumnColor.g = pen.lg;
-   leftColumnColor.b = pen.lb;
 }
