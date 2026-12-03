@@ -445,7 +445,7 @@ scsp_monitor_front (void)
   const struct Slot *m = &scsp_front.slots[scsp.mslc];
   scsp.ca = m->state.read_addr >> 5;
   scsp.sgc = m->state.envelope;
-  scsp.eg = m->state.attenuation >> 5;
+  scsp.eg = m->regs.eg_bypass ? 0 : m->state.attenuation >> 5;
   scsp_mon_valid = 1;
 }
 
@@ -881,7 +881,7 @@ scsp_update_monitor(void)
       to the next) */
    scsp.ca = new_scsp.slots[scsp.mslc].state.read_addr >> 5;
    scsp.sgc = new_scsp.slots[scsp.mslc].state.envelope;
-   scsp.eg = new_scsp.slots[scsp.mslc].state.attenuation >> 5;
+   scsp.eg = new_scsp.slots[scsp.mslc].regs.eg_bypass ? 0 : new_scsp.slots[scsp.mslc].state.attenuation >> 5;
 }
 
 /* A sample's time for the MIDI output: 31,250 bits a second, 32 in 45 samples,
@@ -2337,7 +2337,7 @@ ScspQueueRunOne (void)
     const struct Slot *m = &new_scsp.slots[b & 0x1F];
     scsp_mon_back.ca = m->state.read_addr >> 5;
     scsp_mon_back.sgc = m->state.envelope;
-    scsp_mon_back.eg = m->state.attenuation >> 5;
+    scsp_mon_back.eg = m->regs.eg_bypass ? 0 : m->state.attenuation >> 5;
     break;
   }
   case SQ_LINE:  // a: CD start / 4 | count << 17 | CD count << 21; b: MVOL | RBL << 4 | RBP << 6 | MSLC << 13 | DAC18B << 18
@@ -2347,7 +2347,7 @@ ScspQueueRunOne (void)
     scsp_line_samples((a >> 17) & 15, (a >> 21) & 15, (a & 0x1FFFF) * 4, (b >> 6) & 0x7F, (b >> 4) & 3, b & 15, 0);
     scsp_mon_back.ca = m->state.read_addr >> 5;
     scsp_mon_back.sgc = m->state.envelope;
-    scsp_mon_back.eg = m->state.attenuation >> 5;
+    scsp_mon_back.eg = m->regs.eg_bypass ? 0 : m->state.attenuation >> 5;
     break;
   }
   case SQ_OUT:

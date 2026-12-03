@@ -72,7 +72,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 #include "scspnew.h"
 
 
-//unknown stored bits are unknown1-5
+//unknown stored bits are unknown2-5
 
 struct Scsp new_scsp;
 
@@ -287,13 +287,20 @@ static void new_scsp_run_lfo(struct Slot * slot)
       slot->state.lfo_pos = 0;
 }
 
+/* Does the slot sound? Not once its envelope is at the end, 0x3C0, unless the envelope is bypassed
+   and its waveform still read */
+static INLINE int slot_sounds(const struct Slot * slot)
+{
+   return slot->state.attenuation < 0x3c0 || (slot->regs.eg_bypass && slot->state.wave_on);
+}
+
 //pg, plfo
 static void op1(struct Slot * slot, u32 noise_at)
 {
    u32 oct = slot->regs.oct ^ 8;
    s32 base;
 
-   if (slot->state.attenuation >= 0x3c0)
+   if (!slot_sounds(slot))
       return;
 
    // Frequency increment with pitch LFO folded in (scsp3 RunSample). The new pipeline keeps
@@ -375,7 +382,10 @@ static INLINE u16 op2_address(struct Slot * slot)
          {
             /* (the waveform's end; the noise source has none and plays on) */
             if (slot->regs.lpctl == 0 && slot->regs.ssctl == 0)
+            {
                slot->state.attenuation = 0x3ff;
+               slot->state.wave_on = 0;
+            }
             if (slot->regs.lpctl == 3)
             {
                slot->state.backwards = !slot->state.backwards;
@@ -402,7 +412,7 @@ static void op2(struct Slot * slot, struct Scsp * s)
    s32 md_out = 0, md_out1 = 0;
    u16 read_addr;
 
-   if (slot->state.attenuation >= 0x3c0)
+   if (!slot_sounds(slot))
       return;
 
    read_addr = op2_address(slot);
@@ -439,7 +449,7 @@ static void op2(struct Slot * slot, struct Scsp * s)
          last it had) */
       {
          const struct Slot *ns = &s->slots[(slot->state.num + 1) & 0x1f];
-         u32 nf = ns->state.attenuation < 0x3bf ? ns->state.read_phase_frac
+         u32 nf = ns->state.attenuation < 0x3bf || (ns->regs.eg_bypass && ns->state.wave_on) ? ns->state.read_phase_frac
                                                 : (u32)(ns->state.waveform_phase_value >> 12) & 0x3F;
          if (ns->state.backwards)
             nf ^= 0x3F;
@@ -462,7 +472,7 @@ static void op3(struct Slot * slot, u32 noise_at)
    u16 sbxor = sb_xor_table[slot->regs.sbctl & 3];
    s32 sample;
 
-   if (slot->state.attenuation < 0x3c0)
+   if (slot_sounds(slot))
    {
       if (slot->regs.ssctl == 0)
       {
@@ -512,14 +522,13 @@ static void op3(struct Slot * slot, u32 noise_at)
 void change_envelope_state(struct Slot * slot, enum EnvelopeStates new_state)
 {
    slot->state.envelope = new_state;
-   slot->state.step_count = 0;
 }
 
 //interpolation
 //eg (scsp3 RunEG: exponential attack via ~EnvLevel, SampleCounter/XC bit-trick clocking)
 static void op4(struct Slot * slot, u32 frame)
 {
-   if (slot->state.attenuation >= 0x3c0)
+   if (!slot_sounds(slot))
       return;
 
    // SampleCounter is the per-sample tick (scsp3 GlobalCounter>>5). scsp3 evaluates it at the START
@@ -632,7 +641,7 @@ static void op5(struct Slot * slot, u32 noise_at)
         sample = slot->state.output;
       }else{
         // EGHOLD: during attack the slot is held at full volume (scsp3 AttackHold).
-        u16 eff_att = (slot->state.envelope == ATTACK && slot->regs.hold) ? 0 : slot->state.attenuation;
+        u16 eff_att = ((slot->state.envelope == ATTACK && slot->regs.hold) || slot->regs.eg_bypass) ? 0 : slot->state.attenuation;
         // Amplitude LFO adds to the envelope attenuation (scsp3 GetALFO).
         sample = apply_volume(slot->regs.tl, eff_att + new_scsp_get_alfo(slot, noise_at), slot->state.output);
       }
@@ -665,7 +674,7 @@ void keyon(struct Slot * slot)
    if (slot->state.envelope == RELEASE )
    {
      slot->state.envelope = ATTACK;
-      slot->state.step_count = 0;
+      slot->state.wave_on = 1;
       slot->state.sample_offset = 0;
       slot->state.lfo_pos = 0;
       slot->state.lfo_time_counter = 1; // non-zero so the first decrement triggers a reload
@@ -803,7 +812,7 @@ void scsp_slot_write_byte(struct Scsp *s, u32 addr, u8 data)
       slot->regs.ar = data & 0x1f;
       break;
    case 10:
-      slot->regs.unknown1 = (data >> 7) & 1;
+      slot->regs.eg_bypass = (data >> 7) & 1;
       slot->regs.ls = (data >> 6) & 1;
       slot->regs.krs = (data >> 2) & 0xf;
       slot->regs.dl = (slot->regs.dl & 0x7) | ((data & 3) << 3);
@@ -920,7 +929,7 @@ u8 scsp_slot_read_byte(struct Scsp *s, u32 addr)
       data |= slot->regs.ar;
       break;
    case 10:
-      data |= slot->regs.unknown1 << 7;
+      data |= slot->regs.eg_bypass << 7;
       data |= slot->regs.ls << 6;
       data |= slot->regs.krs << 2;
       data |= slot->regs.dl >> 3;
@@ -1024,7 +1033,7 @@ void scsp_slot_write_word(struct Scsp *s, u32 addr, u16 data)
       slot->regs.ar = data & 0x1f;
       break;
    case 5:
-      slot->regs.unknown1 = (data >> 15) & 1;
+      slot->regs.eg_bypass = (data >> 15) & 1;
       slot->regs.ls = (data >> 14) & 1;
       slot->regs.krs = (data >> 10) & 0xf;
       slot->regs.dl = (data >> 5) & 0x1f;
@@ -1107,7 +1116,7 @@ u16 scsp_slot_read_word(struct Scsp *s, u32 addr)
       data |= slot->regs.ar;
       break;
    case 5:
-      data |= slot->regs.unknown1 << 15;
+      data |= slot->regs.eg_bypass << 15;
       data |= slot->regs.ls << 14;
       data |= slot->regs.krs << 10;
       data |= slot->regs.dl << 5;
@@ -1189,8 +1198,11 @@ void scsp_monitor_step(struct Scsp *s, u32 mask, u32 *noise_base)
       const int n = (int)new_scsp_ctz32(mask);
       struct Slot *slot = &s->slots[n];
       mask &= mask - 1;
-      if (slot->state.attenuation >= 0x3c0)
+      if (!slot_sounds(slot))
+      {
+         slot->state.wave_on = 0;
          continue;
+      }
       if (n < 29)
          op1(slot, *noise_base + n);
       if (n < 31)
@@ -1200,7 +1212,7 @@ void scsp_monitor_step(struct Scsp *s, u32 mask, u32 *noise_base)
             op4(slot, s->frame);
             op1(slot, *noise_base + n);
          }
-         if (slot->state.attenuation < 0x3c0)
+         if (slot_sounds(slot))
             slot->state.read_addr = op2_address(slot);
          if (n < 29)
             op4(slot, s->frame);
@@ -1247,8 +1259,10 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       is written for every slot, its position counting the slots, and an output of 0 adds
       nothing to the mixes */
    for (i = 0; i < 32; i++)
-      if (s->slots[i].state.attenuation < 0x3c0)
+      if (slot_sounds(&s->slots[i]))
          live |= 1u << i;
+      else
+         s->slots[i].state.wave_on = 0;   /* a bypass set from here on has nothing to carry on */
 
    for (step_num = 0; step_num < 32; step_num++)
    {
