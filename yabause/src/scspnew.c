@@ -662,7 +662,7 @@ static void op6(struct Slot * slot, struct Scsp *s)
 }
 
 /* the count of slots since the start: 32 a sample (the stack's place for op2 and op6) */
-static void op7(struct Slot * slot, struct Scsp*s)
+static void op7(struct Scsp *s)
 {
    s->global_counter++;
 
@@ -1273,7 +1273,7 @@ void generate_sample(struct Scsp * s, int rbp, int rbl, s16 * out_l, s16* out_r,
       if (step_num < 32)
       {
          op6(&s->slots[(step_num - 5) & 0x1f], s);  /* level 2, sound stack write */
-         op7(NULL, s);
+         op7(s);
       }
    }
 
