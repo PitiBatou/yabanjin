@@ -40,6 +40,11 @@ u32 scu_dsp_prog_gen = 1;
 enum { R_DSP = 19, R_TIME = 20, R_AC = 21, R_P = 22, R_ALU = 23, R_RX = 24, R_RY = 25,
        R_FL = 26, R_TAB = 27, R_TGT = 28, RZ = 31 };
 
+/* And in the registers a call into C may change, or the frame's and the link's, loaded again after
+   each call: the counters (R_CT0-3), the data RAM's banks (R_MD0-3), and the flags unpacked.
+   R_Z is zero when Z is set, R_C and R_S are 0 or 1; StoreState packs them into w26. */
+enum { R_Z = 0, R_CT0 = 1, R_MD0 = 5, R_C = 29, R_S = 30 };
+
 /* ProgControlPort.all's bits (checked against the bit-fields in ScuDspJitInit) */
 #define F_P 0
 #define F_EX 16
@@ -140,8 +145,22 @@ static void ToExit(Emit *e, u32 insn, Exit x)
 
 static Exit ExitAt(int pc) { Exit x = { pc & 0xff, 0, 0, 0 }; return x; }
 
+/* The flags C, Z, S into w26 */
+static void PackFlags(Emit *e)
+{
+   emit(e, CMPI(1, R_Z, 0));
+   emit(e, CSET(0, 17, EQ));
+   emit(e, LOG(ORR_, 0, 17, R_C, 17, 1));
+   emit(e, LOG(ORR_, 0, 17, 17, R_S, 2));
+   emit(e, BFI(0, R_FL, 17, F_C, 3));
+}
+
 static void StoreState(Emit *e)
 {
+   int n;
+   PackFlags(e);
+   for (n = 0; n < 4; n++)
+      emit(e, STRB(R_CT0 + n, R_DSP, OFF(CT) + n));
    emit(e, STRX(R_AC, R_DSP, OFF(AC)));
    emit(e, STRX(R_P, R_DSP, OFF(P)));
    emit(e, STRX(R_ALU, R_DSP, OFF(ALU)));
@@ -152,12 +171,22 @@ static void StoreState(Emit *e)
 
 static void LoadState(Emit *e)
 {
+   int n;
    emit(e, LDRX(R_AC, R_DSP, OFF(AC)));
    emit(e, LDRX(R_P, R_DSP, OFF(P)));
    emit(e, LDRX(R_ALU, R_DSP, OFF(ALU)));
    emit(e, LDRW(R_RX, R_DSP, OFF(RX)));
    emit(e, LDRW(R_RY, R_DSP, OFF(RY)));
    emit(e, LDRW(R_FL, R_DSP, OFF(ProgControlPort)));
+   emit(e, UBFX(0, R_C, R_FL, F_C, 1));
+   emit(e, UBFX(0, R_S, R_FL, F_S, 1));
+   emit(e, UBFX(0, R_Z, R_FL, F_Z, 1));
+   emit(e, CMPI(0, R_Z, 0));
+   emit(e, CSET(0, R_Z, EQ));
+   for (n = 0; n < 4; n++) {
+      emit(e, LDRB(R_CT0 + n, R_DSP, OFF(CT) + n));
+      emit(e, ADDI(1, R_MD0 + n, R_DSP, OFF(MD) + n * 256));
+   }
 }
 
 /* The budget: one step per instruction, and the exit when it is spent */
@@ -167,35 +196,31 @@ static void Step(Emit *e, Exit after)
    ToExit(e, BCOND(EQ), after);
 }
 
-/* rt = MD[n][CT[n]] (x9 and x10 are scratch) */
+static void StepCounter(Emit *e, int n)
+{
+   emit(e, ADDI(0, R_CT0 + n, R_CT0 + n, 1));
+   emit(e, UBFX(0, R_CT0 + n, R_CT0 + n, 0, 6));
+}
+
+/* rt = MD[n][CT[n]] */
 static void ReadMD(Emit *e, int rt, int n)
 {
-   emit(e, LDRB(9, R_DSP, OFF(CT) + n));
-   emit(e, ADDUXTW(10, R_DSP, 9, 2));
-   emit(e, LDRW(rt, 10, OFF(MD) + n * 256));
+   emit(e, LDRWUXTW(rt, R_MD0 + n, R_CT0 + n));
 }
 
 /* MD[n][CT[n]] = rs, CT[n] = (CT[n] + 1) & 0x3f */
 static void WriteMD(Emit *e, int rs, int n)
 {
-   emit(e, LDRB(9, R_DSP, OFF(CT) + n));
-   emit(e, ADDUXTW(10, R_DSP, 9, 2));
-   emit(e, STRW(rs, 10, OFF(MD) + n * 256));
-   emit(e, ADDI(0, 9, 9, 1));
-   emit(e, UBFX(0, 9, 9, 0, 6));
-   emit(e, STRB(9, R_DSP, OFF(CT) + n));
+   emit(e, STRWUXTW(rs, R_MD0 + n, R_CT0 + n));
+   StepCounter(e, n);
 }
 
 static void StepCounters(Emit *e, int mask)
 {
    int n;
    for (n = 0; n < 4; n++)
-      if (mask & (1 << n)) {
-         emit(e, LDRB(9, R_DSP, OFF(CT) + n));
-         emit(e, ADDI(0, 9, 9, 1));
-         emit(e, UBFX(0, 9, 9, 0, 6));
-         emit(e, STRB(9, R_DSP, OFF(CT) + n));
-      }
+      if (mask & (1 << n))
+         StepCounter(e, n);
 }
 
 /* A counter written whole may leave 0-63: bank 3 past 63 reads the registers stored after MD, so
@@ -203,65 +228,50 @@ static void StepCounters(Emit *e, int mask)
 static void CheckCounters(Emit *e, Exit after)
 {
    u32 bits;
-   emit(e, ADDI(1, 9, R_DSP, OFF(CT)));
-   emit(e, LDRW(9, 9, 0));
-   if (LogImm32(0xC0C0C0C0u, &bits))
+   emit(e, LOG(ORR_, 0, 9, R_CT0, R_CT0 + 1, 0));
+   emit(e, LOG(ORR_, 0, 10, R_CT0 + 2, R_CT0 + 3, 0));
+   emit(e, LOG(ORR_, 0, 9, 9, 10, 0));
+   if (LogImm32(0xC0u, &bits))
       emit(e, 0x72000000u | bits | (9 << 5) | RZ);
    else
       e->full = 1;
    ToExit(e, BCOND(NE), after);
 }
 
-/* The flags C, Z, S from w-registers c, z, s (0 or 1) into w26 */
-static void SetFlags(Emit *e, int c, int z, int s)
-{
-   emit(e, LOG(ORR_, 0, 17, c, z, 1));
-   emit(e, LOG(ORR_, 0, 17, 17, s, 2));
-   emit(e, BFI(0, R_FL, 17, F_C, 3));
-}
-
 static void EmitALU(Emit *e, u32 inst)
 {
    int op = (inst >> 26) & 0xF;
-   int c = 16;
    switch (op) {
       case 0x0: /* NOP: ALU = AC */
          emit(e, MOVR(1, R_ALU, R_AC));
          return;
       case 0x6: /* AD2 */
          emit(e, ADDR(1, R_ALU, R_AC, R_P));
-         emit(e, CMPI(1, R_ALU, 0));
-         emit(e, CSET(0, 15, EQ));
-         emit(e, UBFX(1, 14, R_ALU, 47, 1));
+         emit(e, MOVR(1, R_Z, R_ALU));
+         emit(e, UBFX(1, R_S, R_ALU, 47, 1));
          emit(e, UBFX(1, 10, R_AC, 0, 48));
          emit(e, UBFX(1, 16, R_P, 0, 48));
          emit(e, ADDR(1, 10, 10, 16));
-         emit(e, UBFX(1, 16, 10, 48, 1));
-         SetFlags(e, 16, 15, 14);
+         emit(e, UBFX(1, R_C, 10, 48, 1));
          return;
-      case 0x1: emit(e, LOG(AND_, 0, 10, R_AC, R_P, 0)); c = RZ; break;
-      case 0x2: emit(e, LOG(ORR_, 0, 10, R_AC, R_P, 0)); c = RZ; break;
-      case 0x3: emit(e, LOG(EOR_, 0, 10, R_AC, R_P, 0)); c = RZ; break;
-      case 0x4: emit(e, ADDSR(0, 10, R_AC, R_P)); emit(e, CSET(0, 16, CS)); break;
-      case 0x5: emit(e, SUBSR(0, 10, R_AC, R_P)); emit(e, CSET(0, 16, CC)); break;
-      case 0x8: emit(e, ASRI(0, 10, R_AC, 1)); emit(e, UBFX(0, 16, R_AC, 0, 1)); break;
-      case 0x9: emit(e, RORI(0, 10, R_AC, 1)); emit(e, UBFX(0, 16, R_AC, 0, 1)); break;
-      case 0xA: emit(e, LSLI(0, 10, R_AC, 1)); emit(e, LSRI(0, 16, R_AC, 31)); break;
-      case 0xB: emit(e, RORI(0, 10, R_AC, 31)); emit(e, LSRI(0, 16, R_AC, 31)); break;
-      case 0xF: emit(e, RORI(0, 10, R_AC, 24)); emit(e, UBFX(0, 16, R_AC, 24, 1)); break;
+      case 0x1: emit(e, LOG(AND_, 0, R_Z, R_AC, R_P, 0)); emit(e, MOVZ(0, R_C, 0, 0)); break;
+      case 0x2: emit(e, LOG(ORR_, 0, R_Z, R_AC, R_P, 0)); emit(e, MOVZ(0, R_C, 0, 0)); break;
+      case 0x3: emit(e, LOG(EOR_, 0, R_Z, R_AC, R_P, 0)); emit(e, MOVZ(0, R_C, 0, 0)); break;
+      case 0x4: emit(e, ADDSR(0, R_Z, R_AC, R_P)); emit(e, CSET(0, R_C, CS)); break;
+      case 0x5: emit(e, SUBSR(0, R_Z, R_AC, R_P)); emit(e, CSET(0, R_C, CC)); break;
+      case 0x8: emit(e, ASRI(0, R_Z, R_AC, 1)); emit(e, UBFX(0, R_C, R_AC, 0, 1)); break;
+      case 0x9: emit(e, RORI(0, R_Z, R_AC, 1)); emit(e, UBFX(0, R_C, R_AC, 0, 1)); break;
+      case 0xA: emit(e, LSLI(0, R_Z, R_AC, 1)); emit(e, LSRI(0, R_C, R_AC, 31)); break;
+      case 0xB: emit(e, RORI(0, R_Z, R_AC, 31)); emit(e, LSRI(0, R_C, R_AC, 31)); break;
+      case 0xF: emit(e, RORI(0, R_Z, R_AC, 24)); emit(e, UBFX(0, R_C, R_AC, 24, 1)); break;
       default: /* 7, C, D, E: no ALU operation, the ALU and the flags stay */
          return;
    }
-   /* Bits 32-47 are AC's: these operations work on the low word */
-   emit(e, UBFX(1, 15, R_AC, 32, 16));
-   emit(e, UBFIZ(1, 15, 15, 32, 16));
-   emit(e, MOVR(0, R_ALU, 10));
-   emit(e, LOG(ORR_, 1, R_ALU, R_ALU, 15, 0));
-   emit(e, SBFX(1, R_ALU, R_ALU, 0, 48));   /* kept sign-extended, as AC and P */
-   emit(e, CMPI(0, 10, 0));
-   emit(e, CSET(0, 15, EQ));
-   emit(e, LSRI(0, 14, 10, 31));
-   SetFlags(e, c, 15, 14);
+   /* These operations work on the low word (the result is in w0, R_Z): bits 32-47 are AC's, sign-
+      extended again, as an AD2 can leave others above them */
+   emit(e, SBFX(1, R_ALU, R_AC, 0, 48));
+   emit(e, BFI(1, R_ALU, R_Z, 0, 32));
+   emit(e, LSRI(0, R_S, R_Z, 31));
 }
 
 /* writed1busdest(num, w14); returns 1 when a counter was written whole */
@@ -276,8 +286,7 @@ static int WriteD1(Emit *e, int num, int rs)
       case 0xA: emit(e, UBFX(0, 17, rs, 0, 12)); emit(e, STRH(17, R_DSP, OFF(LOP))); return 0;
       case 0xB: emit(e, STRB(rs, R_DSP, OFF(TOP))); return 0;
       case 0xC: case 0xD: case 0xE: case 0xF:
-         emit(e, UBFX(0, 17, rs, 0, 6));
-         emit(e, STRB(17, R_DSP, OFF(CT) + (num - 0xC)));
+         emit(e, UBFX(0, R_CT0 + (num - 0xC), rs, 0, 6));
          return 1;
       default: return 0;
    }
@@ -343,26 +352,34 @@ static int EmitOperation(Emit *e, u32 inst)
    return ctw;
 }
 
+/* w9 = Z || S */
+static void ZOrS(Emit *e)
+{
+   emit(e, CMPI(1, R_Z, 0));
+   emit(e, CSET(0, 9, EQ));
+   emit(e, LOG(ORR_, 0, 9, 9, R_S, 0));
+}
+
 /* MVI's condition: a branch to `skip` when it fails. 0 when the condition is never met. */
 static u32 *CondSkip(Emit *e, int cond)
 {
    u32 *at = e->p;
    switch (cond) {
-      case 0x01: emit(e, TBNZ(R_FL, F_Z)); break;
-      case 0x02: emit(e, TBNZ(R_FL, F_S)); break;
-      case 0x04: emit(e, TBNZ(R_FL, F_C)); break;
+      case 0x01: emit(e, CBZX(R_Z)); break;
+      case 0x02: emit(e, CBNZW(R_S)); break;
+      case 0x04: emit(e, CBNZW(R_C)); break;
       case 0x08: emit(e, TBNZ(R_FL, F_T0)); break;
-      case 0x21: emit(e, TBZ(R_FL, F_Z)); break;
-      case 0x22: emit(e, TBZ(R_FL, F_S)); break;
-      case 0x24: emit(e, TBZ(R_FL, F_C)); break;
+      case 0x21: emit(e, CBNZX(R_Z)); break;
+      case 0x22: emit(e, CBZW(R_S)); break;
+      case 0x24: emit(e, CBZW(R_C)); break;
       case 0x28: emit(e, TBZ(R_FL, F_T0)); break;
       case 0x03: /* neither Z nor S: skipped when either is set */
-         emit(e, UBFX(0, 9, R_FL, F_Z, 2));
+         ZOrS(e);
          at = e->p;
          emit(e, CBNZW(9));
          break;
       case 0x23: /* Z || S: skipped when neither is */
-         emit(e, UBFX(0, 9, R_FL, F_Z, 2));
+         ZOrS(e);
          at = e->p;
          emit(e, CBZW(9));
          break;
@@ -698,9 +715,10 @@ static int Compile(Prog *pr, const u32 *ram)
    emit(e, STP(27, 28, 31, 80));
    emit(e, MOVR(1, R_DSP, 0));
    emit(e, MOVR(0, R_TIME, 1));
+   emit(e, MOVR(1, 16, 2));
    LoadState(e);
    MovImm(e, 1, R_TAB, (u64)(uintptr_t)pr->entry);
-   emit(e, BR(2));
+   emit(e, BR(16));
 
    /* The exit: registers back, the steps left in w0 */
    e->common_exit = e->p;

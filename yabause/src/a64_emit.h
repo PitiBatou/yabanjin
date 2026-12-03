@@ -72,6 +72,9 @@ static INLINE u32 LDRW(int rt, int rn, u32 off) { return 0xB9400000u | ((off / 4
 static INLINE u32 STRW(int rt, int rn, u32 off) { return 0xB9000000u | ((off / 4) << 10) | (rn << 5) | rt; }
 static INLINE u32 LDRX(int rt, int rn, u32 off) { return 0xF9400000u | ((off / 8) << 10) | (rn << 5) | rt; }
 static INLINE u32 STRX(int rt, int rn, u32 off) { return 0xF9000000u | ((off / 8) << 10) | (rn << 5) | rt; }
+/* ldr wt, [xn, wm, uxtw #2] and str */
+static INLINE u32 LDRWUXTW(int rt, int rn, int rm) { return 0xB8605800u | (rm << 16) | (rn << 5) | rt; }
+static INLINE u32 STRWUXTW(int rt, int rn, int rm) { return 0xB8205800u | (rm << 16) | (rn << 5) | rt; }
 /* ldr xt, [xn, xm, lsl #3] */
 static INLINE u32 LDRXIDX(int rt, int rn, int rm) { return 0xF8607800u | (rm << 16) | (rn << 5) | rt; }
 static INLINE u32 STPPRE(int rt, int rt2, int rn, int off) { return 0xA9800000u | (((off / 8) & 0x7f) << 15) | (rt2 << 10) | (rn << 5) | rt; }
@@ -86,6 +89,8 @@ static INLINE u32 BLR(int rn) { return 0xD63F0000u | (rn << 5); }
 static INLINE u32 BCOND(int cond) { return 0x54000000u | cond; }
 static INLINE u32 CBZW(int rt) { return 0x34000000u | rt; }
 static INLINE u32 CBNZW(int rt) { return 0x35000000u | rt; }
+static INLINE u32 CBZX(int rt) { return 0xB4000000u | rt; }
+static INLINE u32 CBNZX(int rt) { return 0xB5000000u | rt; }
 static INLINE u32 TBZ(int rt, int bit) { return 0x36000000u | (bit << 19) | rt; }
 static INLINE u32 TBNZ(int rt, int bit) { return 0x37000000u | (bit << 19) | rt; }
 
