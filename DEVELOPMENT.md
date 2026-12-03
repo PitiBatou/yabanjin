@@ -163,6 +163,8 @@ Each commit says what it changes, why, and what was checked.
   to program RAM.
 - The state stays in `ScuDsp`. It is loaded into host registers on entry. It is stored at every
   exit, and before every call into C. Those calls are the DMA commands, END and ENDI.
+- The data RAM's counters and the banks' addresses are in host registers as well, and so are the
+  flags, unpacked: they are worked out where they are read, and packed at an exit or a call.
 - So the interpreter can take over at any instruction boundary. It takes over in these cases:
   - a step with SCU DMA active;
   - a jump pending on entry;
@@ -183,6 +185,10 @@ Each commit says what it changes, why, and what was checked.
   | Grandia's movie | 16.69 | 10.68 |
   | A Marvel vs. SF fight | 17.61 | 16.21 |
   | An X-Men vs. SF fight | 15.11 | 13.65 |
+
+- With the counters and the flags in registers, against the same build without (plain -O3, the bench's
+  first 4,200 frames): Grandia 7.34 ms for 8.18, Marvel vs. SF 7.89 for 8.05, X-Men vs. SF 7.62 for
+  7.73, Virtua Racing 4.76 for 4.78.
 
 **CD block**
 - The drive follows Mednafen's model (`cs2drive.c`):

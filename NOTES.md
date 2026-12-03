@@ -287,12 +287,6 @@ screen off.
     thread.
   - `YAB_M68K_WAKE`, `YAB_M68K_SPIN` and `YAB_SCSP_LINE_WAKE` change Radiant Silvergun and
     Daytona USA CE by under 0.1 ms a frame.
-- **The SCU DSP recompiler's next step** is flags worked out only where read, and counters in host
-  registers.
-  - The compiled code is 4 % of a Marvel vs. SF fight's frame. That leaves under 0.6 ms to save
-    there.
-  - Grandia's movie has about 2 ms of its 10.7 ms frame left in the DSP (20 cycles an
-    instruction).
 - **Dirty blocks reached through the hash table or the linker:**
   - A block whose page lost its protection stays entered through its check. The hash table holds
     the dirty stub.

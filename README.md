@@ -170,8 +170,6 @@ authors, or Anbernic. Please don't report Yabanjin problems to them.
 
 None of these is done.
 
-- The SCU DSP recompiler: flags worked out only where they are read, and counters kept in host
-  registers.
 - ST-V: the EEPROM kept as the game's save.
 - Windows: first a MinGW-w64 `.dll` on the SH-2 interpreter. Then the x86-64 recompiler with
   Win64's calling convention.
