@@ -1099,7 +1099,14 @@ static u16 scsp_dsp_data_r (u32 a)
 static void
 scsp_dsp_w_w (u32 a, u16 d)
 {
-  if (a >= 0x700 && a < 0x780)
+  if (a < 0x700)
+  {
+     /* a word of the slots' output stack, kept by a slot that inhibits its own
+        write to it (STWINH): a constant to modulate with */
+     new_scsp.sound_stack[((a - 0x600) / 2) & 0x3f] = d;
+     return;
+  }
+  else if (a >= 0x700 && a < 0x780)
   {
      u32 address = (a - 0x700) / 2;
      dsp_inf.set_coef(d >> 3, address);//lower 3 bits seem to be discarded
@@ -1278,8 +1285,11 @@ scsp_front_dsp_r_w (u32 a)
   return 0;
 }
 
-/* A CPU's write of a DSP register (0x700-0xEE3). With the queue on it is queued, and the CPUs'
-   copy of the coefficients, addresses and program takes it; a step's MWT and TABLE bits (bits 14
+/* A word of the output stack written by a CPU waits in the queue */
+static int scsp_stack_write_queued;
+
+/* A CPU's write of the output stack or a DSP register (0x600-0xEE3). With the queue on it is
+   queued, and the CPUs' copy of the coefficients, addresses and program takes it; a step's MWT and TABLE bits (bits 14
    and 15 of its third word) are kept for the RAM the DSP may write. */
 static void
 scsp_dsp_cpu_w_w (u32 a, u16 d)
@@ -1289,7 +1299,9 @@ scsp_dsp_cpu_w_w (u32 a, u16 d)
       scsp_dsp_w_w (a, d);
       return;
     }
-  if (a < 0xC00)
+  if (a < 0x700)
+    scsp_stack_write_queued = 1;
+  else if (a < 0xC00)
     scsp_front_dsp_w_w (a, d);
   if (a >= 0x800 && a < 0xC00 && (a & 6) == 4)
     scsp_front_mwt ((a - 0x800) >> 3, ((d >> 14) & 1) | (((d >> 14) & (d >> 15) & 1) << 1));
@@ -1304,7 +1316,9 @@ scsp_dsp_cpu_w_b (u32 a, u8 d)
       scsp_back_w_b (a, d);
       return;
     }
-  if (a < 0xC00)
+  if (a < 0x700)
+    scsp_stack_write_queued = 1;
+  else if (a < 0xC00)
     {
       u16 w = scsp_front_dsp_r_w (a & ~1);
       w = (a & 1) ? ((w & 0xFF00) | d) : ((w & 0x00FF) | (d << 8));
@@ -1329,6 +1343,12 @@ scsp_dsp_cpu_r_w (u32 a)
         {
           scsp_wait_stat (0);
           ScspQueueSync ();
+        }
+      else if (scsp_stack_write_queued)
+        {
+          scsp_wait_stat (1);
+          ScspQueueSync ();
+          scsp_stack_write_queued = 0;
         }
       else if (scsp_lines_queued)
         {
@@ -1356,10 +1376,6 @@ scsp_w_b (u32 a, u8 d)
           scsp_set_b (a, d);
           return;
         }
-    }
-  else if (a < 0x700)
-    {
-
     }
   else if (a < 0xee4)
     {
@@ -1394,10 +1410,6 @@ scsp_w_w (u32 a, u16 d)
           scsp_set_w (a, d);
           return;
         }
-    }
-  else if (a < 0x700)
-    {
-
     }
   else if (a < 0xee4)
     {
