@@ -259,7 +259,7 @@ static int probe_classify(int first, int last)
    for (k = m0; k < m1; k++)
    {
       const u32 a = probe_mem[k].addr, sz = probe_mem[k].size;
-      int first = -1, lastw = -1, nw = 0;
+      int fw = -1, lastw = -1, nw = 0;   /* fw: the first write to this address */
       if (!probe_mem[k].write)
          continue;
       for (j = m0; j < m1; j++)
@@ -267,13 +267,13 @@ static int probe_classify(int first, int last)
          {
             if (probe_mem[j].addr != a || probe_mem[j].size != sz)
                REJECT("write-overlap");
-            if (first < 0) first = j;
+            if (fw < 0) fw = j;
             lastw = j;
             nw++;
          }
-      if (first != k)
+      if (fw != k)
          continue;                          /* handled at its first write */
-      if (probe_mem[lastw].val == probe_mem[first].old)
+      if (probe_mem[lastw].val == probe_mem[fw].old)
          continue;                          /* the pass leaves it as it was */
       if (nw != 1 || l.ncounters >= IDLE_COUNTERS || a >= 0x80000)
          REJECT("changes-memory");
