@@ -362,6 +362,12 @@ Each commit says what it changes, why, and what was checked.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
   with is inline there.
 - `titan/titan.c` composites the screens into the picture.
+  - On ARM64 it does eight dots at once with NEON, every row compared with no test from dot to dot,
+    and one test a row to stop once no row left can come on top (`TitanMix8`). Frames that the fast
+    compositor (`TitanRenderLinesSimplified`) takes elsewhere take this path there. ARC-S at 1.104 GHz,
+    the drawing workers' time against the scalar loops: Metal Slug -40 %, Burning Rangers -23 %,
+    Daytona -12 %, VF2 -6 %, Fighters Megamix -4 %; Panzer Dragoon Saga +3 % (within the runs'
+    spread).
 
 **Build**
 - Strict aliasing is off and floating point is IEEE (no fast math), so a build repeats a run.

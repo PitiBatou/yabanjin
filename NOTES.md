@@ -109,7 +109,7 @@ game by game.
   - The first pass reads the previous block's length when it decides whether a literal lies inside
     the block. The effect is cancelled where register jumps are resolved. The root is left.
   - A conditional delayed branch followed at once by a branch is handled only when not taken.
-- **Titan's fast compositor and per-line priorities:**
+- **Titan's fast compositor and per-line priorities** (hosts without NEON; ARM64 builds don't use it):
   - Layers take their priority per line (1ebcb09f, Need for Speed's cockpit).
   - But `TitanRenderLinesSimplified` sorts whole layers by the frame's registers.
   - Need for Speed takes the per-pixel path, because colour calculation is on.
