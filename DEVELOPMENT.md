@@ -255,6 +255,11 @@ Each commit says what it changes, why, and what was checked.
 - A window's rows are a latch on the line counter (Mednafen): it opens on the line equal to its
   start and closes after the line equal to its end. An end it never meets leaves it open into the next
   frame; an end before its start leaves it shut (`Vdp2WindowRows()`, `vidshared.c`).
+- Extended colour calculation and gradation are as Mednafen has them, line by line, in normal
+  resolution (`TitanSetLineExcc()`, `titan.c`). Extended: the second screen's colour is mixed half and
+  half with the third's, or the line colour with the dot under it. Gradation: the second screen's
+  colour is the chosen screen's line blurred over three dots, and line colour isn't inserted.
+- Line colour is mixed only into a dot that takes part in colour calculation, in the add mode too.
 - A screen's line colour insertion (LNCLEN) is read per line when it changes inside the display. RBG0
   takes the frame's.
 - The blend mode (CCCTL bits 8 and 9) is per line when it changes inside the display.

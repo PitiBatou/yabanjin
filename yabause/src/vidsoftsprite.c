@@ -90,7 +90,9 @@ static void LoadLineParamsSprite(vdp2draw_struct * info, int line, Vdp2* lines, 
 
 /* TitanPutPixel() for the sprite layer, writing through a per-line pointer
  * that is claimed (and cleared if stale) on the first pixel of the line */
-static INLINE void VidsoftSpritePut(struct PixelData **line, int priority, s32 x, s32 y, u32 color, int linescreen, vdp2draw_struct *info)
+/* rgb: a dot of direct colour (extended colour calculation tells it from a palette dot) */
+static INLINE void VidsoftSpritePut(struct PixelData **line, int priority, s32 x, s32 y, u32 color, int linescreen, vdp2draw_struct *info,
+   int rgb)
 {
    if (priority == 0)
       return;
@@ -103,7 +105,7 @@ static INLINE void VidsoftSpritePut(struct PixelData **line, int priority, s32 x
    }
 
    (*line)[x].pixel = color;
-   (*line)[x].meta = TitanPackMeta(priority, linescreen, info->titan_shadow_type, info->titan_shadow_enabled);
+   (*line)[x].meta = TitanPackMeta(priority, linescreen, info->titan_shadow_type, info->titan_shadow_enabled | rgb << 1);
 }
 
 /* The sprite layer's display lines [band_y0, band_y1); the earlier lines are
@@ -285,7 +287,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   }
                   /* (sprite window off: 0x8000 is drawn for sprite types below 8) */
                   if (pixel != 0x8000 || vdp1spritetype < 8)
-                     VidsoftSpritePut(&sprite_line, prioritytable[0], i, output_y, SPRITE_POST(COLSAT2YAB16(alpha, pixel)), info.linescreen, &info);
+                     VidsoftSpritePut(&sprite_line, prioritytable[0], i, output_y, SPRITE_POST(COLSAT2YAB16(alpha, pixel)), info.linescreen, &info, 1);
                }
                else
                {
@@ -304,7 +306,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      if (!shadow_any)
                         continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
-                     VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
+                     VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info, 0);
                      continue;
                   }
                   dot = Vdp2ColorRamGetColor(vdp1coloroffset + pixel, color_ram);
@@ -333,13 +335,13 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      {
                         info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                         if (shadow_tp)
-                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
+                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info, 0);
                         continue;
                      }
                      info.titan_shadow_type = TITAN_MSB_SHADOW;
                      self_shadow = 1;
                   }
-                  VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info);
+                  VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info, 0);
                }
             }
             /* (after the line's dots: its first dot is what resets the mark) */
@@ -442,7 +444,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   // -always- drawn and sprite types 8-F are always
                   // transparent.
                   if (pixel != 0x8000 || vdp1spritetype < 2 || (vdp1spritetype < 8 && !(vdp2_regs->SPCTL & 0x10)))
-                     VidsoftSpritePut(&sprite_line, prioritytable[0], i, output_y, SPRITE_POST(COLSAT2YAB16(alpha, pixel)), info.linescreen, &info);
+                     VidsoftSpritePut(&sprite_line, prioritytable[0], i, output_y, SPRITE_POST(COLSAT2YAB16(alpha, pixel)), info.linescreen, &info, 1);
                }
                else
                {
@@ -462,7 +464,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      if (!shadow_any)
                         continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
-                     VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
+                     VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info, 0);
                      continue;
                   }
 
@@ -521,7 +523,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      {
                         info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                         if (shadow_tp)
-                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
+                           VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info, 0);
                         continue;
                      }
                      else
@@ -539,7 +541,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      }
                   }
 
-                  VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info);
+                  VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info, 0);
                }
             }
             else
@@ -564,7 +566,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      if (!shadow_any)
                         continue;
                      info.titan_shadow_type = TITAN_NORMAL_SHADOW;
-                     VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info);
+                     VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info, 0);
                      continue;
                   }
 
@@ -609,7 +611,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      }
                   }
 
-                  VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info);
+                  VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info, 0);
                }
             }
          }

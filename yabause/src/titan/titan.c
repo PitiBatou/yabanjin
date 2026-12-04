@@ -126,6 +126,9 @@ static const u32 (*tt_line_ofs)[7][2];
 /* see TitanSetLineBlendModes; tt_line_mode_on is 0 when every line takes tt_context.blend_mode */
 static u8 tt_line_mode[270];
 static int tt_line_mode_on;
+/* see TitanSetLineExcc; tt_line_excc_on is 0 when no line has it */
+static u32 tt_line_excc[270];
+static int tt_line_excc_on;
 
 /* The buffer row of a layer's line y. Lines from 256 on are never composited
    (a field has at most 256); an interlaced rotation layer draws up to the
@@ -450,6 +453,135 @@ static INLINE u32 TitanOffset(u32 pixel, const u32 *ofs)
    return pixel;
 }
 
+/* Extended colour calculation (Mednafen's rules): the second screen's colour is mixed half and half
+   with the third's before the top dot is mixed with it. Only when the second screen's colour
+   calculation is enabled, and with colour RAM mode 1 or 2 only when the third dot is of direct
+   colour. With the line colour inserted under the top dot, the line colour takes the second place:
+   with colour RAM mode 0 it is mixed with the dot under (halved when that one's colour calculation
+   is on); with mode 1 or 2 only when that dot is of direct colour, itself mixed first with the one
+   under it when its colour calculation is on and that one is of direct colour too. */
+static INLINE u32 TitanAvgRgb(u32 a, u32 b)
+{
+#if defined WORDS_BIGENDIAN
+   a >>= 8; b >>= 8;
+#else
+   a &= 0xFFFFFF; b &= 0xFFFFFF;
+#endif
+   a = ((a + b) - ((a ^ b) & 0x010101)) >> 1;
+#if defined WORDS_BIGENDIAN
+   return a << 8;
+#else
+   return a;
+#endif
+}
+
+static INLINE u32 TitanWithRgb(u32 pixel, u32 rgb)
+{
+#if defined WORDS_BIGENDIAN
+   return (pixel & 0xFF) | rgb;
+#else
+   return (pixel & 0xFF000000) | rgb;
+#endif
+}
+
+static INLINE u32 TitanHalfRgb(u32 pixel)
+{
+#if defined WORDS_BIGENDIAN
+   return (pixel >> 1) & 0x7F7F7F00;
+#else
+   return (pixel >> 1) & 0x7F7F7F;
+#endif
+}
+
+/* Gradation (Mednafen's rules): where the top dot or the one under it is of the blurred screen, the
+   second screen's colour is that screen's line at x mixed with its two dots before (the line's first
+   dot standing in for those before it): the two before half and half, then with the dot at x. */
+static INLINE u32 TitanGradRgb(const struct PixelData *src, int x)
+{
+   const u32 a = src[x > 1 ? x - 2 : 0].pixel, b = src[x > 0 ? x - 1 : 0].pixel;
+   return TitanAvgRgb(TitanWithRgb(0, TitanAvgRgb(a, b)), src[x].pixel);
+}
+
+/* row: a row of rows[], or num_rows for the back screen (no colour calculation, direct colour) */
+static INLINE int TitanExccCce(u32 excc, const u8 *row_layer, int row, int num_rows)
+{
+   return row < num_rows && ((excc >> 8) >> row_layer[row]) & 1;
+}
+
+static INLINE int TitanExccRgb(u32 excc, const u8 *row_layer, int row, int num_rows, const struct PixelData *pd)
+{
+   if (row >= num_rows)
+      return 1;
+   if (row_layer[row] == TITAN_SPRITE)
+      return (pd->shadow_enabled >> 1) & 1;
+   return ((excc >> 16) >> row_layer[row]) & 1;
+}
+
+/* The highest dot at x but a, b and c, a normal shadow skipped (it shows nothing), and its row
+   (num_rows for the back screen's) */
+static struct PixelData *TitanDigBelow(struct PixelData **rows, int num_rows, int x, const struct PixelData *a,
+   const struct PixelData *b, const struct PixelData *c, struct PixelData *back, int *row)
+{
+   struct PixelData *p = back;
+   int prio = 0, i;
+   *row = num_rows;
+   for (i = 0; i < num_rows; i++)
+   {
+      struct PixelData *pd = &rows[i][x];
+      if (pd != a && pd != b && pd != c && pd->priority > prio && pd->shadow_type != TITAN_NORMAL_SHADOW)
+      {
+         p = pd;
+         prio = pd->priority;
+         *row = i;
+      }
+   }
+   return p;
+}
+
+/* The second screen's dot as extended colour calculation shows it, p1 on top and p2 (row i2)
+   under it, neither inserting line colour */
+static u32 TitanExccSecond(u32 excc, const u8 *row_layer, struct PixelData **rows, int num_rows, int x,
+   const struct PixelData *p1, struct PixelData *p2, int i2, struct PixelData *back)
+{
+   const int special = excc & 0xFF;
+   int i3;
+   struct PixelData *p3;
+   if (!TitanExccCce(excc, row_layer, i2, num_rows))
+      return p2->pixel;
+   p3 = TitanDigBelow(rows, num_rows, x, p1, p2, NULL, back, &i3);
+   if (special == TITAN_EXCC_CRAM0 || special == TITAN_EXCC_LINE_CRAM0 || TitanExccRgb(excc, row_layer, i3, num_rows, p3))
+      return TitanWithRgb(p2->pixel, TitanAvgRgb(p2->pixel, p3->pixel));
+   return p2->pixel;
+}
+
+/* The line colour (line) as the second screen under p1, the dot under it being p2 (row i2) */
+static u32 TitanExccLine(u32 excc, const u8 *row_layer, struct PixelData **rows, int num_rows, int x,
+   const struct PixelData *p1, struct PixelData *p2, int i2, struct PixelData *back, u32 line)
+{
+   const int special = excc & 0xFF;
+   u32 third;
+   if (special == TITAN_EXCC_LINE_CRAM0)
+   {
+      third = p2->pixel;
+      if (TitanExccCce(excc, row_layer, i2, num_rows))
+         third = TitanHalfRgb(third);
+      return TitanWithRgb(line, TitanAvgRgb(line, third));
+   }
+   if (special == TITAN_EXCC_LINE_CRAM12 && TitanExccRgb(excc, row_layer, i2, num_rows, p2))
+   {
+      third = p2->pixel;
+      if (TitanExccCce(excc, row_layer, i2, num_rows))
+      {
+         int i3;
+         struct PixelData *p3 = TitanDigBelow(rows, num_rows, x, p1, p2, NULL, back, &i3);
+         if (TitanExccRgb(excc, row_layer, i3, num_rows, p3))
+            third = TitanWithRgb(third, TitanAvgRgb(third, p3->pixel));
+      }
+      return TitanWithRgb(line, TitanAvgRgb(line, third));
+   }
+   return line;
+}
+
 /* The dot under the two on top (a, b) at x: the back screen's where the rows hold no other */
 static struct PixelData *TitanDigThird(struct PixelData **rows, int num_rows, int x, const struct PixelData *a,
    const struct PixelData *b, struct PixelData *back)
@@ -473,7 +605,8 @@ static struct PixelData *TitanDigThird(struct PixelData **rows, int num_rows, in
 /* late: the colour offset is added here, after colour calculation: ofs holds each row's and, after
    the last row's, the back screen's. A constant of each of the two copies below. */
 static INLINE __attribute__((always_inline)) u32 TitanDigPixelL(const int mode, const int late, int sprite_window,
-   struct PixelData **rows, int num_rows, int x, int pos, int y, const u32 (*ofs)[2])
+   struct PixelData **rows, int num_rows, int x, int pos, int y, const u32 (*ofs)[2], u32 excc, const u8 *row_layer,
+   const struct PixelData *grad)
 {
    struct PixelData *p1 = NULL;
    struct PixelData *p2 = NULL;
@@ -512,13 +645,24 @@ static INLINE __attribute__((always_inline)) u32 TitanDigPixelL(const int mode, 
    if (!p2) p2 = back;
    /* is the dot under a shadow one of a screen with its shadow enabled? (the back screen's is
       SDCTL's BKSDEN; the others carry theirs) */
-   p2_shadow = p2 == back ? (TT_REGS->SDCTL >> 5) & 1 : p2->shadow_enabled;
+   p2_shadow = p2 == back ? (TT_REGS->SDCTL >> 5) & 1 : p2->shadow_enabled & 1;
 
    u32 pixel = p1->pixel;
 
-   if (p1->linescreen)
+   /* (gradation leaves out the line colour) */
+   if (p1->linescreen && (excc & 0xFF) != TITAN_GRAD)
    {
-      pixel = TitanBlendM(mode, pixel, TitanLineColor(p1, pos, y));
+      u32 line = TitanLineColor(p1, pos, y);
+      if ((excc & 0xFF) >= TITAN_EXCC_LINE_CRAM0 && p1->shadow_type == 0)
+      {
+         int i2x;
+         struct PixelData *p2x = TitanDigBelow(rows, num_rows, x, p1, NULL, NULL, back, &i2x);
+         line = TitanExccLine(excc, row_layer, rows, num_rows, x, p1, p2x, i2x, back, line);
+      }
+      /* the line colour is mixed only into a dot that takes part in colour calculation (the
+         add mode's mix doesn't ask) */
+      if (TitanTransM(mode, pixel))
+         pixel = TitanBlendM(mode, pixel, line);
    }
 
    if (p1->shadow_type == TITAN_MSB_SHADOW)
@@ -541,7 +685,7 @@ static INLINE __attribute__((always_inline)) u32 TitanDigPixelL(const int mode, 
       pixel = p2->pixel;
       if (p2 != back)
       {
-         if (p2->linescreen)
+         if (p2->linescreen && TitanTransM(mode, pixel))
             pixel = TitanBlendM(mode, pixel, TitanLineColor(p2, pos, y));
          if (TitanTransM(mode, pixel))
             pixel = TitanBlendM(mode, pixel, TitanDigThird(rows, num_rows, x, p1, p2, back)->pixel);
@@ -559,8 +703,17 @@ static INLINE __attribute__((always_inline)) u32 TitanDigPixelL(const int mode, 
          /* a shadow dot under the top dot shows nothing and takes no part: the colour
             calculation is with the dot under it */
          if (p2->shadow_type == TITAN_NORMAL_SHADOW)
-            p2 = TitanDigThird(rows, num_rows, x, p1, p2, back);
-         pixel = TitanBlendM(mode, pixel, p2->pixel);
+            p2 = TitanDigBelow(rows, num_rows, x, p1, p2, NULL, back, &i2);
+         if ((excc & 0xFF) == TITAN_GRAD)
+         {
+            const int src = (excc >> 24) & 7;
+            const int g = (i1 < num_rows && row_layer[i1] == src) || (i2 < num_rows && row_layer[i2] == src);
+            pixel = TitanBlendM(mode, pixel, g && grad ? TitanWithRgb(p2->pixel, TitanGradRgb(grad, x)) : p2->pixel);
+         }
+         else if ((excc & 0xFF) && !p1->linescreen)
+            pixel = TitanBlendM(mode, pixel, TitanExccSecond(excc, row_layer, rows, num_rows, x, p1, p2, i2, back));
+         else
+            pixel = TitanBlendM(mode, pixel, p2->pixel);
       }
       if (late)
          pixel = TitanOffset(pixel, ofs[i1]);
@@ -569,15 +722,16 @@ static INLINE __attribute__((always_inline)) u32 TitanDigPixelL(const int mode, 
    return pixel;
 }
 
-static INLINE u32 TitanDigPixel(const int mode, int sprite_window, struct PixelData **rows, int num_rows, int x, int pos, int y)
+static INLINE u32 TitanDigPixel(const int mode, int sprite_window, struct PixelData **rows, int num_rows, int x, int pos, int y,
+   u32 excc, const u8 *row_layer, const struct PixelData *grad)
 {
-   return TitanDigPixelL(mode, 0, sprite_window, rows, num_rows, x, pos, y, NULL);
+   return TitanDigPixelL(mode, 0, sprite_window, rows, num_rows, x, pos, y, NULL, excc, row_layer, grad);
 }
 
 static INLINE u32 TitanDigPixelOffset(const int mode, int sprite_window, struct PixelData **rows, int num_rows, int x, int pos, int y,
-   const u32 (*ofs)[2])
+   const u32 (*ofs)[2], u32 excc, const u8 *row_layer, const struct PixelData *grad)
 {
-   return TitanDigPixelL(mode, 1, sprite_window, rows, num_rows, x, pos, y, ofs);
+   return TitanDigPixelL(mode, 1, sprite_window, rows, num_rows, x, pos, y, ofs, excc, row_layer, grad);
 }
 
 /* rows of a layer buffer: the VDP2 layers keep both interlaced fields (row_base) */
@@ -700,6 +854,19 @@ void TitanSetResolution(int width, int height)
 void TitanSetLineColorCalc(u16 ccctl)
 {
    tt_context.line_ccctl = ccctl;
+}
+
+void TitanSetLineExcc(const u32 *excc, int n)
+{
+   int i;
+   tt_line_excc_on = excc != NULL && n > 0;
+   if (!tt_line_excc_on)
+      return;
+   if (n > 270)
+      n = 270;
+   memcpy(tt_line_excc, excc, n * sizeof(u32));
+   for (i = n; i < 270; i++)
+      tt_line_excc[i] = excc[n - 1];
 }
 
 void TitanSetLineBlendModes(const u8 *modes, int n)
@@ -1087,7 +1254,8 @@ static INLINE __attribute__((always_inline)) int TitanMix8(const int mode, const
  * sorted row's; ofs: TitanDigPixelL's). */
 static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, const int late, const int N, pixel_t *disp_row,
    struct PixelData *const *sorted_in, const int *sorted_tie_in, const int *sorted_max_in, struct PixelData **rows, int num_rows,
-   int layer_pos, int y, int sprite_window, int width, const u32 (*sorted_ofs)[2], const u32 (*ofs)[2])
+   int layer_pos, int y, int sprite_window, int width, const u32 (*sorted_ofs)[2], const u32 (*ofs)[2],
+   u32 excc, const u8 *row_layer, const struct PixelData *grad)
 {
    struct PixelData *sorted[7];
    int tie[6], smax[6];
@@ -1121,7 +1289,7 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
 
 #ifdef TITAN_MIX8
       /* eight dots; a four left undone goes through the loop, the next one over it */
-      if ((x & 7) == 0 && x + 8 <= width)
+      if ((x & 7) == 0 && x + 8 <= width && !excc)
          done = TitanMix8(mode, late, N, disp_row + x, sorted, tiev, maxk, x, &tt_context.backscreen[layer_pos], sorted_ofs, late ? ofs[num_rows] : NULL);
       if ((x & 3) == 0 && done)
       {
@@ -1171,7 +1339,10 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
       if (top && !top->shadow_type)
       {
          u32 pixel = top->pixel;
-         if (top->linescreen)
+         /* (extended colour calculation with the line colour: TitanDigPixel) */
+         if (excc && top->linescreen)
+            goto dig;
+         if (top->linescreen && TitanTransM(mode, pixel))
             pixel = TitanBlendM(mode, pixel, TitanLineColor(top, layer_pos, y));
          if (!TitanTransM(mode, pixel))
          {
@@ -1180,6 +1351,10 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
             disp_row[x] = pixel ? TitanFixAlpha(pixel) : 0;
             continue;
          }
+
+         /* (extended colour calculation: TitanDigPixel) */
+         if (excc)
+            goto dig;
 
          /* The pixel is blended with the one below it: the best of the other
           * rows (what TitanDigPixel would pick as p2), found the same way as
@@ -1214,8 +1389,9 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
          }
       }
 
-      dot = late ? TitanDigPixelOffset(mode, sprite_window, rows, num_rows, x, layer_pos, y, ofs) :
-                   TitanDigPixel(mode, sprite_window, rows, num_rows, x, layer_pos, y);
+dig:
+      dot = late ? TitanDigPixelOffset(mode, sprite_window, rows, num_rows, x, layer_pos, y, ofs, excc, row_layer, grad) :
+                   TitanDigPixel(mode, sprite_window, rows, num_rows, x, layer_pos, y, excc, row_layer, grad);
       disp_row[x] = dot ? TitanFixAlpha(dot) : 0;
    }
 }
@@ -1240,6 +1416,10 @@ static INLINE __attribute__((always_inline)) void TitanRenderLinesML(const int m
       pixel_t *disp_row = dispbuffer + (y * tt_context.vdp2width);
       int layer_pos = layer_y * tt_context.vdp2width;
       struct PixelData *rows[6];
+      u8 row_layer[6];
+      const u32 excc = tt_line_excc_on ? tt_line_excc[layer_y < 270 ? layer_y : 269] : 0;
+      /* gradation: the blurred screen's row, when it is drawn on this line */
+      const struct PixelData *grad = NULL;
       /* The same rows ordered by the highest key any of their pixels can
        * have, where key = priority * 8 + tie and tie prefers earlier rows,
        * exactly as TitanDigPixel picks the top pixel */
@@ -1295,6 +1475,9 @@ static INLINE __attribute__((always_inline)) void TitanRenderLinesML(const int m
                sorted_ofs[j][0] = ofs[num_rows][0] = line_ofs[layer][0];
                sorted_ofs[j][1] = ofs[num_rows][1] = line_ofs[layer][1];
             }
+            row_layer[num_rows] = (u8)layer;
+            if ((excc & 0xFF) == TITAN_GRAD && layer == (int)((excc >> 24) & 7))
+               grad = &tt_context.vdp2framebuffer[layer][ly * tt_context.vdp2width];
             rows[num_rows++] = &tt_context.vdp2framebuffer[layer][ly * tt_context.vdp2width];
          }
       }
@@ -1306,7 +1489,7 @@ static INLINE __attribute__((always_inline)) void TitanRenderLinesML(const int m
 
       switch (num_rows)
       {
-#define LINE_N(N) case N: TitanLineM(mode, late, N, disp_row, sorted, sorted_tie, sorted_max, rows, num_rows, layer_pos, y, sprite_window, tt_context.vdp2width, sorted_ofs, ofs); break;
+#define LINE_N(N) case N: TitanLineM(mode, late, N, disp_row, sorted, sorted_tie, sorted_max, rows, num_rows, layer_pos, y, sprite_window, tt_context.vdp2width, sorted_ofs, ofs, excc & 0xFF ? excc : 0, row_layer, grad); break;
       LINE_N(0) LINE_N(1) LINE_N(2) LINE_N(3) LINE_N(4) LINE_N(5) LINE_N(6)
 #undef LINE_N
       }
