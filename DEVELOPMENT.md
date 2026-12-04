@@ -238,6 +238,8 @@ Each commit says what it changes, why, and what was checked.
   5-bit parts shaded: libyaul's vdp1-uv-coords maps a texture that way.
 - MSB-on sets the top bit of each dot the command draws, a colour-0 dot drawn for SPD included, and
   writes nothing else. Need for Speed dims its menu items with such polygons.
+- The mesh tests a dot's coordinate before double interlace halves it, so the two fields make one
+  checkerboard (Mednafen). Virtua Fighter 2 draws its shadows so.
 - Framebuffer reads are 32-bit.
 - The erase window stops before X3.
 - In the automatic mode the frame change erases, with or without a list to draw (PTMR 0 or 1).
