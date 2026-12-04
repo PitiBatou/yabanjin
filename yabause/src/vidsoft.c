@@ -281,6 +281,42 @@ static u16 VidsoftCheckColorCalcLines(void)
       ln_or |= l[i].LNCLEN;
       ln_diff |= l[i].LNCLEN ^ l[0].LNCLEN;
    }
+   {
+      /* extended colour calculation and gradation, line by line (TitanSetLineExcc): normal
+         resolution only, gradation first */
+      static u32 excc[270];
+      const u16 tvmd = vidsoft_render_regs.TVMD, cram = (vidsoft_render_regs.RAMCTL >> 12) & 3;
+      int any = 0;
+      for (i = 0; i < n && i < 270; i++)
+      {
+         const Vdp2 *r = &l[i];
+         u32 e = 0;
+         if (!(tvmd & 6) && (r->CCCTL & 0x8000))
+         {
+            /* gradation, with colour RAM mode 0 only: the blurred screen by BOKN (3 and 7 none) */
+            static const s8 src[8] = { TITAN_SPRITE, TITAN_RBG0, TITAN_NBG0, -1, TITAN_NBG1, TITAN_NBG2, TITAN_NBG3, -1 };
+            const int s = src[(r->CCCTL >> 12) & 7];
+            if (cram == 0 && s >= 0)
+            {
+               e = TITAN_GRAD | (u32)s << 24;
+               any = 1;
+            }
+         }
+         else if (!(tvmd & 6) && (r->CCCTL & 0x400))
+         {
+            const unsigned n0 = (r->CHCTLA >> 4) & 7, n1 = (r->CHCTLA >> 12) & 3, r0 = (r->CHCTLB >> 12) & 7;
+            e = 2 + (cram != 0) + ((r->CCCTL >> 4) & 2);
+            /* each screen's colour calculation enable, at its TITAN_* layer's bit */
+            e |= (u32)(((r->CCCTL >> 3) & 1) | ((r->CCCTL >> 1) & 2) | ((r->CCCTL << 1) & 4) |
+                       ((r->CCCTL << 3) & 8) | (r->CCCTL & 0x10) | ((r->CCCTL >> 1) & 0x20)) << 8;
+            /* the screens of direct colour (RBG1, in NBG0's place, is taken as a palette one) */
+            e |= (u32)((n1 == 3 ? 4 : 0) | (n0 >= 3 && !(r->BGON & 0x20) ? 8 : 0) | (r0 >= 3 ? 0x10 : 0)) << 16;
+            any = 1;
+         }
+         excc[i] = e;
+      }
+      TitanSetLineExcc(any ? excc : NULL, i);
+   }
    vidsoft_cc_lines = diff != 0;
    vidsoft_lnclen_lines = ln_diff != 0;
    vidsoft_lnclen_any = ln_or;

@@ -252,6 +252,11 @@ Each commit says what it changes, why, and what was checked.
 - A manual frame change ends VDP1's frame status (CEF) at VBlank-IN or VBlank-OUT, wherever it is
   taken.
 - The sprite layer's priorities and colour calculation condition and ratios are read per line.
+- Extended colour calculation and gradation are as Mednafen has them, line by line, in normal
+  resolution (`TitanSetLineExcc()`, `titan.c`). Extended: the second screen's colour is mixed half and
+  half with the third's, or the line colour with the dot under it. Gradation: the second screen's
+  colour is the chosen screen's line blurred over three dots, and line colour isn't inserted.
+- Line colour is mixed only into a dot that takes part in colour calculation, in the add mode too.
 - A screen's line colour insertion (LNCLEN) is read per line when it changes inside the display. RBG0
   takes the frame's.
 - The blend mode (CCCTL bits 8 and 9) is per line when it changes inside the display.

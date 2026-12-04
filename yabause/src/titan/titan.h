@@ -55,7 +55,7 @@ struct PixelData
          u8 priority;
          u8 linescreen;
          u8 shadow_type;
-         u8 shadow_enabled;
+         u8 shadow_enabled;   /* bit 0: the screen's shadow; bit 1: a sprite dot of direct colour */
 #endif
       };
       u32 meta;
@@ -128,6 +128,15 @@ void TitanSetLineColorCalc(u16 ccctl);
    display, or NULL: the lines are then composited each with its own mode, and those past n with
    the last one's */
 void TitanSetLineBlendModes(const u8 *modes, int n);
+/* Extended colour calculation or gradation of each layer line (see TitanExcc*), or NULL when no line has either:
+   bits 0-7 the mode (TITAN_EXCC_*), bits 8-13 the layers whose colour calculation is enabled
+   and bits 16-21 those of direct colour, one bit a TITAN_* layer; past n, the last line's */
+#define TITAN_GRAD 1           /* gradation: bits 24-26 the TITAN_* layer blurred */
+#define TITAN_EXCC_CRAM0 2
+#define TITAN_EXCC_CRAM12 3
+#define TITAN_EXCC_LINE_CRAM0 4
+#define TITAN_EXCC_LINE_CRAM12 5
+void TitanSetLineExcc(const u32 *excc, int n);
 
 void TitanPutBackHLine(s32 y, u32 color);
 
