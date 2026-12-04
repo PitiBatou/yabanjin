@@ -252,6 +252,9 @@ Each commit says what it changes, why, and what was checked.
 - A manual frame change ends VDP1's frame status (CEF) at VBlank-IN or VBlank-OUT, wherever it is
   taken.
 - The sprite layer's priorities and colour calculation condition and ratios are read per line.
+- A window's rows are a latch on the line counter (Mednafen): it opens on the line equal to its
+  start and closes after the line equal to its end. An end it never meets leaves it open into the next
+  frame; an end before its start leaves it shut (`Vdp2WindowRows()`, `vidshared.c`).
 - A screen's line colour insertion (LNCLEN) is read per line when it changes inside the display. RBG0
   takes the frame's.
 - The blend mode (CCCTL bits 8 and 9) is per line when it changes inside the display.

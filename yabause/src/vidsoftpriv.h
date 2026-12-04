@@ -378,10 +378,6 @@ static INLINE int TestWindow(int wctl, int enablemask, int inoutmask, clipping_s
          if (x >= clip->xstart && x <= clip->xend &&
              y >= clip->ystart && y <= clip->yend)
             return 0;
-
-		 //it seems to overflow vertically on hardware
-		 if(clip->yend > vdp2height && (x >= clip->xstart && x <= clip->xend ))
-			 return 0;
       }
       return 1; // return inactive;
    }
