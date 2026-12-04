@@ -214,6 +214,8 @@ Each commit says what it changes, why, and what was checked.
 - Every list is timed. Its status changes at the first HBlank. Its draw end comes at its modelled
   end.
 - A plot-triggered list that never ends reports no draw end.
+- The timing model steps a quad's edges by quotient and remainder, without dividing. A quad inside
+  the clip area is summed in integers. Its times are the same, bit for bit.
 - Coordinates are as the chip reads them:
   - corners are 13 bits signed;
   - clipping is 13 bits unsigned;

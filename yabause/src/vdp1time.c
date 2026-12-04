@@ -195,17 +195,75 @@ static double Vdp1TimeLineCost(s32 x0, s32 y0, s32 x1, s32 y1, int aa, int user,
 /* The local origin as the chip reads it: 11 bits, signed */
 static INLINE s32 Vdp1TimeLocal(u16 v) { return (s16)(v << 5) >> 5; }
 
+static INLINE s32 Vdp1TimeMin4(s32 a, s32 b, s32 c, s32 d) { s32 m = a < b ? a : b; m = m < c ? m : c; return m < d ? m : d; }
+static INLINE s32 Vdp1TimeMax4(s32 a, s32 b, s32 c, s32 d) { s32 m = a > b ? a : b; m = m > c ? m : c; return m > d ? m : d; }
+
+/* v0 + d * i / n for i = 0, 1, ... n as C's division (toward zero) gives it, stepped: the quotient
+   and remainder of |d| * i / n */
+typedef struct { s32 q, r, dq, dr, n, neg; } Vdp1TimeStep;
+static INLINE void Vdp1TimeStepInit(Vdp1TimeStep *s, s32 d, s32 n)
+{
+   s->neg = d < 0;
+   if (s->neg)
+      d = -d;
+   s->q = s->r = 0;
+   s->dq = d / n;
+   s->dr = d % n;
+   s->n = n;
+}
+static INLINE s32 Vdp1TimeStepVal(const Vdp1TimeStep *s) { return s->neg ? -s->q : s->q; }
+static INLINE void Vdp1TimeStepNext(Vdp1TimeStep *s)
+{
+   s->q += s->dq;
+   s->r += s->dr;
+   if (s->r >= s->n)
+   {
+      s->r -= s->n;
+      s->q++;
+   }
+}
+
 static double Vdp1TimeQuad(s32 xa, s32 ya, s32 xb, s32 yb, s32 xc, s32 yc, s32 xd, s32 yd, int user,
                            const Vdp1TimeClip *k, double pix)
 {
-   s32 dmax = Vdp1TimeMax(Vdp1TimeMax(abs(xd - xa), abs(yd - ya)), Vdp1TimeMax(abs(xc - xb), abs(yc - yb))) & 0xFFF;
+   const s32 dmax = Vdp1TimeMax(Vdp1TimeMax(abs(xd - xa), abs(yd - ya)), Vdp1TimeMax(abs(xc - xb), abs(yc - yb))) & 0xFFF;
+   const s32 bx0 = user ? k->ux0 : 0, by0 = user ? k->uy0 : 0;
+   const s32 bx1 = user ? k->ux1 : k->sx, by1 = user ? k->uy1 : k->sy;
+   Vdp1TimeStep e[4];
    double cost = 0;
    s32 i;
+   if (!dmax)
+      return Vdp1TimeLineCost(xa, ya, xb, yb, 1, user, k, pix);
+   Vdp1TimeStepInit(&e[0], xd - xa, dmax);
+   Vdp1TimeStepInit(&e[1], yd - ya, dmax);
+   Vdp1TimeStepInit(&e[2], xc - xb, dmax);
+   Vdp1TimeStepInit(&e[3], yc - yb, dmax);
+   if (Vdp1TimeMin4(xa, xb, xc, xd) >= bx0 && Vdp1TimeMax4(xa, xb, xc, xd) <= bx1 &&
+       Vdp1TimeMin4(ya, yb, yc, yd) >= by0 && Vdp1TimeMax4(ya, yb, yc, yd) <= by1)
+   {
+      /* Corners inside the clip area: every line is inside, as its ends lie between them, and costs
+         12 + (|dx| + |dy| + 1) * pix * 1.1875 (anti-aliased), a multiple of 1/16. The doubles add
+         up exactly, so their sum is this, bit for bit. */
+      u64 steps = 0;
+      for (i = 0; i <= dmax; i++)
+      {
+         steps += abs((xb + Vdp1TimeStepVal(&e[2])) - (xa + Vdp1TimeStepVal(&e[0]))) +
+                  abs((yb + Vdp1TimeStepVal(&e[3])) - (ya + Vdp1TimeStepVal(&e[1]))) + 1;
+         Vdp1TimeStepNext(&e[0]);
+         Vdp1TimeStepNext(&e[1]);
+         Vdp1TimeStepNext(&e[2]);
+         Vdp1TimeStepNext(&e[3]);
+      }
+      return 12.0 * (dmax + 1) + (double)steps * pix * (1 + 48 / 256.0);
+   }
    for (i = 0; i <= dmax; i++)
    {
-      const s32 x0 = dmax ? xa + (xd - xa) * i / dmax : xa, y0 = dmax ? ya + (yd - ya) * i / dmax : ya;
-      const s32 x1 = dmax ? xb + (xc - xb) * i / dmax : xb, y1 = dmax ? yb + (yc - yb) * i / dmax : yb;
-      cost += Vdp1TimeLineCost(x0, y0, x1, y1, 1, user, k, pix);
+      cost += Vdp1TimeLineCost(xa + Vdp1TimeStepVal(&e[0]), ya + Vdp1TimeStepVal(&e[1]),
+                               xb + Vdp1TimeStepVal(&e[2]), yb + Vdp1TimeStepVal(&e[3]), 1, user, k, pix);
+      Vdp1TimeStepNext(&e[0]);
+      Vdp1TimeStepNext(&e[1]);
+      Vdp1TimeStepNext(&e[2]);
+      Vdp1TimeStepNext(&e[3]);
    }
    return cost;
 }
