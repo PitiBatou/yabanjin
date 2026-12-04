@@ -1132,10 +1132,11 @@ static INLINE __attribute__((always_inline)) void TitanPick4(uint32x4_t tie, con
    }
 }
 
-/* Four dots' finish: blended with the dot under them where they take part, offset, written */
+/* Four dots' finish: blended with the dot under them where they take part, offset, written. excc: a
+   line with extended colour calculation or gradation, whose blended dots TitanDigPixel does */
 static INLINE __attribute__((always_inline)) int TitanFinish4(const int mode, const int late, const int N, pixel_t *out,
    struct PixelData *const *sorted, const uint32x4_t *tie, int x, uint32x4_t back_px, uint32x4_t best, uint32x4_t px, uint32x4_t mt,
-   uint32x4_t up, uint32x4_t down)
+   uint32x4_t up, uint32x4_t down, int excc)
 {
    const uint32x4_t none = vdupq_n_u32(0x00FFFFFF), full = vdupq_n_u32(0x3F000000);
    const uint32x4_t odd = vandq_u32(mt, vdupq_n_u32(0x00FFFF00));
@@ -1150,7 +1151,7 @@ static INLINE __attribute__((always_inline)) int TitanFinish4(const int mode, co
    if (vgetq_lane_u64(vreinterpretq_u64_u32(vpmaxq_u32(f, f)), 0))
    {
       uint32x4_t best2 = none, px2 = back_px, mt2 = vdupq_n_u32(0), mixed;
-      if (vmaxvq_u32(odd))
+      if (vmaxvq_u32(odd) || excc)
          return 0;
       for (i = 0; i < N; i++)
       {
@@ -1212,11 +1213,11 @@ static INLINE __attribute__((always_inline)) int TitanFinish4(const int mode, co
    on a load. Every row is compared in turn, and after each row one test stops where every dot's best
    is above what the rows left can hold. Colour calculation and the late colour offset are done here
    too. Returns which fours are done (bit 0, bit 1): a four with a dot that needs the line colour or a
-   shadow isn't, and TitanLineM's loop does it.
+   shadow isn't, nor on an excc line one with a dot that blends, and TitanLineM's loop does it.
    tie, max: each row's tie, and its highest key, in every lane; the rest as TitanLineM's. */
 static INLINE __attribute__((always_inline)) int TitanMix8(const int mode, const int late, const int N, pixel_t *out,
    struct PixelData *const *sorted, const uint32x4_t *tie, const u32 *max, int x, const struct PixelData *back,
-   const u32 (*sorted_ofs)[2], const u32 *back_ofs)
+   const u32 (*sorted_ofs)[2], const u32 *back_ofs, int excc)
 {
    const uint32x4_t none = vdupq_n_u32(0x00FFFFFF);
    uint32x4_t best0 = none, best1 = none, px0, px1, mt0, mt1, up0, up1, down0, down1, back0, back1;
@@ -1238,8 +1239,8 @@ static INLINE __attribute__((always_inline)) int TitanMix8(const int mode, const
       if (i < N - 1 && vminvq_u32(vminq_u32(best0, best1)) > max[i + 1])
          break;
    }
-   done = TitanFinish4(mode, late, N, out, sorted, tie, x, back0, best0, px0, mt0, up0, down0);
-   done |= TitanFinish4(mode, late, N, out + 4, sorted, tie, x + 4, back1, best1, px1, mt1, up1, down1) << 1;
+   done = TitanFinish4(mode, late, N, out, sorted, tie, x, back0, best0, px0, mt0, up0, down0, excc);
+   done |= TitanFinish4(mode, late, N, out + 4, sorted, tie, x + 4, back1, best1, px1, mt1, up1, down1, excc) << 1;
    return done;
 }
 #endif
@@ -1264,6 +1265,9 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
    uint32x4_t tiev[6];
    u32 maxk[6];
    int done = 0;
+   /* an excc line: after a four left undone (a blended dot), the next 32 dots skip TitanMix8, which
+      would do them twice where the line's blended dots are many */
+   int mix_from = 0;
 #endif
 
    for (i = 0; i < N; i++)
@@ -1289,8 +1293,12 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
 
 #ifdef TITAN_MIX8
       /* eight dots; a four left undone goes through the loop, the next one over it */
-      if ((x & 7) == 0 && x + 8 <= width && !excc)
-         done = TitanMix8(mode, late, N, disp_row + x, sorted, tiev, maxk, x, &tt_context.backscreen[layer_pos], sorted_ofs, late ? ofs[num_rows] : NULL);
+      if ((x & 7) == 0 && x + 8 <= width && x >= mix_from)
+      {
+         done = TitanMix8(mode, late, N, disp_row + x, sorted, tiev, maxk, x, &tt_context.backscreen[layer_pos], sorted_ofs, late ? ofs[num_rows] : NULL, excc != 0);
+         if (excc && done != 3)
+            mix_from = x + 40;
+      }
       if ((x & 3) == 0 && done)
       {
          const int skip = done & 1;

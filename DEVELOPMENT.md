@@ -264,6 +264,8 @@ Each commit says what it changes, why, and what was checked.
   resolution (`TitanSetLineExcc()`, `titan.c`). Extended: the second screen's colour is mixed half and
   half with the third's, or the line colour with the dot under it. Gradation: the second screen's
   colour is the chosen screen's line blurred over three dots, and line colour isn't inserted.
+  On those lines the NEON compositor hands its fours with a blended dot to the full path, and after
+  one skips the next 32 dots.
 - Line colour is mixed only into a dot that takes part in colour calculation, in the add mode too.
 - A colour calculation ratio of 0 mixes 31 to 1: its dots' alpha is 62, apart from the mark (63) of a
   dot without colour calculation (`VidsoftRatioAlpha()`, `vidsoftpriv.h`).
