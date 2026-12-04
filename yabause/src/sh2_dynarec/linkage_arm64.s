@@ -387,6 +387,83 @@ vblankin:
 	b	nextline
 	.size	cc_interrupt_master, .-cc_interrupt_master
 
+/* int DynarecRunSlice(int slave, u32 cycles): one SH-2's slice for the frame loop in C
+   (YabauseDynarecOneFrameExecC, YAB_CLOOP=1), entered as the loop above enters it. Generated code
+   ends the slice in slice_exit_master or slice_exit_slave, which return to the caller from here;
+   generated code keeps sp, as the loop above relies on too. */
+	.global	DynarecRunSlice
+	.type	DynarecRunSlice, %function
+DynarecRunSlice:
+	stp	x29, x30, [sp, #-96]!
+	mov	x29, sp
+	stp	x19, x20, [sp, #16]
+	stp	x21, x22, [sp, #32]
+	stp	x23, x24, [sp, #48]
+	stp	x25, x26, [sp, #64]
+	stp	x27, x28, [sp, #80]
+	ldaddr	x28, dynarec_local
+	mov	w19, w1 /* cycles of this slice */
+	ldaddr	x8, NumberOfInterruptsOffset
+	ldaddr	x9, CurrentSH2
+	ldr	x8, [x8]
+	cbnz	w0, 2f
+	ldaddr	x7, MSH2
+	ldr	x7, [x7]
+	str	x7, [x9] /* CurrentSH2 */
+	map_dataarray 0
+	ldr	w12, [x7, x8]
+	cbnz	w12, 1f
+	ldr	w25, [x28, #DL_MASTER_CC]
+	ldr	x30, [x28, #DL_MASTER_IP]
+	sub	w25, w25, w19
+	br	x30
+1:	bl	DynarecMasterHandleInterrupts
+	ldr	w25, [x28, #DL_MASTER_CC]
+	ldr	x30, [x28, #DL_MASTER_IP]
+	sub	w25, w25, w19
+	br	x30
+2:	ldaddr	x7, SSH2
+	ldr	x7, [x7]
+	str	x7, [x9] /* CurrentSH2 */
+	map_dataarray 1
+	ldr	w12, [x7, x8]
+	cbnz	w12, 3f
+	ldr	w25, [x28, #DL_SLAVE_CC]
+	ldr	x0, [x28, #DL_SLAVE_IP]
+	sub	w25, w25, w19
+	br	x0
+3:	bl	DynarecSlaveHandleInterrupts
+	ldr	w25, [x28, #DL_SLAVE_CC]
+	ldr	x0, [x28, #DL_SLAVE_IP]
+	sub	w25, w25, w19
+	br	x0
+	.size	DynarecRunSlice, .-DynarecRunSlice
+
+/* The master's slice ends (bl from generated code: its resume address in x30) */
+	.global	slice_exit_master
+	.type	slice_exit_master, %function
+slice_exit_master:
+	str	w25, [x28, #DL_MASTER_CC]
+	str	x30, [x28, #DL_MASTER_IP]
+	b	slice_return
+	.size	slice_exit_master, .-slice_exit_master
+
+/* The slave's slice ends (b from generated code: its resume address in x23) */
+	.global	slice_exit_slave
+	.type	slice_exit_slave, %function
+slice_exit_slave:
+	str	w25, [x28, #DL_SLAVE_CC]
+	str	x23, [x28, #DL_SLAVE_IP]
+slice_return:
+	ldp	x19, x20, [sp, #16]
+	ldp	x21, x22, [sp, #32]
+	ldp	x23, x24, [sp, #48]
+	ldp	x25, x26, [sp, #64]
+	ldp	x27, x28, [sp, #80]
+	ldp	x29, x30, [sp], #96
+	ret
+	.size	slice_exit_slave, .-slice_exit_slave
+
 /* First time through an external branch: w0 = virtual target address,
    x1 = the branch instruction to link */
 	.align	2
