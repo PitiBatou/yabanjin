@@ -660,8 +660,8 @@ static INLINE int Vdp2RotLineInside(const vdp2rotationparameterfp_struct *p, con
 {
    const s64 x0 = (s64)Xs + p->Xp, y0 = (s64)Ys + p->Yp;
    const s64 x1 = x0 + (s64)p->dX * (rbg0width - 1), y1 = y0 + (s64)p->dY * (rbg0width - 1);
-   const s64 w = (s64)(p->screenover == 3 ? 512 : sinfo->xmask + 1) << FP_SIZE;
-   const s64 h = (s64)(p->screenover == 3 ? 512 : sinfo->ymask + 1) << FP_SIZE;
+   const s64 w = (s64)(p->screenover == 3 ? 512 : sinfo->xmask + 1) << 10;
+   const s64 h = (s64)(p->screenover == 3 ? 512 : sinfo->ymask + 1) << 10;
    return x0 >= 0 && x1 >= 0 && x0 < w && x1 < w && y0 >= 0 && y1 >= 0 && y0 < h && y1 < h;
 }
 
@@ -1746,15 +1746,22 @@ void Rbg0PutPixel(vdp2draw_struct *info, u32 color, u32 dot, int i, int j)
 /* 1 when the coefficients are read once a line: per dot only from colour
    RAM (CRKTE) or from a VRAM bank set to coefficient data (RDBS 1); an
    undivided bank takes its first half's setting (as Mednafen) */
-int Rbg0CheckRam(Vdp2* regs)
+/* The VRAM banks set to coefficient data, one bit a bank (A0 A1 B0 B1), as Vdp2CoefBanks has them;
+   0xF with the coefficients in colour RAM */
+int Rbg0CoefBanks(Vdp2* regs)
 {
    const u16 r = regs->RAMCTL;
    const int a0 = (r & 3) == 1, b0 = ((r >> 4) & 3) == 1;
    const int a1 = (r & 0x100) ? ((r >> 2) & 3) == 1 : a0;
    const int b1 = (r & 0x200) ? ((r >> 6) & 3) == 1 : b0;
    if (r & 0x8000)
-      return 0;
-   return !(a0 || a1 || b0 || b1);
+      return 0xF;
+   return a0 | a1 << 1 | b0 << 2 | b1 << 3;
+}
+
+int Rbg0CheckRam(Vdp2* regs)
+{
+   return Rbg0CoefBanks(regs) == 0;
 }
 
 /* The coefficient read of Vdp2ReadCoefficientFP() (vidshared.h), inlined:
@@ -1772,7 +1779,7 @@ static INLINE __attribute__((always_inline)) void Vdp2ReadCoefficientFPInline(vd
    {
       s32 i;
       addr &= 0x7FFFE;
-      i = cram ? T2ReadWord(cram, 0x800 | (addr & 0x7FE)) : T1ReadWord(ram, addr);
+      i = cram ? T2ReadWord(cram, 0x800 | (addr & 0x7FE)) : ((Vdp2CoefBanks >> (addr >> 17)) & 1) ? T1ReadWord(ram, addr) : 0;
       parameter->msb = (i >> 15) & 0x1;
       k = (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) * 64;
    }
@@ -1781,7 +1788,7 @@ static INLINE __attribute__((always_inline)) void Vdp2ReadCoefficientFPInline(vd
       s32 i;
       addr &= 0x7FFFC;
       i = cram ? ((u32)T2ReadWord(cram, 0x800 | (addr & 0x7FC)) << 16) | T2ReadWord(cram, 0x800 | ((addr + 2) & 0x7FE))
-               : T1ReadLong(ram, addr);
+               : ((Vdp2CoefBanks >> (addr >> 17)) & 1) ? T1ReadLong(ram, addr) : 0;
       parameter->linescreen = (i >> 24) & 0x7F;
       parameter->msb = (i >> 31) & 0x1;
       k = (signed) ((i & 0x00FFFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000));
@@ -1872,8 +1879,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
       {
          if ((p2 == NULL) || (p2->coefenab && p2->msb)) continue;
 
-         x = touint((u32)mulfixed(p2->kx, (fixed32)((u32)L->Xsp2 + cdx2)) + (u32)p2->Xp);
-         y = touint((u32)mulfixed(p2->ky, (fixed32)((u32)L->Ysp2 + cdy2)) + (u32)p2->Yp);
+         x = (int)Vdp2RotCoord(p2->kx, (u32)L->Xsp2 + cdx2, p2->Xp);
+         y = (int)Vdp2RotCoord(p2->ky, (u32)L->Ysp2 + cdy2, p2->Yp);
          if (info->isbitmap)
             info->charaddr = info->bmcharaddr[1 - info->rotatenum];
 
@@ -1902,8 +1909,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationCoefLine(const
       else if (p->msb) continue;
       else
       {
-         x = touint((u32)mulfixed(p->kx, (fixed32)((u32)L->Xsp + cdx)) + (u32)p->Xp);
-         y = touint((u32)mulfixed(p->ky, (fixed32)((u32)L->Ysp + cdy)) + (u32)p->Yp);
+         x = (int)Vdp2RotCoord(p->kx, (u32)L->Xsp + cdx, p->Xp);
+         y = (int)Vdp2RotCoord(p->ky, (u32)L->Ysp + cdy, p->Yp);
          if (p2 != NULL && info->isbitmap)
             info->charaddr = info->bmcharaddr[info->rotatenum];
 
@@ -2030,8 +2037,8 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
       if (win_fixed ? !win_pass : !WIN_AT(wintab, wctl, clip, i, j))
          continue;
 
-      x = touint((u32)mulfixed(kx, (fixed32)cx) + (u32)Xp);
-      y = touint((u32)mulfixed(ky, (fixed32)cy) + (u32)Yp);
+      x = (int)Vdp2RotCoord(kx, cx, Xp);
+      y = (int)Vdp2RotCoord(ky, cy, Yp);
       if (over == 0)
       {
          x &= xmask;
@@ -2216,14 +2223,15 @@ void VidsoftRotLookup(vdp2draw_struct *info, screeninfo_struct *sinfo, Vdp2 *reg
  * which special priority mode 1 sets per tile) are taken again when the
  * position enters another tile, which is when Vdp2MapCalcXY() looks one up.
  * The pixels of one tile are drawn by an inner loop that keeps its values in
- * registers: the tile number is (pos >> 19) & (mask >> 3), so the position
- * is still in the tile while the bits (mask >> 3) << 19 stay the same. */
+ * registers: the tile number is (pos >> 13) & (mask >> 3) (ten bits of
+ * fraction), so the position is still in the tile while the bits
+ * (mask >> 3) << 13 stay the same. */
 static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp2rotationparameterfp_struct *p, screeninfo_struct *sinfo,
    fixed32 Xs, fixed32 Ys, Vdp2 *regs, u8 *ram, int j)
 {
    const u32 dX = (u32)p->dX, dY = (u32)p->dY;
    const u32 xmask = sinfo->xmask, ymask = sinfo->ymask;
-   const u32 xbits = (xmask >> 3) << 19, ybits = (ymask >> 3) << 19;
+   const u32 xbits = (xmask >> 3) << 13, ybits = (ymask >> 3) << 13;
    const u32 opaque_zero = info->transparencyenable ? 0 : 0x100;
    const int width = rbg0width;
    struct PixelData *const line = TitanGetLayerLine(info->titan_which_layer, j);
@@ -2237,7 +2245,7 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
    Vdp2RotLeanTileVals(info, ram, &t);
    while (i < width)
    {
-      const u32 x = (ax >> 16) & xmask, y = (ay >> 16) & ymask;
+      const u32 x = (ax >> 10) & xmask, y = (ay >> 10) & ymask;
       const int check = ((y >> 3) << 16) | (x >> 3);
       if (check != old)
       {
@@ -2254,7 +2262,7 @@ static __attribute__((noinline)) void Vdp2RotLeanLine(vdp2draw_struct *info, vdp
          struct PixelData *out = line + i, *const end = line + width;
          do
          {
-            const u32 dot = tp[(((ax >> 16) & 7) | ((ay >> 13) & 0x38)) ^ fxy];
+            const u32 dot = tp[(((ax >> 10) & 7) | ((ay >> 7) & 0x38)) ^ fxy];
             if (dot | opaque_zero)
             {
                out->pixel = alpha | (palp[dot] & 0xFFFFFF);
@@ -2306,6 +2314,7 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
    screeninfo_struct sinfo;
    vdp2rotationparameterfp_struct *p=&parameter[info->rotatenum];
    Vdp2CoefCram = (regs->RAMCTL & 0x8000) ? color_ram : NULL;
+   Vdp2CoefBanks = Rbg0CoefBanks(regs) ? Rbg0CoefBanks(regs) : 0xF;
    clipping_struct clip[2];
    u32 linewnd0addr, linewnd1addr;
 
@@ -2466,17 +2475,13 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
          rcoefy2 = p2->coefenab ? decipart(p2->KAst) : 0;
       }
 
-      if (Rbg0CheckRam(regs))//sonic r / all star baseball 97
+      /* no bank set to coefficients: one a line, for every mode (Sonic R, All-Star Baseball 97) */
+      if (Rbg0CheckRam(regs))
       {
-         if (p->coefenab && p->coefmode == 0)
-         {
+         if (p->coefenab)
             p->deltaKAx = 0;
-         }
-
-         if (p2 && p2->coefenab && p2->coefmode == 0)
-         {
+         if (p2 && p2->coefenab)
             p2->deltaKAx = 0;
-         }
       }
 
       if (info->linescreen)
