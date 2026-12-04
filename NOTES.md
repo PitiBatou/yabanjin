@@ -22,6 +22,10 @@ second of sound. It runs in three places:
 
 These were seen on builds before 0.5.3 and are still to check on it.
 
+- **Magic Carpet (USA), its speed:** its game loop runs about a fifth faster than in Mednafen and
+  Ymir. Its 3D view changes 39 times in 200 frames here, 32 in both. The panel's icons blink every
+  3 frames here and every 4 on Mednafen, and the pause stops them at another point. Memory timing is the
+  lead: see the candidates from 5thPlanet's notes.
 - **Waku Waku 7, the shadows:**
   - ROUND 1 / FIGHT and the fighters' shadows flicker at the start of a fight.
   - The game draws the shadows on alternate frames: two lists, of 131 and 103 commands, with a
@@ -122,7 +126,8 @@ game by game.
 - **libyaul's smpc-rtc reads the clock before it is there.** The SMPC returns the time, but the program
   reads it once, before its first INTBACK's collection ends. Neither a SCU DMA four times slower nor the
   SH-2's wait cycles on the B-bus change that. What makes the program get there sooner than on Mednafen
-  is not found.
+  is not found. Mednafen holds INTBACK busy for 92 + 952 SMPC clocks at 4 MHz, about 261 µs, before
+  the peripherals' phase.
   - StrikerX3's SCU DMA test, every setting run by itself. The usual strides match Mednafen's bytes at
     any offset and length: 2 to the B-bus, 4 to work RAM. So do the others with aligned addresses and
     lengths, apart from a stride of 2 to work RAM. The others with an unaligned address or a length
@@ -495,6 +500,21 @@ screen off.
   - The SH-2's stores to sound RAM must stay ordered with the threaded sound CPU's (Techno Motor's
     mailbox).
   - Its notes on Area 51 and Cyberia are about its replacement BIOS.
+
+- **From 5thPlanet's notes** (an accuracy-first emulator in Rust, MIT; its timing numbers are
+  Mednafen's, cited by file):
+  - SH-2 memory timing as a whole. A cache hit costs nothing (99.9 % of accesses in its profile). A
+    miss or a cache-through access to work RAM costs about 7 cycles a 16-bit half (low work RAM 7,
+    high work RAM 7 to read, 2 to write), a B-bus read 28 (VDP1), 40 (VDP2) or 48 (SCSP), a write
+    2; a write after a write waits on the buffer. The B-bus and SCU register waits alone, with work RAM
+    and the cache free, moved the 98 games away from the references (findings 160 to 196). The
+    whole is the candidate for Magic Carpet (`crates/saturn/src/bus.rs` there).
+  - SCU DMA holding both SH-2s while it runs: in its whole-system timing against Mednafen, it moved
+    more than the bus waits did.
+  - VDP1 draw time list by list against a Mednafen built to print it (`SS_VDP1DRAW`): it shows at
+    once whether a game's VDP1 is what runs fast.
+  - A raster probe: each read of VCNT or TVSTAT logged beside the value at its exact cycle. It suits
+    the frame loop's turns.
 
 ## Games outside the test set
 
