@@ -70,9 +70,6 @@ These were seen on builds before 0.5.3 and are still to check on it.
 - **Bench pictures to compare by eye with Mednafen's:**
   - Gex: Mednafen reads two files near frame 4100, Yabanjin none.
   - Soukyuu Gurentai, near frame 2500.
-  - Street Fighter Zero 3, the map before a stage, with Cammy (Greece) next: Ryu's searchlight points
-    down and its right side ends in a straight cut at x 176, the right edge of the tiles it is drawn
-    in. The bench's Mednafen and Ymir runs drew other opponents, whose beams slant and end before it.
 
 ## CD timing
 
