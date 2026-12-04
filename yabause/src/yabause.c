@@ -425,7 +425,7 @@ int YabauseEmulate(void) {
    #if defined(SH2_DYNAREC)
    if (SH2IsRecompiled()) {
      DynarecMapDataArrays();
-#if defined(__aarch64__)
+#if defined(__aarch64__) || defined(__x86_64__)
      if (DynarecCLoop())
      {
        if (yabsys.IsPal)

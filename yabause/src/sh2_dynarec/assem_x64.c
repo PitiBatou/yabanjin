@@ -844,7 +844,7 @@ static void cc_check_always(pointer branch)
 void emit_call(pointer a)
 {
   assem_debug("call %lx\n",a);
-  if(a==(pointer)slave_entry||a==(pointer)slave_entry_tiny) {
+  if(a==(pointer)slave_entry||a==(pointer)slave_entry_tiny||a==(pointer)slice_exit_master) {
     x_op(X_W|0x8D,X_T2,-1,-1); // lea 5(%rip),%r11
     output_byte(((X_T2&7)<<3)|5);
     output_w32(5);

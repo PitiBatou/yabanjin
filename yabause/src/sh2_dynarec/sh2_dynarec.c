@@ -463,7 +463,7 @@ int idle_counter_skip(int cc,u32 desc,u32 iter);
      a call or return (linkage_arm64.s and linkage_x64.s, slave_entry_tiny), within the same
      tenth of a line. Changes how the CPUs interleave, so pictures too. */
 static int drc_junk,drc_stubs,drc_tiny;
-/* YAB_CLOOP=1 (ARM64): the frame loop in C (YabauseDynarecOneFrameExecC); generated code ends its
+/* YAB_CLOOP=1 (ARM64, x86-64): the frame loop in C (YabauseDynarecOneFrameExecC); generated code ends its
    slices in slice_exit_master and slice_exit_slave, which return to it */
 static int drc_cloop;
 void slice_exit_master();
@@ -6180,7 +6180,7 @@ void sh2_dynarec_init()
   drc_junk = getenv("YAB_DRC_JUNK") ? atoi(getenv("YAB_DRC_JUNK")) : 0;
   drc_tiny = getenv("YAB_DRC_TINY") ? atoi(getenv("YAB_DRC_TINY")) : 0;
   drc_stubs = drc_tiny || (getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS")));
-#if defined(__aarch64__)
+#if defined(__aarch64__) || defined(__x86_64__)
   drc_cloop = !drc_tiny && getenv("YAB_CLOOP") && atoi(getenv("YAB_CLOOP"));
 #endif
 #ifndef DRC_64
@@ -9306,8 +9306,8 @@ u32 DynarecSlaveRteInterrupts(u32 pc) { return rte_interrupts(SSH2, slave_reg, p
 
 int DynarecCLoop(void) { return drc_cloop; }
 
-#if defined(__aarch64__)
-int DynarecRunSlice(int slave, u32 cycles);   /* linkage_arm64.s */
+#if defined(__aarch64__) || defined(__x86_64__)
+int DynarecRunSlice(int slave, u32 cycles);   /* linkage_arm64.s, linkage_x64.s */
 void DynarecFRTExec(u32 cycles);
 void ScuDecilineTick(u32 cycles);
 void ScuExec(u32 timing);
@@ -9324,7 +9324,7 @@ void M68KExecLastDeciline(void);
 extern u32 m68k_owed_decilines, m68k_line_cycles[2];
 extern u32 rccount;
 
-/* The frame loop of linkage_arm64.s (YabauseDynarecOneFrameExec), event for event: a line in ten
+/* The frame loop of linkage_arm64.s and linkage_x64.s (YabauseDynarecOneFrameExec), event for event: a line in ten
    parts, the master then the slave each to the part's end; HBlank-IN after the ninth part; the
    SCU's DMA ends each part, the 68K owed for the first nine; the line's end; the frame's end, with
    one of the 64 groups of pages whose blocks may be restored cleaned. */
