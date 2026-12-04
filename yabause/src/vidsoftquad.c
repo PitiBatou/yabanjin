@@ -236,6 +236,7 @@ int QuadRevStart(int tid, const vdp1cmd_struct *cmd, Vdp1 *regs, u8 *ram, u8 *fb
    L->colorbank = cmd->CMDCOLR; L->colorlut = (u32)(cmd->CMDCOLR & 0xFFFC) << 3;
    L->colormode = (pmod >> 3) & 0x7; L->drawmode = pmod & 0x7; L->flip = (cmd->CMDCTRL & 0x30) >> 4;
    L->SPD = (pmod & 0x40) != 0; L->endcodes = isTextured && !(pmod & 0x80); L->isTextured = isTextured;
+   L->eclimit = 2;
    L->untexturedColor = 0; L->mesh = 0; L->msbon = 0; L->dil_skip = dil_skip; L->cw = cw;
    L->interlace = interlace; L->width = width; L->user_clip = user_clip;
    L->row_lo = row_lo; L->row_hi = row_hi;
