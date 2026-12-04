@@ -463,6 +463,16 @@ int idle_counter_skip(int cc,u32 desc,u32 iter);
      a call or return (linkage_arm64.s and linkage_x64.s, slave_entry_tiny), within the same
      tenth of a line. Changes how the CPUs interleave, so pictures too. */
 static int drc_junk,drc_stubs,drc_tiny;
+/* The frame loop in C (YabauseDynarecOneFrameExecC), on ARM64 and x86-64 unless YAB_CLOOP=0 or the
+   tiny mode, which keep the assembly loops: generated code ends its slices in slice_exit_master and
+   slice_exit_slave, which return to it */
+static int drc_cloop;
+/* The C loop's turn: each SH-2 runs this many tenths of a line before the other (YAB_SLICE_TENTHS
+   for tests). Five measured 2.5-5.5 % faster than one on the ARC-S, its pictures and sound as close
+   to Mednafen's and Ymir's over the 98 test games */
+static int drc_slice_tenths;
+void slice_exit_master();
+void slice_exit_slave();
 void div1();
 void macl();
 void macw();
@@ -4100,10 +4110,10 @@ static void emit_slice_end(void)
 {
   if(slave) {
     emit_load_return_address(SLAVERA_REG);
-    emit_jmp(drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+    emit_jmp(drc_cloop?(pointer)slice_exit_slave:drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
   }
   else {
-    emit_call(drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+    emit_call(drc_cloop?(pointer)slice_exit_master:drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
   }
 #ifdef DRC_64
   if(drc_junk&2) emit_junk(0x17FF,1);
@@ -4219,10 +4229,10 @@ void do_ccstub(int n)
     set_jump_target(ended,(pointer)out);
     if(slave) {
       emit_load_return_address(SLAVERA_REG);
-      emit_jmp(drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+      emit_jmp(drc_cloop?(pointer)slice_exit_slave:drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
     }
     else {
-      emit_call(drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+      emit_call(drc_cloop?(pointer)slice_exit_master:drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
     }
     if(skip) set_jump_target(skip,(pointer)out);
     if(drc_junk&2) emit_junk(0x17FF,1);
@@ -6175,6 +6185,11 @@ void sh2_dynarec_init()
   drc_junk = getenv("YAB_DRC_JUNK") ? atoi(getenv("YAB_DRC_JUNK")) : 0;
   drc_tiny = getenv("YAB_DRC_TINY") ? atoi(getenv("YAB_DRC_TINY")) : 0;
   drc_stubs = drc_tiny || (getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS")));
+#if defined(__aarch64__) || defined(__x86_64__)
+  drc_cloop = !drc_tiny && !(getenv("YAB_CLOOP") && !atoi(getenv("YAB_CLOOP")));
+  drc_slice_tenths = getenv("YAB_SLICE_TENTHS") ? atoi(getenv("YAB_SLICE_TENTHS")) : 5;
+  if (drc_slice_tenths < 1) drc_slice_tenths = 1;
+#endif
 #ifndef DRC_64
   drc_junk = drc_stubs = drc_tiny = 0;
 #endif
@@ -9295,6 +9310,122 @@ void DynarecSlaveRtePop(void) { slave_pc = rte_pop(SSH2, slave_reg); }
 
 u32 DynarecMasterRteInterrupts(u32 pc) { return rte_interrupts(MSH2, master_reg, pc); }
 u32 DynarecSlaveRteInterrupts(u32 pc) { return rte_interrupts(SSH2, slave_reg, pc); }
+
+int DynarecCLoop(void) { return drc_cloop; }
+
+#if defined(__aarch64__) || defined(__x86_64__)
+int DynarecRunSlice(int slave, u32 cycles);   /* linkage_arm64.s, linkage_x64.s */
+void DynarecFRTExec(u32 cycles);
+void ScuDecilineTick(u32 cycles);
+void ScuExec(u32 timing);
+void Vdp2HBlankIN(void);
+void Vdp2HBlankOUT(void);
+void Vdp2VBlankIN(void);
+void Vdp2VBlankOUT(void);
+void ScspExec(void);
+void SmpcINTBACKEnd(void);
+void SmpcExec(s32 t);
+void Cs2Exec(u32 timing);
+void CheatDoPatches(void);
+void M68KExecLastDeciline(void);
+extern u32 m68k_owed_decilines, m68k_line_cycles[2];
+extern u32 rccount;
+
+/* The frame loop: a line in tenths, run in turns of drc_slice_tenths, the master then the slave each to
+   the turn's end, and no turn across the start of the last tenth, where HBlank-IN comes; at a turn's
+   end, for each of its tenths, the SCU's DMA ends and, for the first nine, the 68K owed; the line's
+   end; the frame's end, with one of the 64 groups of pages whose blocks may be restored cleaned.
+   With turns of one tenth it is the assembly loop (YabauseDynarecOneFrameExec), event for event. */
+void YabauseDynarecOneFrameExecC(int m68kcycles, int m68kcenticycles)
+{
+   m68k_line_cycles[0] = m68kcycles;
+   m68k_line_cycles[1] = m68kcenticycles;
+   for (;;)
+   {
+      const u32 decilinecycles = yabsys.DecilineStop >> YABSYS_TIMING_BITS;
+      const u32 inc = yabsys.DecilineStop * 10 + yabsys.SH2CycleFrac;
+      const u32 scucycles = inc >> (YABSYS_TIMING_BITS + 1);
+      u32 part = scucycles * 2 - decilinecycles * 9;
+      int d, line, maxl;
+      yabsys.SH2CycleFrac = inc & ((YABSYS_TIMING_MASK << 1) | 1);
+      for (d = 0; d < 10; )
+      {
+         /* tenths [d, e) */
+         int e = d + drc_slice_tenths, k;
+         u32 cycles;
+         if (d < 9 && e > 9)
+            e = 9;
+         if (e > 10)
+            e = 10;
+         cycles = part + (e - d - 1) * decilinecycles;
+         DynarecRunSlice(0, cycles);
+         DynarecFRTExec(cycles);
+         if (slave_ip)
+         {
+            DynarecRunSlice(1, cycles);
+            DynarecFRTExec(cycles);
+         }
+         for (k = d; k < e; k++)
+         {
+            ScuDecilineTick(decilinecycles);
+            if (k <= 8)
+               m68k_owed_decilines++;
+         }
+         if (e == 9)
+            Vdp2HBlankIN();
+         part = decilinecycles;   /* the first tenth's part is the line's remainder */
+         d = e;
+      }
+      ScuExec(scucycles * 2);
+      Vdp2HBlankOUT();
+      ScspExec();
+      /* the counts as they are now: the frame's end is tested against them after the line's end */
+      line = yabsys.LineCount + 1;
+      maxl = yabsys.MaxLineCount;
+      if (line == (int)yabsys.VBlankLineCount)
+      {
+         yabsys.LineCount = line;
+         SmpcINTBACKEnd();
+         Vdp2VBlankIN();
+         CheatDoPatches();
+      }
+      else if (line == maxl)
+         Vdp2VBlankOUT();
+      else
+         yabsys.LineCount = line;
+      {
+         u32 u;
+         yabsys.UsecFrac += yabsys.DecilineUsec * 10;
+         SmpcExec(yabsys.UsecFrac >> YABSYS_TIMING_BITS);
+         u = yabsys.UsecFrac;   /* SmpcExec may change it */
+         Cs2Exec(u >> YABSYS_TIMING_BITS);
+         yabsys.UsecFrac = u & YABSYS_TIMING_MASK;
+      }
+      M68KExecLastDeciline();
+      if (line == maxl)
+         break;
+   }
+   yabsys.LineCount = 0;
+   {
+      u32 *const words = (u32 *)restore_candidate;
+      u32 w, page;
+      rccount = (rccount + 1) & 0x3f;
+      w = words[rccount];
+      invalidate_count = 0;
+      if (w)
+      {
+         words[rccount] = 0;
+         for (page = rccount << 5; ; page++, w >>= 1)
+         {
+            if (w & 1)
+               clean_blocks(page);
+            if (((page + 1) & 31) == 0)
+               break;
+         }
+      }
+   }
+}
+#endif
 
 void DynarecMasterHandleInterrupts()
 {

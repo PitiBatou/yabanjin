@@ -260,6 +260,61 @@ slave_handle_interrupts:
 	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
 	.size	slave_entry, .-slave_entry
 
+/* int DynarecRunSlice(int slave, u32 cycles): one SH-2's slice for the frame loop in C
+   (YabauseDynarecOneFrameExecC), entered as the loop above enters it. Generated code
+   ends the slice in slice_exit_master or slice_exit_slave, which return to the caller from here. */
+	.global	DynarecRunSlice
+	.type	DynarecRunSlice, @function
+DynarecRunSlice:
+	push	%rbp
+	push	%rbx
+	push	%r12
+	push	%r13
+	push	%r14
+	push	%r15
+	sub	$8, %rsp /* the stack pointer a multiple of 16 */
+	mov	%esi, %ebx /* cycles of this slice */
+	test	%edi, %edi
+	jnz	2f
+	run_master
+2:	mov	SSH2(%rip), %rdi
+	mov	NumberOfInterruptsOffset(%rip), %rcx
+	mov	%rdi, CurrentSH2(%rip)
+	/* the slave's data array */
+	map_dataarray 1
+	cmpl	$0, (%rdi,%rcx)
+	jne	slave_handle_interrupts
+	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
+	sub	%ebx, %r15d
+	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
+	.size	DynarecRunSlice, .-DynarecRunSlice
+
+/* The master's slice ends (jmp from generated code, its resume address in r11) */
+	.global	slice_exit_master
+	.type	slice_exit_master, @function
+slice_exit_master:
+	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
+	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
+	jmp	slice_return
+	.size	slice_exit_master, .-slice_exit_master
+
+/* The slave's slice ends (jmp from generated code, its resume address in r14) */
+	.global	slice_exit_slave
+	.type	slice_exit_slave, @function
+slice_exit_slave:
+	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
+	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
+slice_return:
+	add	$8, %rsp
+	pop	%r15
+	pop	%r14
+	pop	%r13
+	pop	%r12
+	pop	%rbx
+	pop	%rbp
+	ret
+	.size	slice_exit_slave, .-slice_exit_slave
+
 /* The slave's slice ends (jmp from generated code, return address in r14) */
 	.global	cc_interrupt
 	.type	cc_interrupt, @function
