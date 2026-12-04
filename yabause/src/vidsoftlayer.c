@@ -667,19 +667,27 @@ static INLINE int Vdp2RotLineInside(const vdp2rotationparameterfp_struct *p, con
 
 //////////////////////////////////////////////////////////////////////////////
 
+/* A dot's alpha when its screen's colour calculation is on but not for the dot (special colour
+   calculation, the colour calculation window): 0x3F, or with the second screen's ratios (bit 7 set)
+   the ratio without that bit, as the screen over it reads its ratio from the dot */
+static INLINE u8 VidsoftAlphaOff(const vdp2draw_struct *info)
+{
+   return (info->alpha & 0x80) ? (info->alpha & 0x7F) : 0x3F;
+}
+
 static u8 FASTCALL GetAlpha(vdp2draw_struct * info, u32 color, u32 dot)
 {
    if (((info->specialcolormode == 1) || (info->specialcolormode == 2)) && ((info->specialcolorfunction & 1) == 0)) {
       /* special color calculation mode 1 and 2 enables color calculation only when special color function = 1 */
-      return 0x3F;
+      return VidsoftAlphaOff(info);
    } else if (info->specialcolormode == 2) {
       /* special color calculation 2 enables color calculation according to lower bits of the color code */
       if ((info->specialcode & (1 << ((dot & 0xF) >> 1))) == 0) {
-         return 0x3F;
+         return VidsoftAlphaOff(info);
       }
    } else if ((info->specialcolormode == 3) && ((color & 0x80000000) == 0)) {
       /* special color calculation mode 3 enables color calculation only for dots with MSB = 1 */
-      return 0x3F;
+      return VidsoftAlphaOff(info);
    }
    return info->alpha;
 }
@@ -803,7 +811,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawScrollRun(const int co
       {
          u8 alpha;
          if (cc_win_fixed ? !cc_win_pass : !WIN_AT(cc_tab, cc_wctl, colorcalcwindow, px, j))
-            alpha = 0x3F;
+            alpha = VidsoftAlphaOff(info);
          else
             alpha = GetAlpha(info, color, dot);
 
@@ -924,10 +932,11 @@ static INLINE __attribute__((always_inline)) int Vdp2PalLineRuns(const int color
    const u32 palmask = vidsoft_pal_mask;
    const int scm = info->specialcolormode;
    const int te = info->transparencyenable;
-   /* GetAlpha() without the pixel, behind the colour calc window: 0x3F where
+   /* GetAlpha() without the pixel, behind the colour calc window: VidsoftAlphaOff() where
     * the window is closed, or where special colour calculation mode 1 or 2 is
     * off for the tile */
-   const u32 alpha_on = cc_win_pass ? (u32)(u8)info->alpha << 24 : 0x3Fu << 24;
+   const u32 alpha_off = (u32)VidsoftAlphaOff(info) << 24;
+   const u32 alpha_on = cc_win_pass ? (u32)(u8)info->alpha << 24 : alpha_off;
    const int scm12 = scm == 1 || scm == 2;
    const int xmask = sinfo->xmask;
    int n = 0, i = start;
@@ -975,7 +984,7 @@ static INLINE __attribute__((always_inline)) int Vdp2PalLineRuns(const int color
          {
             r[n].row = row;
             r[n].palp = vidsoft_pal + info->coloroffset + info->paladdr;
-            r[n].alpha = scm12 && !(info->specialcolorfunction & 1) ? 0x3Fu << 24 : alpha_on;
+            r[n].alpha = scm12 && !(info->specialcolorfunction & 1) ? alpha_off : alpha_on;
             r[n].meta = meta_base | TitanPackMeta(info->priority, 0, 0, 0);
             r[n].i = i;
             r[n].xf = x;
@@ -1660,7 +1669,7 @@ static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2
                u8 alpha;
                /* if we're in the valid area of the color calculation window, don't do color calculation */
                if (cc_win_fixed ? !cc_win_pass : !WIN_AT(cc_tab, cc_wctl, colorcalcwindow, i, j))
-                  alpha = 0x3F;
+                  alpha = VidsoftAlphaOff(info);
                else
                   alpha = GetAlpha(info, color, dot);
 
@@ -2015,7 +2024,7 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
    /* GetAlpha(), inlined: the mode and code are per screen, the special colour
     * function bit is per tile (Vdp2PatternAddr() sets it) */
    const int scmode = info->specialcolormode;
-   const u8 alpha = info->alpha;
+   const u8 alpha = info->alpha, alpha_off = VidsoftAlphaOff(info);
    const int specialcode = info->specialcode;
    const fixed32 kx = q->kx, ky = q->ky, Xp = q->Xp, Yp = q->Yp;
    const u32 dX = (u32)q->dX, dY = (u32)q->dY;
@@ -2107,11 +2116,11 @@ static INLINE __attribute__((always_inline)) void Vdp2DrawRotationKLineBody(cons
             memset(line, 0, sizeof(struct PixelData) * vdp2width);
       }
       if ((scmode == 1 || scmode == 2) && !(info->specialcolorfunction & 1))
-         a = 0x3F;
+         a = alpha_off;
       else if (scmode == 2)
-         a = (specialcode & (1 << ((dot & 0xF) >> 1))) ? alpha : 0x3F;
+         a = (specialcode & (1 << ((dot & 0xF) >> 1))) ? alpha : alpha_off;
       else if (scmode == 3 && !(color & 0x80000000))
-         a = 0x3F;
+         a = alpha_off;
       else
          a = alpha;
       pixel = COLSAT2YAB32(a, color);
@@ -2180,7 +2189,7 @@ struct RotLeanTile
 static INLINE __attribute__((always_inline)) void Vdp2RotLeanTileVals(vdp2draw_struct *info, u8 *ram, struct RotLeanTile *t)
 {
    /* GetAlpha() for special colour calculation mode 0 or 1 */
-   const u32 a = (info->specialcolormode == 1 && !(info->specialcolorfunction & 1)) ? 0x3F : info->alpha;
+   const u32 a = (info->specialcolormode == 1 && !(info->specialcolorfunction & 1)) ? VidsoftAlphaOff(info) : info->alpha;
    const u32 cb = info->charaddr & 0x7FFFF;
    t->charaddr = info->charaddr;
    t->fxy = ((info->flipfunction & 2) ? 0x38 : 0) | ((info->flipfunction & 1) ? 7 : 0);
@@ -2815,7 +2824,7 @@ static void Vdp2DrawBackScreenBand(int y0, int y1)
       u16 dot;
       vdp2draw_struct info = { 0 };
       /* its ratio, for the screen over it when the ratios are the second screen's */
-      const int alpha = (vidsoft_render_regs.CCCTL & 0x200) ? ((~(vidsoft_render_regs.CCRLB >> 8) & 0x1F) << 1) + 1 : 0x3F;
+      const int alpha = (vidsoft_render_regs.CCCTL & 0x200) ? VidsoftRatioAlpha(vidsoft_render_regs.CCRLB >> 8) : 0x3F;
 
       ReadVdp2ColorOffset(&vidsoft_render_regs, &info, (1 << 5), 0);
 
@@ -2868,7 +2877,7 @@ static void Vdp2DrawLineScreenBand(int y0, int y1)
       scrAddr = (vidsoft_render_regs.LCTA.all & 0x3FFFF) << 1;
 
    /* its ratio, used when the ratios are the second screen's: stored as a layer's */
-   alpha = ((~vidsoft_render_regs.CCRLB & 0x1f) << 1) + 1;
+   alpha = VidsoftRatioAlpha(vidsoft_render_regs.CCRLB);
    if (y1 > vdp2height)
       y1 = vdp2height;
 
@@ -2936,7 +2945,7 @@ static __attribute__((noinline)) int VidsoftLayerAlpha(const Vdp2 *regs, u16 bit
 {
    int alpha;
    if (regs->CCCTL & (0x200 | bit))
-      alpha = ((~ratio & 0x1F) << 1) + 1;
+      alpha = VidsoftRatioAlpha(ratio);
    else
       alpha = 0x3F;
    if ((regs->CCCTL & (0x200 | bit)) == (0x200 | bit)) alpha |= 0x80;
@@ -3073,7 +3082,8 @@ void Vdp2DrawNBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellSc
    info.colornumber = (regs->CHCTLA & 0x70) >> 4;
 
    info.alpha = VidsoftLayerAlpha(regs, 0x1, regs->CCRNA);
-   info.specialcolormode = regs->SFCCMD & 0x3;
+   /* (a screen's special colour calculation acts only with its colour calculation on) */
+   info.specialcolormode = (regs->CCCTL & 0x1) ? regs->SFCCMD & 0x3 : 0;
    if (regs->SFSEL & 0x1)
       info.specialcode = regs->SFCODE >> 8;
    else
@@ -3190,7 +3200,7 @@ void Vdp2DrawNBG1(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellSc
    }
 
    info.alpha = VidsoftLayerAlpha(regs, 0x2, regs->CCRNA >> 8);
-   info.specialcolormode = (regs->SFCCMD >> 2) & 0x3;
+   info.specialcolormode = (regs->CCCTL & 0x2) ? (regs->SFCCMD >> 2) & 0x3 : 0;
    if (regs->SFSEL & 0x2)
       info.specialcode = regs->SFCODE >> 8;
    else
@@ -3286,7 +3296,7 @@ void Vdp2DrawNBG2(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellSc
    ReadPatternData(&info, regs->PNCN2, regs->CHCTLB & 0x1);
     
    info.alpha = VidsoftLayerAlpha(regs, 0x4, regs->CCRNB);
-   info.specialcolormode = (regs->SFCCMD >> 4) & 0x3;
+   info.specialcolormode = (regs->CCCTL & 0x4) ? (regs->SFCCMD >> 4) & 0x3 : 0;
    if (regs->SFSEL & 0x4)
       info.specialcode = regs->SFCODE >> 8;
    else
@@ -3367,7 +3377,7 @@ void Vdp2DrawNBG3(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellSc
    ReadPatternData(&info, regs->PNCN3, regs->CHCTLB & 0x10);
 
    info.alpha = VidsoftLayerAlpha(regs, 0x8, regs->CCRNB >> 8);
-   info.specialcolormode = (regs->SFCCMD >> 6) & 0x3;
+   info.specialcolormode = (regs->CCCTL & 0x8) ? (regs->SFCCMD >> 6) & 0x3 : 0;
    if (regs->SFSEL & 0x8)
       info.specialcode = regs->SFCODE >> 8;
    else
@@ -3504,7 +3514,7 @@ void Vdp2DrawRBG0(Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellSc
    }
 
    info.alpha = VidsoftLayerAlpha(regs, 0x10, regs->CCRR);
-   info.specialcolormode = (regs->SFCCMD >> 8) & 0x3;
+   info.specialcolormode = (regs->CCCTL & 0x10) ? (regs->SFCCMD >> 8) & 0x3 : 0;
    if (regs->SFSEL & 0x10)
       info.specialcode = regs->SFCODE >> 8;
    else
