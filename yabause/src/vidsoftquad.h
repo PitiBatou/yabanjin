@@ -40,6 +40,7 @@ typedef struct {
    vdp1cmd_struct *cmd;
    u32 rowaddr, colorbank, colorlut;
    int colormode, drawmode, flip, SPD, endcodes, isTextured, untexturedColor;
+   int eclimit;      /* the end codes that end a line: 2, or never under high speed shrink */
    int mesh, msbon, dil_skip, cw, interlace, width, noclip, n, user_clip;
    int row_lo, row_hi;
    const u16 *gt;    /* each point's Gouraud levels (Vdp1ShadeLine), or NULL */

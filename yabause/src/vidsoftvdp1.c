@@ -1585,7 +1585,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
       }
       /* the last point is plotted after iterateOverLine()'s loop, where
        * DrawLineCallback()'s result no longer matters */
-      if (endcodesdetected == 2 && k < L.n - 1)
+      if (endcodesdetected == L.eclimit && k < L.n - 1)
          break;
    }
 
@@ -1831,7 +1831,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBPlain(const 
                          gouraudAdjust((cp & 0x7c00) >> 10, (int)((gt[k] >> 10) & 0x1F)));
          }
       }
-      if (ENDC && endcodes == 2 && k < n - 1)
+      if (ENDC && endcodes == Lp->eclimit && k < n - 1)
          break;
    }
    pen.cp = cp;
@@ -1895,7 +1895,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotLeanRGBEnd(const in
          if (cs != previousStep)
          {
             previousStep = cs;
-            if (++endcodes == 2)
+            if (++endcodes == Lp->eclimit)
                return pen;
          }
          continue;
@@ -2111,10 +2111,12 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
    const u32 colorbank = st->colorbank, colorlut = st->colorlut;
    const int cw = characterWidth, interlace = vdp1interlace, width = vdp1width;
    /* High speed shrink acts on a line with fewer dots than its texture row has texels to step
-      over; such a line has no end codes. */
+      over. Such a line's end codes are not drawn, but never end it (Mednafen): Fighting Vipers'
+      fence posts end their rows with them. */
    const int major = abs(x2 - x1) > abs(y2 - y1) ? abs(x2 - x1) : abs(y2 - y1);
    const int eos = major < cw - 1 ? st->hss : -1;
-   const int endcodes = isTextured && st->endcodesEnabled && eos < 0;
+   const int endcodes = isTextured && st->endcodesEnabled;
+   const int eclimit = eos < 0 ? 2 : 0x7FFFFFFF;
    int line = (int)linenumber;
    u32 rowaddr;
    int n;
@@ -2173,7 +2175,7 @@ static void DrawLineQuad(const Vdp1QuadState *st, int x1, int y1, int x2, int y2
       L.pts = quad_pt; L.tix = quad_tx; L.fb = fb; L.fb8 = back_framebuffer; L.ram = ram; L.regs = regs; L.cmd = cmd;
       L.rowaddr = rowaddr; L.colorbank = colorbank; L.colorlut = colorlut;
       L.colormode = colormode; L.drawmode = st->drawmode; L.flip = flip; L.SPD = SPD;
-      L.endcodes = endcodes; L.isTextured = isTextured; L.untexturedColor = untexturedColor;
+      L.endcodes = endcodes; L.eclimit = eclimit; L.isTextured = isTextured; L.untexturedColor = untexturedColor;
       L.mesh = mesh; L.msbon = msbon; L.dil_skip = dil_skip; L.cw = cw;
       L.interlace = interlace; L.width = width; L.noclip = noclip; L.n = n; L.user_clip = st->user_clip;
       L.row_lo = vdp1_row_lo; L.row_hi = vdp1_row_hi;
