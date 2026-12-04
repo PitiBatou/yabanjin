@@ -267,6 +267,9 @@ Each commit says what it changes, why, and what was checked.
 - Line colour is mixed only into a dot that takes part in colour calculation, in the add mode too.
 - A colour calculation ratio of 0 mixes 31 to 1: its dots' alpha is 62, apart from the mark (63) of a
   dot without colour calculation (`VidsoftRatioAlpha()`, `vidsoftpriv.h`).
+- A screen's special colour calculation acts only with its colour calculation on. A dot it, or the
+  colour calculation window, keeps from mixing still carries its ratio with the second screen's ratios
+  (`VidsoftAlphaOff()`, `vidsoftlayer.c`): the dot over it reads its ratio from it.
 - A screen's line colour insertion (LNCLEN) is read per line when it changes inside the display. RBG0
   takes the frame's.
 - The blend mode (CCCTL bits 8 and 9) is per line when it changes inside the display.
