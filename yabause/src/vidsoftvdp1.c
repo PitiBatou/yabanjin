@@ -1073,7 +1073,9 @@ static void putpixel8(int x, int y, Vdp1 * regs, vdp1cmd_struct *cmd, u8 * back_
 
     currentPixel &= 0xFF;
 
-    if (mesh && ((x ^ y2) & 1)) {
+    /* the mesh tests the coordinate as drawn, before double interlace halves it: the two
+       fields make one checkerboard */
+    if (mesh && ((x ^ y) & 1)) {
        return;
     }
 
@@ -1111,7 +1113,7 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
    if (iPix >= (u16*)(back_framebuffer + 0x40000))
 		return;
 
-	if(mesh && (x^y)&1)
+	if(mesh && (x ^ original_y) & 1)
 		return;
 
    if (IsClipped(x, original_y, regs, cmd))
@@ -1484,7 +1486,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
             continue;
          yy = L.interlace == 2 ? py / 2 : py;
          pos = (yy * L.width) + px;
-         if (!(yy >= L.row_lo && yy < L.row_hi && pos < (F8 ? 0x40000 : 0x20000)) || (L.mesh && ((px ^ yy) & 1)))
+         if (!(yy >= L.row_lo && yy < L.row_hi && pos < (F8 ? 0x40000 : 0x20000)) || (L.mesh && ((px ^ py) & 1)))
             continue;
          if (!L.noclip)
          {
@@ -1565,7 +1567,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
             if (yy >= L.row_lo && yy < L.row_hi && pos < 0x40000 && (py & 1) != L.dil_skip)
             {
                cp &= 0xFF;
-               if (!(L.mesh && ((px ^ yy) & 1)) && (L.noclip || !IsClipped(px, py, L.regs, L.cmd)) &&
+               if (!(L.mesh && ((px ^ py) & 1)) && (L.noclip || !IsClipped(px, py, L.regs, L.cmd)) &&
                    (L.SPD || (cp & vis)) && !((cp == 0) && !L.SPD))
                   VDP1W(L.fb8[pos]) = cp;
             }
@@ -1574,7 +1576,7 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
          {
             int yy = L.interlace == 2 ? py / 2 : py; /* py / vdp1interlace without a divide */
             int pos = (yy * L.width) + px;
-            if (yy >= L.row_lo && yy < L.row_hi && pos < 0x20000 && !(L.mesh && ((px ^ yy) & 1)) &&
+            if (yy >= L.row_lo && yy < L.row_hi && pos < 0x20000 && !(L.mesh && ((px ^ py) & 1)) &&
                 (L.noclip || !IsClipped(px, py, L.regs, L.cmd)))
             {
                /* MSB-on: the top bit of each dot drawn (putpixel()) */
