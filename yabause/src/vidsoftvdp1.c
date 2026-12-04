@@ -1117,12 +1117,13 @@ static void putpixel(int x, int y, Vdp1* regs, vdp1cmd_struct * cmd, u8 * back_f
    if (IsClipped(x, original_y, regs, cmd))
       return;
 
-	if (cmd->CMDPMOD & (1 << 15))
+	/* MSB-on sets the top bit of each dot the command draws, and writes nothing else: a dot
+	   drawn because of SPD too, colour 0 included (Need for Speed's menu dims its items with
+	   untextured colour-0 polygons) */
+	if ((cmd->CMDPMOD & (1 << 15)) && (SPD || (currentPixel & currentPixelIsVisible)))
 	{
-		if (currentPixel) {
-			VDP1W(*iPix) |= 0x8000;
-			return;
-		}
+		VDP1W(*iPix) |= 0x8000;
+		return;
 	}
 
 	if ( SPD || (currentPixel & currentPixelIsVisible))
@@ -1576,10 +1577,14 @@ static INLINE __attribute__((always_inline)) QuadPen QuadPlotPoints(const int CM
             if (yy >= L.row_lo && yy < L.row_hi && pos < 0x20000 && !(L.mesh && ((px ^ yy) & 1)) &&
                 (L.noclip || !IsClipped(px, py, L.regs, L.cmd)))
             {
-               if (L.msbon && cp)
-                  VDP1W(L.fb[pos]) |= 0x8000;
-               else if (L.SPD || (cp & vis))
-                  cp = Vdp1QuadPut(drawmode, L.SPD, &L.fb[pos], cp, L.gt ? L.gt[k] : 0);
+               /* MSB-on: the top bit of each dot drawn (putpixel()) */
+               if (L.SPD || (cp & vis))
+               {
+                  if (L.msbon)
+                     VDP1W(L.fb[pos]) |= 0x8000;
+                  else
+                     cp = Vdp1QuadPut(drawmode, L.SPD, &L.fb[pos], cp, L.gt ? L.gt[k] : 0);
+               }
             }
          }
       }
