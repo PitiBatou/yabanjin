@@ -489,7 +489,7 @@ static int KeepWindowWhole(int wctl, const Vdp2 *regs, int j)
          else if (wctl & (1 << (2 * w)))
             t[w] = in_x && j >= c->ystart && j <= c->yend;
          else
-            t[w] = !((in_x && j >= c->ystart && j <= c->yend) || (c->yend > vdp2height && in_x));
+            t[w] = !(in_x && j >= c->ystart && j <= c->yend);
       }
       pass = (t[1] & 2) ? t[0] & 1 : (t[0] & 2) ? t[1] & 1 : (wctl & 0x80) ? t[0] || t[1] : t[0] && t[1];
       if (whole == -2)

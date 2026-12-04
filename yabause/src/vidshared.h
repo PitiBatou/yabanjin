@@ -487,23 +487,24 @@ static INLINE void ReadLineScrollData(vdp2draw_struct *info, u16 mask, u32 tbl)
 
 //////////////////////////////////////////////////////////////////////////////
 
+void Vdp2WindowRows(u16 ys, u16 ye, u16 tvmd, int *first, int *last);
+
+/* ystart..yend: the display rows the window's Y range covers (Vdp2WindowRows) */
 static INLINE void ReadWindowCoordinates(int num, clipping_struct * clip, Vdp2* regs)
 {
    if (num == 0)
    {
       // Window 0
       clip->xstart = regs->WPSX0;
-      clip->ystart = regs->WPSY0 & 0x1FF;
       clip->xend = regs->WPEX0;
-      clip->yend = regs->WPEY0 & 0x1FF;
+      Vdp2WindowRows(regs->WPSY0, regs->WPEY0, regs->TVMD, &clip->ystart, &clip->yend);
    }
    else
    {
       // Window 1
       clip->xstart = regs->WPSX1;
-      clip->ystart = regs->WPSY1 & 0x1FF;
       clip->xend = regs->WPEX1;
-      clip->yend = regs->WPEY1 & 0x1FF;
+      Vdp2WindowRows(regs->WPSY1, regs->WPEY1, regs->TVMD, &clip->ystart, &clip->yend);
    }
 
    switch ((regs->TVMD >> 1) & 0x3)

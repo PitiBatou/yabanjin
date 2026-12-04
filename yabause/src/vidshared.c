@@ -25,6 +25,7 @@
 
 #include "vidshared.h"
 #include "vdp2.h"
+#include "yabause.h"
 #include "debug.h"
 
 //////////////////////////////////////////////////////////////////////////////
@@ -446,3 +447,100 @@ fixed32 Vdp2ReadCoefficientMode0_2FP(vdp2rotationparameterfp_struct *parameter, 
 }
 
 //////////////////////////////////////////////////////////////////////////////
+
+/* The display rows a window's Y range covers. The chip compares each line's counter with the
+   window's start and end (Mednafen's model): the window opens on the line equal to its start and
+   closes after the line equal to its end. The end's mark clears on the frame's last line, the
+   open state never does. So a window whose end comes first stays shut, and one whose end the
+   counter never reaches stays open, through the blanking and into the next frame's top lines.
+   The lines are stepped through four frames, the counter as Mednafen's (blanking lines past the
+   sync counted from 0x200 down, rows in double density); the last frame drawing this field's
+   rows gives the answer: first..last, or first > last when none. Cached by its inputs. */
+static const s16 vdp2_vtimings[2][4][6] =
+{
+   { { 0x0E0, 0xE8, 0xED, 0xF0, 0x0FF, 0x107 }, { 0x0F0, 0xF0, 0xF5, 0xF8, 0x107, 0x107 },
+     { 0x0E0, 0xE8, 0xED, 0xF0, 0x0FF, 0x107 }, { 0x0F0, 0xF0, 0xF5, 0xF8, 0x107, 0x107 } },
+   { { 0x0E0, 0x100, 0x103, 0x106, 0x119, 0x139 }, { 0x0F0, 0x108, 0x10B, 0x10E, 0x121, 0x139 },
+     { 0x100, 0x110, 0x113, 0x116, 0x129, 0x139 }, { 0x100, 0x110, 0x113, 0x116, 0x129, 0x139 } },
+};
+
+static u64 vdp2_winrows_cache[8];
+
+static unsigned Vdp2WinCounter(int vc, int phase, int odd, int total, int dbl)
+{
+   unsigned n = phase >= 3 ? (unsigned)(vc + 0x200 - total) : (unsigned)vc;
+   return dbl ? (n << 1) | !odd : n;
+}
+
+void Vdp2WindowRows(u16 ys, u16 ye, u16 tvmd, int *first, int *last)
+{
+   const int lsmd = (tvmd >> 6) & 3, vres = (tvmd >> 4) & 3, pal = yabsys.IsPal ? 1 : 0;
+   const int dbl = lsmd == 3, rows = dbl ? (vdp2_is_odd_frame ? 1 : 0) : 0;
+   const u32 key = (ys & 0x1FF) | (ye & 0x1FF) << 9 | lsmd << 18 | vres << 20 | pal << 22 | rows << 23 | 1u << 24;
+   u64 *slot = &vdp2_winrows_cache[(key ^ (key >> 9) ^ (key >> 18)) & 7];
+   u64 c = __atomic_load_n(slot, __ATOMIC_RELAXED);
+   if ((u32)(c & 0x1FFFFFF) == key)
+   {
+      *first = (s16)(c >> 32);
+      *last = (s16)(c >> 48);
+      return;
+   }
+   {
+      const s16 *vt = vdp2_vtimings[pal][vres];
+      const int total = vt[5], active = vt[0], interlace = lsmd != 0;
+      const unsigned mask = dbl ? 0x1FE : 0x1FF;
+      int vc = 0, phase = 0, odd = 1, yin = 0, endmet = 0, frames = 0, step;
+      int f = -1, l = -1, rf = 0x7FFF, rl = -1;
+      for (step = 0; step < total * 4 + 4; step++)
+      {
+         const unsigned prev = Vdp2WinCounter(vc, phase, odd, total, dbl);
+         unsigned n;
+         vc = (vc + 1) & 0x1FF;
+         if (vc == total - 1)
+            endmet = 0;
+         while (vc >= vt[phase] - ((phase == 2) && interlace))
+         {
+            phase++;
+            if (phase == 6)
+            {
+               phase = 0;
+               vc -= total;
+            }
+            if (phase == 3 && interlace)
+            {
+               odd = !odd;
+               vc += odd;
+            }
+         }
+         n = Vdp2WinCounter(vc, phase, odd, total, dbl);
+         if ((n & mask) == (ys & mask))
+            yin = 1;
+         if ((prev & mask) == (ye & mask))
+            endmet = 1;
+         yin &= !endmet;
+         if (phase != 0)
+            continue;
+         if (vc == 0)
+            f = l = -1;
+         if (yin)
+         {
+            if (f < 0)
+               f = vc;
+            l = vc;
+         }
+         if (vc == active - 1)
+         {
+            /* a double-density field draws the rows of !odd */
+            if (frames >= 1 && (!dbl || (!odd) == rows))
+            {
+               rf = f < 0 ? 0x7FFF : dbl ? f * 2 + rows : f;
+               rl = f < 0 ? -1 : (l == active - 1 ? 0x7FFF : dbl ? l * 2 + rows : l);
+            }
+            frames++;
+         }
+      }
+      *first = rf;
+      *last = rl;
+      __atomic_store_n(slot, (u64)key | (u64)(u16)rf << 32 | (u64)(u16)rl << 48, __ATOMIC_RELAXED);
+   }
+}
