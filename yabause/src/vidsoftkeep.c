@@ -1374,8 +1374,8 @@ static void KeepBeginRot(vdp2draw_struct *info)
 static INLINE int RotPos(const s32 *g, const screeninfo_struct *qs, int i, int *px, int *py)
 {
    const u32 cx = (u32)g[0] + (u32)g[6] * (u32)i, cy = (u32)g[1] + (u32)g[7] * (u32)i;
-   int x = touint((u32)mulfixed(g[2], (fixed32)cx) + (u32)g[4]);
-   int y = touint((u32)mulfixed(g[3], (fixed32)cy) + (u32)g[5]);
+   int x = (int)Vdp2RotCoord(g[2], cx, g[4]);
+   int y = (int)Vdp2RotCoord(g[3], cy, g[5]);
    const int over = g[8] & 3;
    if (over <= 1)
    {
@@ -1398,8 +1398,8 @@ static INLINE int RotPos(const s32 *g, const screeninfo_struct *qs, int i, int *
 static INLINE void RotRaw(const s32 *g, int i, int *px, int *py)
 {
    const u32 cx = (u32)g[0] + (u32)g[6] * (u32)i, cy = (u32)g[1] + (u32)g[7] * (u32)i;
-   *px = touint((u32)mulfixed(g[2], (fixed32)cx) + (u32)g[4]);
-   *py = touint((u32)mulfixed(g[3], (fixed32)cy) + (u32)g[5]);
+   *px = (int)Vdp2RotCoord(g[2], cx, g[4]);
+   *py = (int)Vdp2RotCoord(g[3], cy, g[5]);
 }
 
 /* the pixel loop's window test (a table, or one answer for the line) */

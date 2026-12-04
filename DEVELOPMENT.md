@@ -252,6 +252,11 @@ Each commit says what it changes, why, and what was checked.
 - A manual frame change ends VDP1's frame status (CEF) at VBlank-IN or VBlank-OUT, wherever it is
   taken.
 - The sprite layer's priorities and colour calculation condition and ratios are read per line.
+- Rotation is worked out as Mednafen does it: the per-line terms with ten bits of fraction in 32 bits,
+  a dot's position unsigned with 22 bits of whole dots, so one far outside the map is outside it
+  (`Vdp2RotSum()`, `Vdp2RotCoord()`, `vidshared.h`). With coefficients per dot (a VRAM bank set to them
+  or colour RAM), one read from another bank is 0; with none set, the line's serves every dot, in
+  every coefficient mode.
 - A window's rows are a latch on the line counter (Mednafen): it opens on the line equal to its
   start and closes after the line equal to its end. An end it never meets leaves it open into the next
   frame; an end before its start leaves it shut (`Vdp2WindowRows()`, `vidshared.c`).

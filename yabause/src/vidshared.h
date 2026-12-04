@@ -276,6 +276,10 @@ void FASTCALL Vdp2ParameterBPlaneAddr(vdp2draw_struct *info, int i, Vdp2* regs);
    upper half, 0x800-0xFFF, the address taken modulo 0x800), else NULL:
    set by the rotation drawing (Mednafen's ReadCoeff), each band worker its own */
 extern VDP1_TLS u8 *Vdp2CoefCram;
+/* The VRAM banks a coefficient is read from, one bit a 128 KB bank (Mednafen's): with coefficients
+   per dot (a bank set to them, RDBS 1), one read from another bank is 0. 0xF when the coefficients
+   are per line (none is set to them): the line's is read wherever it is. */
+extern VDP1_TLS int Vdp2CoefBanks;
 
 /* RAMCTL's colour RAM mode as the frame's drawing started (vidsoft.c): the
    band workers draw while the emulation thread may write RAMCTL */
@@ -286,6 +290,8 @@ static INLINE u32 Vdp2CoefReadWord(u8 *ram, u32 addr)
    if (Vdp2CoefCram)
       return T2ReadWord(Vdp2CoefCram, 0x800 | (addr & 0x7FE));
    /* the table's address wraps inside VRAM, wherever its start and steps take it */
+   if (!((Vdp2CoefBanks >> ((addr >> 17) & 3)) & 1))
+      return 0;
    return T1ReadWord(ram, addr & 0x7FFFE);
 }
 
@@ -294,6 +300,8 @@ static INLINE u32 Vdp2CoefReadLong(u8 *ram, u32 addr)
    if (Vdp2CoefCram)
       return ((u32)T2ReadWord(Vdp2CoefCram, 0x800 | (addr & 0x7FC)) << 16) |
              T2ReadWord(Vdp2CoefCram, 0x800 | ((addr + 2) & 0x7FE));
+   if (!((Vdp2CoefBanks >> ((addr >> 17) & 3)) & 1))
+      return 0;
    return T1ReadLong(ram, addr & 0x7FFFC);
 }
 
@@ -301,10 +309,20 @@ fixed32 Vdp2ReadCoefficientMode0_2FP(vdp2rotationparameterfp_struct *parameter, 
 
 //////////////////////////////////////////////////////////////////////////////
 
-/* a*x + b*y + c*z as the chip has it: ten bits of fraction, cut once, after the sum */
+/* Rotation as the chip has it (Mednafen's arithmetic): the table's values have ten bits of fraction
+   (FP_SIZE here with the six below them 0), and the per-line terms are worked out with ten, in 32
+   bits: Xsp and Ysp (Vdp2RotSum), Xp, Yp, dX and dY (CalculateRotationValuesFP). A dot's position
+   (Vdp2RotCoord) is unsigned, 22 bits of it whole dots: one far outside the map is outside it.
+   a*x + b*y + c*z with ten bits of fraction, cut once, after the sum, to 32 bits */
 static INLINE fixed32 Vdp2RotSum(fixed32 a, fixed32 x, fixed32 b, fixed32 y, fixed32 c, fixed32 z)
 {
-   return (fixed32)((((s64)a * x + (s64)b * y + (s64)c * z) >> FP_SIZE) & ~(s64)0x3F);
+   return (fixed32)(((s64)a * x + (s64)b * y + (s64)c * z) >> (FP_SIZE + 6));
+}
+
+/* A dot's position: p + k * s (k with 16 bits of fraction, s and p with ten), whole dots */
+static INLINE u32 Vdp2RotCoord(fixed32 k, u32 s, fixed32 p)
+{
+   return ((u32)p + (u32)(((s64)k * (s32)s) >> 16)) >> 10;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -322,7 +340,7 @@ static INLINE int GenerateRotatedXPosFP(vdp2rotationparameterfp_struct *p, int x
 {
    fixed32 Xsp = Vdp2RotSum(p->A, xmul, p->B, ymul, p->C, zmul);
 
-   return touint((u32)mulfixed(p->kx, (Xsp + mulfixed(p->dX, tofixed(x)))) + (u32)p->Xp);
+   return (int)Vdp2RotCoord(p->kx, (u32)Xsp + (u32)p->dX * (u32)x, p->Xp);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -331,21 +349,20 @@ static INLINE int GenerateRotatedYPosFP(vdp2rotationparameterfp_struct *p, int x
 {
    fixed32 Ysp = Vdp2RotSum(p->D, xmul, p->E, ymul, p->F, zmul);
 
-   return touint((u32)mulfixed(p->ky, (Ysp + mulfixed(p->dY, tofixed(x)))) + (u32)p->Yp);
+   return (int)Vdp2RotCoord(p->ky, (u32)Ysp + (u32)p->dY * (u32)x, p->Yp);
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 static INLINE void CalculateRotationValuesFP(vdp2rotationparameterfp_struct *p)
 {
-   p->Xp=mulfixed(p->A, (p->Px - p->Cx)) +
-         mulfixed(p->B, (p->Py - p->Cy)) +
-         mulfixed(p->C, (p->Pz - p->Cz)) +
-         p->Cx + p->Mx;
-   p->Yp=mulfixed(p->D, (p->Px - p->Cx)) +
-         mulfixed(p->E, (p->Py - p->Cy)) +
-         mulfixed(p->F, (p->Pz - p->Cz)) +
-         p->Cy + p->My;
+   /* ten bits of fraction: the matrix and M as the table has them, P and C whole */
+   const s32 px = toint(p->Px), py = toint(p->Py), pz = toint(p->Pz);
+   const s32 cx = toint(p->Cx), cy = toint(p->Cy), cz = toint(p->Cz);
+   p->Xp = (fixed32)((u32)((p->A >> 6) * (px - cx)) + (u32)((p->B >> 6) * (py - cy)) +
+                     (u32)((p->C >> 6) * (pz - cz)) + (u32)cx * 1024u + (u32)(p->Mx >> 6));
+   p->Yp = (fixed32)((u32)((p->D >> 6) * (px - cx)) + (u32)((p->E >> 6) * (py - cy)) +
+                     (u32)((p->F >> 6) * (pz - cz)) + (u32)cy * 1024u + (u32)(p->My >> 6));
    p->dX = Vdp2RotSum(p->A, p->deltaX, p->B, p->deltaY, 0, 0);
    p->dY = Vdp2RotSum(p->D, p->deltaX, p->E, p->deltaY, 0, 0);
 }
@@ -665,14 +682,14 @@ static INLINE void Vdp2ReadCoefficientFP(vdp2rotationparameterfp_struct *paramet
          {
             i = Vdp2CoefReadWord(ram, addr);
             parameter->msb = (i >> 15) & 0x1;
-            parameter->Xp = (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) * 16384;
+            parameter->Xp = (signed) ((i & 0x7FFF) | (i & 0x4000 ? 0xFFFFC000 : 0x00000000)) * 256;
          }
          else
          {
             i = Vdp2CoefReadLong(ram, addr);
             parameter->msb = (i >> 31) & 0x1;
             parameter->linescreen = (i >> 24) & 0x7F;
-            parameter->Xp = (signed) ((i & 0x007FFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000)) * 256;
+            parameter->Xp = (signed) ((i & 0x007FFFFF) | (i & 0x00800000 ? 0xFF800000 : 0x00000000)) * 4;
          }
 
          break;
