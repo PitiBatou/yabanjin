@@ -261,7 +261,7 @@ slave_handle_interrupts:
 	.size	slave_entry, .-slave_entry
 
 /* int DynarecRunSlice(int slave, u32 cycles): one SH-2's slice for the frame loop in C
-   (YabauseDynarecOneFrameExecC, YAB_CLOOP=1), entered as the loop above enters it. Generated code
+   (YabauseDynarecOneFrameExecC), entered as the loop above enters it. Generated code
    ends the slice in slice_exit_master or slice_exit_slave, which return to the caller from here. */
 	.global	DynarecRunSlice
 	.type	DynarecRunSlice, @function

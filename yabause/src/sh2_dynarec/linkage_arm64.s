@@ -388,7 +388,7 @@ vblankin:
 	.size	cc_interrupt_master, .-cc_interrupt_master
 
 /* int DynarecRunSlice(int slave, u32 cycles): one SH-2's slice for the frame loop in C
-   (YabauseDynarecOneFrameExecC, YAB_CLOOP=1), entered as the loop above enters it. Generated code
+   (YabauseDynarecOneFrameExecC), entered as the loop above enters it. Generated code
    ends the slice in slice_exit_master or slice_exit_slave, which return to the caller from here;
    generated code keeps sp, as the loop above relies on too. */
 	.global	DynarecRunSlice

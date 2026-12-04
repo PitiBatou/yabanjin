@@ -55,6 +55,9 @@ Each commit says what it changes, why, and what was checked.
 - A jump into another branch's delay slot assembles the slot's own instruction.
 - SLEEP branches on the flags of its own cycle count.
 - SH-2 cache effects are modelled per game: Astal, Dark Savior, Dragon Force II.
+- The frame loop is in C on ARM64 and x86-64 (`YabauseDynarecOneFrameExecC`). Each SH-2 runs five
+  tenths of a line before the other, and no turn crosses the start of the line's last tenth, where
+  HBlank-IN comes. The assembly loops run the tiny stress mode and `YAB_CLOOP=0`.
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.
@@ -151,8 +154,8 @@ Each commit says what it changes, why, and what was checked.
 - The DSP's idle loop is not interpreted. The rest of it runs with fewer writes and branches.
 - DMA addresses are 27 bits. Copies and fills are exact to the byte.
 - A DMA off the A, B and C buses, or within one bus, copies nothing.
-- Immediate DMA ends after the transfer's time. That time is ticked every tenth of a line on either
-  recompiler.
+- Immediate DMA ends after the transfer's time. That time is counted in tenths of a line, and the ends
+  come at the end of the SH-2s' turn.
 - Interrupts reach the master one at a time. The rest wait in IST under IMS.
 
 **SCU DSP recompiler**
