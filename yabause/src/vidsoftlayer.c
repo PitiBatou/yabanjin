@@ -2815,7 +2815,7 @@ static void Vdp2DrawBackScreenBand(int y0, int y1)
       u16 dot;
       vdp2draw_struct info = { 0 };
       /* its ratio, for the screen over it when the ratios are the second screen's */
-      const int alpha = (vidsoft_render_regs.CCCTL & 0x200) ? ((~(vidsoft_render_regs.CCRLB >> 8) & 0x1F) << 1) + 1 : 0x3F;
+      const int alpha = (vidsoft_render_regs.CCCTL & 0x200) ? VidsoftRatioAlpha(vidsoft_render_regs.CCRLB >> 8) : 0x3F;
 
       ReadVdp2ColorOffset(&vidsoft_render_regs, &info, (1 << 5), 0);
 
@@ -2868,7 +2868,7 @@ static void Vdp2DrawLineScreenBand(int y0, int y1)
       scrAddr = (vidsoft_render_regs.LCTA.all & 0x3FFFF) << 1;
 
    /* its ratio, used when the ratios are the second screen's: stored as a layer's */
-   alpha = ((~vidsoft_render_regs.CCRLB & 0x1f) << 1) + 1;
+   alpha = VidsoftRatioAlpha(vidsoft_render_regs.CCRLB);
    if (y1 > vdp2height)
       y1 = vdp2height;
 
@@ -2936,7 +2936,7 @@ static __attribute__((noinline)) int VidsoftLayerAlpha(const Vdp2 *regs, u16 bit
 {
    int alpha;
    if (regs->CCCTL & (0x200 | bit))
-      alpha = ((~ratio & 0x1F) << 1) + 1;
+      alpha = VidsoftRatioAlpha(ratio);
    else
       alpha = 0x3F;
    if ((regs->CCCTL & (0x200 | bit)) == (0x200 | bit)) alpha |= 0x80;

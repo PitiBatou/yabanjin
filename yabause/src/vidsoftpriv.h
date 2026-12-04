@@ -223,6 +223,15 @@ static INLINE u32 COLSAT2YAB32_2(int priority,u32 temp1,u32 temp2)   { return ((
 static INLINE u32 COLSATSTRIPPRIORITY(u32 pixel) { return (0xFF000000 | pixel); }
 #endif
 
+/* A colour calculation ratio (0-31) as a dot's alpha, which Titan reads back as alpha >> 1, the top
+   dot's share in 32nds: (31 - ratio) * 2 + 1. Ratio 0 (31 to 1) is 62: 63 (0x3F) marks a dot
+   without colour calculation. */
+static INLINE int VidsoftRatioAlpha(int ratio)
+{
+   const int a = ((~ratio & 0x1F) << 1) + 1;
+   return a == 0x3F ? 0x3E : a;
+}
+
 #define COLOR_ADDt(b)		(b>0xFF?0xFF:(b<0?0:b))
 #define COLOR_ADDb(b1,b2)	COLOR_ADDt((signed) (b1) + (b2))
 #ifdef WORDS_BIGENDIAN

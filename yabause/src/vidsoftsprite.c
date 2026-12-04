@@ -58,14 +58,14 @@ void VidsoftSpriteTables(const Vdp2 *regs, u8 *prioritytable, u8 *colorcalctable
    prioritytable[5] = (regs->PRISC >> 8) & 0x7;
    prioritytable[6] = regs->PRISD & 0x7;
    prioritytable[7] = (regs->PRISD >> 8) & 0x7;
-   colorcalctable[0] = ((~regs->CCRSA & 0x1F) << 1) + 1;
-   colorcalctable[1] = ((~regs->CCRSA >> 7) & 0x3E) + 1;
-   colorcalctable[2] = ((~regs->CCRSB & 0x1F) << 1) + 1;
-   colorcalctable[3] = ((~regs->CCRSB >> 7) & 0x3E) + 1;
-   colorcalctable[4] = ((~regs->CCRSC & 0x1F) << 1) + 1;
-   colorcalctable[5] = ((~regs->CCRSC >> 7) & 0x3E) + 1;
-   colorcalctable[6] = ((~regs->CCRSD & 0x1F) << 1) + 1;
-   colorcalctable[7] = ((~regs->CCRSD >> 7) & 0x3E) + 1;
+   colorcalctable[0] = VidsoftRatioAlpha(regs->CCRSA);
+   colorcalctable[1] = VidsoftRatioAlpha(regs->CCRSA >> 8);
+   colorcalctable[2] = VidsoftRatioAlpha(regs->CCRSB);
+   colorcalctable[3] = VidsoftRatioAlpha(regs->CCRSB >> 8);
+   colorcalctable[4] = VidsoftRatioAlpha(regs->CCRSC);
+   colorcalctable[5] = VidsoftRatioAlpha(regs->CCRSC >> 8);
+   colorcalctable[6] = VidsoftRatioAlpha(regs->CCRSD);
+   colorcalctable[7] = VidsoftRatioAlpha(regs->CCRSD >> 8);
 }
 
 /* A line's colour offset, priorities, colour calculation condition and ratios and line colour
