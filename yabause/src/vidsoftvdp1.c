@@ -378,10 +378,6 @@ static void VidsoftVdp1SetMode(const Vdp1 *regs)
       rows, as VIDSoftVdp2SetResolution has them finish first */
    if (vidsoft_bands_pending)
       VidsoftWaitForLayerThreads();
-   /* The sprite layer thread (started at VBlank-OUT) reads the mode while
-      it composes the frame's sprites: let it finish first, so it sees what
-      the single-thread path sees */
-   YabFlagWait(&vidsoft_thread_context.draw_finished[TITAN_SPRITE]);
    vidsoft_vdp1_front_gen++;
    vdp1interlace = interlace;
    vdp1width = width;

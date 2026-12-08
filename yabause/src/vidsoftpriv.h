@@ -50,7 +50,7 @@ extern u8 *vdp1frontframebuffer;
 extern u8 *vdp1backframebuffer;
 extern u8 sprite_window_mask[704 * 512];
 extern int vdp2width, rbg0width, vdp2height, vdp2_x_hires, vdp2_interlace;
-extern int vidsoft_num_layer_threads;
+extern int vidsoft_threads;
 extern int bad_cycle_setting[6];
 extern int vidsoft_ofs_late;
 extern Vdp2 vidsoft_render_regs;
@@ -116,25 +116,16 @@ int WindowLogic(int wctl, int w0, int w1);
 /* the VDP2 threads and the bands */
 int VidsoftBandTest(void);
 int VidsoftNextBand(int h, int *y0, int *y1, int *last);
-void VidsoftRbg0Thread(void * data);
-void VidsoftNbg0Thread(void * data);
-void VidsoftNbg1Thread(void * data);
-void VidsoftNbg2Thread(void * data);
-void VidsoftNbg3Thread(void * data);
-void VidsoftSpriteThread(void * data);
-void VidsoftStartLayerThread(int * layer_priority, int * draw_priority_0, int * num_threads_dispatched, int which_layer, void(*layer_func) (Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data));
-int CanUseSpriteThread();
+int SpriteWindowUnused();
 
 /* The layer threads' and the sprite thread's inputs */
 struct VidsoftThreadContext {
-   volatile int need_draw[6];
-   volatile int draw_finished[6];
    Vdp2 lines[270];
    Vdp2 regs;
    u8 ram[0x80000];
    u8 color_ram[0x1000];
    struct CellScrollData cell_scroll_data[270];
-   Vdp1 vdp1regs; // the sprite thread's copy, taken when it starts
+   Vdp1 vdp1regs; // the band workers' copy
 };
 extern struct VidsoftThreadContext vidsoft_thread_context;
 

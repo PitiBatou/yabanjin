@@ -160,13 +160,13 @@ u64 DynarecDiv1(u32 rn,u32 rm,u32 sr)
   return ((u64)sr<<32)|rn;
 }
 
-/* The sound CPU runs after every deciline (linkage_arm.s), as in the interpreter's frame loop
+/* The sound CPU runs after every deciline (the frame loop), as in the interpreter's frame loop
    (yabause.c), not once per line: a line is ~1800 SH-2 cycles, so a CPU polling sound RAM for the
    68K's answer saw it and replied before the 68K's next instruction (Vampire Savior: the master
    wrote its next command between the 68K's ack and the store after it; the 68K then never built its
-   sound area map). The first nine decilines' chunks are only owed (cc_interrupt_master counts them
-   in m68k_owed_decilines, scsp.c) and run when the SH-2 side next touches the sound chip or at the
-   line's end (nextline: M68KExecLastDeciline): ten queue entries a line for the sound thread cost
+   sound area map). The first nine decilines' chunks are only owed (the frame loop counts them in
+   m68k_owed_decilines, scsp.c) and run when the SH-2 side next touches the sound chip or at the
+   line's end (M68KExecLastDeciline): ten queue entries a line for the sound thread cost
    ~1.5 ms a frame on the Miyoo, and a C call each deciline showed in the emulation thread's
    profile. */
 
@@ -446,8 +446,6 @@ void DynarecSlaveRtePop(void);
 void cc_interrupt();
 void cc_interrupt_master();
 void slave_entry();
-void cc_interrupt_tiny();
-void slave_entry_tiny();
 int idle_call_is_empty(u32 desc,u32 addr);
 int idle_counter_skip(int cc,u32 desc,u32 iter);
 
@@ -458,21 +456,23 @@ int idle_counter_skip(int cc,u32 desc,u32 iter);
      4 at a block's entry from outside).
    YAB_DRC_STUBS=1: every cycle check takes its stub (registers written back
      and loaded again), which comes straight back when the slice has not
-     ended. The timing is unchanged.
-   YAB_DRC_TINY=1: the two CPUs take turns at every cycle check that is not
-     a call or return (linkage_arm64.s and linkage_x64.s, slave_entry_tiny), within the same
-     tenth of a line. Changes how the CPUs interleave, so pictures too. */
-static int drc_junk,drc_stubs,drc_tiny;
-/* The frame loop in C (YabauseDynarecOneFrameExecC), on ARM64 and x86-64 unless YAB_CLOOP=0 or the
-   tiny mode, which keep the assembly loops: generated code ends its slices in slice_exit_master and
-   slice_exit_slave, which return to it */
-static int drc_cloop;
+     ended. The timing is unchanged. */
+static int drc_junk,drc_stubs;
 /* The C loop's turn: each SH-2 runs this many tenths of a line before the other (YAB_SLICE_TENTHS
    for tests). Five measured 2.5-5.5 % faster than one on the ARC-S, its pictures and sound as close
    to Mednafen's and Ymir's over the 98 test games */
 static int drc_slice_tenths;
 void slice_exit_master();
 void slice_exit_slave();
+/* Where generated code ends a slice: the frame loop in C (YabauseDynarecOneFrameExecC) on the 64-bit
+   backends, the assembly loop (linkage_arm.s) on 32-bit ARM */
+#ifdef DRC_64
+#define SLICE_EXIT_SLAVE ((pointer)slice_exit_slave)
+#define SLICE_EXIT_MASTER ((pointer)slice_exit_master)
+#else
+#define SLICE_EXIT_SLAVE ((pointer)cc_interrupt)
+#define SLICE_EXIT_MASTER ((pointer)slave_entry)
+#endif
 void div1();
 void macl();
 void macw();
@@ -4110,10 +4110,10 @@ static void emit_slice_end(void)
 {
   if(slave) {
     emit_load_return_address(SLAVERA_REG);
-    emit_jmp(drc_cloop?(pointer)slice_exit_slave:drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+    emit_jmp(SLICE_EXIT_SLAVE);
   }
   else {
-    emit_call(drc_cloop?(pointer)slice_exit_master:drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+    emit_call(SLICE_EXIT_MASTER);
   }
 #ifdef DRC_64
   if(drc_junk&2) emit_junk(0x17FF,1);
@@ -4222,17 +4222,15 @@ void do_ccstub(int n)
       emit_movimm(1,HOST_TEMPREG);
       emit_writeword(HOST_TEMPREG,passed);
     }
-    if(!(drc_tiny&&every==1)) {
-      skip=(pointer)out;
-      emit_jmp(0);
-    }
+    skip=(pointer)out;
+    emit_jmp(0);
     set_jump_target(ended,(pointer)out);
     if(slave) {
       emit_load_return_address(SLAVERA_REG);
-      emit_jmp(drc_cloop?(pointer)slice_exit_slave:drc_tiny?(pointer)cc_interrupt_tiny:(pointer)cc_interrupt);
+      emit_jmp(SLICE_EXIT_SLAVE);
     }
     else {
-      emit_call(drc_cloop?(pointer)slice_exit_master:drc_tiny?(pointer)slave_entry_tiny:(pointer)slave_entry);
+      emit_call(SLICE_EXIT_MASTER);
     }
     if(skip) set_jump_target(skip,(pointer)out);
     if(drc_junk&2) emit_junk(0x17FF,1);
@@ -6183,15 +6181,13 @@ void sh2_dynarec_init()
 {
   idle_skip_off = getenv("YAB_DYNAREC_IDLE") && !atoi(getenv("YAB_DYNAREC_IDLE"));
   drc_junk = getenv("YAB_DRC_JUNK") ? atoi(getenv("YAB_DRC_JUNK")) : 0;
-  drc_tiny = getenv("YAB_DRC_TINY") ? atoi(getenv("YAB_DRC_TINY")) : 0;
-  drc_stubs = drc_tiny || (getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS")));
+  drc_stubs = getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS"));
 #if defined(__aarch64__) || defined(__x86_64__)
-  drc_cloop = !drc_tiny && !(getenv("YAB_CLOOP") && !atoi(getenv("YAB_CLOOP")));
   drc_slice_tenths = getenv("YAB_SLICE_TENTHS") ? atoi(getenv("YAB_SLICE_TENTHS")) : 5;
   if (drc_slice_tenths < 1) drc_slice_tenths = 1;
 #endif
 #ifndef DRC_64
-  drc_junk = drc_stubs = drc_tiny = 0;
+  drc_junk = drc_stubs = 0;
 #endif
   int n;
   out=(u8 *)BASE_ADDR;
@@ -9311,8 +9307,6 @@ void DynarecSlaveRtePop(void) { slave_pc = rte_pop(SSH2, slave_reg); }
 u32 DynarecMasterRteInterrupts(u32 pc) { return rte_interrupts(MSH2, master_reg, pc); }
 u32 DynarecSlaveRteInterrupts(u32 pc) { return rte_interrupts(SSH2, slave_reg, pc); }
 
-int DynarecCLoop(void) { return drc_cloop; }
-
 #if defined(__aarch64__) || defined(__x86_64__)
 int DynarecRunSlice(int slave, u32 cycles);   /* linkage_arm64.s, linkage_x64.s */
 void DynarecFRTExec(u32 cycles);
@@ -9334,8 +9328,7 @@ extern u32 rccount;
 /* The frame loop: a line in tenths, run in turns of drc_slice_tenths, the master then the slave each to
    the turn's end, and no turn across the start of the last tenth, where HBlank-IN comes; at a turn's
    end, for each of its tenths, the SCU's DMA ends and, for the first nine, the 68K owed; the line's
-   end; the frame's end, with one of the 64 groups of pages whose blocks may be restored cleaned.
-   With turns of one tenth it is the assembly loop (YabauseDynarecOneFrameExec), event for event. */
+   end; the frame's end, with one of the 64 groups of pages whose blocks may be restored cleaned. */
 void YabauseDynarecOneFrameExecC(int m68kcycles, int m68kcenticycles)
 {
    m68k_line_cycles[0] = m68kcycles;

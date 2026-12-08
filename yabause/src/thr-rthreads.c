@@ -60,13 +60,7 @@ struct thd_id_start { void (*func)(void *); void *arg; int id; };
 static void NameSelf(int id)
 {
 	static const char *names[YAB_NUM_THREADS] = {
-		[YAB_THREAD_SCSP] = "yab-sound",
-		[YAB_THREAD_VIDSOFT_LAYER_NBG3] = "yab-nbg3", [YAB_THREAD_VIDSOFT_LAYER_NBG2] = "yab-nbg2",
-		[YAB_THREAD_VIDSOFT_LAYER_NBG1] = "yab-nbg1", [YAB_THREAD_VIDSOFT_LAYER_NBG0] = "yab-nbg0",
-		[YAB_THREAD_VIDSOFT_LAYER_RBG0] = "yab-rbg0", [YAB_THREAD_VIDSOFT_VDP1] = "yab-vdp1",
-		[YAB_THREAD_VIDSOFT_PRIORITY_0] = "yab-prio0", [YAB_THREAD_VIDSOFT_PRIORITY_1] = "yab-prio1",
-		[YAB_THREAD_VIDSOFT_PRIORITY_2] = "yab-prio2", [YAB_THREAD_VIDSOFT_PRIORITY_3] = "yab-prio3",
-		[YAB_THREAD_VIDSOFT_PRIORITY_4] = "yab-prio4", [YAB_THREAD_VIDSOFT_LAYER_SPRITE] = "yab-sprite",
+		[YAB_THREAD_SCSP] = "yab-sound", [YAB_THREAD_VIDSOFT_VDP1] = "yab-vdp1",
 		[YAB_THREAD_VIDSOFT_VDP1B] = "yab-vdp1b", [YAB_THREAD_VIDSOFT_BAND_0] = "yab-band0",
 		[YAB_THREAD_VIDSOFT_BAND_1] = "yab-band1", [YAB_THREAD_VIDSOFT_BAND_2] = "yab-band2",
 	};
@@ -94,27 +88,24 @@ static scond_t *flag_cond;
 /* Render workers can run at a lower priority than the emulation thread,
  * which is the critical path: on two cores, waking several workers
  * otherwise preempts it. On the Miyoo, nice +10 gave Princess Crown
- * +9% game speed and a third more shown frames under frameskip. The RBG0
- * thread stays at normal priority: lowering it (with VDP1, before the
- * workers ran as SCHED_BATCH) made Panzer Dragoon Saga 20% slower. The VDP1
+ * +9% game speed and a third more shown frames under frameskip. The VDP1
  * threads are niced too: on two cores the polygon thread otherwise takes
  * the core from the emulation thread while the SH-2s run (Sega Rally -3%). */
 static int WorkerNiced(unsigned int id)
 {
-	return id >= YAB_THREAD_VIDSOFT_LAYER_NBG3 && id != YAB_THREAD_VIDSOFT_LAYER_RBG0;
+	return id >= YAB_THREAD_VIDSOFT_VDP1;
 }
 /* The heavy 3D workers, which run as SCHED_BATCH (see batch_mode) */
 static int WorkerBatch(unsigned int id)
 {
-	return id == YAB_THREAD_VIDSOFT_VDP1 || id == YAB_THREAD_VIDSOFT_VDP1B ||
-	       id == YAB_THREAD_VIDSOFT_LAYER_RBG0;
+	return id == YAB_THREAD_VIDSOFT_VDP1 || id == YAB_THREAD_VIDSOFT_VDP1B;
 }
 struct thd_start { void (*func)(void *); void *arg; int nice; int cpu; int batch; int id; };
 static int worker_nice;
 
 /* Test knob YAB_AFFINITY (two-core devices): 1 = emulation thread on CPU 0,
  * all workers on CPU 1; 2 = emulation thread on CPU 0 only; 3 = emulation
- * thread on CPU 0, normal-priority workers (RBG0) on CPU 1;
+ * thread on CPU 0, normal-priority workers (YAB_WORKER_NICE_MASK) on CPU 1;
  * 4 = normal-priority workers on CPU 1 only. */
 static int affinity_mode = -1;
 
@@ -232,7 +223,7 @@ int YabThreadStart(unsigned int id, void (*func)(void *), void *arg)
 			batch_mode = b ? atoi(b) : worker_nice ? 2 : 0;
 		}
 		{
-		int worker = id >= YAB_THREAD_VIDSOFT_LAYER_NBG3;
+		int worker = id >= YAB_THREAD_VIDSOFT_VDP1;
 		int batch = worker && (batch_mode == 1 || (batch_mode == 2 && WorkerBatch(id)));
 		if (nice || affinity_mode > 0 || batch)
 		{

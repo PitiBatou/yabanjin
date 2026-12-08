@@ -51,11 +51,10 @@ void VIDSoftVdp2DispOff(void);
 /* per-pixel line colour for rotation screens (core option), see vidsoft.c */
 extern int vidsoft_rotation_dot_linecolor;
 
-void VIDSoftSetNumPriorityThreads(int num);
 
 void Vdp2GetInterlaceInfo(int * start_line, int * line_increment);
 
-void VIDSoftSetNumLayerThreads(int num);
+void VIDSoftSetThreads(int on);
 
 void VIDSoftSetVdp1ThreadEnable(int b);
 

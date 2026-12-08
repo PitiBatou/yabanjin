@@ -122,55 +122,9 @@ int VidsoftNextBand(int h, int *y0, int *y1, int *last)
 
 struct VidsoftThreadContext vidsoft_thread_context;
 
-#define DECLARE_THREAD(NAME, LAYER, FUNC) \
-void NAME(void * data) \
-{ \
-   while (!YabThreadQuitting()) \
-   { \
-      if (YabFlagGet(vidsoft_thread_context.need_draw[LAYER])) \
-      { \
-         vidsoft_thread_context.need_draw[LAYER] = 0; \
-         YAB_PROF_TBEGIN(PROF_T_LAYERS); \
-         FUNC(vidsoft_thread_context.lines, &vidsoft_thread_context.regs, vidsoft_thread_context.ram, vidsoft_thread_context.color_ram, vidsoft_thread_context.cell_scroll_data); \
-         YAB_PROF_TEND(PROF_T_LAYERS); \
-         YabFlagSet(vidsoft_thread_context.draw_finished[LAYER], 1); \
-         YabFlagNotify(); \
-      } \
-      YabThreadSleep(); \
-   } \
-}
-
-DECLARE_THREAD(VidsoftRbg0Thread, TITAN_RBG0, Vdp2DrawRBG0)
-DECLARE_THREAD(VidsoftNbg0Thread, TITAN_NBG0, Vdp2DrawNBG0)
-DECLARE_THREAD(VidsoftNbg1Thread, TITAN_NBG1, Vdp2DrawNBG1)
-DECLARE_THREAD(VidsoftNbg2Thread, TITAN_NBG2, Vdp2DrawNBG2)
-DECLARE_THREAD(VidsoftNbg3Thread, TITAN_NBG3, Vdp2DrawNBG3)
-
-//////////////////////////////////////////////////////////////////////////////
-
-void VIDSoftSetNumLayerThreads(int num)
+void VIDSoftSetThreads(int on)
 {
-   vidsoft_num_layer_threads = num;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-void VidsoftSpriteThread(void * data)
-{
-   while (!YabThreadQuitting())
-   {
-      if (YabFlagGet(vidsoft_thread_context.need_draw[TITAN_SPRITE]))
-      {
-         vidsoft_thread_context.need_draw[TITAN_SPRITE] = 0;
-         YAB_PROF_TBEGIN(PROF_T_SPRITE);
-         if (!(vdp1pixelsize == 1 && VidsoftDrawSprite8(&vidsoft_thread_context.regs, vdp1frontframebuffer, &vidsoft_thread_context.vdp1regs, vidsoft_thread_context.lines, vidsoft_thread_context.color_ram, vdp1width)))
-            VidsoftDrawSprite(&vidsoft_thread_context.regs, sprite_window_mask, vdp1frontframebuffer, vidsoft_thread_context.ram, &vidsoft_thread_context.vdp1regs, vidsoft_thread_context.lines, vidsoft_thread_context.color_ram);
-         YAB_PROF_TEND(PROF_T_SPRITE);
-         YabFlagSet(vidsoft_thread_context.draw_finished[TITAN_SPRITE], 1);
-         YabFlagNotify();
-      }
-      YabThreadSleep();
-   }
+   vidsoft_threads = on;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -190,36 +144,8 @@ void VidsoftWaitForLayerThreads(void)
       vidsoft_bands_pending = 0;
    }
    VidsoftKeepDrawnPending();   /* the band workers' rows, recorded now */
-   if (vidsoft_num_layer_threads > 0)
-   {
-      int layer;
-      for (layer = 0; layer < 6; layer++)
-         YabFlagWait(&vidsoft_thread_context.draw_finished[layer]);
-   }
    YAB_PROF_END(PROF_WAIT_LAYERS);
 }
-
-void VidsoftStartLayerThread(int * layer_priority, int * draw_priority_0, int * num_threads_dispatched, int which_layer, void(*layer_func) (Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data))
-{
-   if (layer_priority[which_layer] > 0 || draw_priority_0[which_layer])
-   {
-      if (*num_threads_dispatched < vidsoft_num_layer_threads)
-      {
-         vidsoft_thread_context.draw_finished[which_layer] = 0;
-         YabFlagSet(vidsoft_thread_context.need_draw[which_layer], 1);
-         YabThreadWake(YAB_THREAD_VIDSOFT_LAYER_NBG3 + which_layer);
-         *num_threads_dispatched = *num_threads_dispatched + 1;
-      }
-      else
-      {
-        /* the colour RAM snapshot was just taken from Vdp2ColorRam (same
-           bytes); drawing from it lets the layer use vidsoft_pal */
-        (*layer_func) (Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, vidsoft_thread_context.color_ram, cell_scroll_data);
-      }
-   }
-}
-
-//////////////////////////////////////////////////////////////////////////////
 
 int IsSpriteWindowEnabled(u16 wtcl)
 {
@@ -230,7 +156,7 @@ int IsSpriteWindowEnabled(u16 wtcl)
    return 1;
 }
 
-int CanUseSpriteThread()
+int SpriteWindowUnused()
 {
    //check if sprite window is enabled
    if ((vidsoft_render_regs.SPCTL & (1 << 4)) == 0)

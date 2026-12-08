@@ -20,16 +20,15 @@
  *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA.          *
  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 
-/* The frame loop and the helpers of linkage_arm64.s, for the System V
+/* The helpers of linkage_arm64.s, for the System V
    x86-64 calling convention. Registers in generated code (assem_x64.h): r15
    the cycle count; rax, rsi, rdx, rcx, rbx, rbp, r12, r13, r14, r8 and r9 the
    allocator's; r10, r11 and rdi scratch. The stack pointer is a multiple of
    16 while generated code runs, so a call from it into C needs no adjusting,
    and nothing of the generated code's is on the stack: the master's return
-   address is in r11 at its jump to slave_entry, the slave's in r14 at its
-   jump to cc_interrupt. Only the cycle count is
-   live when generated code enters the frame loop, so rbx, rbp and r12-r14
-   hold values across calls there.
+   address is in r11 at its jump to slice_exit_master, the slave's in r14 at
+   its jump to slice_exit_slave. Only the cycle count is live when generated
+   code ends a slice.
 
    The core is position independent: every variable is addressed from rip.
    Those defined in C are marked hidden here, so the linker binds the
@@ -184,85 +183,9 @@ memory_map = dynarec_local + DL_MEMORY_MAP
 
 	.text
 
-/* void YabauseDynarecOneFrameExec(int m68kcycles, int m68kcenticycles) */
-	.global	YabauseDynarecOneFrameExec
-	.type	YabauseDynarecOneFrameExec, @function
-YabauseDynarecOneFrameExec:
-	push	%rbp
-	push	%rbx
-	push	%r12
-	push	%r13
-	push	%r14
-	push	%r15
-	sub	$8, %rsp /* the stack pointer a multiple of 16 */
-	mov	%edi, dynarec_local+DL_M68KCYCLES(%rip)
-	mov	%esi, dynarec_local+DL_M68KCENTICYCLES(%rip)
-	mov	%edi, m68k_line_cycles(%rip) /* m68k_line_cycles (scsp.c): the owed 68K chunks' lengths */
-	mov	%esi, m68k_line_cycles+4(%rip)
-	movl	$0, dynarec_local+DL_DECILINECOUNT(%rip)
-newline:
-	mov	decilinestop_p(%rip), %rax
-	mov	yabsys_timing_bits(%rip), %ecx
-	mov	SH2CycleFrac_p(%rip), %rsi
-	mov	yabsys_timing_mask(%rip), %edx
-	mov	(%rax), %eax /* decilinestop */
-	lea	(%rax,%rax,4), %edi
-	add	%edi, %edi /* cyclesinc=decilinestop*10 */
-	shr	%cl, %eax /* decilinecycles = decilinestop>>yabsys_timing_bits */
-	mov	%eax, dynarec_local+DL_DECILINECYCLES(%rip)
-	lea	(%rax,%rax,8), %r8d /* decilinecycles*9 */
-	add	(%rsi), %edi /* cyclesinc+=SH2CycleFrac */
-	lea	1(%rdx,%rdx), %edx /* ((YABSYS_TIMING_MASK << 1) | 1) */
-	and	%edi, %edx /* SH2CycleFrac &= ... */
-	mov	%edx, (%rsi) /* SH2CycleFrac */
-	inc	%ecx /* yabsys_timing_bits+1 */
-	shr	%cl, %edi /* scucycles */
-	mov	%edi, dynarec_local+DL_SCUCYCLES(%rip)
-	lea	(%rdi,%rdi), %ebx /* sh2cycles=scucycles*2 */
-	sub	%r8d, %ebx /* sh2cycles(full line) -= decilinecycles*9 */
-	mov	%ebx, dynarec_local+DL_SH2CYCLES(%rip)
-	run_master
-/* ebx = cycles of this part of the line */
-master_handle_interrupts:
-	call	DynarecMasterHandleInterrupts@PLT
-	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
-	sub	%ebx, %r15d
-	jmp	*dynarec_local+DL_MASTER_IP(%rip)
-	.size	YabauseDynarecOneFrameExec, .-YabauseDynarecOneFrameExec
-
-/* The master's slice ends (jmp from generated code, return address in r11):
-   run the slave */
-	.global	slave_entry
-	.type	slave_entry, @function
-slave_entry:
-	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
-	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecFRTExec@PLT
-	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
-	test	%r12, %r12
-	jz	cc_interrupt_master
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %ebx
-	mov	SSH2(%rip), %rdi
-	mov	NumberOfInterruptsOffset(%rip), %rcx
-	mov	%rdi, CurrentSH2(%rip)
-	/* the slave's data array */
-	map_dataarray 1
-	cmpl	$0, (%rdi,%rcx)
-	jne	slave_handle_interrupts
-	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
-	sub	%ebx, %r15d
-	jmp	*%r12
-slave_handle_interrupts:
-	call	DynarecSlaveHandleInterrupts@PLT
-	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
-	sub	%ebx, %r15d
-	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
-	.size	slave_entry, .-slave_entry
-
 /* int DynarecRunSlice(int slave, u32 cycles): one SH-2's slice for the frame loop in C
-   (YabauseDynarecOneFrameExecC), entered as the loop above enters it. Generated code
-   ends the slice in slice_exit_master or slice_exit_slave, which return to the caller from here. */
+   (YabauseDynarecOneFrameExecC). Generated code ends the slice in slice_exit_master or
+   slice_exit_slave, which return to the caller from here. */
 	.global	DynarecRunSlice
 	.type	DynarecRunSlice, @function
 DynarecRunSlice:
@@ -284,6 +207,17 @@ DynarecRunSlice:
 	map_dataarray 1
 	cmpl	$0, (%rdi,%rcx)
 	jne	slave_handle_interrupts
+	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
+	sub	%ebx, %r15d
+	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
+/* a CPU with an interrupt pending takes it first; ebx = the slice's cycles */
+master_handle_interrupts:
+	call	DynarecMasterHandleInterrupts@PLT
+	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
+	sub	%ebx, %r15d
+	jmp	*dynarec_local+DL_MASTER_IP(%rip)
+slave_handle_interrupts:
+	call	DynarecSlaveHandleInterrupts@PLT
 	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
 	sub	%ebx, %r15d
 	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
@@ -314,132 +248,6 @@ slice_return:
 	pop	%rbp
 	ret
 	.size	slice_exit_slave, .-slice_exit_slave
-
-/* The slave's slice ends (jmp from generated code, return address in r14) */
-	.global	cc_interrupt
-	.type	cc_interrupt, @function
-cc_interrupt:
-	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
-	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecFRTExec@PLT
-	.size	cc_interrupt, .-cc_interrupt
-/* Next part of the line (a tenth), then back to the master */
-	.global	cc_interrupt_master
-	.type	cc_interrupt_master, @function
-cc_interrupt_master:
-	/* SCU DMA ends due in the tenth of a line that just ran (scu.c) */
-	mov	dynarec_local+DL_DECILINECYCLES(%rip), %edi
-	call	ScuDecilineTick@PLT
-	/* the 68K runs after every deciline, as in the interpreter's loop (yabause.c): decilines
-	   0-8 are owed (m68k_owed_decilines++, scsp.c runs them when due), the line's last one
-	   runs at nextline */
-	mov	dynarec_local+DL_DECILINECOUNT(%rip), %eax
-	cmp	$8, %eax
-	ja	.A0
-	incl	m68k_owed_decilines(%rip)
-.A0:
-	mov	dynarec_local+DL_DECILINECYCLES(%rip), %ebx
-	cmp	$8, %eax
-	lea	1(%rax), %eax
-	ja	.A3
-	mov	%eax, dynarec_local+DL_DECILINECOUNT(%rip)
-	je	.A2
-	mov	%ebx, dynarec_local+DL_SH2CYCLES(%rip)
-.A1:
-	run_master
-.A2:
-	call	Vdp2HBlankIN@PLT
-	jmp	.A1
-.A3:
-	mov	dynarec_local+DL_SCUCYCLES(%rip), %edi
-	add	%edi, %edi /* ScuExec takes SH2 cycles (it halves them itself) */
-	call	ScuExec@PLT
-	call	Vdp2HBlankOUT@PLT
-	call	ScspExec@PLT
-	mov	linecount_p(%rip), %r12 /* pointer to linecount */
-	mov	vblanklinecount_p(%rip), %rax
-	mov	maxlinecount_p(%rip), %rcx
-	mov	(%r12), %r14d /* linecount */
-	mov	(%rax), %eax /* vblanklinecount */
-	mov	(%rcx), %r13d /* maxlinecount */
-	inc	%r14d
-	movl	$0, dynarec_local+DL_DECILINECOUNT(%rip)
-	cmp	%r14d, %eax /* linecount==vblanklinecount ? */
-	je	vblankin
-	cmp	%r14d, %r13d /* linecount==maxlinecount ? */
-	je	1f
-	mov	%r14d, (%r12) /* linecount++ */
-	jmp	nextline
-1:
-	call	Vdp2VBlankOUT@PLT
-nextline:
-	/* finishline */
-	/*const u32 usecinc = yabsys.DecilineUsec * 10;*/
-	mov	decilineusec_p(%rip), %rax
-	mov	UsecFrac_p(%rip), %rbp /* pointer to usecfrac */
-	mov	(%rax), %eax /* decilineusec */
-	mov	yabsys_timing_bits(%rip), %ecx
-	lea	(%rax,%rax,4), %eax
-	mov	(%rbp), %edi /* usecfrac */
-	lea	(%rdi,%rax,2), %edi /* UsecFrac += yabsys.DecilineUsec * 10 */
-	mov	%edi, (%rbp)
-	shr	%cl, %edi
-	call	SmpcExec@PLT
-	/* SmpcExec may modify UsecFrac; must reload it */
-	mov	(%rbp), %ebx /* usecfrac */
-	mov	yabsys_timing_bits(%rip), %ecx
-	mov	%ebx, %edi
-	shr	%cl, %edi
-	and	yabsys_timing_mask(%rip), %ebx
-	call	Cs2Exec@PLT
-	mov	%ebx, (%rbp) /* usecfrac */
-	call	M68KExecLastDeciline@PLT /* the owed decilines, then the line's last */
-	cmp	%r14d, %r13d /* linecount==maxlinecount ? */
-	jne	newline
-nextframe:
-	movl	$0, (%r12) /* linecount=0 */
-	mov	dynarec_local+DL_RCCOUNT(%rip), %eax
-	lea	dynarec_local+DL_RESTORE_CANDIDATE(%rip), %rcx
-	inc	%eax
-	and	$0x3f, %eax
-	mov	%eax, dynarec_local+DL_RCCOUNT(%rip)
-	mov	(%rcx,%rax,4), %ebx
-	movl	$0, invalidate_count(%rip) /* invalidate_count=0 */
-	test	%ebx, %ebx
-	jnz	.A5
-.A4:
-	add	$8, %rsp
-	pop	%r15
-	pop	%r14
-	pop	%r13
-	pop	%r12
-	pop	%rbx
-	pop	%rbp
-	ret
-.A5:
-	/* Move 'dirty' blocks to the 'clean' list */
-	mov	%eax, %ebp
-	shl	$5, %ebp
-	movl	$0, (%rcx,%rax,4)
-.A6:
-	test	$1, %ebx
-	jz	3f
-	mov	%ebp, %edi
-	call	clean_blocks@PLT
-3:
-	shr	$1, %ebx
-	inc	%ebp
-	test	$31, %ebp
-	jnz	.A6
-	jmp	.A4
-vblankin:
-	mov	%r14d, (%r12) /* linecount++ */
-	call	SmpcINTBACKEnd@PLT
-	call	Vdp2VBlankIN@PLT
-	call	CheatDoPatches@PLT
-	jmp	nextline
-	.size	cc_interrupt_master, .-cc_interrupt_master
 
 /* First time through an external branch: eax = virtual target address,
    rsi = the branch instruction to link */
@@ -601,115 +409,6 @@ div1:
 .endm
 	mac	macl, DynarecMacL
 	mac	macw, DynarecMacW
-
-/* YAB_DRC_TINY (sh2_dynarec.c): compiled code comes here instead of to
-   slave_entry and cc_interrupt, and from every cycle check that is not a
-   call or return, whether the cycle count has reached zero or not. While
-   both CPUs have cycles left in this tenth of a line they take turns, one
-   check each; a CPU whose count reaches zero has its timers run and waits
-   for the other. With both done the frame loop goes on as usual. tiny_state:
-   bit 0 the slave has been given this tenth's cycles, bit 1 the master is
-   done, bit 2 the slave is done. */
-	.local	tiny_state
-	.comm	tiny_state, 4, 4
-	.global	slave_entry_tiny
-	.type	slave_entry_tiny, @function
-slave_entry_tiny:
-	mov	tiny_state(%rip), %eax
-	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
-	test	%r15d, %r15d
-	jns	tiny_master_done
-	test	$4, %eax
-	jnz	1f /* the slave is done: the master goes on */
-	test	%r12, %r12
-	jz	1f /* no slave */
-	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
-	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
-	test	$1, %eax
-	jnz	tiny_run_slave
-	/* the slave's cycles for this tenth of a line */
-	or	$1, %eax
-	mov	%eax, tiny_state(%rip)
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %ecx
-	sub	%ecx, dynarec_local+DL_SLAVE_CC(%rip)
-	jmp	tiny_run_slave
-1:
-	jmp	*%r11
-tiny_master_done:
-	test	$1, %eax
-	jnz	2f
-	/* the slave has not run in this tenth: slave_entry gives it its cycles */
-	test	%r12, %r12
-	jz	slave_entry
-	movl	$2, tiny_state(%rip)
-	jmp	slave_entry
-2:
-	or	$2, %eax
-	mov	%eax, %ebx
-	mov	%eax, tiny_state(%rip)
-	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
-	mov	%r11, dynarec_local+DL_MASTER_IP(%rip)
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecFRTExec@PLT
-	mov	dynarec_local+DL_SLAVE_IP(%rip), %r12
-	test	$4, %ebx
-	jnz	3f
-	test	%r12, %r12
-	jnz	tiny_run_slave
-3:
-	movl	$0, tiny_state(%rip)
-	jmp	cc_interrupt_master
-tiny_run_slave:
-	mov	SSH2(%rip), %rdi
-	mov	NumberOfInterruptsOffset(%rip), %rcx
-	mov	%rdi, CurrentSH2(%rip)
-	map_dataarray 1
-	cmpl	$0, (%rdi,%rcx)
-	je	4f
-	call	DynarecSlaveHandleInterrupts@PLT
-4:
-	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
-	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
-	.size	slave_entry_tiny, .-slave_entry_tiny
-
-	.global	cc_interrupt_tiny
-	.type	cc_interrupt_tiny, @function
-cc_interrupt_tiny:
-	mov	tiny_state(%rip), %eax
-	test	%r15d, %r15d
-	js	1f
-	/* the slave's cycles are used up */
-	test	$2, %eax
-	jz	2f
-	movl	$0, tiny_state(%rip)
-	jmp	cc_interrupt /* the master's too: the usual end of both slices */
-1:
-	test	$2, %eax
-	jz	3f
-	jmp	*%r14 /* the master is done: the slave goes on */
-2:
-	or	$4, %eax
-	mov	%eax, tiny_state(%rip)
-	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
-	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
-	mov	dynarec_local+DL_SH2CYCLES(%rip), %edi
-	call	DynarecFRTExec@PLT
-	jmp	4f
-3:
-	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
-	mov	%r14, dynarec_local+DL_SLAVE_IP(%rip)
-4:
-	mov	MSH2(%rip), %rdi
-	mov	NumberOfInterruptsOffset(%rip), %rcx
-	mov	%rdi, CurrentSH2(%rip)
-	map_dataarray 0
-	cmpl	$0, (%rdi,%rcx)
-	je	5f
-	call	DynarecMasterHandleInterrupts@PLT
-5:
-	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
-	jmp	*dynarec_local+DL_MASTER_IP(%rip)
-	.size	cc_interrupt_tiny, .-cc_interrupt_tiny
 
 /* BIOS functions (emulated BIOS): eax = PC */
 	.global	master_handle_bios

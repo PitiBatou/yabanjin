@@ -252,7 +252,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "yabanjin_numthreads",
       "Number of Threads (Restart Required)",
       NULL,
-      "Threads that draw the picture. '1' draws everything on the emulation thread. '2' draws the sprites and polygons on a thread of their own and spreads the background layers over two. '4' also draws the backgrounds in bands on three more threads when the CPU has four cores or more: the fastest on such a CPU.",
+      "Threads that draw the picture. '1' draws everything on the emulation thread. '2' draws the sprites and polygons on a thread of their own. '4' also draws the backgrounds in bands on three more threads when the CPU has four cores or more: the fastest on such a CPU.",
       NULL,
       NULL,
       {

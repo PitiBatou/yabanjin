@@ -9,7 +9,6 @@ void invalidate_all_pages(void);
 
 void YabauseDynarecOneFrameExec(int, int);
 void YabauseDynarecOneFrameExecC(int, int);
-int DynarecCLoop(void);
 void DynarecMapDataArrays(void);
 
 /* Writes to VDP1 RAM (r=0) or VDP2 VRAM (r=1) when code has been compiled

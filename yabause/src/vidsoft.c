@@ -66,7 +66,8 @@ int vdp2_x_hires = 0;
 int vdp2_interlace = 0;
 int vidsoft_color_mode;
 int rbg0height = 0;
-int vidsoft_num_layer_threads = 0;
+/* the band workers draw while the frame runs (yabsys.UseThreads) */
+int vidsoft_threads = 0;
 
 /* Bring a render thread's copy of VDP1 or VDP2 RAM up to date: only the
  * 4 KB pages written since the last copy (all VRAM writes go through the
@@ -163,12 +164,6 @@ int VIDSoftInit(void)
    rbg0width = vdp2width = 320;
    vdp2height = 224;
 
-   for (i = 0; i < 6; i++)
-   {
-      vidsoft_thread_context.draw_finished[i] = 1;
-      vidsoft_thread_context.need_draw[i] = 0;
-   }
-
    vidsoft_vdp1_thread_context.need_draw = 0;
    vidsoft_vdp1_thread_context.draw_finished = 1;
    YabThreadStart(YAB_THREAD_VIDSOFT_VDP1, VidsoftVdp1Thread, 0);
@@ -176,12 +171,6 @@ int VIDSoftInit(void)
    vidsoft_vdp1b_context.draw_finished = 1;
    YabThreadStart(YAB_THREAD_VIDSOFT_VDP1B, VidsoftVdp1SplitThread, 0);
 
-   YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_RBG0, VidsoftRbg0Thread, 0);
-   YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG0, VidsoftNbg0Thread, 0);
-   YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG1, VidsoftNbg1Thread, 0);
-   YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG2, VidsoftNbg2Thread, 0);
-   YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_NBG3, VidsoftNbg3Thread, 0);
-   YabThreadStart(YAB_THREAD_VIDSOFT_LAYER_SPRITE, VidsoftSpriteThread, 0);
    if (VidsoftBandWorkers() > 0)
    {
       void VidsoftBandThread0(void *), VidsoftBandThread1(void *), VidsoftBandThread2(void *);
@@ -209,16 +198,9 @@ void VIDSoftDeInit(void)
       left them asleep in code it unmapped; VIDSoftInit starts them again */
    YabThreadStop(YAB_THREAD_VIDSOFT_VDP1);
    YabThreadStop(YAB_THREAD_VIDSOFT_VDP1B);
-   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_RBG0);
-   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG0);
-   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG1);
-   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG2);
-   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_NBG3);
-   YabThreadStop(YAB_THREAD_VIDSOFT_LAYER_SPRITE);
    YabThreadStop(YAB_THREAD_VIDSOFT_BAND_0);
    YabThreadStop(YAB_THREAD_VIDSOFT_BAND_1);
    YabThreadStop(YAB_THREAD_VIDSOFT_BAND_2);
-   TitanStopThreads();
 
    if (getenv("YAB_VDP1_STATS"))
    {
@@ -422,14 +404,12 @@ void VIDSoftVdp2DrawStart(void)
    budget (Marvel vs. SF with its sound on the main thread) dropped three times the audio with it */
 static int vidsoft_composite_pending;
 static int vidsoft_composite_repeat_field;   /* the interlace repeat below, decided at VBlank-IN */
-static int vidsoft_composite_async = -1;
 
 void VIDSoftCompositeFinish(void)
 {
    if (!vidsoft_composite_pending)
       return;
    vidsoft_composite_pending = 0;
-   TitanRenderWait();
 
    /* An interlaced frame only draws its own field's lines; the other field
     * keeps the previous frame's. When frameskip skipped that frame, those
@@ -463,16 +443,11 @@ void VIDSoftVdp2DrawEnd(void)
       return;
    }
 
-   if (vidsoft_composite_async < 0)
-      vidsoft_composite_async = getenv("YAB_ASYNC_COMPOSITE") && getenv("YAB_ASYNC_COMPOSITE")[0] == '1';
-
    VidsoftWaitForLayerThreads();
 
    vidsoft_composite_repeat_field = vdp2_interlace && vdp2_frame_number - vdp2_picture_frame != 1;
    if (vidsoft_band_major_frame)
       vidsoft_band_major_frame = 0;   /* composited band by band (VIDSoftVdp2DrawScreens) */
-   else if (vidsoft_composite_async)
-      TitanRenderStart(dispbuffer);
    else
       TitanRender(dispbuffer);
    vidsoft_composite_pending = 1;
@@ -480,8 +455,7 @@ void VIDSoftVdp2DrawEnd(void)
    /* compositing reads the sprite layer, drawn at VBlank-OUT, not VDP1's framebuffers */
    VIDSoftVdp1SwapFrameBuffer();
 
-   if (!vidsoft_composite_async)
-      VIDSoftCompositeFinish();
+   VIDSoftCompositeFinish();
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -496,10 +470,6 @@ void VIDSoftVdp2DrawScreens(void)
 #undef VIDSoftVdp2DrawScreens
 #endif
 {
-   int draw_priority_0[6] = { 0 };
-   int layer_priority[6] = { 0 };
-   int num_threads_dispatched = 0;
-
    if (vdp2_skip_draw) return;
    vidsoft_color_mode = Vdp2Internal.ColorMode;
 
@@ -516,27 +486,6 @@ void VIDSoftVdp2DrawScreens(void)
          Vdp2DrawLineScreen();
       }
    }
-   layer_priority[TITAN_NBG0] = vidsoft_render_regs.PRINA & 0x7;
-   layer_priority[TITAN_NBG1] = ((vidsoft_render_regs.PRINA >> 8) & 0x7);
-   layer_priority[TITAN_NBG2] = (vidsoft_render_regs.PRINB & 0x7);
-   layer_priority[TITAN_NBG3] = ((vidsoft_render_regs.PRINB >> 8) & 0x7);
-   layer_priority[TITAN_RBG0] = (vidsoft_render_regs.PRIR & 0x7);
-   /* a layer is drawn when any displayed line gives it a priority (the lines
-      take their own, LoadLinePriority) */
-   {
-      const int n = vdp2_interlace ? vdp2height / 2 : vdp2height;
-      int l;
-      for (l = 0; l < n && l < 270; l++)
-      {
-         const Vdp2 *r = &Vdp2Lines[l];
-         if ((r->PRINA & 0x7) > layer_priority[TITAN_NBG0]) layer_priority[TITAN_NBG0] = r->PRINA & 0x7;
-         if (((r->PRINA >> 8) & 0x7) > layer_priority[TITAN_NBG1]) layer_priority[TITAN_NBG1] = (r->PRINA >> 8) & 0x7;
-         if ((r->PRINB & 0x7) > layer_priority[TITAN_NBG2]) layer_priority[TITAN_NBG2] = r->PRINB & 0x7;
-         if (((r->PRINB >> 8) & 0x7) > layer_priority[TITAN_NBG3]) layer_priority[TITAN_NBG3] = (r->PRINB >> 8) & 0x7;
-         if ((r->PRIR & 0x7) > layer_priority[TITAN_RBG0]) layer_priority[TITAN_RBG0] = r->PRIR & 0x7;
-      }
-   }
-
    TitanErase();
 
    /* the layers below are drawn from these lines: compositing sorts them by the same priorities */
@@ -558,16 +507,8 @@ void VIDSoftVdp2DrawScreens(void)
       TitanSetLinePriorities(prio, vary);
    }
 
-   if (vidsoft_render_regs.SFPRMD & 0x3FF)
-   {
-      draw_priority_0[TITAN_NBG0] = (vidsoft_render_regs.SFPRMD >> 0) & 0x3;
-      draw_priority_0[TITAN_NBG1] = (vidsoft_render_regs.SFPRMD >> 2) & 0x3;
-      draw_priority_0[TITAN_NBG2] = (vidsoft_render_regs.SFPRMD >> 4) & 0x3;
-      draw_priority_0[TITAN_NBG3] = (vidsoft_render_regs.SFPRMD >> 6) & 0x3;
-      draw_priority_0[TITAN_RBG0] = (vidsoft_render_regs.SFPRMD >> 8) & 0x3;
-   }
-
-   if (vidsoft_num_layer_threads > 0)
+   /* the band workers draw from a copy while the next frame runs */
+   if (vidsoft_threads && VidsoftBandWorkers() > 0)
    {
       YAB_PROF_BEGIN(PROF_SNAPSHOT);
       memcpy(vidsoft_thread_context.lines, Vdp2Lines, sizeof(Vdp2) * 270);
@@ -581,13 +522,13 @@ void VIDSoftVdp2DrawScreens(void)
    else
       VidsoftBuildPalette(Vdp2ColorRam);
 
-   if (VidsoftBandMajor() || (VidsoftBandWorkers() > 0 && vidsoft_num_layer_threads > 0))
+   if (VidsoftBandMajor() || (VidsoftBandWorkers() > 0 && vidsoft_threads))
    {
       const int h = vdp2height > rbg0height ? vdp2height : rbg0height;
       struct VidsoftBandInputs *in = &vidsoft_band_in;
-      /* the inputs the layer threads would draw from (the snapshot, whose
-         colour RAM the frame's palette is built from), or the live ones */
-      const int snap = vidsoft_num_layer_threads > 0;
+      /* the snapshot, whose colour RAM the frame's palette is built from,
+         when the workers draw; otherwise the live inputs */
+      const int snap = vidsoft_threads && VidsoftBandWorkers() > 0;
       in->lines = snap ? vidsoft_thread_context.lines : Vdp2Lines;
       in->regs = snap ? &vidsoft_thread_context.regs : &vidsoft_render_regs;
       in->ram = snap ? vidsoft_thread_context.ram : Vdp2Ram;
@@ -598,9 +539,8 @@ void VIDSoftVdp2DrawScreens(void)
       in->vdp1regs = snap ? &vidsoft_thread_context.vdp1regs : Vdp1Regs;
       /* a layer whose window uses the sprite window can read its mask at any
          row (a rotated framebuffer reaches any): then the sprite layer is drawn
-         first, whole; otherwise each band draws its own rows (the condition
-         under which the renderer without bands uses its sprite thread) */
-      in->sprite_first = !CanUseSpriteThread();
+         first, whole; otherwise each band draws its own rows */
+      in->sprite_first = !SpriteWindowUnused();
       in->sprite_kept = vdp2_sprite_kept;
       if (!vdp2_sprite_kept && in->sprite_first)
          VidsoftDrawSprite(in->regs, sprite_window_mask, vdp1frontframebuffer, in->ram, in->vdp1regs, in->lines, in->cram);
@@ -637,39 +577,19 @@ void VIDSoftVdp2DrawScreens(void)
       return;
    }
 
-   //draw vdp2 sprite layer on a thread if sprite window is not enabled
    if (vdp2_sprite_kept)
       ; /* nothing it reads changed: its lines stay (vdp2.c) */
-   else if (CanUseSpriteThread() && vidsoft_num_layer_threads > 0)
-   {
-      vidsoft_thread_context.vdp1regs = *Vdp1Regs;
-      vidsoft_thread_context.draw_finished[TITAN_SPRITE] = 0;
-      YabFlagSet(vidsoft_thread_context.need_draw[TITAN_SPRITE], 1);
-      YabThreadWake(YAB_THREAD_VIDSOFT_LAYER_SPRITE);
-      num_threads_dispatched++;
-   }
    /* the common 8-bit framebuffer case has a lean loop (same output) */
    else if (!(vdp1pixelsize == 1 && VidsoftDrawSprite8(&vidsoft_render_regs, vdp1frontframebuffer, Vdp1Regs, Vdp2Lines, Vdp2ColorRam, vdp1width)))
    {
       VidsoftDrawSprite(&vidsoft_render_regs, sprite_window_mask, vdp1frontframebuffer, Vdp2Ram, Vdp1Regs, Vdp2Lines, Vdp2ColorRam);
    }
 
-   if (vidsoft_num_layer_threads > 0)
-   {
-      VidsoftStartLayerThread(layer_priority, draw_priority_0, &num_threads_dispatched, TITAN_NBG0, Vdp2DrawNBG0);
-      VidsoftStartLayerThread(layer_priority, draw_priority_0, &num_threads_dispatched, TITAN_RBG0, Vdp2DrawRBG0);
-      VidsoftStartLayerThread(layer_priority, draw_priority_0, &num_threads_dispatched, TITAN_NBG1, Vdp2DrawNBG1);
-      VidsoftStartLayerThread(layer_priority, draw_priority_0, &num_threads_dispatched, TITAN_NBG2, Vdp2DrawNBG2);
-      VidsoftStartLayerThread(layer_priority, draw_priority_0, &num_threads_dispatched, TITAN_NBG3, Vdp2DrawNBG3);
-   }
-   else
-   {
-      Vdp2DrawNBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG1(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG2(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawNBG3(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-      Vdp2DrawRBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
-   }
+   Vdp2DrawNBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+   Vdp2DrawNBG1(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+   Vdp2DrawNBG2(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+   Vdp2DrawNBG3(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
+   Vdp2DrawRBG0(Vdp2Lines, &vidsoft_render_regs, Vdp2Ram, Vdp2ColorRam, cell_scroll_data);
 }
 
 //////////////////////////////////////////////////////////////////////////////

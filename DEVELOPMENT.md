@@ -54,8 +54,6 @@ compare only with the same set.
 | `YAB_SH2_INTERP=1` | The interpreter instead of the recompiler |
 | `YAB_SLICE_TENTHS=N` | The SH-2s' turn, in tenths of a line (5). **Moves results** |
 | `YAB_DYNAREC_IDLE=0` | No idle-loop skipping. **Moves results** |
-| `YAB_CLOOP=0` | The assembly frame loop instead of the C one (ARM64, x86-64) |
-| `YAB_DRC_TINY=N` | Very short turns, through the assembly loop. **Moves results** |
 | `YAB_DRC_STUBS=1` | Every cycle check through its stub |
 | `YAB_DRC_JUNK=1` | Junk in host registers where they are undefined, to find reads of them |
 
@@ -79,7 +77,6 @@ compare only with the same set.
 |---|---|
 | `YAB_BAND_WORKERS=N` | Drawing workers, 0 to 3 (3) |
 | `YAB_BAND_TEST=N`, `YAB_BAND_MAJOR=1` | Layers drawn in bands of N lines, one after another; composited band by band |
-| `YAB_ASYNC_COMPOSITE=1` | Compositing on the priority threads from VBlank-IN |
 | `YAB_VDP1_SPLIT=0/2` | VDP1's list split across two threads: off, or every frame |
 | `YAB_VDP1_LAZY=0` | A skipped frame's VDP1 list drawn at once, not when a shown frame needs it |
 | `YAB_VDP1_EVERYFRAME=0/1` | VDP1 drawn every frame, over the core option. **Moves results** |
@@ -130,7 +127,7 @@ Each commit says what it changes, why, and what was checked.
 - SH-2 cache effects are modelled per game: Astal, Dark Savior, Dragon Force II.
 - The frame loop is in C on ARM64 and x86-64 (`YabauseDynarecOneFrameExecC`). Each SH-2 runs five
   tenths of a line before the other, and no turn crosses the start of the line's last tenth, where
-  HBlank-IN comes. The assembly loops run the tiny stress mode and `YAB_CLOOP=0`.
+  HBlank-IN comes.
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.
@@ -152,7 +149,7 @@ Each commit says what it changes, why, and what was checked.
   - register jumps;
   - cycle counts and block links;
   - constants.
-- There are stress modes for testing: `YAB_DRC_JUNK`, `YAB_DRC_STUBS` and `YAB_DRC_TINY`.
+- There are stress modes for testing: `YAB_DRC_JUNK` and `YAB_DRC_STUBS`.
 
 **The x86-64 backend** (`assem_x64.c`, `linkage_x64.s`), for Linux PCs
 - It is the ARM64 backend with x86-64 instructions, behind the same interface. The interface is
@@ -476,7 +473,8 @@ Each commit says what it changes, why, and what was checked.
   35 calls to per-pixel helpers in `vidsoftlayer.c`'s loops stay out of line.
 - `vidsoftsprite.c` draws the sprite layer from the VDP1 framebuffer. `vidsoftsprite8.c` is its loop
   for the 8-bit framebuffer.
-- `vidsoftthread.c` has the VDP2 threads: the layer threads, the sprite thread and the band workers.
+- `vidsoftthread.c` has the VDP2 threads, the band workers. With fewer than four cores, or the
+  thread option under 4, the layers are drawn and composited on the emulation thread.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
   with is inline there.
 - `titan/titan.c` composites the screens into the picture.

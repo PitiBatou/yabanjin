@@ -113,7 +113,6 @@ int TitanLineMaxPriority(int layer, int y);
 u32 TitanLayerHash(int layer);
 
 int TitanInit();
-void TitanStopThreads(void);
 void TitanReleaseMemory(void);
 void TitanErase();
 
@@ -150,11 +149,7 @@ u32 *TitanGetDotLineColors(int n);
 void TitanPutPixel(int priority, s32 x, s32 y, u32 color, int linescreen, vdp2draw_struct* info);
 
 void TitanRender(pixel_t * dispbuffer);
-/* TitanRender on the priority threads alone, returning at once; TitanRenderWait waits for it (at
-   once if nothing was started). Without priority threads it is TitanRender */
-void TitanRenderStart(pixel_t * dispbuffer);
 void TitanRenderBandsBegin(void);
 void TitanRenderBand(pixel_t * dispbuffer, int start_line, int end_line);
-void TitanRenderWait(void);
 
 #endif

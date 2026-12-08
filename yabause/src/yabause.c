@@ -238,14 +238,12 @@ int YabauseInit(yabauseinit_struct *init)
    {
       int num = yabsys.NumThreads < 1 ? 1 : yabsys.NumThreads;
       VIDSoftSetVdp1ThreadEnable(num == 1 ? 0 : 1);
-      VIDSoftSetNumLayerThreads(num);
-      VIDSoftSetNumPriorityThreads(num);
+      VIDSoftSetThreads(1);
    }
    else
    {
       VIDSoftSetVdp1ThreadEnable(0);
-      VIDSoftSetNumLayerThreads(0);
-      VIDSoftSetNumPriorityThreads(0);
+      VIDSoftSetThreads(0);
    }
 
    return 0;
@@ -426,19 +424,16 @@ int YabauseEmulate(void) {
    if (SH2IsRecompiled()) {
      DynarecMapDataArrays();
 #if defined(__aarch64__) || defined(__x86_64__)
-     if (DynarecCLoop())
-     {
-       if (yabsys.IsPal)
-         YabauseDynarecOneFrameExecC(722,0);
-       else
-         YabauseDynarecOneFrameExecC(716,20);
-     }
+     if (yabsys.IsPal)
+       YabauseDynarecOneFrameExecC(722,0);
      else
-#endif
+       YabauseDynarecOneFrameExecC(716,20);
+#else
      if (yabsys.IsPal)
        YabauseDynarecOneFrameExec(722,0); // m68kcycles,m68kcenticycles
      else
        YabauseDynarecOneFrameExec(716,20);
+#endif
      ScspFrameEnd();
      return 0;
    }
@@ -1054,13 +1049,8 @@ static const char *yab_prof_names[PROF_COUNT];
 static void YabProfTraceWrite(void)
 {
    static const char *threads[YAB_NUM_THREADS] = {
-      [YAB_THREAD_SCSP] = "sound (68K)", [YAB_THREAD_VIDSOFT_LAYER_NBG3] = "layer NBG3",
-      [YAB_THREAD_VIDSOFT_LAYER_NBG2] = "layer NBG2", [YAB_THREAD_VIDSOFT_LAYER_NBG1] = "layer NBG1",
-      [YAB_THREAD_VIDSOFT_LAYER_NBG0] = "layer NBG0", [YAB_THREAD_VIDSOFT_LAYER_RBG0] = "layer RBG0",
-      [YAB_THREAD_VIDSOFT_VDP1] = "VDP1", [YAB_THREAD_VIDSOFT_PRIORITY_0] = "compositing 0",
-      [YAB_THREAD_VIDSOFT_PRIORITY_1] = "compositing 1", [YAB_THREAD_VIDSOFT_PRIORITY_2] = "compositing 2",
-      [YAB_THREAD_VIDSOFT_PRIORITY_3] = "compositing 3", [YAB_THREAD_VIDSOFT_PRIORITY_4] = "compositing 4",
-      [YAB_THREAD_VIDSOFT_LAYER_SPRITE] = "sprite layer", [YAB_THREAD_VIDSOFT_VDP1B] = "VDP1 (2nd half)",
+      [YAB_THREAD_SCSP] = "sound (68K)", [YAB_THREAD_VIDSOFT_VDP1] = "VDP1",
+      [YAB_THREAD_VIDSOFT_VDP1B] = "VDP1 (2nd half)",
    };
    double us_per_tick = (YabProfWall() - yab_trace_wall0) * 1e6 / (double)(YabProfNow() - yab_trace_t0);
    u32 n = yab_trace_n < PROF_TRACE_MAX ? yab_trace_n : PROF_TRACE_MAX, i;

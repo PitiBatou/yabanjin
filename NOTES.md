@@ -195,15 +195,6 @@ game by game.
   - Dragon Force II has the early resume in a forward-branch loop.
   - Five are unexplained: Virtual Hydlide, NiGHTS, Astal, Wipeout and Soviet Strike. Virtual
     Hydlide's is narrowed to its wait for the SMPC's status flag at 0600ea88.
-- **The two SH-2s taking turns at every cycle check** (`YAB_DRC_TINY=1`) changes 16 games' pictures
-  and 22 sounds.
-  - The games: Burning Rangers, Dragon Ball Z Idainaru, Gex, Guardian Heroes, Magic Carpet, Manx
-    TT, NiGHTS, Panzer Dragoon II, Sonic R, Soviet Strike, Virtua Fighter 2, Kids and Remix, Virtua
-    Racing, Virtual Hydlide, X-Men vs. SF.
-  - Each is a scene to compare with Mednafen frame by frame.
-  - Three crashed once each in that mode under QEMU: Dragon Ball Z near frame 4680, Guardian
-    Heroes near 2600, X-Men near 3240. None crashed in ten reruns. It is a race in a stress mode,
-    or QEMU's.
 - **The size of the compiled code changes Burning Rangers' recorded session.** On the x86-64
   recompiler, 32 bytes of padding in every store stub change 3 of the replay's 239 compared
   pictures, with nothing else changed. The stubs that store data words themselves change one, at

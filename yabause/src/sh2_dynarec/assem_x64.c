@@ -837,14 +837,14 @@ static void cc_check_always(pointer branch)
    result's upper half is cleared, as a guest register's is. The stack
    pointer is a multiple of 16 in generated code.
 
-   The master's slice end (slave_entry) is not a call: the frame loop comes
+   The master's slice end (slice_exit_master) is not a call: the frame loop comes
    back by a jump, much later, so the return address goes in r11, as the
    slave's goes in r14 (emit_load_return_address), and the stack holds
    nothing of the generated code's. */
 void emit_call(pointer a)
 {
   assem_debug("call %lx\n",a);
-  if(a==(pointer)slave_entry||a==(pointer)slave_entry_tiny||a==(pointer)slice_exit_master) {
+  if(a==(pointer)slice_exit_master) {
     x_op(X_W|0x8D,X_T2,-1,-1); // lea 5(%rip),%r11
     output_byte(((X_T2&7)<<3)|5);
     output_w32(5);
