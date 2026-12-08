@@ -20,7 +20,7 @@ second of sound. It runs in three places:
 
 ## Games that don't work or play wrong
 
-These were seen on builds before 0.5.3 and are still to check on it.
+These are seen on 0.5.3 or earlier and are still to check on 0.6.0.
 
 - **Magic Carpet (USA), its speed:** its game loop runs about a fifth faster than in Mednafen and
   Ymir. Its 3D view changes 39 times in 200 frames here, 32 in both. The panel's icons blink every
@@ -56,8 +56,8 @@ These were seen on builds before 0.5.3 and are still to check on it.
   and the trunk, at the top centre, during the super. It is uncompared with Mednafen on that stage.
 - **Discworld's studio logos:** each runs shorter than Mednafen's at boot, so their sounds are cut
   sooner. On Mednafen the next logo's CD play comes 4-12 s later. Ymir is like Yabanjin.
-- **Theme Park:** its intro movie is cut short. Mednafen plays it, with the SH-2 cache emulated
-  for that game.
+- **Theme Park:** its intro movie ends sooner than on Mednafen, which emulates the SH-2 cache for
+  that game. Ymir follows Yabanjin through the intro; Mednafen alone parts from it at 18 s.
 - **Marvel Super Heroes vs. Street Fighter:** wrong colours when the intro is skipped, seen once.
 - **Assault Suit Leynos 2:** missions past the first are unchecked. Ymir's notes have a VDP2 fix
   for sprite data with the 0x8000 value.
@@ -71,6 +71,8 @@ These were seen on builds before 0.5.3 and are still to check on it.
 - **Dark Savior's data-array stand-in** (`libretro.c`, `data_array_standin`) is the one per-game
   entry of its kind. The game's map scan reads the SH-2 cache's data array, which Mednafen
   emulates.
+- **Albert Odyssey, its dark fades:** banded, as the picture leaves in RGB565. Frame 2700 of the
+  bench run has 224 colours, against 1,208 on Mednafen and 1,192 on Ymir.
 - **Bench pictures to compare by eye with Mednafen's:**
   - Gex: Mednafen reads two files near frame 4100, Yabanjin none.
   - Soukyuu Gurentai, near frame 2500.
@@ -144,10 +146,7 @@ game by game.
     nothing seen.
   - So the order of RAMCTL writes and colour RAM writes there comes first.
 - **VDP2:**
-  - Colour calculation left on at ratio 0 (Steamgear Mash, The Lost World, Saturn Bomberman's
-    sprites a step off).
   - Colour RAM mode 1 in high resolution.
-  - Extended colour calculation.
   - Soukyuu Gurentai is 1.6 % slower with the colour offset after colour calculation. The cause is
     not established.
 - **VDP1:**
@@ -261,75 +260,26 @@ screen off.
   - `-falign-functions=64` takes that lottery out of plain builds (11.41 and 11.42 ms). It changes
     nothing in the PGO+LTO build: the 14 timing games stay within 0.9 %. So it is not in the build.
   - A cost under 2 % in a plain build means nothing without a control of the same size.
-- **Burning Rangers** (0.5.3; a recorded session of 24,426 frames replayed):
-  - The game rewrites two pages. Every block of those pages compares its source on entry. That is
-    6,600 compares a frame, and 7 % with the lookups of the 200 failures on top.
-  - The data stores beside code no longer cost a page its protection. Replayed on the x86-64
-    recompiler, that takes the session's compares from 4,200 to 3,700 a frame, with 134 failures.
-  - What is left is the two rewritten pages and the page before them, whose blocks run into them.
-    Their blocks must switch between their forms as clean entries.
-  - MAC.L and MAC.W are C calls (4.3 %).
-  - The VDP1 timing model is 5.8 % of the hangar's samples on the ARC-S. Its walk alone is 0.44 ms
-    a frame (2.8 %); it is at most 3.5 % in any timing game.
-  - The emulation thread waited 2.3 ms a frame for the VDP1 threads in the hangar (frames
-    20,400-22,200 of the replay, the ARC-S at 1.104 GHz): the buffer swap about 7 ms once in four
-    frames, the fire's framebuffer reads 0.6 ms. The fire's 3,285 reads a frame mostly return at
-    once. The game draws a small list, then its scene, every frame. The second VDP1 thread was
-    chosen from the previous list's time, so the scene ran on one thread. Each kind of list now
-    keeps its own history: the whole session goes from 10.71 to 10.00 ms a frame.
+- **Burning Rangers** (a recorded session of 24,426 frames replayed):
+  - The game rewrites two pages. Their blocks, and those of the page before them that run into
+    them, compare their source on entry. On the x86-64 recompiler that is 3,700 compares a frame,
+    with 134 failures.
+  - Several compiled versions of a rewritten block, each entered as a clean one, would end those
+    compares. This serves Burning Rangers alone.
+  - MAC.L and MAC.W are C calls: 4.3 % of the session's samples on 0.5.3.
   - The scene's hottest drawing function is `QuadRevCM1Gouraud`, Gouraud-shaded quads in colour
-    mode 1: 38 % of the VDP1 thread's samples.
-- **The sound queue** (DEVELOPMENT.md, SCSP), a plain build against the build before it, four
-  rounds, 14 games and the recorded Burning Rangers session:
-  - Faster: Panzer Dragoon Saga 6.29 to 5.54 ms a frame, Panzer Dragoon II 6.82 to 6.03, X-Men
-    vs. SF 8.67 to 7.83, Marvel vs. SF 8.58 to 7.87, Sega Rally 6.39 to 5.94, Quake 6.49 to 6.28,
-    Grandia 8.61 to 8.33, Duke Nukem 3D 6.46 to 6.29, the recorded session 11.00 to 10.78.
-  - Within 2 %: Metal Slug, Burning Rangers, Virtua Fighter 2, Daytona USA CE (6.84 to 6.91) and
-    Fighters Megamix (6.47 to 6.56).
-  - **Radiant Silvergun is slower, 8.34 to 8.90 ms.** Its driver reads every slot's monitor in
-    turn, 6.8 reads a frame, and each read waits for all the samples queued. The 68K holds the
-    first stage meanwhile, and the emulation thread spins on it: its CPU time goes from 4.78 to
-    5.74 ms a frame. Stepping every slot it reads was slower still. Daytona USA CE reads the
-    monitors the same way.
-  - Marvel vs. SF and X-Men vs. SF make their samples on the sound thread. All threads together
-    use 0.8 to 1.9 ms a frame more CPU there.
+    mode 1: 38 % of the VDP1 thread's samples on 0.5.3.
+- **The sound queue's costs** (DEVELOPMENT.md, SCSP):
+  - **Radiant Silvergun is slower with it: 8.90 ms a frame against 8.34 without**, in plain
+    builds over four rounds. Its driver reads every slot's monitor in turn, 6.8 reads a frame, and each read waits
+    for all the samples queued. The 68K holds the first stage meanwhile, and the emulation thread
+    spins on it. Stepping every slot it reads is slower still. Daytona USA CE reads the monitors
+    the same way.
   - The frame's end still waits for the samples of the frame's last lines. Handing them out a
     few lines late would end that wait, and delay the sound by as much.
-  - With the 68K and the timers on the emulation thread in every game, Grandia was 1.7 ms a frame
-    slower and Duke Nukem 3D 0.35 ms: their drivers are never idle. So they stay on the sound
-    thread.
-  - `YAB_M68K_WAKE`, `YAB_M68K_SPIN` and `YAB_SCSP_LINE_WAKE` change Radiant Silvergun and
-    Daytona USA CE by under 0.1 ms a frame.
-- **Dirty blocks reached through the hash table or the linker:**
-  - A block whose page lost its protection stays entered through its check. The hash table holds
-    the dirty stub.
-  - This lasts until `clean_blocks` restores it, which needs the page protected again.
-  - Only changed code takes a page's protection now, or a DMA into it. Per frame of the bench
-    runs on the x86-64 recompiler, the source compares went from 9,098 to 55 in Marvel vs. SF,
-    4,507 to 3 in X-Men vs. SF, 6,852 to 0 in Grandia and 172 to 0 in Virtua Fighter 2. The
-    stores their stubs make instead number 1,643, 2,787, 7,697 and 2,820 a frame.
-  - On the ARC-S at 1.104 GHz, plain builds, four rounds: Marvel vs. SF goes from 10.38 to
-    8.69 ms a frame, X-Men vs. SF from 9.64 to 8.67 and Grandia from 9.36 to 8.72. Virtua Fighter 2
-    (9.12) and Panzer Dragoon II (6.87 and 6.85) stay. Burning Rangers' replayed session stays too:
-    11.05 and 11.03 ms.
-  - Marks per 64 bytes would not do: 35 to 62 % of those stores in the first three games land in
-    a 64-byte line that also holds code.
-  - One way is to re-protect pages that stay quiet for a while: once a frame, 64 pages in turn,
-    each dirty block's source compared.
-  - It gives Fighters Megamix -2.5 %, but X-Men vs. SF +37 % and Grandia +30 %. Their many dirty
-    blocks are compared every frame. It is not taken.
-- **MAC.L and MAC.W compiled in place** (ARM64, the operands read from their pages, the call kept
-  for handlers) gain nothing that shows. Against the build before it, on the ARC-S at 1.104 GHz
-  over four rounds: Grandia 8.72 to 8.64 ms, Virtua Fighter 2 9.12 and 9.12, Panzer Dragoon II
-  6.85 to 6.92, Burning Rangers' replay 11.03 to 11.07. Every MAC of those bench runs took the
-  new path. The cost is not the call: what is left is the registers written back and loaded
-  again around each MAC (`alloc_all`), and the operands' loads.
-- **The SH2s' FRT and WDT stepped only when due:** they run when an event falls due or a register
-  is read. The 98 bench games under QEMU give the same pictures and sound as before.
-  - On the ARC-S at 1.104 GHz, plain builds, four rounds, every game is faster: X-Men vs. SF 8.77
-    to 8.53 ms a frame, Marvel vs. SF 8.64 to 8.46, Daytona USA 6.88 to 6.74, Grandia 8.69 to
-    8.57, Burning Rangers' replay 11.05 to 10.92.
-  - The least: Panzer Dragoon Saga 6.27 to 6.25 and Virtua Fighter 2 9.12 to 9.09.
+- **An event scheduler** is parked: each SH-2 run to the next due event, in place of fixed turns.
+  Turns of ten tenths gain only 0.3-1.4 % over the frame loop's five tenths on the ARC-S. A
+  scheduler pays only if a game needs turns cut short where the SH-2s talk to each other.
 - **The code buffer at 32 MB** (`TARGET_SIZE_2` 25):
   - X-Men vs. SF, a plain build, goes from 11.53 to 11.41 ms. The game recompiles enough to wrap
     16 MB.
@@ -392,6 +342,7 @@ screen off.
   - One hidden frame of Burning Rangers stalled for 79.7 ms in play, cause unknown.
 - **Heat:** after half an hour of play the RK3566 sits near 70 C, its first trip point, and runs at
   1.1-1.4 GHz. The trip points are the system's. The core's part is headroom at those clocks.
+  How the NEON compositor changes that over a long session is unmeasured.
 
 ## x86-64 and other hosts
 
@@ -440,25 +391,16 @@ screen off.
 ## Robustness
 
 - **Zipped disc images:** the zip reader (`cd-libretro.c`) holds each track whole in memory, so a
-  600 MB track fails on the ARC-S's 1 GB. It calls `exit()` if an entry's allocation fails, which
-  closes the frontend with the core.
+  600 MB track fails on the ARC-S's 1 GB. If an entry's allocation fails, the load fails.
 - **Save states:** `MemStateRead` copies without checking the state's size, and each section's size
   field is trusted. A truncated or altered state is read past its buffer. Two values are checked:
   the SH-2's pending-interrupt count and the saved picture's size.
 - **The recompiler:** six internal checks ("this shouldn't happen") call `exit()` in each build: four
   in `sh2_dynarec.c`, two in its backend.
-- **The disc parsers** (`.cue`, `.ccd`, `.mds`) copy names into fixed buffers with `strcpy` and
-  `sscanf`.
-- **The sanitizers** (`DEBUG_ASAN`, `DEBUG_UBSAN`) have run over the bench on the x86-64
-  recompiler: the address sanitizer over 38 games, the undefined-behaviour sanitizer over 16. No
-  leaks, no use after free. Two findings are open:
-  - The 68000's idle-loop probe indexes below its array (`probe_classify`, index -1 to -4 into
-    `l.soff`) in 10 of the 16 games. A learned counter's offset is then taken from a status
-    register value, so a skipped loop advances its counter at the wrong cycle, the same in every
-    run. The cause is not established.
-  - A 16-bit slot with an odd start address reads a word across two samples (`op3` in
-    `scspnew.c`), in Burning Rangers. Mednafen drops the address's bit 0.
-  - The thread sanitizer (`DEBUG_TSAN`) has not run.
+- **The sanitizers** (`DEBUG_ASAN`, `DEBUG_UBSAN`, `DEBUG_TSAN`) have run over the bench on the
+  x86-64 recompiler: the thread sanitizer over the 98 games, the undefined-behaviour sanitizer over
+  35, the address sanitizer over 38. None has an open finding.
+- **Warnings:** `-Wall -Wextra` gives 296 warnings, mostly unused parameters.
 
 ## Play, beyond the bench
 
