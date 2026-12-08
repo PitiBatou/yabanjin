@@ -69,18 +69,19 @@ Each commit says what it changes, why, and what was checked.
 - Code the game rewrites is invalidated block by block. A changed word takes out only the blocks
   that hold it.
 - A page loses its protection whole when its code words change more than 64 times a frame. Such a
-  page stays unprotected for a second. During that second, its blocks compare their source on entry. A dirty block that is found
-  moves to the head of its list. This serves Burning Rangers' 3D routines (0.5.3).
+  page stays unprotected for a second.
+- During that second, its blocks compare their source on entry. A dirty block that is found moves
+  to the head of its list. This serves Burning Rangers' 3D routines.
 
 **SH-2 recompiler: checks**
-- It is checked against Mednafen and Ymir with `workbench/saturn/sh2fuzz` (0.5.1). The checks cover:
+- It is checked against Mednafen and Ymir with `workbench/saturn/sh2fuzz`. The checks cover:
   - delay slots as the chip runs them: RTE, PC-relative loads, a MAC's sum, PR and SR in slots;
   - register jumps;
   - cycle counts and block links;
   - constants.
 - There are stress modes for testing: `YAB_DRC_JUNK`, `YAB_DRC_STUBS` and `YAB_DRC_TINY`.
 
-**The x86-64 backend** (`assem_x64.c`, `linkage_x64.s`, 0.5.3), for Linux PCs
+**The x86-64 backend** (`assem_x64.c`, `linkage_x64.s`), for Linux PCs
 - It is the ARM64 backend with x86-64 instructions, behind the same interface. The interface is
   `DRC_64`, defined by `assem_arm64.h` and `assem_x64.h`.
 - So the shared code takes the same paths on both hosts. It allocates the same registers. It
@@ -223,7 +224,7 @@ Each commit says what it changes, why, and what was checked.
   - corners are 13 bits signed;
   - clipping is 13 bits unsigned;
   - the local origin is 11 bits signed.
-- These are as the chip draws them (0.5.1): the command list's links and wrap, zoom points, 64- and
+- These are as the chip draws them: the command list's links and wrap, zoom points, 64- and
   128-colour dots, Gouraud shading, lines and texture steps.
 - Under high speed shrink an end code is not drawn, and ends no line (Mednafen). Fighting Vipers ends
   its fence posts' rows with them.
@@ -240,6 +241,9 @@ Each commit says what it changes, why, and what was checked.
   writes nothing else. Need for Speed dims its menu items with such polygons.
 - The mesh tests a dot's coordinate before double interlace halves it, so the two fields make one
   checkerboard (Mednafen). Virtua Fighter 2 draws its shadows so.
+- VDP1's two drawing threads split a list by rows. Each kind of list, by its draw mode (PTMR) and
+  whether it erases, keeps its own drawing time and balance row (`Vdp1ListKind`, `vidsoftvdp1.c`).
+  Burning Rangers draws a small list, then its scene, every frame: both are split.
 - Framebuffer reads are 32-bit.
 - The erase window stops before X3.
 - In the automatic mode the frame change erases, with or without a list to draw (PTMR 0 or 1).
@@ -276,7 +280,7 @@ Each commit says what it changes, why, and what was checked.
   takes the frame's.
 - The blend mode (CCCTL bits 8 and 9) is per line when it changes inside the display.
 - Rotation coefficients come from colour RAM when CRKTE is set.
-- It is checked against Mednafen and Ymir with `vdp2fuzz` (0.5.1). The checks cover:
+- It is checked against Mednafen and Ymir with `vdp2fuzz`. The checks cover:
   - NTSC's 224 and 240 lines;
   - RAMCTL read back;
   - NBG2 and NBG3 a cell late;
@@ -307,7 +311,7 @@ Each commit says what it changes, why, and what was checked.
   next sample, as on the chip.
 - The envelope bypass (slot register 5, bit 15) and the CPUs' writes to the sound stack (0x600-0x6FF)
   are modelled.
-- These are as the chip (0.5.1): loops, noise, FM, the sound stack, the slot monitor, the key-on
+- These are as the chip: loops, noise, FM, the sound stack, the slot monitor, the key-on
   sample and the envelope's edges.
 - Silent slots skip their stages.
 - The effect DSP is bit for bit as Mednafen's: the CD inputs 8 bits up, a 26-bit accumulator, signed
