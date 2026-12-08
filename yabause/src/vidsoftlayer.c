@@ -2437,7 +2437,7 @@ static void FASTCALL Vdp2DrawRotationFPBand(vdp2draw_struct *info, vdp2rotationp
 
       fixed32 xmul2 = 0, ymul2 = 0, zmul2 = 0;   /* set and read only with a second parameter */
       u32 coefx2, coefy2;
-      u32 rcoefx2, rcoefy2;
+      u32 rcoefx2 = 0, rcoefy2 = 0;
       screeninfo_struct sinfo2;
       vdp2rotationparameterfp_struct *p2 = NULL;
 

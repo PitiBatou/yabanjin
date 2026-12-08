@@ -232,19 +232,16 @@ static u32 FASTCALL FlashCs0ReadLong(u32 addr)
 static void FASTCALL FlashCs0WriteByte(u32 addr, u8 val)
 {
    flashstate* state;
-   u8* reg;
    u8* buf;
   
    if (addr & 1)
    {
       state = &flstate1;
-      reg = &flreg1;
       buf = flbuf1;
    }
    else
    {
       state = &flstate0;
-      reg = &flreg0;
       buf = flbuf0;
    }
   

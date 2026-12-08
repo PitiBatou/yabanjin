@@ -550,7 +550,7 @@ void alloc_reg_temp(struct regstat *cur,int i,signed char reg)
   printf("This shouldn't happen");exit(1);
 }
 // Allocate a specific host register (the numbering of assem_arm.c).
-void alloc_arm_reg(struct regstat *cur,int i,signed char reg,char hr)
+void alloc_arm_reg(struct regstat *cur,int i,signed char reg,int hr)
 {
   int n;
   u32 dirty=0;
@@ -714,7 +714,7 @@ static int enc_logimm64(u64 imm,u32 *enc)
 
 static void a_movimm32(int rd,u32 imm)
 {
-  u32 enc;
+  u32 enc=0;
   if(imm<65536) a_movw(0x52800000,rd,imm,0);
   else if((imm&0xFFFF)==0) a_movw(0x52800000,rd,imm>>16,1);
   else if(~imm<65536) a_movw(0x12800000,rd,~imm,0);
@@ -1029,7 +1029,7 @@ void emit_test(int rs, int rt)
 
 static void a_testimm(int rs,u32 imm)
 {
-  u32 enc;
+  u32 enc=0;
   if(enc_logimm32(imm,&enc)) a_logic_imm(0x72000000,ZR,rs,enc);
   else {
     a_movimm32(P_IMM,imm);
@@ -1122,7 +1122,7 @@ void emit_adcimm(unsigned int rs,int imm,unsigned int rt)
 
 static void a_logicimm(u32 opimm,u32 opreg,int rs,u32 imm,int rt)
 {
-  u32 enc;
+  u32 enc=0;
   if(enc_logimm32(imm,&enc)) a_logic_imm(opimm,rt,rs,enc);
   else {
     assert(rs!=P_IMM);
@@ -1418,7 +1418,7 @@ void emit_cmpstr(int s1, int s2, int sr, int temp)
 {
   // T is set if any byte of s1 and s2 is equal: (x-0x01010101)&~x&0x80808080
   // is nonzero exactly when x=s1^s2 has a zero byte
-  u32 enc;
+  u32 enc=0;
   a_logic(0x4A000000,P_T2,HR(s1),HR(s2),0,0);
   enc_logimm32(0x01010101,&enc);
   a_logic_imm(0x32000000,P_T,ZR,enc);
@@ -1630,7 +1630,7 @@ void emit_rmw_orimm(int addr, int map, int imm)
 }
 void emit_sh2tas(int addr, int map, int sr)
 {
-  u32 enc;
+  u32 enc=0;
   assert(map>=0);
   a_map_addr(addr,map);
   a_ldst(LS_LDRB,P_T2,P_T,0);
@@ -1863,7 +1863,7 @@ static void emit_kick_yield(void)
 void store_code_test();
 static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer retaddr)
 {
-  u32 tst=*(u32 *)(branch-4),enc;
+  u32 tst=*(u32 *)(branch-4),enc=0;
   u32 *tbnz,*cbnz;
   pointer bne,unaligned=0;
   int map;
@@ -2139,7 +2139,7 @@ int do_map_w(int s,int ar,int map,int cache,int x,int c,u32 addr)
 void do_map_w_branch(int map, int c, u32 addr, pointer *jaddr)
 {
   if(!c||can_direct_write(addr)) {
-    u32 enc;
+    u32 enc=0;
     enc_logimm64(0x4000000000000000ULL,&enc);
     a_logic_imm(SF|0x72000000,ZR,HR(map),enc); // tst xmap,#1<<62
     *jaddr=(pointer)out;

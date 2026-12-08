@@ -461,7 +461,9 @@ static int drc_junk,drc_stubs;
 /* The C loop's turn: each SH-2 runs this many tenths of a line before the other (YAB_SLICE_TENTHS
    for tests). Five measured 2.5-5.5 % faster than one on the ARC-S, its pictures and sound as close
    to Mednafen's and Ymir's over the 98 test games */
+#if defined(__aarch64__) || defined(__x86_64__)
 static int drc_slice_tenths;
+#endif
 void slice_exit_master();
 void slice_exit_slave();
 /* Where generated code ends a slice: the frame loop in C (YabauseDynarecOneFrameExecC) on the 64-bit
@@ -834,7 +836,6 @@ void lsn(unsigned char hsn[], int i, int *preferred_reg)
 int needed_again(int r, int i)
 {
   int j;
-  int b=-1;
   int rn=10;
   
   if(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP))
@@ -866,7 +867,6 @@ int needed_again(int r, int i)
     if((unneeded_reg[i+j]>>r)&1) rn=10;
     if(i+j>=0&&(itype[i+j]==UJUMP||itype[i+j]==CJUMP||itype[i+j]==SJUMP))
     {
-      b=j;
     }
   }
   if(rn<10) return 1;
@@ -1238,11 +1238,12 @@ void ll_kill_pointers(struct ll_entry *head,pointer addr,int shift)
     if(same_region(ptr,addr,shift) ||
        same_region(ptr-MAX_OUTPUT_BLOCK_SIZE,addr,shift))
     {
-      pointer host_addr;
       inv_debug("EXP: Kill pointer at %x (%x)\n",(int)(pointer)head->addr,head->vaddr);
-      host_addr=(pointer)kill_pointer(head->addr);
       #if defined(__arm__) || defined(__aarch64__)
+      pointer host_addr=(pointer)kill_pointer(head->addr);
         needs_clear_cache[(host_addr-(pointer)BASE_ADDR)>>17]|=1<<(((host_addr-(pointer)BASE_ADDR)>>12)&31);
+      #else
+      kill_pointer(head->addr);
       #endif
     }
     head=head->next;
@@ -1266,11 +1267,12 @@ void invalidate_page(u32 page)
   head=jump_out[page];
   jump_out[page]=0;
   while(head!=NULL) {
-    pointer host_addr;
     inv_debug("INVALIDATE: kill pointer to %x (%x)\n",head->vaddr,(int)(pointer)head->addr);
-    host_addr=(pointer)kill_pointer(head->addr);
     #if defined(__arm__) || defined(__aarch64__)
+    pointer host_addr=(pointer)kill_pointer(head->addr);
       needs_clear_cache[(host_addr-(pointer)BASE_ADDR)>>17]|=1<<(((host_addr-(pointer)BASE_ADDR)>>12)&31);
+    #else
+    kill_pointer(head->addr);
     #endif
     next=head->next;
     free(head);
@@ -1413,9 +1415,11 @@ static int invalidate_word(u32 addr)
     while(*pp) {
       struct ll_entry *e=*pp;
       if(e->vaddr==removed[k]) {
-        pointer host_addr=(pointer)kill_pointer(e->addr);
         #if defined(__arm__) || defined(__aarch64__)
+        pointer host_addr=(pointer)kill_pointer(e->addr);
           needs_clear_cache[(host_addr-(pointer)BASE_ADDR)>>17]|=1<<(((host_addr-(pointer)BASE_ADDR)>>12)&31);
+        #else
+        kill_pointer(e->addr);
         #endif
         *pp=e->next;
         free(e);
@@ -1794,7 +1798,7 @@ void shiftimm_alloc(struct regstat *current,int i)
       }
     }
   }
-  if(opcode[i]==2&opcode2[i]==13) { // XTRCT
+  if(opcode[i]==2&&opcode2[i]==13) { // XTRCT
     clear_const(current,rs2[i]);
     alloc_reg(current,i,rs2[i]);
   }
@@ -2388,7 +2392,7 @@ void alu_assemble(int i,struct regstat *i_regs)
     }
     else
     {
-      signed char s,t,sr,temp;
+      signed char s,t,sr;
       t=get_reg(i_regs->regmap,rt1[i]);
       #ifdef HOST_TEMPREG
       if(t<0&&(opcode2[i]&3)) {
@@ -2403,7 +2407,6 @@ void alu_assemble(int i,struct regstat *i_regs)
       if(t>=0) {
         s=get_reg(i_regs->regmap,rs1[i]);
         sr=get_reg(i_regs->regmap,SR);
-        temp=get_reg(i_regs->regmap,-1);
         assert(s>=0);
         if(opcode2[i]==8) emit_sub(t,s,t);
         if(opcode2[i]==10) emit_subc(s,t,sr);
@@ -2424,6 +2427,7 @@ void alu_assemble(int i,struct regstat *i_regs)
       t=get_reg(i_regs->regmap,rt1[i]);
       assert(t>=0); // FIXME - Liveness analysis
       assert(s==t);
+      (void)t; /* read by the asserts only */
       emit_dt(s,sr);
     }
     else if(opcode2[i]==1) emit_cmppz(s,sr);
@@ -2580,6 +2584,7 @@ void shiftimm_assemble(int i,struct regstat *i_regs)
       t=get_reg(i_regs->regmap,rt1[i]);
       sr=get_reg(i_regs->regmap,SR);
       assert(s==t);
+      (void)t; /* read by the assert only */
       if(opcode2[i]==0) // SHLL/SHAL
       {
         if(i_regs->u&(1LL<<TBIT)) emit_shlimm(s,1,s);
@@ -2654,12 +2659,12 @@ void load_assemble(int i,struct regstat *i_regs)
   int s,o,t,addr,map=-1,cache=-1;
   int offset;
   pointer jaddr=0;
-  int memtarget,c=0;
+  int memtarget=0,c=0;
   int dualindex=(addrmode[i]==DUALIND||addrmode[i]==GBRIND);
   int size=(opcode[i]==4)?2:(opcode2[i]&3);
   unsigned int hr;
   u32 reglist=0;
-  pointer constaddr;
+  pointer constaddr=0;
   t=get_reg(i_regs->regmap,rt1[i]==TBIT?-1:rt1[i]);
   s=get_reg(i_regs->regmap,rs1[i]);
   o=get_reg(i_regs->regmap,rs2[i]);
@@ -2804,7 +2809,7 @@ void store_assemble(int i,struct regstat *i_regs)
   int offset;
   pointer jaddr=0;
   int type;
-  int memtarget,c=0,constaddr;
+  int memtarget=0,c=0,constaddr=0;
   int dualindex=(addrmode[i]==DUALIND);
   int size=(opcode[i]==4)?2:(opcode2[i]&3);
   int agr=AGEN1+(i&1);
@@ -2921,7 +2926,7 @@ void rmw_assemble(int i,struct regstat *i_regs)
   int s,o,t,addr,map=-1,cache=-1;
   pointer jaddr=0;
   int type;
-  int memtarget,c=0,constaddr;
+  int memtarget=0,c=0,constaddr=0;
   int dualindex=(addrmode[i]==GBRIND);
   unsigned int hr;
   u32 reglist=0;
@@ -2991,12 +2996,10 @@ void rmw_assemble(int i,struct regstat *i_regs)
 void pcrel_assemble(int i,struct regstat *i_regs)
 {
   int t;
-  int offset;
   int constaddr;
   unsigned int hr;
   u32 reglist=0;
   t=get_reg(i_regs->regmap,rt1[i]);
-  offset=imm[i];
   for(hr=0;hr<HOST_REGS;hr++) {
     if(i_regs->regmap[hr]>=0) reglist|=1<<hr;
   }
@@ -4315,7 +4318,6 @@ void ujump_assemble(int i,struct regstat *i_regs)
 {
   u64 bc_unneeded;
   int cc,adj;
-  signed char *i_regmap=i_regs->regmap;
   if(i==(ba[i]-start)>>1) assem_debug("idle loop\n");
   #ifdef REG_PREFETCH
   int temp=get_reg(branch_regs[i].regmap,PTEMP);
@@ -5280,7 +5282,6 @@ void sjump_assemble(int i,struct regstat *i_regs)
 
 void system_assemble(int i,struct regstat *i_regs)
 {
-  signed char ccreg=get_reg(i_regs->regmap,CCREG);
   assert(ccreg==HOST_CCREG);
   assert(!is_delayslot);
   if(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==1) { // SLEEP
@@ -5379,7 +5380,6 @@ void system_assemble(int i,struct regstat *i_regs)
 
 void bios_assemble(int i,struct regstat *i_regs)
 {
-  signed char ccreg=get_reg(i_regs->regmap,CCREG);
   assert(ccreg==HOST_CCREG);
   assert(!is_delayslot);
   emit_movimm(start+i*2,0);
@@ -7080,7 +7080,7 @@ int sh2_recompile_block(int addr)
         if( (mode==DUALIND&&((p_isconst>>rs2[i])&(p_isconst>>rs3[i])&1)) ||
             (mode!=DUALIND&&((p_isconst>>rs2[i])&1)) )
         {
-          u32 addr;
+          u32 addr=0;
           if(mode==DUALIND) addr=p_constmap[rs2[i]]+p_constmap[rs3[i]];
           if(mode==REGDISP||mode==GBRDISP) addr=p_constmap[rs2[i]]+imm[i];
           if(mode==PREDEC) addr=(p_constmap[rs2[i]]-=4);
@@ -7277,7 +7277,7 @@ int sh2_recompile_block(int addr)
           if(op2<6) rt2[i]=TBIT;
           if(op2==4||op2==5) {if(op3==2) rs2[i]=TBIT;} // ROTCL/ROTCR
         }
-        if(op==2&op2==13) { // XTRCT
+        if(op==2&&op2==13) { // XTRCT
           rs1[i]=(source[i]>>4)&0xf;
           rs2[i]=(source[i]>>8)&0xf;
         }
@@ -8899,6 +8899,7 @@ int sh2_recompile_block(int addr)
   linkcount=0;stubcount=0;
   ds=0;is_delayslot=0;
   beginning=(pointer)out;
+  (void)beginning; /* read by the assert and the ARM cache flush */
   for(i=0;i<slen;i++)
   {
     if((void*)assem_debug==(void*)printf) disassemble_inst(i);

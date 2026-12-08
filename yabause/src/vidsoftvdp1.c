@@ -2381,9 +2381,12 @@ static void drawQuad(s16 tl_x, s16 tl_y, s16 bl_x, s16 bl_y, s16 tr_x, s16 tr_y,
       /* every point drawn lies within the corners' box: nothing to do if
        * that is all in rows another thread draws */
       miny = tl_y; maxy = tl_y;
-      if (bl_y < miny) miny = bl_y; if (bl_y > maxy) maxy = bl_y;
-      if (tr_y < miny) miny = tr_y; if (tr_y > maxy) maxy = tr_y;
-      if (br_y < miny) miny = br_y; if (br_y > maxy) maxy = br_y;
+      if (bl_y < miny) miny = bl_y;
+      if (bl_y > maxy) maxy = bl_y;
+      if (tr_y < miny) miny = tr_y;
+      if (tr_y > maxy) maxy = tr_y;
+      if (br_y < miny) miny = br_y;
+      if (br_y > maxy) maxy = br_y;
       if (VDP1_ROW(maxy) < vdp1_row_lo || VDP1_ROW(miny) >= vdp1_row_hi)
       {
          VDP1RLOG_WHY("other-thread-rows");

@@ -239,9 +239,9 @@ int verify_dirty(pointer addr)
 int isclean(pointer addr)
 {
   #ifndef HAVE_ARMv7
-  int *ptr=((u32 *)addr)+4;
+  u32 *ptr=((u32 *)addr)+4;
   #else
-  int *ptr=((u32 *)addr)+6;
+  u32 *ptr=((u32 *)addr)+6;
   #endif
   if((*ptr&0xFF000000)!=0xeb000000) ptr++;
   if((*ptr&0xFF000000)!=0xeb000000) return 1; // bl instruction
@@ -538,7 +538,7 @@ void alloc_reg_temp(struct regstat *cur,int i,signed char reg)
   printf("This shouldn't happen");exit(1);
 }
 // Allocate a specific ARM register.
-void alloc_arm_reg(struct regstat *cur,int i,signed char reg,char hr)
+void alloc_arm_reg(struct regstat *cur,int i,signed char reg,int hr)
 {
   int n;
   u32 dirty=0;
@@ -2676,6 +2676,7 @@ void emit_extjump(pointer addr, int target)
 {
   u8 *ptr=(u8 *)addr;
   assert((ptr[3]&0x0e)==0xa);
+  (void)ptr; /* read by the assert only */
   emit_loadlp(target,0);
   emit_loadlp(addr,1);
 //DEBUG >
@@ -2696,7 +2697,6 @@ void do_readstub(int n)
   signed char *i_regmap=i_regs->regmap;
   int addr=get_reg(i_regmap,AGEN1+(i&1));
   int rt;
-  int ds;
 
   rt=get_reg(i_regmap,rt1[i]==TBIT?-1:rt1[i]);
   assert(rs>=0);
@@ -2958,15 +2958,9 @@ void do_unalignedwritestub(int n)
   emit_jmp(stubs[n][2]); // return address
 }
 
-void printregs(int edi,int esi,int ebp,int esp,int b,int d,int c,int a)
-{
-  printf("regs: %x %x %x %x %x %x %x (%x)\n",a,b,c,d,ebp,esi,edi,(&edi)[-1]);
-}
-
 int do_dirty_stub(int i)
 {
   assem_debug("do_dirty_stub %x\n",start+i*2);
-  u32 alignedlen=((((u32)source)+slen*2+2)&~2)-(u32)alignedsource;
   // Careful about the code output here, verify_dirty needs to parse it.
   #ifndef HAVE_ARMv7
   emit_loadlp(((int)source&~3),1);
@@ -3068,14 +3062,6 @@ void gen_tlb_addr_w(int ar, int map) {
   }
 }
 
-// This reverses the above operation
-int gen_orig_addr_w(int ar, int map) {
-  if(map>=0) {
-    assem_debug("sub %s,%s,%s lsl #2\n",regname[ar],regname[ar],regname[map]);
-    output_w32(0xe0400100|rd_rn_rm(ar,ar,map));
-  }
-}
-
 // Generate the address of the memory_map entry, relative to dynarec_local
 void generate_map_const(u32 addr,int reg) {
   emit_movimm((addr>>12)+(((u32)memory_map-(u32)&dynarec_local)>>2),reg);
@@ -3136,7 +3122,7 @@ void do_miniht_insert(u32 return_address,int rt,int temp) {
 
 void wb_valid(signed char pre[],signed char entry[],u32 dirty_pre,u32 dirty,u64 u)
 {
-  int hr,reg,new_hr;
+  int hr,reg;
   for(hr=0;hr<HOST_REGS;hr++) {
     if(hr!=EXCLUDE_REG) {
       reg=pre[hr];

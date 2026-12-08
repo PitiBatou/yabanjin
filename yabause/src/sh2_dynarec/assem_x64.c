@@ -541,7 +541,7 @@ void alloc_reg_temp(struct regstat *cur,int i,signed char reg)
 }
 // Allocate a specific host register (the numbering of assem_arm.c and
 // assem_arm64.c).
-void alloc_arm_reg(struct regstat *cur,int i,signed char reg,char hr)
+void alloc_arm_reg(struct regstat *cur,int i,signed char reg,int hr)
 {
   int n;
   u32 dirty=0;

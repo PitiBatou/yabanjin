@@ -410,7 +410,6 @@ void FASTCALL Cs2WriteWord(SH2_struct *sh, u32 addr, u16 val) {
  * \bug        Mapping isn't quite correct(as noted in source)
  */
 u32 FASTCALL Cs2ReadLong(SH2_struct *sh, u32 addr) {
-  s32 i;
   u32 val = 0;
   addr &= 0xFFFFF; // fix me(I should really have proper mapping)
 

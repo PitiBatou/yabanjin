@@ -2682,8 +2682,6 @@ FASTCALL void SH2InterpreterExec(SH2_struct *context, u32 cycles)
 
    while(context->cycles < cycles)
    {
-      int cycles_before = context->cycles;
-      int cycles_diff = 0;
       // Fetch Instruction
 
       if (yabsys.sh2_cache_enabled)
@@ -2701,7 +2699,6 @@ FASTCALL void SH2InterpreterExec(SH2_struct *context, u32 cycles)
       // Execute it
       ((opcodefunc *)context->opcodes)[context->instruction](context);
 
-      cycles_diff = context->cycles - cycles_before;
 
    }
 }

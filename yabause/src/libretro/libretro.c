@@ -18,6 +18,7 @@
 #include <libretro.h>
 
 #include <file/file_path.h>
+#include <compat/strl.h>
 #include <retro_miscellaneous.h>
 
 #include "vdp1.h"
@@ -644,7 +645,7 @@ void YuiAudioUpdate(u32 *leftchanbuffer, u32 *rightchanbuffer, u32 num_samples)
 u32 YuiAudioSpace(void) { return audio_size; }
 
 
-#pragma mark Yabause Callbacks
+/* Yabause callbacks */
 
 static void crash_log_note(const char *string);
 
@@ -1325,7 +1326,7 @@ static bool disk_get_image_path(unsigned index, char *path, size_t len)
    if (index >= disk_total)
       return false;
 
-   if (disk_paths[index] == NULL || disk_paths[index][0] == '\0')
+   if (disk_paths[index][0] == '\0')
       return false;
 
    strncpy(path, disk_paths[index], len - 1);
@@ -1342,7 +1343,7 @@ static bool disk_get_image_label(unsigned index, char *label, size_t len)
    if (index >= disk_total)
       return false;
 
-   if (disk_labels[index] == NULL || disk_labels[index][0] == '\0')
+   if (disk_labels[index][0] == '\0')
       return false;
 
    strncpy(label, disk_labels[index], len - 1);
@@ -1489,12 +1490,12 @@ void retro_init(void)
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &dir) && dir)
    {
-      strncpy(g_system_dir, dir, sizeof(g_system_dir));
+      strlcpy(g_system_dir, dir, sizeof(g_system_dir));
    }
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &dir) && dir)
    {
-      strncpy(g_save_dir, dir, sizeof(g_save_dir));
+      strlcpy(g_save_dir, dir, sizeof(g_save_dir));
    }
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL))

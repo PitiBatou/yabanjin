@@ -469,7 +469,6 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
    unsigned int track_num = 0;
    unsigned int indexnum, min, sec, frame;
    track_info_struct trk[100];
-   int matched = 0;
    RFILE *trackfp = NULL;
    int trackfp_size = 0;
    int current_file_id = 0;
@@ -507,7 +506,7 @@ static int LoadBinCue(const char *cuefilename, RFILE *iso_file)
 
       if (strncmp(temp_buffer, "FILE", 4) == 0)
       {
-         matched = filestream_scanf(iso_file, " \"%[^\"]\"", temp_buffer);
+         filestream_scanf(iso_file, " \"%[^\"]\"", temp_buffer);
          trackfp = OpenFile(temp_buffer, cuefilename);
          if (trackfp == NULL) {
            printf("Can not open file %s\n", temp_buffer);
@@ -713,14 +712,13 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
    unsigned int track_num = 0;
    unsigned int indexnum, min, sec, frame;
    track_info_struct trk[100];
-   int matched = 0;
    char *trackfp = NULL;
    int trackfp_size = 0;
    int pos;
 
    JZEndRecord* endRecord = (JZEndRecord*)malloc(sizeof(JZEndRecord));
    u8* data;
-   ZipEntry* tracktr;
+   ZipEntry* tracktr = NULL;
    JZFile *zip;
    ZipEntry *cue;
 
@@ -763,14 +761,14 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
    for (;;)
    {
       // Retrieve a line in cue
-      if (sscanf(&data[index], "%s%n", temp_buffer, &pos) == EOF)
+      if (sscanf((const char *)&data[index], "%s%n", temp_buffer, &pos) == EOF)
          break;
       index+= pos;
 
       if (strncmp(temp_buffer, "FILE", 4) == 0)
       {
          ZipEntry *f;
-         matched = sscanf(&data[index], " \"%[^\"]\"%n", temp_buffer, &pos);
+         sscanf((const char *)&data[index], " \"%[^\"]\"%n", temp_buffer, &pos);
          index+= pos;
          f = getZipFileLocalInfo(zip, endRecord, temp_buffer);
          /* a track the zip lacks, or whose data failed its CRC, fails the load
@@ -787,11 +785,18 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
       if (strncmp(temp_buffer, "TRACK", 5) == 0)
       {
          // Handle accordingly
-         if (sscanf(&data[index], "%d %[^\r\n]\r\n%n", &track_num, temp_buffer, &pos) == EOF)
+         if (sscanf((const char *)&data[index], "%d %[^\r\n]\r\n%n", &track_num, temp_buffer, &pos) == EOF)
             break;
          index+= pos;
          /* tracks are numbered 1-99: trk[] holds 100, one past the last */
          if (track_num < 1 || track_num > 99)
+         {
+            YabSetError(YAB_ERR_FILEREAD, filename);
+            free(temp_buffer);
+            return -1;
+         }
+         /* a TRACK before any FILE has no data to read */
+         if (tracktr == NULL)
          {
             YabSetError(YAB_ERR_FILEREAD, filename);
             free(temp_buffer);
@@ -822,7 +827,7 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
       {
          // Handle accordingly
 
-         if (sscanf(&data[index], "%d %d:%d:%d\r\n%n", &indexnum, &min, &sec, &frame,&pos) == EOF)
+         if (sscanf((const char *)&data[index], "%d %d:%d:%d\r\n%n", &indexnum, &min, &sec, &frame,&pos) == EOF)
             break;
          index+= pos;
 
@@ -844,7 +849,7 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
       }
       else if (strncmp(temp_buffer, "PREGAP", 6) == 0)
       {
-         if (sscanf(&data[index], "%d:%d:%d\r\n%n", &min, &sec, &frame, &pos) == EOF)
+         if (sscanf((const char *)&data[index], "%d:%d:%d\r\n%n", &min, &sec, &frame, &pos) == EOF)
             break;
          index+= pos;
          if (track_num > 0)
@@ -852,7 +857,7 @@ static int LoadBinCueInZip(const char *filename, RFILE *fp)
       }
       else if (strncmp(temp_buffer, "POSTGAP", 7) == 0)
       {
-         if (sscanf(&data[index], "%d:%d:%d\r\n%n", &min, &sec, &frame, &pos) == EOF)
+         if (sscanf((const char *)&data[index], "%d:%d:%d\r\n%n", &min, &sec, &frame, &pos) == EOF)
             break;
          index+= pos;
          if (track_num > 0)
@@ -1368,8 +1373,8 @@ static int LoadCCD(const char *ccd_filename, RFILE *iso_file)
 	for (i = 0; i < num_toc; i++)
 	{
 		char sect_name[64];
-		int ses, point, adr, control, trackno, amin, asec, aframe;
-		int alba, zero, pmin, psec, pframe, plba;
+		int ses, point, adr, control;
+		int pmin, psec, pframe, plba;
 
 		sprintf(sect_name, "Entry %d", i);
 
@@ -1377,12 +1382,6 @@ static int LoadCCD(const char *ccd_filename, RFILE *iso_file)
 		point = GetIntCCD(&ccd, sect_name, "Point");
 		adr = GetIntCCD(&ccd, sect_name, "ADR");
 		control = GetIntCCD(&ccd, sect_name, "Control");
-		trackno = GetIntCCD(&ccd, sect_name, "TrackNo");
-		amin = GetIntCCD(&ccd, sect_name, "AMin");
-		asec = GetIntCCD(&ccd, sect_name, "ASec");
-		aframe = GetIntCCD(&ccd, sect_name, "AFrame");
-		alba = GetIntCCD(&ccd, sect_name, "ALBA");
-		zero = GetIntCCD(&ccd, sect_name, "Zero");
 		pmin = GetIntCCD(&ccd, sect_name, "PMin");
 		psec = GetIntCCD(&ccd, sect_name, "PSec");
 		pframe = GetIntCCD(&ccd, sect_name, "PFrame");
@@ -1439,7 +1438,6 @@ static int ISOCDInit(const char * iso) {
    const char *ext;
    int ret;
    RFILE *iso_file;
-   size_t num_read = 0;
    memset(isoTOC, 0xFF, 0xCC * 2);
    memset(&disc, 0, sizeof(disc));
    iso_cd_status = 0;
@@ -1453,7 +1451,7 @@ static int ISOCDInit(const char * iso) {
       return -1;
    }
 
-   num_read = filestream_read(iso_file, (void *)header, 6);
+   filestream_read(iso_file, (void *)header, 6);
    ext = strrchr(iso, '.');
    if (ext == NULL)   /* a name without a dot: an image by its contents */
       ext = "";
@@ -1592,9 +1590,8 @@ static s32 ISOCDReadTOC(u32 * TOC) {
 
 static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
    int i,j;
-   size_t num_read = 0;
    ZipEntry *tr = NULL;
-   u8* zipBuffer;
+   u8* zipBuffer = NULL;
    int found = 0;
    int offset = 0;
    int hit = 0;
@@ -1666,7 +1663,7 @@ static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
       if (!currentTrack->interleaved_sub)
       {
          if (currentTrack->isZip != 1) {
-           num_read = filestream_read(currentTrack->fp, buffer, 2448);
+           filestream_read(currentTrack->fp, buffer, 2448);
          } else {
            int delta = ((tr->size - offset) < 2448)?(tr->size - offset):2448;
            memcpy(buffer, zipBuffer, delta);
@@ -1688,13 +1685,13 @@ static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
          u8 subcode_buffer[96 * 3];
          
          if (currentTrack->isZip != 1) {
-            num_read = filestream_read(currentTrack->fp, buffer, 2352);
+            filestream_read(currentTrack->fp, buffer, 2352);
 
-            num_read = filestream_read(currentTrack->fp, subcode_buffer, 96);
+            filestream_read(currentTrack->fp, subcode_buffer, 96);
             filestream_seek(currentTrack->fp, 2352, RETRO_VFS_SEEK_POSITION_CURRENT);
-            num_read = filestream_read(currentTrack->fp, subcode_buffer + 96, 96);
+            filestream_read(currentTrack->fp, subcode_buffer + 96, 96);
             filestream_seek(currentTrack->fp, 2352, RETRO_VFS_SEEK_POSITION_CURRENT);
-            num_read = filestream_read(currentTrack->fp, subcode_buffer + 192, 96);
+            filestream_read(currentTrack->fp, subcode_buffer + 192, 96);
          } else {
             int delta = ((tr->size - offset) < 2352)?(tr->size - offset):2352;
             memcpy(buffer, zipBuffer, delta);
@@ -1712,7 +1709,7 @@ static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
    {
       if (currentTrack->isZip != 1) {
         // Generate subcodes here
-        num_read = filestream_read(currentTrack->fp, buffer, 2352);
+        filestream_read(currentTrack->fp, buffer, 2352);
       } else {
         int delta = ((tr->size - offset) < 2352)?(tr->size - offset):2352;
         memcpy(buffer, zipBuffer, delta);
@@ -1723,7 +1720,7 @@ static int ISOCDReadSectorFAD(u32 FAD, void *buffer) {
    {
       memcpy(buffer, syncHdr, 12);
       if (currentTrack->isZip != 1) {
-        num_read = filestream_read(currentTrack->fp, (char *)buffer + 0x10, 2048);
+        filestream_read(currentTrack->fp, (char *)buffer + 0x10, 2048);
       } else {
         int delta = ((tr->size - offset) < 2048)?(tr->size - offset):2048;
         memcpy((char *)buffer + 0x10, zipBuffer, delta);

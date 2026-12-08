@@ -126,7 +126,6 @@ int vidsoft_ofs_late;
 int VIDSoftInit(void)
 {
    VidsoftInitMosaicTable();
-   int i;
 
    /* the render threads' copies of VDP1/VDP2 RAM start out stale */
    VDP1_RAM_MARK_ALL();

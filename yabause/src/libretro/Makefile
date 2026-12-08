@@ -85,6 +85,11 @@ ifneq (,$(findstring unix,$(platform)))
 		DYNAREC = 2
 	endif
 
+	# 32-bit ARM (the compiler's target): the 32-bit ARM SH-2 recompiler
+	ifneq ($(findstring arm,$(shell $(CC) -dumpmachine)),)
+		DYNAREC = 3
+	endif
+
 # The Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), built with RikuGame's Buildroot
 # toolchain (CC=... on the command line), its code tuned for the A55.
 else ifeq ($(platform), arcs)
@@ -121,6 +126,11 @@ FLAGS += $(INCFLAGS)
 CFLAGS += $(FLAGS)
 
 CFLAGS += -std=gnu99
+
+# Every warning -Wall gives, less one guess: a path past PATH_MAX is cut short, then not found
+CFLAGS += -Wall -Wno-format-truncation
+# libchdr as upstream ships it: two FLAC helpers it never calls
+$(LIBCHDR_DIR)/unity.c.o: CFLAGS += -Wno-unused-function
 
 OBJOUT   = -o
 LINKOUT  = -o 

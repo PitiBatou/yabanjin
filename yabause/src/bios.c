@@ -1093,6 +1093,7 @@ static void FASTCALL BiosBUPDirectory(SH2_struct * sh)
 
    for (i = 0; i < 12; i++)
       filename[i] = sh->MappedMemoryReadByte(sh, sh->regs.R[5]+i);
+   (void)filename; /* read for LOG only */
 
    LOG("BiosBUPDirectory. arg1 = %d, arg2 = %s, arg3 = %08X, arg4 = %08X, PR = %08X\n", sh->regs.R[4], filename, sh->regs.R[6], sh->regs.R[7], sh->regs.PR);
 
