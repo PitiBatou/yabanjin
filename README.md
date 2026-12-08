@@ -30,12 +30,13 @@ The other documents:
   references, and what it changes chip by chip.
 - [NOTES.md](NOTES.md): what is known about each open problem.
 - [Design notes](https://pitibatou.github.io/yabanjin/): how Yabanjin was made, from the fork to
-  0.5.3, with the 98 test games and why each is in the set.
+  0.6.0 ([the road to 0.6.0](https://pitibatou.github.io/yabanjin/road-0.6.0.html)), with the 98
+  test games and why each is in the set.
 
 ## The name
 
 Yabanjin (野蛮人) is Japanese for barbarian. It is for the barbaric way it was developed: entirely
-with AI assistance, written by Claude Opus 5.5, with code reviews by Claude Fable 5.2. There is a
+with AI assistance, written by Claude Opus 5.5 and Claude Fable 5.2. There is a
 method and a structure behind it all, described in the [design notes](https://pitibatou.github.io/yabanjin/).
 Still, it is the work of someone who cannot read or write a line of code, let alone understand the
 inner workings of the Saturn. It was driven by one goal: Saturn games at full speed, with high
@@ -78,8 +79,8 @@ A game is one of these:
 
 Some listed games need a cartridge. The core chooses it by the game's product code.
 
-A save state belongs to the build that wrote it. Another build refuses it. Across updates, a game's
-own saves are the ones to rely on.
+A save state belongs to the build that wrote it. A state of another layout is refused, and no build
+promises to load another's. Across updates, a game's own saves are the ones to rely on.
 
 ## Where it runs
 
@@ -99,8 +100,8 @@ Yabanjin is free software, licensed under the GNU General Public License version
 option) any later version, like Yabause. See `yabause/COPYING`.
 
 Yabanjin changes files of Yabause, its libretro port and Yabadabadoo. Its base is elderica's
-`aarch64-dynarec` branch of Yabadabadoo as of 2026-11-05 (commit a4b7c6e7). Each source file changed
-since then says so in its first line, and the git history records every change and its date. Files
+`aarch64-dynarec` branch of Yabadabadoo at commit a4b7c6e7. Each source file changed from that base
+says so in its first line, and the git history records every change and its date. Files
 without a license header of their own are under `yabause/COPYING` too.
 
 Bundled third-party code keeps its own license:
@@ -147,6 +148,9 @@ Their notices are collected in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt
   DSP's clocking and DMA timing.
 - The per-game cartridge list takes its product codes from both databases.
 - YabaSanshiro's comments pointed to the SSHON fix.
+- armSAT by Magnominus showed NEON compositing and the SCU DSP's state in host registers. Both are
+  written anew here.
+- Tests: SingleStepTests' 680x0 set, libyaul's examples, YabauseUT, StrikerX3's SCU DMA test.
 
 Their projects:
 
@@ -178,15 +182,15 @@ None of these is done.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
-- A safety pass: errors in place of exits, save states read within their size, the bench under
-  the sanitizers, and fuzzers for the disc and state loaders.
+- A safety pass: errors in place of the recompiler's six exits, save states read within their
+  size, the address sanitizer over all 98 games, and fuzzers for the disc and state loaders.
 - ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.
 - The fixes that apply to elderica's branch, offered there.
 
 ## Known issues
 
-These are confirmed on 0.5.3. [NOTES.md](NOTES.md) has the findings behind each, and the games
-seen playing wrong on earlier builds, still to check on this one.
+These are seen on 0.5.3; those rechecked on 0.6.0 say so. [NOTES.md](NOTES.md) has the findings
+behind each, and the games seen playing wrong on 0.5.3 or before, still to check on 0.6.0.
 
 - Fast forward gains nothing on a woven interlaced screen (Virtua Fighter 2, Fighting Vipers).
   With the Bob deinterlacer, the hidden fields are skipped.
@@ -203,7 +207,6 @@ seen playing wrong on earlier builds, still to check on this one.
   after the SEGA logo.
 - A game can store over code that comes later in the same compiled block. The block then runs the
   old instruction until it is left. No game is known to do this.
-- A malformed zipped disc image closes the frontend.
 - A truncated or altered save state is read past its end.
 - A save state does not hold the size of the last picture. A state loaded while the display is off
   can give a black picture of another width, until the game turns the display on.
