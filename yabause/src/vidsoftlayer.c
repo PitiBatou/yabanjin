@@ -47,7 +47,6 @@ extern inline u32 FASTCALL DoColorOffset(void *info, u32 pixel);
 #include "threads.h"
 #include "yabause.h"
 #include <limits.h>
-#include <time.h>
 
 #include <stdlib.h>
 #include <limits.h>
@@ -2839,7 +2838,7 @@ static void Vdp2DrawBackScreenBand(int y0, int y1)
          scrAddr += 2 * y0;
          for (i = y0; i < y1; i++)
          {
-            dot = T1ReadWord(Vdp2Ram, scrAddr);
+            dot = T1ReadWord(Vdp2Ram, scrAddr & 0x7FFFE);
             scrAddr += 2;
 
             TitanPutBackHLine(i, info.PostPixelFetchCalc(&info, COLSAT2YAB16(alpha, dot)));
@@ -2848,7 +2847,7 @@ static void Vdp2DrawBackScreenBand(int y0, int y1)
       else
       {
          // Single Color
-         dot = T1ReadWord(Vdp2Ram, scrAddr);
+         dot = T1ReadWord(Vdp2Ram, scrAddr & 0x7FFFE);
 
          for (j = y0; j < y1; j++)
             TitanPutBackHLine(j, info.PostPixelFetchCalc(&info, COLSAT2YAB16(alpha, dot)));
@@ -2887,7 +2886,7 @@ static void Vdp2DrawLineScreenBand(int y0, int y1)
       scrAddr += 2 * y0;
       for (i = y0; i < y1; i++)
       {
-         color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
+         color = T1ReadWord(Vdp2Ram, scrAddr & 0x7FFFE) & 0x7FF;
          dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
          scrAddr += 2;
 
@@ -2897,7 +2896,7 @@ static void Vdp2DrawLineScreenBand(int y0, int y1)
    else
    {
       /* single color, implemented but not tested... */
-      color = T1ReadWord(Vdp2Ram, scrAddr) & 0x7FF;
+      color = T1ReadWord(Vdp2Ram, scrAddr & 0x7FFFE) & 0x7FF;
       dot = Vdp2ColorRamGetColor(color, Vdp2ColorRam);
       for (i = y0; i < y1; i++)
          TitanPutLineHLine(1, i, COLSAT2YAB32(alpha, dot));
