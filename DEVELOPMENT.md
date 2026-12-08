@@ -41,6 +41,79 @@ by chip.
 The bench, the chip tests and the test games are kept outside this repository: the games are
 commercial. Each fix is one commit, checked on the bench, then played on the ARC-S.
 
+## Environment switches
+
+The core reads these from the environment, for tests and measurements. None is needed to play.
+Each is read once. The ones marked **moves results** change pictures, sound or timing: two runs
+compare only with the same set.
+
+**SH-2 recompiler**
+
+| Switch | What it does |
+|---|---|
+| `YAB_SH2_INTERP=1` | The interpreter instead of the recompiler |
+| `YAB_SLICE_TENTHS=N` | The SH-2s' turn, in tenths of a line (5). **Moves results** |
+| `YAB_DYNAREC_IDLE=0` | No idle-loop skipping. **Moves results** |
+| `YAB_CLOOP=0` | The assembly frame loop instead of the C one (ARM64, x86-64) |
+| `YAB_DRC_TINY=N` | Very short turns, through the assembly loop. **Moves results** |
+| `YAB_DRC_STUBS=1` | Every cycle check through its stub |
+| `YAB_DRC_JUNK=1` | Junk in host registers where they are undefined, to find reads of them |
+
+**Sound**
+
+| Switch | What it does |
+|---|---|
+| `YAB_M68K_THREAD=0/1` | The sound thread off or on, over the core option. **Moves results** |
+| `YAB_M68K_WAKE=N` | 68000 entries queued before the sleeping sound thread is woken (16) |
+| `YAB_SCSP_LINE_WAKE=N` | Lines queued before the sleeping sound thread is woken (4) |
+| `YAB_M68K_SPIN=N` | Polls of an empty queue before the sound thread sleeps (2,000) |
+| `YAB_M68K_THREAD_BATCH`, `YAB_M68K_THREAD_LOG` | The sound thread's scheduling class; its log |
+| `YAB_SCSP_QUEUE_CHECK=1` | Each queued step checked against the step run in place |
+| `YAB_68K_IDLE=0/1`, `YAB_68K_IDLE_LOG=1` | The 68000's idle-loop skipping, over the core option; its log. **Moves results** |
+| `YAB_SCSP_DSP_JIT=0` | The sound DSP interpreted (ARM64) |
+| `YAB_SCU_DSP_JIT=0`, `YAB_DSPJIT_CHECK=1`, `YAB_DSPJIT_LOG=1` | The SCU DSP interpreted (ARM64); compiled code checked against the interpreter; a log |
+
+**Video**
+
+| Switch | What it does |
+|---|---|
+| `YAB_BAND_WORKERS=N` | Drawing workers, 0 to 3 (3) |
+| `YAB_BAND_TEST=N`, `YAB_BAND_MAJOR=1` | Layers drawn in bands of N lines, one after another; composited band by band |
+| `YAB_ASYNC_COMPOSITE=1` | Compositing on the priority threads from VBlank-IN |
+| `YAB_VDP1_SPLIT=0/2` | VDP1's list split across two threads: off, or every frame |
+| `YAB_VDP1_LAZY=0` | A skipped frame's VDP1 list drawn at once, not when a shown frame needs it |
+| `YAB_VDP1_EVERYFRAME=0/1` | VDP1 drawn every frame, over the core option. **Moves results** |
+| `YAB_VDP1TIME=0/2`, `YAB_VDP1TIMED=0` | VDP1's draw-time model off, or on for every list; the list's end not timed. **Moves results** |
+| `YAB_QUADREV=0` | Quads never drawn reversed |
+| `YAB_EXACTSKIP=0/2`, `YAB_SPRREUSE=0/1/2`, `YAB_LNKEEP=0/1/2` | Skipping unchanged frames, reusing the sprite layer, keeping unchanged lines: off, on with counts, or checked against drawing |
+| `YAB_SNAPSHOT_VERIFY=1` | The render threads' register snapshots checked |
+| `YAB_VDP1LOG=file`, `YAB_VDP1LOG_CHG=1`, `YAB_VDP1LOG_FRAMES=a-b` | VDP1's lists logged |
+| `YAB_VDP1_STATS=1` | VDP1 thread counts at exit |
+
+**Threads**
+
+| Switch | What it does |
+|---|---|
+| `YAB_AFFINITY=1-4` | Threads pinned to cores, for two-core devices |
+| `YAB_WORKER_NICE=N`, `YAB_WORKER_NICE_MASK=bits` | The workers' nice value; which threads get it |
+| `YAB_WORKER_BATCH=0/1` | The render threads' batch scheduling |
+
+**Measurement and tests**
+
+| Switch | What it does |
+|---|---|
+| `YAB_PMU=preset` | CPU event counters by section (Linux) |
+| `YAB_PROF_TRACE=file:first:frames`, `YAB_PROF_FRAMELOG=file`, `YAB_PROF_SKIP=N` | A timeline trace; a line a frame of each section's time; frames left out |
+| `YAB_SESSION=timing/full`, `YAB_SESSION_FILE=file`, `YAB_DEV_STATS=1` | The session log, over the core option |
+| `YAB_LOAD_STATE=file` | A state loaded once, at the first frame |
+| `YAB_CDLOG=1` | The CD block's commands logged |
+| `YAB_REQUIRE_BIOS=0/1` | Whether a BIOS file is required |
+| `YAB_CRASH_TEST=F`, `YAB_STALL_TEST=F` | A crash, or a stall, at frame F, for the crash log (`make DEV=1`) |
+| `YAB_DMA_TEST=direct:N/indirect:N` | A damaged SCU DMA, for the safety checks (`YAB_SAFETY_TEST` builds) |
+| `YAB_CART_FILL=1` | The cartridge RAM filled before a save (`YAB_SAFETY_TEST` builds) |
+
+libretro-common's own (`RTHREADS_*`, `RETRO_*`) are read by its threads and file code.
+
 ## What Yabanjin changes from Yabause, by chip
 
 Each commit says what it changes, why, and what was checked.
