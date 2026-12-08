@@ -2160,10 +2160,10 @@ int SH2SaveState(SH2_struct *context, void ** stream)
 
 	// Write header
 	if (context->isslave == 0)
-		offset = MemStateWriteHeader(stream, "MSH2", 1);
+		offset = MemStateWriteHeader(stream, "MSH2", 2);
 	else
 	{
-		offset = MemStateWriteHeader(stream, "SSH2", 1);
+		offset = MemStateWriteHeader(stream, "SSH2", 2);
 		MemStateWrite((void *)&yabsys.IsSSH2Running, 1, 1, stream);
 	}
 
@@ -2198,13 +2198,22 @@ int SH2SaveState(SH2_struct *context, void ** stream)
    MemStateWrite((void *)&context->isslave, sizeof(u8), 1, stream);
    MemStateWrite((void *)&context->isIdle, sizeof(u8), 1, stream);
    MemStateWrite((void *)&context->instruction, sizeof(u16), 1, stream);
+   // Version 2: the recompiler's carried time (zeros from the interpreter)
+   {
+      u32 carry[4] = { 0, 0, 0, 0 };
+#ifdef SH2_DYNAREC
+      if (SH2Core == &SH2Dynarec)
+         DynarecCarryGet(context->isslave, carry);
+#endif
+      MemStateWrite((void *)carry, sizeof(u32), 4, stream);
+   }
 
    return MemStateFinishHeader(stream, offset);
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-int SH2LoadState(SH2_struct *context, const void * stream, UNUSED int version, int size)
+int SH2LoadState(SH2_struct *context, const void * stream, int version, int size)
 {
    sh2regs_struct regs;
 
@@ -2246,6 +2255,16 @@ int SH2LoadState(SH2_struct *context, const void * stream, UNUSED int version, i
    MemStateRead((void *)&context->isslave, sizeof(u8), 1, stream);
    MemStateRead((void *)&context->isIdle, sizeof(u8), 1, stream);
    MemStateRead((void *)&context->instruction, sizeof(u16), 1, stream);
+   // The recompiler's carried time: none in a version 1 state
+   {
+      u32 carry[4] = { 0, 0, 0, 0 };
+      if (version >= 2)
+         MemStateRead((void *)carry, sizeof(u32), 4, stream);
+#ifdef SH2_DYNAREC
+      if (SH2Core == &SH2Dynarec)
+         DynarecCarrySet(context->isslave, carry);
+#endif
+   }
 
    // The SH2 dynarec is resynchronised in YabLoadStateStream() once work
    // RAM has been restored as well

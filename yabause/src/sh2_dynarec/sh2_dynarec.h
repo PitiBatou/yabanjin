@@ -18,4 +18,6 @@ void SH2DynarecVramWrite(int r, u32 addr, u32 size);
 #define SH2_DYNAREC_VRAM_WRITE(r, addr, size) \
    do { if (UNLIKELY(vram_shadow_any)) SH2DynarecVramWrite(r, addr, size); } while (0)
 
+void DynarecCarryGet(int n, u32 v[4]);
+void DynarecCarrySet(int n, const u32 v[4]);
 #endif

@@ -115,6 +115,30 @@ void DynarecFRTExec(u32 cycles)
 void DynarecWriteWord(u32 addr, u32 val) { MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val); }
 void DynarecFRTExec(u32 cycles) { DynarecChargeBusWait(); SH2TimersExec(CurrentSH2, cycles); }
 #endif
+/* The time a CPU carries from one slice to the next: its counter's overshoot, the bus wait owed,
+   the kick's leftover and its switch. A state holds them, so one loaded on a fresh core runs on
+   as the core that saved it did. */
+void DynarecCarryGet(int n, u32 v[4])
+{
+  v[0] = (u32)(n ? slave_cc : master_cc);
+  v[1] = yab_bus_wait[n];
+#ifdef YAB_KICKYIELD
+  v[2] = yab_kick[1 + n];
+  v[3] = yab_kick_off[n];
+#else
+  v[2] = v[3] = 0;
+#endif
+}
+void DynarecCarrySet(int n, const u32 v[4])
+{
+  if (n) slave_cc = (int)v[0]; else master_cc = (int)v[0];
+  yab_bus_wait[n] = v[1];
+#ifdef YAB_KICKYIELD
+  yab_kick[0] = 0;
+  yab_kick[1 + n] = v[2];
+  yab_kick_off[n] = v[3];
+#endif
+}
 void DynarecWriteLong(u32 addr, u32 val) { MappedMemoryWriteLongNocache(CurrentSH2, addr, val); }
 
 // The on-chip cache's data array (0xC0000000-0xC0000FFF), used as fast RAM by
