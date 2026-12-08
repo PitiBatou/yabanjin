@@ -56,11 +56,30 @@ static struct thd_s thread_handle[YAB_NUM_THREADS];
    freed while another thread's scan may be reading it). */
 static __thread int yab_self_id = -1;
 struct thd_id_start { void (*func)(void *); void *arg; int id; };
+/* Each thread's name, as top, the profiler and the crash log show it (15 characters at most) */
+static void NameSelf(int id)
+{
+	static const char *names[YAB_NUM_THREADS] = {
+		[YAB_THREAD_SCSP] = "yab-sound",
+		[YAB_THREAD_VIDSOFT_LAYER_NBG3] = "yab-nbg3", [YAB_THREAD_VIDSOFT_LAYER_NBG2] = "yab-nbg2",
+		[YAB_THREAD_VIDSOFT_LAYER_NBG1] = "yab-nbg1", [YAB_THREAD_VIDSOFT_LAYER_NBG0] = "yab-nbg0",
+		[YAB_THREAD_VIDSOFT_LAYER_RBG0] = "yab-rbg0", [YAB_THREAD_VIDSOFT_VDP1] = "yab-vdp1",
+		[YAB_THREAD_VIDSOFT_PRIORITY_0] = "yab-prio0", [YAB_THREAD_VIDSOFT_PRIORITY_1] = "yab-prio1",
+		[YAB_THREAD_VIDSOFT_PRIORITY_2] = "yab-prio2", [YAB_THREAD_VIDSOFT_PRIORITY_3] = "yab-prio3",
+		[YAB_THREAD_VIDSOFT_PRIORITY_4] = "yab-prio4", [YAB_THREAD_VIDSOFT_LAYER_SPRITE] = "yab-sprite",
+		[YAB_THREAD_VIDSOFT_VDP1B] = "yab-vdp1b", [YAB_THREAD_VIDSOFT_BAND_0] = "yab-band0",
+		[YAB_THREAD_VIDSOFT_BAND_1] = "yab-band1", [YAB_THREAD_VIDSOFT_BAND_2] = "yab-band2",
+	};
+	if (id >= 0 && id < YAB_NUM_THREADS && names[id])
+		sthread_setname(names[id]);
+}
+
 static void IdTrampoline(void *data)
 {
 	struct thd_id_start st = *(struct thd_id_start *)data;
 	free(data);
 	yab_self_id = st.id;
+	NameSelf(st.id);
 	st.func(st.arg);
 }
 
@@ -138,6 +157,7 @@ static void ThreadTrampoline(void *data)
 	struct thd_start st = *(struct thd_start *)data;
 	free(data);
 	yab_self_id = st.id;
+	NameSelf(st.id);
 	if (st.batch)
 	{
 		struct sched_param sp = { 0 };
