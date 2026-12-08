@@ -233,7 +233,8 @@ game by game.
   is 1.6-1.7x Mednafen's level. The levels of these two against Mednafen's are unmeasured.
 - **An interrupt the sound side raises from the queue is late.** With the sound thread on, the
   first interrupt for the main CPUs after a reset reaches them at the emulation thread's next
-  touch of sound hardware, or 2,048 queue entries later at most, about two and a half frames.
+  touch of sound hardware, or at the frame's end at most, where the frame's samples are waited
+  for.
   So does any raised by a 68K that sets MCIEB itself.
   - 14 of the 98 test games have one such interrupt in their bench run. King of Fighters '96 is
     the only one whose sound differs from the option off: one second of it, from frame 3540.
