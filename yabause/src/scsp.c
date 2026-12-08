@@ -281,7 +281,7 @@ static u32 cdda_out_left;                       // Bytes of CDDA left to output
 // Interrupts
 
 /* The 68K chunks the recompiler's frame loop owes: one per deciline since the
-   68K last ran (linkage_arm.s counts them in m68k_owed_decilines; their
+   68K last ran (the frame loop, YabauseDynarecOneFrameExecC, counts them in m68k_owed_decilines; their
    lengths follow from the 68K's cycles a line, m68k_line_cycles = cycles and
    hundredths, set at each frame's start, in the order they were owed, so they
    are the same as when they were worked out at each deciline, without a call
@@ -2959,7 +2959,7 @@ M68KExec (s32 cycles)
   M68KExecInline(cycles);
 }
 
-/* The recompiler's line end (linkage_arm.s nextline): the line's last
+/* The recompiler's line end (YabauseDynarecOneFrameExecC's): the line's last
    deciline, after the owed ones */
 void
 M68KExecLastDeciline (void)
@@ -3272,7 +3272,7 @@ SoundSaveState (void ** stream)
   ScspQueueSync();
   int offset;
 
-  offset = MemStateWriteHeader(stream, "SCSP", 8);
+  offset = MemStateWriteHeader(stream, "SCSP", 9);
 
   M68KMusashiIdleSync();
 
@@ -3350,6 +3350,9 @@ SoundSaveState (void ** stream)
   MemStateWrite((void *)cddabuf.data, sizeof(cddabuf.data), 1, stream);
   MemStateWrite((void *)&scsp.midoutbits, 1, 1, stream);   /* version 8 */
   MemStateWrite((void *)&scsp.midoutdiv, 1, 1, stream);
+  /* version 9: whether the sound side has interrupted the main CPUs, which decides whether the
+     68K runs in step or queued (M68KQueueOn) */
+  MemStateWrite((void *)&m68k_mint_seen, sizeof(m68k_mint_seen), 1, stream);
 
   return MemStateFinishHeader(stream, offset);
 }
@@ -3363,8 +3366,8 @@ SoundLoadState (const void * stream, int version, int size)
   ScspQueueSync();
 
   /* new_scsp and the DSP are saved whole: another layout can't be read. 8 is
-     7 with the MIDI output's sender at the end. */
-  if (version != 7 && version != 8)
+     7 with the MIDI output's sender at the end, 9 is 8 with m68k_mint_seen. */
+  if (version < 7 || version > 9)
     return -1;
 
   MemStateRead((void *)&IsM68KRunning, 1, 1, stream);
@@ -3449,6 +3452,12 @@ SoundLoadState (const void * stream, int version, int size)
     MemStateRead((void *)&scsp.midoutbits, 1, 1, stream);
     MemStateRead((void *)&scsp.midoutdiv, 1, 1, stream);
   }
+  /* An older state doesn't say: a game that enabled the main CPUs' sound interrupt is taken to
+     have raised one */
+  if (version >= 9)
+    MemStateRead((void *)&m68k_mint_seen, sizeof(m68k_mint_seen), 1, stream);
+  else
+    m68k_mint_seen = scsp.mcieb != 0;
   if (cdda_next_in >= sizeof(cddabuf.data) || cdda_out_left > sizeof(cddabuf.data))
     cdda_next_in = cdda_out_left = 0;
   /* A state saved with more buffered plays on from its newest 6 sectors, as
