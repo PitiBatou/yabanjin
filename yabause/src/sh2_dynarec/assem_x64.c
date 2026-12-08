@@ -1787,10 +1787,17 @@ void store_code_test();
 static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer retaddr)
 {
   u8 *bt=(u8 *)branch-5;
-  pointer unmapped,differs,code;
+  pointer unmapped,differs,code,unaligned=0;
   int map;
   if((bt[0]&0xFE)!=0x48||bt[1]!=0x0F||bt[2]!=0xBA||(bt[3]&0xF8)!=0xE0||bt[4]!=62||cachefix_get()) return;
   map=(bt[3]&7)|((bt[0]&1)<<3);
+  /* A long not on 4 bytes, or a word on an odd byte, spans two words of the code bitmap, which
+     store_code_test reads one of: those go the slow way, which invalidates */
+  if(type!=STOREB_STUB) {
+    emit_testimm(rs,type==STOREL_STUB?3:1);
+    unaligned=(pointer)out;
+    emit_jcc(X_NE,0);
+  }
   x_rr(X_W|0x85,map,map);                     // test map,map
   unmapped=(pointer)out;
   emit_jcc(X_S,0);
@@ -1824,6 +1831,7 @@ static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer reta
   emit_jmp(retaddr);
   set_jump_target(unmapped,(pointer)out);
   set_jump_target(code,(pointer)out);
+  if(unaligned) set_jump_target(unaligned,(pointer)out);
   x_flags=0;
 }
 

@@ -1865,11 +1865,18 @@ static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer reta
 {
   u32 tst=*(u32 *)(branch-4),enc;
   u32 *tbnz,*cbnz;
-  pointer bne;
+  pointer bne,unaligned=0;
   int map;
   enc_logimm64(0x4000000000000000ULL,&enc);
   if((tst&~(31u<<5))!=(SF|0x72000000|enc|ZR)||cachefix_get()) return;
   map=(tst>>5)&31;
+  /* A long not on 4 bytes, or a word on an odd byte, spans two words of the code bitmap, which
+     store_code_test reads one of: those go the slow way, which invalidates */
+  if(type!=STOREB_STUB) {
+    emit_testimm(rs,type==STOREL_STUB?3:1);
+    unaligned=(pointer)out;
+    emit_jcc(C_NE,0);
+  }
   tbnz=(u32 *)out;
   output_w32(0xB7F80000|map);                    // tbnz xmap,#63,slow
   a_addsub(SF|0x0B000000,P_T,HR(rs),map,0,2);    // add x15,xaddr,xmap,lsl #2
@@ -1899,6 +1906,7 @@ static void do_writestub_same(int type,pointer branch,int rs,int rt,pointer reta
   emit_jmp(retaddr);
   *cbnz|=((((pointer)out-(pointer)cbnz)>>2)&0x7FFFF)<<5;
   *tbnz|=((((pointer)out-(pointer)tbnz)>>2)&0x3FFF)<<5;
+  if(unaligned) set_jump_target(unaligned,(pointer)out);
 }
 
 void do_writestub(int n)
