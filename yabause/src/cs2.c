@@ -75,21 +75,23 @@ static INLINE u32 Cs2SectorRead(const int n)
       if (Cs2Area->datanumsecttrans < Cs2Area->datasectstotrans)
       {
          // Transfer Data
-         const u8 *ptr = &Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans]->data[Cs2Area->datatransoffset];
+         const block_struct *blk = Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans];
+         const u8 *ptr;
 
-         if (Cs2Area->datatranspartition->block[Cs2Area->datatranssectpos + Cs2Area->datanumsecttrans] == NULL)
+         if (blk == NULL)
          {
             CDLOG("cs2\t: datatranspartition->block[Cs2Area->datanumsecttrans] was NULL");
             return 0;
          }
+         ptr = &blk->data[Cs2Area->datatransoffset];
+         /* Byte by byte: after a 16-bit read the offset is on 2 bytes, and a long read at the
+            buffer's end reads no further than it */
          if (n == 2)
             val = (ptr[0] << 8) | ptr[1];
+         else if ((size_t)Cs2Area->datatransoffset + 4 <= sizeof(blk->data))
+            val = ((u32)ptr[0] << 24) | ((u32)ptr[1] << 16) | ((u32)ptr[2] << 8) | ptr[3];
          else
-#ifdef WORDS_BIGENDIAN
-            val = *((const u32 *) ptr);
-#else
-            val = BSWAP32(*((const u32 *) ptr));
-#endif
+            val = (u32)((ptr[0] << 8) | ptr[1]) << 16;
 
          // increment datatransoffset/cdwnum
          Cs2Area->cdwnum += n;
