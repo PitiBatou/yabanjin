@@ -641,8 +641,11 @@ static void zipReadEntry(JZFile *zip, const JZFileHeader *central, ZipEntry *ent
     local.uncompressedSize = central->uncompressedSize;
     local.compressionMethod = central->compressionMethod;
     CDLOG("uncompressed %d %f %f\n", local.uncompressedSize, local.uncompressedSize/2448.0, local.uncompressedSize/2352.0);
+    /* No member is over 1 GB: a CD holds under 900 MB, and the size + 1 below can't wrap */
+    if (local.uncompressedSize > 0x40000000u)
+        return;
     /* one byte more, 0: a cue sheet is parsed as a string */
-    if ((entry->zipBuffer = (u8*)malloc(local.uncompressedSize + 1)) == NULL)
+    if ((entry->zipBuffer = (u8*)malloc((size_t)local.uncompressedSize + 1)) == NULL)
         return;
     entry->zipBuffer[local.uncompressedSize] = 0;
     if (jzReadData(zip, &local, entry->zipBuffer) == Z_OK
@@ -696,6 +699,8 @@ static ZipEntry* getZipFileLocalInfo(JZFile *zip, JZEndRecord* endRecord, char* 
      entry->filename = strdup(filename);
    if(jzReadCentralDirectory(zip, endRecord, deflateFile, entry)) {
       printf("Couldn't read ZIP file central record.\n");
+      free(entry->filename);
+      free(entry);
       return NULL;
    }
   return entry;
