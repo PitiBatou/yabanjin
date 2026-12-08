@@ -2103,9 +2103,21 @@ void retro_deinit(void)
  * game. RAM: 1 MB (8 Mbit) or 4 MB (32 Mbit). ROM: from the system folder
  * under Mednafen's file name. None: the game crashes with a RAM cartridge. */
 static char rom_cart_path[PATH_MAX_LENGTH];
+
+/* The header's title (112 bytes, padded with spaces) is name once its trailing spaces and control
+   characters are left out, as Mednafen trims it */
+static int same_title(const char *title, const char *name)
+{
+   size_t n = strnlen(title, 112);
+   while (n > 0 && (unsigned char)title[n - 1] <= 0x20)
+      n--;
+   return n == strlen(name) && strncmp(title, name, n) == 0;
+}
+
 static void rom_cart_for_disc(void)
 {
-   static const struct { const char *id; int type; const char *file; } carts[] = {
+   /* name: the disc header's title as well, trimmed, where Mednafen's database matches it too */
+   static const struct { const char *id; int type; const char *file; const char *name; } carts[] = {
       { "MK-81088",   CART_ROM16MBIT, "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Europe) */
       { "T-3101G",    CART_ROM16MBIT, "mpr-18811-mx.ic1" }, /* King of Fighters '95 (Japan) */
       { "T-13308G",   CART_ROM16MBIT, "mpr-19367-mx.ic1" }, /* Ultraman: Hikari no Kyojin Densetsu */
@@ -2121,7 +2133,7 @@ static void rom_cart_for_disc(void)
       { "T-22205G",   CART_DRAM8MBIT,  NULL },  /* NOel 3 */
       { "T-20114G",   CART_DRAM8MBIT,  NULL },  /* Pia Carrot e Youkoso!! 2 */
       { "T-3105G",    CART_DRAM8MBIT,  NULL },  /* Real Bout Garou Densetsu */
-      { "T-99901G",   CART_DRAM8MBIT,  NULL },  /* Real Bout Garou Densetsu (demo) */
+      { "T-99901G",   CART_DRAM8MBIT,  NULL, "REAL BOUT" },  /* Real Bout Garou Densetsu (demo); libyaul's programs share its code */
       { "T-3119G",    CART_DRAM8MBIT,  NULL },  /* Real Bout Garou Densetsu Special */
       { "T-3116G",    CART_DRAM8MBIT,  NULL },  /* Samurai Spirits: Amakusa Kourin */
       { "T-3104G",    CART_DRAM8MBIT,  NULL },  /* Samurai Spirits: Zankurou Musouken */
@@ -2149,7 +2161,8 @@ static void rom_cart_for_disc(void)
       return;
    for (i = 0; i < sizeof(carts) / sizeof(carts[0]); i++)
       if (strncmp(cdip->itemnum, carts[i].id, strlen(carts[i].id)) == 0 &&
-          (cdip->itemnum[strlen(carts[i].id)] == 0 || cdip->itemnum[strlen(carts[i].id)] == ' '))
+          (cdip->itemnum[strlen(carts[i].id)] == 0 || cdip->itemnum[strlen(carts[i].id)] == ' ') &&
+          (!carts[i].name || same_title(cdip->gamename, carts[i].name)))
          break;
    if (i == sizeof(carts) / sizeof(carts[0]))
       return;
