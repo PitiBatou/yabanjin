@@ -2246,7 +2246,8 @@ M68KExecInline (s32 cycles)
 // first interrupts the main CPUs. From then on, while MCIEB has a bit set, the
 // first stage runs on the emulation thread and the thread makes the samples
 // alone. An interrupt raised by queued work is late: it is delivered at the
-// next drain, which comes M68KQ_LAG entries later at most (M68KQueueOn). That
+// next drain: the frame's end at the latest (ScspFrameEnd), or M68KQ_LAG entries
+// later (M68KQueueOn), whichever comes first. That
 // is the first one after a reset, and any raised by a 68K that sets MCIEB
 // itself.
 //
@@ -2284,7 +2285,7 @@ static volatile int sq_lock;              // held while entries run
 static int m68k_thread_on = -1;           // the thread runs; -1: not decided yet
 static int m68k_thread_log;
 static u32 sq_wake = 4;                   // lines queued by the emulation thread before a sleeping thread is woken
-static u32 sq_spin = 2000;                // polls of an empty queue before sleeping (YAB_M68K_SPIN)
+static u32 sq_spin = 0;                   // polls of an empty queue before sleeping (YAB_M68K_SPIN)
 static u32 sq_sleep_lines;                // lines queued since the thread was seen asleep
 static volatile int m68k_thread_run;
 static volatile int m68k_thread_sleeping;   // the thread sleeps, and no wake is on its way
@@ -2507,7 +2508,8 @@ ScspQueueThreadMain (void *arg)
       if (!ran)
         M68K_CPU_RELAX();
     }
-    /* both empty: spin briefly (sq_spin polls), then sleep */
+    /* both empty: sleep, after sq_spin polls if YAB_M68K_SPIN asks for them. Sleeping at once
+       costs no frame time on the RK3566 and saves the CPU the polls take. */
     while (__atomic_load_n(&m68kq_head, __ATOMIC_ACQUIRE) == __atomic_load_n(&m68kq_tail, __ATOMIC_ACQUIRE) &&
            __atomic_load_n(&sq_head, __ATOMIC_ACQUIRE) == __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE))
     {

@@ -66,7 +66,7 @@ compare only with the same set.
 | `YAB_M68K_THREAD=0/1` | The sound thread off or on, over the core option. **Moves results** |
 | `YAB_M68K_WAKE=N` | 68000 entries queued before the sleeping sound thread is woken (16) |
 | `YAB_SCSP_LINE_WAKE=N` | Lines queued before the sleeping sound thread is woken (4) |
-| `YAB_M68K_SPIN=N` | Polls of an empty queue before the sound thread sleeps (2,000) |
+| `YAB_M68K_SPIN=N` | Polls of an empty queue before the sound thread sleeps (0) |
 | `YAB_M68K_THREAD_BATCH`, `YAB_M68K_THREAD_LOG` | The sound thread's scheduling class; its log |
 | `YAB_SCSP_QUEUE_CHECK=1` | Each queued step checked against the step run in place |
 | `YAB_68K_IDLE=0/1`, `YAB_68K_IDLE_LOG=1` | The 68000's idle-loop skipping, over the core option; its log. **Moves results** |
