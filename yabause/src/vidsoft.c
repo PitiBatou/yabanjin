@@ -41,7 +41,6 @@ extern Vdp2 vidsoft_render_regs;   /* the registers a picture is drawn with: see
 #include "threads.h"
 #include "yabause.h"
 #include <limits.h>
-#include <time.h>
 
 #include <stdlib.h>
 #include <limits.h>

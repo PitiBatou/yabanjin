@@ -39,8 +39,6 @@
 #include "yui.h"
 #include "threads.h"
 #include "yabause.h"
-#include <limits.h>
-#include <time.h>
 
 #include <stdlib.h>
 #include <limits.h>
@@ -48,7 +46,7 @@
 /* YAB_BAND_TEST=N: every scroll and rotation screen drawn in bands of N lines, one after another
    (each must draw what the whole frame at once does) */
 static int vidsoft_band_test = -1;
-/* YAB_BAND_TEST=N (tests): every layer drawn in bands of N lines, one band after another */
+/* YAB_BAND_TEST's N, read once; 0 when it isn't set */
 int VidsoftBandTest(void)
 {
    if (vidsoft_band_test < 0)

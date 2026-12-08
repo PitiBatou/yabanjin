@@ -7,8 +7,8 @@ LIBCHDR_DIR := $(SOURCE_DIR)/libchdr
 
 FLAGS += -DHAVE_STDINT_H=1
 
-# The memory helpers (memory.h: T1/T2 reads and writes) read byte buffers as
-# 16- and 32-bit words; without this, -O3 and LTO may assume they can't alias.
+# Parts of the core read byte buffers through 16- and 32-bit pointer casts;
+# without this, -O3 and LTO may assume they can't alias.
 # Here, so the Android build (jni/Android.mk) has it too
 FLAGS += -fno-strict-aliasing
 
