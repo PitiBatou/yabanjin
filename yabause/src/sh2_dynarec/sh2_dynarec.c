@@ -24,12 +24,14 @@
 #include <stdint.h> //include for uint64_t
 #include <assert.h>
 #include <string.h> //include for memset
+#include <setjmp.h>
 
 #include <sys/mman.h>
 
 #include "../memory.h"
 #include "../sh2core.h"
 #include "../yabause.h"
+#include "../error.h"
 #include "sh2_dynarec.h"
 #include "../yabprof.h"
 #include "../scu.h"
@@ -456,6 +458,7 @@ struct ll_entry
 
 // asm linkage
 int sh2_recompile_block(int addr);
+void drc_fatal(const char *why) __attribute__((noreturn));
 void *get_addr_ht(u32 vaddr);
 void get_bounds(pointer addr,pointer *start,pointer *end);
 static INLINE void dirty_bounds(const struct ll_entry *e,pointer *start,pointer *end);
@@ -742,8 +745,7 @@ u64 get_const(struct regstat *cur,signed char reg)
       return cur->cpmap[hr];
     }
   }
-  printf("Unknown constant in r%d\n",reg);
-  exit(1);
+  drc_fatal("unknown constant");
 }
 
 void sh2_set_const(u32 *isconst,u32 *constmap,signed char reg,u64 value)
@@ -4230,7 +4232,7 @@ void do_ccstub(int n)
       emit_writeword(r,slave?(pointer)&slave_pc:(pointer)&master_pc);
       target=r;
     }
-    else {printf("Unknown branch type in do_ccstub\n");exit(1);}
+    else drc_fatal("unknown branch type in do_ccstub");
   }
   // Update cycle count
   if(stubs[n][6]==NODS) assert(regs[i].regmap[HOST_CCREG]==CCREG||regs[i].regmap[HOST_CCREG]==-1);
@@ -6696,13 +6698,37 @@ static void sr_write_exit(int i)
   emit_jmp(jump_vaddr_reg[slave][0]);
 }
 
-#ifdef YAB_PROFILE
+/* What a CPU runs where there is nothing to compile: BRA to itself, the game hangs and the frontend
+   stays up. A compile that meets a case the recompiler can't handle (drc_fatal) starts over and
+   compiles the block as this loop. */
+static u16 bra_self[2] = { 0xAFFE, 0x0009 };
+static jmp_buf drc_bail;
+static int drc_compiling, drc_bogus;
+void drc_fatal(const char *why)
+{
+  char msg[128];
+  snprintf(msg, sizeof(msg), "SH-2 recompiler: %s at %08X; that CPU stops there", why, start);
+  YabSetError(YAB_ERR_OTHER, msg);
+  if (drc_compiling && !drc_bogus) longjmp(drc_bail, 1);
+  abort();
+}
 static int sh2_recompile_block_body(int addr);
-int sh2_recompile_block(int addr) { int r; YAB_PROF_BEGIN(PROF_SH2_COMPILE); r = sh2_recompile_block_body(addr); YAB_PROF_END(PROF_SH2_COMPILE); return r; }
-#define sh2_recompile_block sh2_recompile_block_body
-static
-#endif
 int sh2_recompile_block(int addr)
+{
+  u8 *const out0 = out;
+  int r;
+  YAB_PROF_BEGIN(PROF_SH2_COMPILE);
+  if (setjmp(drc_bail)) {
+    out = out0;
+    drc_bogus = 1;
+  }
+  drc_compiling = 1;
+  r = sh2_recompile_block_body(addr);
+  drc_compiling = drc_bogus = 0;
+  YAB_PROF_END(PROF_SH2_COMPILE);
+  return r;
+}
+static int sh2_recompile_block_body(int addr)
 {
   pointer beginning;
   int hr;
@@ -6721,7 +6747,11 @@ int sh2_recompile_block(int addr)
   start = (u32)addr&~1;
   slave = (u32)addr&1;
   cached_addr = start&~0x20000000;
-  if (cached_addr >= 0x00000000 && cached_addr < 0x00100000) {
+  if (drc_bogus) {
+    source = bra_self;
+    pagelimit = start + 4;
+  }
+  else if (cached_addr >= 0x00000000 && cached_addr < 0x00100000) {
     source = (u16 *)((char *)BiosRom+(start & 0x7FFFF));
     pagelimit = (addr|0x7FFFF) + 1;
   }
@@ -6747,7 +6777,6 @@ int sh2_recompile_block(int addr)
     // Nothing to compile here: an exception or a jump into garbage. Used to
     // exit(), taking the frontend with it; run an endless loop instead
     // (BRA to itself), so the game hangs but RetroArch stays up.
-    static u16 bra_self[2] = { 0xAFFE, 0x0009 };
     printf("Compile at bogus memory address: %x \n", (int)addr);
     source = bra_self;
     pagelimit = start + 4;
@@ -7641,7 +7670,7 @@ int sh2_recompile_block(int addr)
         if(rs2[i]>=0) current.u&=~(1LL<<rs2[i]); // CCREG
         if(rs1[i]==TBIT||rs2[i]==TBIT) current.u&=~(1LL<<SR); // BT/S BF/S
         regs[i].u=current.u;
-      } else { printf("oops, branch at end of block with no delay slot\n");exit(1); }
+      } else drc_fatal("branch at the end of a block with no delay slot");
     }else if(itype[i]==CJUMP) {
       current.u=branch_unneeded_reg[i];
       regs[i].u=current.u;
@@ -9489,9 +9518,9 @@ void SH2DynarecDeInit() {
 }
    
 void FASTCALL SH2DynarecExec(SH2_struct *context, u32 cycles) {
-  printf("SH2DynarecExec called! oops\n");
-  printf("master_ip=%x\n",(int)(pointer)master_ip);
-  exit(1);
+  /* The frame loop runs the recompiler; this entry is never called */
+  (void)context; (void)cycles;
+  abort();
 }
 
 u32 SH2DynarecGetSR(SH2_struct *context)

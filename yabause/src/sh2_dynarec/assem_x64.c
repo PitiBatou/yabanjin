@@ -428,7 +428,7 @@ void alloc_reg(struct regstat *cur,int i,signed char reg)
       }
     }
   }
-  printf("This shouldn't happen (alloc_reg)");exit(1);
+  drc_fatal("no host register free (alloc_reg)");
 }
 
 // Allocate a temporary register.  This is done without regard to
@@ -537,7 +537,7 @@ void alloc_reg_temp(struct regstat *cur,int i,signed char reg)
       }
     }
   }
-  printf("This shouldn't happen");exit(1);
+  drc_fatal("no host register free");
 }
 // Allocate a specific host register (the numbering of assem_arm.c and
 // assem_arm64.c).
