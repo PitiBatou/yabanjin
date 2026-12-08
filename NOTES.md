@@ -134,8 +134,6 @@ game by game.
     any offset and length: 2 to the B-bus, 4 to work RAM. So do the others with aligned addresses and
     lengths, apart from a stride of 2 to work RAM. The others with an unaligned address or a length
     that isn't a multiple of 4 differ.
-- **The product code T-99901G** is the Real Bout Garou Densetsu demo's and libyaul's own. So a program
-  built with libyaul gets that demo's 1 MB cartridge (`rom_cart_for_disc`, `libretro.c`).
 - **SH-2 DMA, write notice:** `dma_tick` passes `*DAR + dst_increment` as the length to
   `SH2WriteNotify`. So a stepped SH-2 DMA invalidates far more compiled code than it wrote. This is
   a cost only.

@@ -369,8 +369,9 @@ Each commit says what it changes, why, and what was checked.
 **libretro**
 - The disc list is emptied on unload.
 - An `.m3u` lists a game's discs. They are swapped through the disc control interface.
-- Each listed game gets the cartridge it needs, by product code. ROM cartridges come from the
-  system folder. RAM sizes come from Mednafen's and Ymir's databases.
+- Each listed game gets the cartridge it needs, by product code, and by title too where
+  Mednafen's database checks it (the Real Bout demo's code is also libyaul's). ROM cartridges come
+  from the system folder. RAM sizes come from Mednafen's and Ymir's databases.
 - Dark Savior draws VDP1 every frame.
 - There is a Deinterlacing option (Weave, Bob).
 - There is a 6Player option per port.
