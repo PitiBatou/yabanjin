@@ -1239,7 +1239,7 @@ static void FrtStep(SH2_struct *sh)
    0x10000. The count at reading t is FRC + ((t - frt_last + leftover) >> shift). A leftover
    larger than the step, after TCR's clock was made faster, makes the event due at the next
    slice's end. */
-static void FrtSchedule(SH2_struct *sh)
+static u64 FrtDue(const SH2_struct *sh)
 {
    u32 frc = sh->onchip.FRC.all;
    u32 next = 0x10000;
@@ -1250,12 +1250,16 @@ static void FrtSchedule(SH2_struct *sh)
    if (sh->onchip.OCRB > frc && sh->onchip.OCRB < next)
       next = sh->onchip.OCRB;
    cycles = (u64)(next - frc) << sh->frc.shift;
-   sh->timers.frt_due = sh->timers.frt_last +
-      (cycles > sh->frc.leftover ? cycles - sh->frc.leftover : 0);
+   return sh->timers.frt_last + (cycles > sh->frc.leftover ? cycles - sh->frc.leftover : 0);
+}
+
+static void FrtSchedule(SH2_struct *sh)
+{
+   sh->timers.frt_due = FrtDue(sh);
 }
 
 /* The WDT counts while it is enabled and neither overflow flag is set. */
-static INLINE int WdtCounting(SH2_struct *sh)
+static INLINE int WdtCounting(const SH2_struct *sh)
 {
    return sh->wdt.isenable && !(sh->onchip.WTCSR & 0x80) && !(sh->onchip.RSTCSR & 0x80);
 }
@@ -1305,19 +1309,30 @@ static void WdtStep(SH2_struct *sh)
 }
 
 /* The clock reading at which WTCNT passes 0xFF; never while the WDT is stopped. */
-static void WdtSchedule(SH2_struct *sh)
+static u64 WdtDue(const SH2_struct *sh)
 {
    u64 cycles;
 
    if (!WdtCounting(sh))
-   {
-      sh->timers.wdt_due = ~(u64)0;
-      return;
-   }
+      return ~(u64)0;
    cycles = (u64)(0x100 - sh->onchip.WTCNT) << sh->wdt.shift;
-   sh->timers.wdt_due = sh->timers.wdt_last +
-      (cycles > sh->wdt.leftover ? cycles - sh->wdt.leftover : 0);
+   return sh->timers.wdt_last + (cycles > sh->wdt.leftover ? cycles - sh->wdt.leftover : 0);
 }
+
+static void WdtSchedule(SH2_struct *sh)
+{
+   sh->timers.wdt_due = WdtDue(sh);
+}
+
+#ifndef NDEBUG
+/* Debug builds: the due readings are what the registers give now. A write that changes a timer's
+   count, compare registers or clock without FrtMoved or WdtMoved fails here at the next slice's end. */
+void SH2TimersCheck(const SH2_struct *sh)
+{
+   assert(sh->timers.frt_due == FrtDue(sh));
+   assert(sh->timers.wdt_due == WdtDue(sh));
+}
+#endif
 
 static INLINE void TimersSchedule(SH2_struct *sh)
 {

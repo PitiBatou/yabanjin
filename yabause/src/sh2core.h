@@ -376,10 +376,16 @@ void SH2Reset(SH2_struct *context);
 void SH2PowerOn(SH2_struct *context);
 void FASTCALL SH2Exec(SH2_struct *context, u32 cycles);
 void SH2TimersDue(SH2_struct *sh);
+#ifndef NDEBUG
+void SH2TimersCheck(const SH2_struct *sh);
+#endif
 /* A slice's end: its cycles go to the CPU's FRT and WDT. The timers run only when one has an
    event due by then; the slices before it count through the clock alone. */
 static INLINE void SH2TimersExec(SH2_struct *sh, u32 cycles)
 {
+#ifndef NDEBUG
+   SH2TimersCheck(sh);
+#endif
    sh->timers.clock += cycles;
    if (UNLIKELY(sh->timers.clock >= sh->timers.due))
       SH2TimersDue(sh);
