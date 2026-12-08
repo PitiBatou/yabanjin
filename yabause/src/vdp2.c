@@ -143,7 +143,7 @@ static int exactskip_disptoggle;
 static int exactskip_verify_same;         /* check mode: the inputs said "same" */
 static u32 exactskip_fields, exactskip_composited, exactskip_misses;
 u32 vdp2_exact_dupes;                     /* fields sent as a dupe, for libretro.c */
-u32 vidsoft_vdp1_front_gen;               /* see vidsoft.c */
+u32 vidsoft_vdp1_front_gen;               /* see vidsoftvdp1.c */
 u32 vdp2_picture_frame;                   /* see vidsoft.c */
 static unsigned long exactskip_vdp1_runs;
 
@@ -1167,7 +1167,7 @@ static void Vdp2FrameStart(int hidden_frames)
       else
          Vdp2PictureStart();
       if (draw) Vdp1Draw();
-      else if (!(Vdp1Regs->FBCR & 2) && Vdp1Regs->PTMR != 2)
+      else if (!(Vdp1Regs->FBCR & 2) && Vdp1Regs->PTMR != 2 && !Vdp1PlotDrawn)
       {
          extern void VIDSoftVdp1EraseUndrawn(void);
          VIDSoftVdp1EraseUndrawn();

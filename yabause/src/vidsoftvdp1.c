@@ -2813,6 +2813,7 @@ void VIDSoftVdp1SwapFrameBuffer(void)
       vdp1frontframebuffer = vdp1backframebuffer;
       vdp1backframebuffer = temp;
       vidsoft_vdp1_front_gen++;
+      Vdp1PlotDrawn = 0;
       Vdp1External.manualchange = 0;
    }
 }
@@ -2877,8 +2878,10 @@ static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer)
       }
       else
       {
+         /* 8-bit dots: X3 counts 16 of them, within the line's width as above */
          w = regs->EWRR >> 9;
          w *= 16;
+         if (w > width) w = width;
 
          for (i2 = (regs->EWLR & 0x1FF); i2 < h; i2++)
          {
@@ -2886,7 +2889,7 @@ static void VidsoftVdp1Erase(const Vdp1* regs, u8 * back_framebuffer)
             {
                int pos = (i2 * width) + i;
 
-               if (pos < 0x3FFFF)
+               if (pos < 0x40000)
                   back_framebuffer[pos] = regs->EWDR & 0xFF;
             }
          }

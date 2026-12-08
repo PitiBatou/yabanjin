@@ -59,6 +59,7 @@ extern u8 * Vdp1Ram;
    brought up to date (one bit a page; see VidsoftSyncRamCopy) */
 extern u32 Vdp1RamDirty[4];
 extern int Vdp1ListIncomplete;
+extern int Vdp1PlotDrawn;
 #define VDP1_RAM_MARK(addr) (Vdp1RamDirty[((addr) >> 17) & 3] |= 1u << (((addr) >> 12) & 31))
 #define VDP1_RAM_MARK_ALL() memset(Vdp1RamDirty, 0xFF, sizeof(Vdp1RamDirty))
 

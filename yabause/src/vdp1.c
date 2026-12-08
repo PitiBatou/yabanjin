@@ -48,6 +48,9 @@ u32 Vdp1RamDirty[4];
    change). Yabause draws the whole list at once, so the draw is repeated
    at the next VBlank-OUT (vdp2.c). */
 int Vdp1ListIncomplete;
+/* a plot-trigger write (PTMR 1) has drawn into the back buffer since the last frame change: the
+   next frame change shows it, so the automatic erase at VBlank-OUT leaves it (Vdp2FrameStart) */
+int Vdp1PlotDrawn;
 static int vdp1_plot_draw;   /* a plot trigger write is starting this list */
 int Vdp1FakeClipX2, Vdp1FakeClipY2;
 
@@ -386,6 +389,7 @@ void FASTCALL Vdp1WriteWord(u32 addr, u16 val) {
             vdp1_plot_draw = 1;
             Vdp1Draw();
             vdp1_plot_draw = 0;
+            Vdp1PlotDrawn = 1;
          }
          break;
       case 0x6:
