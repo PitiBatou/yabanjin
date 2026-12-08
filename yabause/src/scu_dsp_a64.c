@@ -40,10 +40,11 @@ u32 scu_dsp_prog_gen = 1;
 enum { R_DSP = 19, R_TIME = 20, R_AC = 21, R_P = 22, R_ALU = 23, R_RX = 24, R_RY = 25,
        R_FL = 26, R_TAB = 27, R_TGT = 28, RZ = 31 };
 
-/* And in the registers a call into C may change, or the frame's and the link's, loaded again after
-   each call: the counters (R_CT0-3), the data RAM's banks (R_MD0-3), and the flags unpacked.
-   R_Z is zero when Z is set, R_C and R_S are 0 or 1; StoreState packs them into w26. */
-enum { R_Z = 0, R_CT0 = 1, R_MD0 = 5, R_C = 29, R_S = 30 };
+/* And in the registers a call into C may change, or the link's, loaded again after each call: the
+   counters (R_CT0-3), the data RAM's banks (R_MD0-3), and the flags unpacked. R_Z is zero when Z is
+   set, R_C and R_S are 0 or 1; StoreState packs them into w26. x29 keeps the frame the prologue
+   sets, so a crash log or a profiler walks from DSP code into its caller. */
+enum { R_Z = 0, R_CT0 = 1, R_MD0 = 5, R_C = 15, R_S = 30 };
 
 /* ProgControlPort.all's bits (checked against the bit-fields in ScuDspJitInit) */
 #define F_P 0
