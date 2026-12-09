@@ -95,6 +95,16 @@ is one commit, checked on the bench, then played on the ARC-S.
     local copy (`MEDNAFEN=`) and writes them again.
   - About 40 % of the trials differ (NOTES.md, the SCSP). The baseline holds the count and a hash
     of each trial's outcome.
+- `checks/vdp1/` checks the VDP1's drawing against Mednafen's and Ymir's: 860 command lists in 172
+  classes, five of each, drawn into a framebuffer from random registers, VRAM and framebuffer. It
+  runs on x64 only: the drawing is the same C on every host. The runner links the whole core,
+  built from a copy of `yabause/src`.
+  - `vdp1check.py` makes the states (about 650 MB, once, in `$CHECKS_OUT/vdp1/states`), runs them
+    and compares. Its `cmp`, `show` and `list` commands look at one state.
+  - `digests/` holds both references' digest of each framebuffer. `build.sh ref` builds their
+    runners (`MEDNAFEN=`, `YMIR=`) and `vdp1check.py digest` writes the digests again.
+  - The summary counts the lists drawn as both references, those that differ where they agree,
+    and those where the references differ.
 
 ## Environment switches
 

@@ -16,6 +16,8 @@
 #           scudsp     the SCU DSP against Mednafen's digests (on ARM64, its recompiler)
 #           scspdsp    the SCSP's effect DSP against Mednafen's digests (on ARM64, its recompiler)
 #           scsp       the SCSP's voices against Mednafen's digests
+#           vdp1       the VDP1's drawing against Mednafen's and Ymir's digests (x64 only: the
+#                      drawing is the same C on every host)
 #           (all of them by default)
 #
 # Output goes to $CHECKS_OUT (default checks/out). UPDATE=1 writes the target's lines into
@@ -29,9 +31,10 @@ x64) BIN=yab-x64; NATIVE=1; SEEDS="2 40000" ;;
 x86) BIN=yab-x86; NATIVE=1; SEEDS="2 40000" ;;
 a64) BIN=yab; QEMU=qemu-aarch64; SEEDS="1 20000" ;;
 arm) BIN=yab-arm; QEMU=qemu-arm; SEEDS="1 20000" ;;
-*) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+*) sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 CHECKS=${*:-sh2-fuzz sh2-hand sh2-vectors m68k scudsp scspdsp scsp}
+[ $# = 0 ] && [ "$T" = x64 ] && CHECKS="$CHECKS vdp1"
 mkdir -p "$CHECKS_OUT"
 case " $CHECKS " in *" sh2-"*)
   bash "$HERE/sh2/build.sh" "$T" || { echo "run.sh: the $T SH-2 runner did not build" >&2; exit 1; } ;;
@@ -44,6 +47,10 @@ case " $CHECKS " in *" scspdsp "*)
 esac
 case " $CHECKS " in *" scsp "*)
   bash "$HERE/scsp/build.sh" "$T" || { echo "run.sh: the $T SCSP runner did not build" >&2; exit 1; } ;;
+esac
+case " $CHECKS " in *" vdp1 "*)
+  [ "$T" = x64 ] || { echo "run.sh: vdp1 runs on x64 only" >&2; exit 2; }
+  bash "$HERE/vdp1/build.sh" x64 || { echo "run.sh: the VDP1 runner did not build" >&2; exit 1; } ;;
 esac
 case " $CHECKS " in *" m68k "*)
   bash "$HERE/m68k/build.sh" "$T" || { echo "run.sh: the $T 68000 runner did not build" >&2; exit 1; } ;;
@@ -63,6 +70,7 @@ run_one() {
   scudsp) zcat "$HERE/scudsp/digests/random-1-30000.txt.gz" | $QEMU "$CHECKS_OUT/scudsp/scudspcheck-$T" check 30000 1 ;;
   scspdsp) zcat "$HERE/scspdsp/digests/random-2000.txt.gz" | $QEMU "$CHECKS_OUT/scspdsp/scspdspcheck-$T" check 2000 ;;
   scsp) zcat "$HERE/scsp/digests/random-1-2000.txt.gz" | $QEMU "$CHECKS_OUT/scsp/scspcheck-$T" check 2000 1 ;;
+  vdp1) python3 "$HERE/vdp1/vdp1check.py" check ;;
   m68k) RUNNER=$CHECKS_OUT/m68k/m68ktest-$T M68K_QEMU=$QEMU python3 "$HERE/m68k/m68kcheck.py" ;;
   *) echo "run.sh: no check $1" >&2; return 1 ;;
   esac

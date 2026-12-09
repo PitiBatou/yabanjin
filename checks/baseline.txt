@@ -122,3 +122,4 @@ x64 scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cd
 x86 scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cdab4
 a64 scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cdab4
 arm scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cdab4
+x64 vdp1: 860 states: 674 drawn as the references, 63 differ where they agree, 123 where they differ (21 as Mednafen, 35 as Ymir); outcomes b1e5dad1
