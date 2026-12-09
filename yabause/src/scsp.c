@@ -1902,12 +1902,11 @@ SoundRamWriteLong (u32 addr, u32 val)
    handshake at most 100000 times and gave up before the 68K answered, so no
    sound effects played. The DMA controller's transfers are not charged to the
    CPU. The recompiler keeps its cycle counter in a host register, so there the
-   wait goes to yab_bus_wait and the next CPU switch charges it
+   wait goes to the CPU's time account and the next CPU switch charges it
    (DynarecFRTExec). */
 #define SCSP_SH2_READ_WAIT 24
 #ifdef SH2_DYNAREC
 #include "sh2_dynarec/sh2_dynarec.h"
-extern u32 yab_bus_wait[2];
 #endif
 
 static INLINE void
@@ -1918,7 +1917,7 @@ Sh2ScspBusWait (SH2_struct *sh, u32 cycles)
 #ifdef SH2_DYNAREC
   if (SH2IsRecompiled())
   {
-    yab_bus_wait[sh != MSH2] += cycles;
+    yab_time[sh != MSH2].owed += cycles;
     return;
   }
 #endif

@@ -202,6 +202,10 @@ Each commit says what it changes, why, and what was checked.
 - The frame loop is in C on ARM64 and x86-64 (`YabauseDynarecOneFrameExecC`). Each SH-2 runs five
   tenths of a line before the other, and no turn crosses the start of the line's last tenth, where
   HBlank-IN comes.
+- Each SH-2 keeps one time account between its slices (`struct DynarecTime`, `yab_time`). A slice
+  that wakes the other CPU ends early and puts its leftover cycles there. The bus waits of slow
+  reads, which C handlers can't add to the cycle register, are owed there. The slice's end settles
+  the account (`DynarecFRTExec`), and a save state holds it.
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.

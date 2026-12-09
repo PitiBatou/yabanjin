@@ -42,16 +42,10 @@
      position (a JSR/RTS pair) while the master rebuilt the list -> calls/returns end a slice only
      when the CPU is more than YAB_CALLCAP cycles over budget, so slices end at loop branches.
    - Dead or Alive: two wake-ups in one master slice merged and the slave missed a command ->
-     a CPU that wakes the other ends its slice (YAB_KICKYIELD, see DynarecWriteWord).
-   Hardware runs both CPUs side by side; these rules bring the order of events closer to it.
-   -DYAB_SLICE_OLD builds the old rules (for comparisons). */
-#ifndef YAB_SLICE_OLD
-#ifndef YAB_CALLCAP
+     a CPU that wakes the other ends its slice (see DynarecWriteWord).
+   Hardware runs both CPUs side by side; these rules bring the order of events closer to it. */
 #define YAB_CALLCAP 256
-#endif
-#define YAB_KICKYIELD
 #define YAB_KICKDEBT 4096
-#endif
 
 // The SH2 whose code is currently executing; maintained by the frame loop in
 // linkage_*.s whenever it switches between the master and slave.
@@ -67,81 +61,61 @@ u32 FASTCALL DynarecReadByte(u32 addr) { return MappedMemoryReadByteNocache(Curr
 u32 FASTCALL DynarecReadWord(u32 addr) { return MappedMemoryReadWordNocache(CurrentSH2, addr); }
 u32 FASTCALL DynarecReadLong(u32 addr) { return MappedMemoryReadLongNocache(CurrentSH2, addr); }
 void FASTCALL DynarecWriteByte(u32 addr, u32 val) { MappedMemoryWriteByteNocache(CurrentSH2, addr, (u8)val); }
-/* Bus wait cycles (master, slave) of reads that are not charged yet: the read
-   handlers can't reach the cycle counter (a host register), so the next CPU
-   switch adds them to the CPU's counter (scsp.c Sh2ScspBusWait). */
-u32 yab_bus_wait[2];
+struct DynarecTime yab_time[2];
 extern int master_cc, slave_cc;
-static INLINE void DynarecChargeBusWait(void)
-{
-  if (__builtin_expect(yab_bus_wait[0] | yab_bus_wait[1], 0)) {
-    if (CurrentSH2 == MSH2) { master_cc += yab_bus_wait[0]; yab_bus_wait[0] = 0; }
-    else { slave_cc += yab_bus_wait[1]; yab_bus_wait[1] = 0; }
-  }
-}
-#ifdef YAB_KICKYIELD
 /* A CPU wakes the other one by a word write to its FRT input capture (0x21000000 = slave,
    0x21800000 = master; SGL's slave commands). On hardware the woken CPU reacts within a few
    cycles; here it runs only when the writer's slice ends, so two wake-ups in one slice merge into
    one and the woken CPU can miss a command (Dead or Alive: the slave missed "rewind the
    list", skipped the frame's job, and the master waited forever). So the writer's slice ends at
-   the next cycle check: the word-write stubs see yab_kick[0], set the cycle counter so the next
-   check ends the slice, and keep the cycles left over in yab_kick[1 + slave], which the switch
-   adds back to that CPU's counter (no time lost).
+   the next cycle check: the word-write stubs see the CPU's kick, set the cycle counter so the next
+   check ends the slice, and keep the cycles left over in its left, which the switch adds back to
+   its counter (no time lost).
    A CPU that wakes the other at every turn of a loop would run one turn a slice, each ending at
    the same instruction: in libyaul's cpu-dual the one after a TAS.B, with the lock the other CPU
    waits for held, for good. So one with more than YAB_KICKDEBT cycles left over runs its next slice
-   to the end, its wake-ups no longer ending it (yab_kick_off). Of the bench's 98 games one goes
+   to the end, its wake-ups no longer ending it (kick_off). Of the bench's 98 games one goes
    past it, Dungeons & Dragons Collection in one burst; the others leave 3,300 at most. */
-u32 yab_kick[3];
-static u32 yab_kick_off[2];
 void FASTCALL DynarecWriteWord(u32 addr, u32 val)
 {
-  if (((addr >> 24) & 0xF) == 1 && !yab_kick_off[CurrentSH2 != MSH2]) yab_kick[0] = 1;
+  struct DynarecTime *const t = &yab_time[CurrentSH2 != MSH2];
+  if (((addr >> 24) & 0xF) == 1 && !t->kick_off) t->kick = 1;
   MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val);
 }
-/* Runs at every CPU switch, for the CPU whose slice ended: the bookkeeping only after a kick,
-   the bus waits, and the slice's cycles to its FRT and WDT (SH2TimersExec). */
+/* Runs at every CPU switch, for the CPU whose slice ended: its time account settled (a kick's
+   leftover given back, the cycles owed charged), then the slice's cycles to its FRT and WDT
+   (SH2TimersExec). */
 void DynarecFRTExec(u32 cycles)
 {
-  if (__builtin_expect(yab_kick[0] | yab_kick[1] | yab_kick[2] | yab_kick_off[0] | yab_kick_off[1], 0)) {
-    const int n = CurrentSH2 != MSH2;
+  const int n = CurrentSH2 != MSH2;
+  struct DynarecTime *const t = &yab_time[n];
+  if (__builtin_expect(t->kick | t->left | t->owed | t->kick_off, 0)) {
     int *const cc = n ? &slave_cc : &master_cc;
-    yab_kick[0] = 0;
-    *cc += yab_kick[1 + n];
-    yab_kick_off[n] = yab_kick[1 + n] && *cc < -YAB_KICKDEBT;
-    yab_kick[1 + n] = 0;
+    t->kick = 0;
+    *cc += t->left;
+    t->kick_off = t->left && *cc < -YAB_KICKDEBT;
+    t->left = 0;
+    *cc += t->owed;
+    t->owed = 0;
   }
-  DynarecChargeBusWait();
   SH2TimersExec(CurrentSH2, cycles);
 }
-#else
-void FASTCALL DynarecWriteWord(u32 addr, u32 val) { MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val); }
-void DynarecFRTExec(u32 cycles) { DynarecChargeBusWait(); SH2TimersExec(CurrentSH2, cycles); }
-#endif
-/* The time a CPU carries from one slice to the next: its counter's overshoot, the bus wait owed,
-   the kick's leftover and its switch. A state holds them, so one loaded on a fresh core runs on
-   as the core that saved it did. */
+/* The time a CPU carries from one slice to the next: its counter's overshoot and its time account.
+   A state holds them, so one loaded on a fresh core runs on as the core that saved it did. */
 void DynarecCarryGet(int n, u32 v[4])
 {
   v[0] = (u32)(n ? slave_cc : master_cc);
-  v[1] = yab_bus_wait[n];
-#ifdef YAB_KICKYIELD
-  v[2] = yab_kick[1 + n];
-  v[3] = yab_kick_off[n];
-#else
-  v[2] = v[3] = 0;
-#endif
+  v[1] = yab_time[n].owed;
+  v[2] = (u32)yab_time[n].left;
+  v[3] = yab_time[n].kick_off;
 }
 void DynarecCarrySet(int n, const u32 v[4])
 {
   if (n) slave_cc = (int)v[0]; else master_cc = (int)v[0];
-  yab_bus_wait[n] = v[1];
-#ifdef YAB_KICKYIELD
-  yab_kick[0] = 0;
-  yab_kick[1 + n] = v[2];
-  yab_kick_off[n] = v[3];
-#endif
+  yab_time[n].kick = 0;
+  yab_time[n].owed = v[1];
+  yab_time[n].left = (s32)v[2];
+  yab_time[n].kick_off = v[3];
 }
 void FASTCALL DynarecWriteLong(u32 addr, u32 val) { MappedMemoryWriteLongNocache(CurrentSH2, addr, val); }
 
@@ -4109,7 +4083,6 @@ void ds_assemble_entry(int i)
   emit_jmp(0);
 }
 
-#ifdef YAB_CALLCAP
 /* Fighters Megamix: at subroutine calls and returns (BSR, BSRF, JSR, RTS) a CPU
    gives up its slice only when it is more than YAB_CALLCAP cycles over budget, so slices end at
    loop branches instead. FM's slave was paused between reading a command-list slot and storing
@@ -4123,7 +4096,6 @@ static int is_call_or_return(int i)
       || (op & 0xF0FF) == 0x0003      /* BSRF Rm */
       || (op & 0xF000) == 0xB000;     /* BSR disp */
 }
-#endif
 
 void do_cc(int i,signed char i_regmap[],int *adj,int addr,int taken,int invert)
 {
@@ -4154,7 +4126,6 @@ void do_cc(int i,signed char i_regmap[],int *adj,int addr,int taken,int invert)
     jaddr=(pointer)out;
     emit_jmp(0);
   }
-#ifdef YAB_CALLCAP
   else if(is_call_or_return(i)) {
     if(*adj==0||invert) {
       emit_addimm(HOST_CCREG,CLOCK_DIVIDER*count,HOST_CCREG);
@@ -4164,7 +4135,6 @@ void do_cc(int i,signed char i_regmap[],int *adj,int addr,int taken,int invert)
     jaddr=(pointer)out;
     emit_jge(0);
   }
-#endif
   else if(*adj==0||invert) {
     emit_addimm_and_set_flags(CLOCK_DIVIDER*count,HOST_CCREG);
     jaddr=(pointer)out;
@@ -4214,9 +4184,7 @@ void do_ccstub(int n)
     // again below, around the slice's end
     every=cc_check_kind(stubs[n][1]);
     if(every) cc_check_always(stubs[n][1]);
-#ifdef YAB_CALLCAP
     if(every==2) limit=CLOCK_DIVIDER*YAB_CALLCAP;
-#endif
     again=every&&stubs[n][6]==NODS&&(bt[i]||i==0);
   }
 #endif
@@ -4715,14 +4683,12 @@ void rjump_assemble(int i,struct regstat *i_regs)
           rs=temp;
         }
       }
-#ifdef YAB_CALLCAP
       if(is_call_or_return(i)) {
         emit_addimm(HOST_CCREG,CLOCK_DIVIDER*(ccadj[i]+cycles[i]+cycles[i+1]),HOST_CCREG);
         emit_cmpimm(HOST_CCREG,CLOCK_DIVIDER*YAB_CALLCAP);
         add_stub(CC_STUB,(pointer)out,jump_vaddr_reg[slave][rs],0,i,-1,TAKEN,0);
         emit_jge(0);
       } else
-#endif
       {
       emit_addimm_and_set_flags(CLOCK_DIVIDER*(ccadj[i]+cycles[i]+cycles[i+1]),HOST_CCREG);
       add_stub(CC_STUB,(pointer)out,jump_vaddr_reg[slave][rs],0,i,-1,TAKEN,0);

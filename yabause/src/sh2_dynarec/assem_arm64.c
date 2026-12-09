@@ -1818,35 +1818,29 @@ void inline_readstub(int type, int i, u32 addr, signed char regmap[], int target
   restore_regs(reglist);
 }
 
-#ifdef YAB_KICKYIELD
 /* After a word-write stub's call: if the write woke the other CPU (DynarecWriteWord set
-   yab_kick[0]), end this slice at the next cycle check, keeping the cycles left (see
+   the CPU's kick), end this slice at the next cycle check, keeping the cycles left (see
    DynarecWriteWord and assem_arm.c). x0-x2 are free here (after the call, before
    restore_regs). */
-extern u32 yab_kick[3];
-#ifdef YAB_CALLCAP
 #define KICK_CC (CLOCK_DIVIDER*YAB_CALLCAP)
-#else
-#define KICK_CC 0
-#endif
 static void emit_kick_yield(void)
 {
   pointer jaddr;
-  emit_movimm_ptr((pointer)yab_kick,1);
-  emit_readword_indexed(0,1,0);
+  emit_movimm_ptr((pointer)&yab_time[slave],1);
+  emit_readword_indexed(DRC_TIME_KICK,1,0);
   emit_test(0,0);
   jaddr=(pointer)out;
   emit_jeq(0);
   emit_zeroreg(0);
-  emit_writeword_indexed(0,0,1);
-  emit_readword_indexed(4+4*slave,1,0);
+  emit_writeword_indexed(0,DRC_TIME_KICK,1);
+  emit_readword_indexed(DRC_TIME_LEFT,1,0);
   emit_add(0,HOST_CCREG,0);
-  if(KICK_CC) { emit_movimm(KICK_CC,2); emit_sub(0,2,0); }
-  emit_writeword_indexed(0,4+4*slave,1);
+  emit_movimm(KICK_CC,2);
+  emit_sub(0,2,0);
+  emit_writeword_indexed(0,DRC_TIME_LEFT,1);
   emit_movimm(KICK_CC,HOST_CCREG);
   set_jump_target(jaddr,(pointer)out);
 }
-#endif
 
 /* A store the inline path sends here: its page holds compiled code.
    - The value already in memory changes nothing: the stub compares and goes
@@ -1952,9 +1946,7 @@ void do_writestub(int n)
     emit_call((pointer)WriteInvalidateWord);
   if(type==STOREL_STUB)
     emit_call((pointer)WriteInvalidateLong);
-#ifdef YAB_KICKYIELD
   if(type==STOREW_STUB) emit_kick_yield();
-#endif
 
   restore_regs(reglist);
   emit_jmp(stubs[n][2]); // return address
@@ -1975,9 +1967,7 @@ void inline_writestub(int type, int i, u32 addr, signed char regmap[], int targe
     emit_call((pointer)WriteInvalidateWord);
   if(type==STOREL_STUB)
     emit_call((pointer)WriteInvalidateLong);
-#ifdef YAB_KICKYIELD
   if(type==STOREW_STUB) emit_kick_yield();
-#endif
   restore_regs(reglist);
 }
 
