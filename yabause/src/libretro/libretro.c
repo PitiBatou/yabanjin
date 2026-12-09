@@ -1116,6 +1116,14 @@ static void check_variables(void)
    M68KSetThreaded(!(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                      strcmp(var.value, "disabled") == 0));
 
+   {
+      extern int scsp_sample_step_option;
+      var.key = "yabanjin_sound_sample_timing";
+      var.value = NULL;
+      scsp_sample_step_option = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
+                                strcmp(var.value, "sample") == 0;
+   }
+
 #ifdef DEBUG
    {
       /* the layer options: BGON's bits, then the sprite layer */

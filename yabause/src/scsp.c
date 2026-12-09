@@ -2154,6 +2154,7 @@ ScspReset (void)
   if (scsp_q)
     scsp_queue_resync();
   sstep_n = sstep_done = sstep_chunk = 0;
+  sstep_on = -1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2985,13 +2986,15 @@ M68KSetThreaded (int on)
    after the chunk its time falls in, worked out from the same count ScspExec uses, and the
    samples still due when ScspExec comes are issued there. */
 
+int scsp_sample_step_option;   /* the core option, read at each reset */
+
 static INLINE int
 scsp_sstep_enabled (void)
 {
   if (UNLIKELY(sstep_on < 0))
   {
     const char *e = getenv("YAB_SCSP_SAMPLE_STEP");
-    sstep_on = e && e[0] == '1';
+    sstep_on = e ? e[0] == '1' : scsp_sample_step_option;
   }
   return sstep_on;
 }
