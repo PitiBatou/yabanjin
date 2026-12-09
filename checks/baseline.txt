@@ -102,3 +102,15 @@ arm m68k: ASR.l: 8065 tests, 7034 right, 0 address errors, 1031 wrong, 0 with an
 arm m68k: ASR.w: 8065 tests, 6079 right, 923 address errors, 1063 wrong, 0 with another cycle count; sr: 1063
 arm m68k: DIVU: 8065 tests, 4963 right, 3101 address errors, 1 wrong, 0 with another cycle count; mem: 1
 arm m68k: 1000060 tests: 818234 right, 178087 expect an address error, 3739 wrong; 731 of the rest took another cycle count
+x64 scudsp: 30000 trials, 29556 ended and were compared, 14434 differ (1099 ended on one side only), first trial 7; 3242 stopped at another address
+x64 scudsp: 1024 condition cases, 720 differ, first case 8
+x64 scudsp: outcomes 48bf54ed
+x86 scudsp: 30000 trials, 29556 ended and were compared, 14434 differ (1099 ended on one side only), first trial 7; 3242 stopped at another address
+x86 scudsp: 1024 condition cases, 720 differ, first case 8
+x86 scudsp: outcomes 48bf54ed
+a64 scudsp: 30000 trials, 29556 ended and were compared, 14434 differ (1099 ended on one side only), first trial 7; 3242 stopped at another address
+a64 scudsp: 1024 condition cases, 720 differ, first case 8
+a64 scudsp: outcomes 48bf54ed
+arm scudsp: 30000 trials, 29556 ended and were compared, 14434 differ (1099 ended on one side only), first trial 7; 3242 stopped at another address
+arm scudsp: 1024 condition cases, 720 differ, first case 8
+arm scudsp: outcomes 48bf54ed

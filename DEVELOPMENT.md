@@ -75,6 +75,13 @@ is one commit, checked on the bench, then played on the ARC-S.
     errors, so the tests that expect one are counted apart.
   - The known differences are in the baseline and NOTES.md: ASR's flags (where Mednafen and the
     manual agree with Musashi), two ASL.b results, one DIVU.
+- `checks/scudsp/` checks the SCU DSP against Mednafen's: 30,000 random programs from random
+  registers, and every condition code with every Z, S and C. On ARM64 it runs the recompiler.
+  - `digests/` holds a digest of each end on Mednafen. `build.sh ref` builds Mednafen's side from a
+    local copy (`MEDNAFEN=`), which writes them again.
+  - About half the programs end differently from Mednafen, in every field, and 720 of the 1,024
+    condition cases do. The baseline holds the counts and a hash of each trial's outcome, so any
+    change shows.
 
 ## Environment switches
 

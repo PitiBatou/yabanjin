@@ -13,6 +13,7 @@
 #           sh2-hand   hand-written SH-2 programs, the same way
 #           sh2-vectors  Ymir's own divider and MAC test vectors
 #           m68k       the 68000 over SingleStepTests' single-instruction tests
+#           scudsp     the SCU DSP against Mednafen's digests (on ARM64, its recompiler)
 #           (all of them by default)
 #
 # Output goes to $CHECKS_OUT (default checks/out). UPDATE=1 writes the target's lines into
@@ -26,12 +27,15 @@ x64) BIN=yab-x64; NATIVE=1; SEEDS="2 40000" ;;
 x86) BIN=yab-x86; NATIVE=1; SEEDS="2 40000" ;;
 a64) BIN=yab; QEMU=qemu-aarch64; SEEDS="1 20000" ;;
 arm) BIN=yab-arm; QEMU=qemu-arm; SEEDS="1 20000" ;;
-*) sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+*) sed -n '4,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
-CHECKS=${*:-sh2-fuzz sh2-hand sh2-vectors m68k}
+CHECKS=${*:-sh2-fuzz sh2-hand sh2-vectors m68k scudsp}
 mkdir -p "$CHECKS_OUT"
 case " $CHECKS " in *" sh2-"*)
   bash "$HERE/sh2/build.sh" "$T" || { echo "run.sh: the $T SH-2 runner did not build" >&2; exit 1; } ;;
+esac
+case " $CHECKS " in *" scudsp "*)
+  bash "$HERE/scudsp/build.sh" "$T" || { echo "run.sh: the $T SCU DSP runner did not build" >&2; exit 1; } ;;
 esac
 case " $CHECKS " in *" m68k "*)
   bash "$HERE/m68k/build.sh" "$T" || { echo "run.sh: the $T 68000 runner did not build" >&2; exit 1; } ;;
@@ -48,6 +52,7 @@ run_one() {
   sh2-fuzz) sh2 sh2check.py fuzz $SEEDS ;;
   sh2-hand) sh2 sh2check.py hand ;;
   sh2-vectors) sh2 vectors.py | grep -v '^      ' ;;
+  scudsp) zcat "$HERE/scudsp/digests/random-1-30000.txt.gz" | $QEMU "$CHECKS_OUT/scudsp/scudspcheck-$T" check 30000 1 ;;
   m68k) RUNNER=$CHECKS_OUT/m68k/m68ktest-$T M68K_QEMU=$QEMU python3 "$HERE/m68k/m68kcheck.py" ;;
   *) echo "run.sh: no check $1" >&2; return 1 ;;
   esac
