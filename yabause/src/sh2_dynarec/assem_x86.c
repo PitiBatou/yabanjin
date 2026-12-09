@@ -2901,6 +2901,47 @@ void inline_readstub(int type, int i, u32 addr, signed char regmap[], int target
   restore_regs(reglist);
 }
 
+#ifdef YAB_KICKYIELD
+/* After a word-write stub's call: if the write woke the other CPU (DynarecWriteWord set
+   yab_kick[0]), end this slice at the next cycle check, keeping the cycles left (see
+   DynarecWriteWord and assem_arm.c). The counter is set to the highest threshold any check
+   uses (YAB_CALLCAP's calls/returns), so the very next check ends the slice. EAX and EDX are
+   free here (after the call, before restore_regs). With six registers the cycle count is not always in
+   HOST_CCREG: when the block has spilled it, it is in master_cc or slave_cc, and HOST_CCREG
+   holds something else. */
+extern u32 yab_kick[3];
+#ifdef YAB_CALLCAP
+#define KICK_CC (CLOCK_DIVIDER*YAB_CALLCAP)
+#else
+#define KICK_CC 0
+#endif
+static void emit_kick_yield(signed char regmap[])
+{
+  int jaddr;
+  int ccmem=slave?(int)&slave_cc:(int)&master_cc;
+  int inreg=regmap[HOST_CCREG]==CCREG;
+  emit_readword((int)&yab_kick[0],EAX);
+  emit_test(EAX,EAX);
+  jaddr=(int)out;
+  emit_jeq(0);
+  emit_zeroreg(EAX);
+  emit_writeword(EAX,(int)&yab_kick[0]);
+  if(inreg) {
+    emit_readword((int)&yab_kick[1+slave],EAX);
+    emit_add(EAX,HOST_CCREG,EAX);
+  } else {
+    emit_readword((int)&yab_kick[1+slave],EAX);
+    emit_readword(ccmem,EDX);
+    emit_add(EAX,EDX,EAX);
+  }
+  if(KICK_CC) emit_addimm(EAX,-KICK_CC,EAX);
+  emit_writeword(EAX,(int)&yab_kick[1+slave]);
+  if(inreg) emit_movimm(KICK_CC,HOST_CCREG);
+  else emit_writeword_imm(KICK_CC,ccmem);
+  set_jump_target(jaddr,(int)out);
+}
+#endif
+
 void do_writestub(int n)
 {
   assem_debug("do_writestub %x\n",start+stubs[n][3]*2);
@@ -2939,7 +2980,9 @@ void do_writestub(int n)
     emit_call((int)WriteInvalidateWord);
   if(type==STOREL_STUB)
     emit_call((int)WriteInvalidateLong);
-  
+#ifdef YAB_KICKYIELD
+  if(type==STOREW_STUB) emit_kick_yield(i_regmap);
+#endif
   restore_regs(reglist);
   emit_jmp(stubs[n][2]); // return address
 }
@@ -2959,6 +3002,9 @@ void inline_writestub(int type, int i, u32 addr, signed char regmap[], int targe
     emit_call((int)WriteInvalidateWord);
   if(type==STOREL_STUB)
     emit_call((int)WriteInvalidateLong);
+#ifdef YAB_KICKYIELD
+  if(type==STOREW_STUB) emit_kick_yield(regmap);
+#endif
   restore_regs(reglist);
 }
 
