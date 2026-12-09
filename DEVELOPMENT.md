@@ -73,7 +73,8 @@ is one commit, checked on the bench, then played on the ARC-S.
   are fetched at a fixed commit and checked against `files.txt`'s hashes.
   - It prints each file with wrong results and the totals. The core's Musashi has no address
     errors, so the tests that expect one are counted apart.
-  - The known differences are in the baseline: ASR's flags, two ASL.b results, one DIVU.
+  - The known differences are in the baseline and NOTES.md: ASR's flags (where Mednafen and the
+    manual agree with Musashi), two ASL.b results, one DIVU.
 
 ## Environment switches
 

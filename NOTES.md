@@ -310,7 +310,7 @@ screen off.
     - Virtual IRQ lines, and the interrupt level cleared by a reset: the SCSP holds its line
       across a 68000 reset.
     - A reset's 40 cycles (6eb0d06): Mednafen charges the two vector reads, about 16.
-  - SingleStepTests' 680x0 set (workbench `m68ktest`) gives every instruction's cycles as Musashi
+  - SingleStepTests' 680x0 set (`checks/m68k`) gives every instruction's cycles as Musashi
     does, but for:
     - ADDQ.L and SUBQ.L to an address register: the set gives 6, the manual and Mednafen 8. Musashi
       keeps 8.
