@@ -27,6 +27,11 @@ jobs:
     name: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
+      - name: Keep the 68000 tests between runs
+        uses: actions/cache@v4
+        with:
+          path: checks/out/m68k-tests
+          key: m68k-tests-${{ hashFiles('checks/m68k/files.txt') }}
       - name: Install the compilers
         if: matrix.packages != ''
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}

@@ -78,3 +78,27 @@ arm sh2-vectors:   Yabanjin interpreter         5002 of 5002 as the vectors
 arm sh2-vectors:   Yabanjin recompiler          5002 of 5002 as the vectors
 arm sh2-vectors:   Yabanjin recompiler, short slices   5002 of 5002 as the vectors
 arm sh2-vectors:   Yabanjin recompiler, slave   5002 of 5002 as the vectors
+x64 m68k: ASL.b: 8065 tests, 8063 right, 0 address errors, 2 wrong, 0 with another cycle count; d2 sr: 1; d2: 1
+x64 m68k: ASR.b: 8065 tests, 6423 right, 0 address errors, 1642 wrong, 0 with another cycle count; sr: 1642
+x64 m68k: ASR.l: 8065 tests, 7034 right, 0 address errors, 1031 wrong, 0 with another cycle count; sr: 1031
+x64 m68k: ASR.w: 8065 tests, 6079 right, 923 address errors, 1063 wrong, 0 with another cycle count; sr: 1063
+x64 m68k: DIVU: 8065 tests, 4963 right, 3101 address errors, 1 wrong, 0 with another cycle count; mem: 1
+x64 m68k: 1000060 tests: 818234 right, 178087 expect an address error, 3739 wrong; 731 of the rest took another cycle count
+x86 m68k: ASL.b: 8065 tests, 8063 right, 0 address errors, 2 wrong, 0 with another cycle count; d2 sr: 1; d2: 1
+x86 m68k: ASR.b: 8065 tests, 6423 right, 0 address errors, 1642 wrong, 0 with another cycle count; sr: 1642
+x86 m68k: ASR.l: 8065 tests, 7034 right, 0 address errors, 1031 wrong, 0 with another cycle count; sr: 1031
+x86 m68k: ASR.w: 8065 tests, 6079 right, 923 address errors, 1063 wrong, 0 with another cycle count; sr: 1063
+x86 m68k: DIVU: 8065 tests, 4963 right, 3101 address errors, 1 wrong, 0 with another cycle count; mem: 1
+x86 m68k: 1000060 tests: 818234 right, 178087 expect an address error, 3739 wrong; 731 of the rest took another cycle count
+a64 m68k: ASL.b: 8065 tests, 8063 right, 0 address errors, 2 wrong, 0 with another cycle count; d2 sr: 1; d2: 1
+a64 m68k: ASR.b: 8065 tests, 6423 right, 0 address errors, 1642 wrong, 0 with another cycle count; sr: 1642
+a64 m68k: ASR.l: 8065 tests, 7034 right, 0 address errors, 1031 wrong, 0 with another cycle count; sr: 1031
+a64 m68k: ASR.w: 8065 tests, 6079 right, 923 address errors, 1063 wrong, 0 with another cycle count; sr: 1063
+a64 m68k: DIVU: 8065 tests, 4963 right, 3101 address errors, 1 wrong, 0 with another cycle count; mem: 1
+a64 m68k: 1000060 tests: 818234 right, 178087 expect an address error, 3739 wrong; 731 of the rest took another cycle count
+arm m68k: ASL.b: 8065 tests, 8063 right, 0 address errors, 2 wrong, 0 with another cycle count; d2 sr: 1; d2: 1
+arm m68k: ASR.b: 8065 tests, 6423 right, 0 address errors, 1642 wrong, 0 with another cycle count; sr: 1642
+arm m68k: ASR.l: 8065 tests, 7034 right, 0 address errors, 1031 wrong, 0 with another cycle count; sr: 1031
+arm m68k: ASR.w: 8065 tests, 6079 right, 923 address errors, 1063 wrong, 0 with another cycle count; sr: 1063
+arm m68k: DIVU: 8065 tests, 4963 right, 3101 address errors, 1 wrong, 0 with another cycle count; mem: 1
+arm m68k: 1000060 tests: 818234 right, 178087 expect an address error, 3739 wrong; 731 of the rest took another cycle count

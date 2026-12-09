@@ -412,3 +412,8 @@ Nothing of Mednafen or Ymir is included. checks/sh2/refs/mdfn.cpp includes Medna
 checks/sh2/refs/ymir.cpp links Ymir's core (GPL-3.0, https://github.com/StrikerX3/Ymir) from a
 local build. checks/sh2/vectors.py downloads Ymir's SH-2 test vectors (GPL-3.0) at a fixed commit
 when run. The digests in checks/sh2/digests are results of running both references.
+
+---- The 68000 check's tests (checks/m68k) ----
+checks/m68k/m68kcheck.py downloads SingleStepTests' 68000 tests
+(https://github.com/SingleStepTests/680x0) at a fixed commit when run. They are not included;
+files.txt lists their names and hashes.

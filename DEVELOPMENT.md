@@ -68,6 +68,12 @@ is one commit, checked on the bench, then played on the ARC-S.
     programs, so a change to the generator shows.
   - `build.sh mdfn ymir` builds the two references from local copies (`MEDNAFEN=`, `YMIR=`), and
     `sh2check.py digest` writes the digests again from them.
+- `checks/m68k/` checks the sound CPU's 68000 (Musashi, as the core builds it) over SingleStepTests'
+  68000 tests: about a million single instructions, each with its start and end state. The files
+  are fetched at a fixed commit and checked against `files.txt`'s hashes.
+  - It prints each file with wrong results and the totals. The core's Musashi has no address
+    errors, so the tests that expect one are counted apart.
+  - The known differences are in the baseline: ASR's flags, two ASL.b results, one DIVU.
 
 ## Environment switches
 
