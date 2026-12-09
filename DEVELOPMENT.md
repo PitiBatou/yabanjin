@@ -88,6 +88,13 @@ is one commit, checked on the bench, then played on the ARC-S.
   - `digests/` holds a digest of each trial's registers after each sample and of the sound RAM at
     the end. `build.sh ref` lifts Mednafen's step loop from a local copy (`MEDNAFEN=`) and writes
     them again.
+- `checks/scsp/` checks the SCSP's voices against Mednafen's: 2,000 trials of one to four slots with
+  random registers over random sound RAM, 3,000 samples each, with register writes and key offs
+  along the way. The effect DSP is left out.
+  - `digests/` holds a digest of each trial's samples. `build.sh ref` builds Mednafen's SCSP from a
+    local copy (`MEDNAFEN=`) and writes them again.
+  - About 40 % of the trials differ (NOTES.md, the SCSP). The baseline holds the count and a hash
+    of each trial's outcome.
 
 ## Environment switches
 

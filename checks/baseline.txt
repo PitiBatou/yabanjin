@@ -118,3 +118,7 @@ x64 scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5
 x86 scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5
 a64 scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5
 arm scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5
+x64 scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cdab4
+x86 scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cdab4
+a64 scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cdab4
+arm scsp: 2000 trials of 3000 samples, 847 differ, first trial 1; outcomes 007cdab4
