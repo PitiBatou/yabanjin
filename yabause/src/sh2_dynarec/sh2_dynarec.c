@@ -4959,9 +4959,20 @@ int FASTCALL idle_call_is_empty(u32 desc,u32 addr)
 // one iteration later would act on a value read before the slice boundary
 // and add a slice of latency, which loses back-to-back signals such as the
 // master kicking the slave twice via the FRT input capture flag.)
+// The branch has taken off the cycles the block counts before the loop's top
+// (do_cc's adj), as a jump inside the block would. A loop whose call is not
+// empty goes on through an external link instead, into a block that starts at
+// the top and counts from 0, so those cycles are added back: without that each
+// pass ran back the CPU's time, and the loop spun until the count wrapped
+// (Radiant Silvergun's master waiting for the sound driver's mailbox).
 static void idle_yield(int i,int idle,signed char i_regmap[],u32 i_dirty)
 {
   pointer nonidle=0;
+  int pre=0;
+  if(internal_branch(ba[i])) {
+    int t=(ba[i]-start)>>1;
+    pre=is_ds[t]?ccadj[t+1]-cycles[t]:ccadj[t];
+  }
   assem_debug("idle loop yield\n");
   wb_dirtys(i_regmap,i_dirty);
   if(idle==2) {
@@ -4983,7 +4994,10 @@ static void idle_yield(int i,int idle,signed char i_regmap[],u32 i_dirty)
   emit_writeword(0,slave?(pointer)&slave_pc:(pointer)&master_pc);
   if(idle!=3) emit_andimm(HOST_CCREG,3,HOST_CCREG);
   emit_slice_end();
-  if(nonidle) set_jump_target(nonidle,(pointer)out);
+  if(nonidle) {
+    set_jump_target(nonidle,(pointer)out);
+    if(pre) emit_addimm(HOST_CCREG,CLOCK_DIVIDER*pre,HOST_CCREG);
+  }
   add_to_linker((pointer)out,ba[i],0);
   emit_jmp(0);
 }

@@ -191,6 +191,9 @@ Each commit says what it changes, why, and what was checked.
 
 **SH-2 recompiler**
 - Counting idle loops are skipped on the slave only.
+- A polling loop that calls a subroutine yields only while the subroutine is empty. Otherwise it
+  goes on through an external link into a block that starts at the loop's top, with the cycles the
+  branch took off for the old block added back.
 - TRAPA keeps the lowered r15.
 - A write to SR lets a pending interrupt in.
 - The register tables are sized for every register.
