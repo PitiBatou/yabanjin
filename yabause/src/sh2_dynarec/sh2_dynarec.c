@@ -5309,7 +5309,7 @@ void sjump_assemble(int i,struct regstat *i_regs)
 
 void system_assemble(int i,struct regstat *i_regs)
 {
-  assert(ccreg==HOST_CCREG);
+  assert(get_reg(i_regs->regmap,CCREG)==HOST_CCREG);
   assert(!is_delayslot);
   if(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==1) { // SLEEP
     pointer jaddr, return_address;
@@ -5407,7 +5407,7 @@ void system_assemble(int i,struct regstat *i_regs)
 
 void bios_assemble(int i,struct regstat *i_regs)
 {
-  assert(ccreg==HOST_CCREG);
+  assert(get_reg(i_regs->regmap,CCREG)==HOST_CCREG);
   assert(!is_delayslot);
   emit_movimm(start+i*2,0);
   emit_addimm(HOST_CCREG,CLOCK_DIVIDER*ccadj[i],HOST_CCREG);
