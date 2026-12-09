@@ -808,7 +808,7 @@ void Vdp2SetExactSkipAllowed(int allowed)
 /* libretro.c, check mode (YAB_EXACTSKIP=2): every drawn picture, before
    anything is drawn over it. One that differs from the last while its inputs
    were the same is an input the exact skip misses. */
-void Vdp2ExactSkipVerifyPicture(const u16 *pic, int width, int height)
+void Vdp2ExactSkipVerifyPicture(const pixel_t *pic, int width, int height)
 {
    static u32 last;
    u32 h = 0x811C9DC5u;

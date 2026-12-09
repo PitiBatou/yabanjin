@@ -227,12 +227,14 @@ static const char *no_bios_glyph(char c)
    return NULL;
 }
 
-static void draw_text(u16 *fb, int w, int h, int x, int y, const char *str)
+static void draw_text(pixel_t *fb, int w, int h, int x, int y, const char *str)
 {
-#ifdef USE_RGB_565
-   const u16 ink = 0xFFFF;
+#if !defined(USE_16BPP)
+   const pixel_t ink = 0xFFFFFF;
+#elif defined(USE_RGB_565)
+   const pixel_t ink = 0xFFFF;
 #else
-   const u16 ink = 0x7FFF;
+   const pixel_t ink = 0x7FFF;
 #endif
    for (; *str; str++, x += 8)
    {
@@ -258,7 +260,7 @@ static void draw_text(u16 *fb, int w, int h, int x, int y, const char *str)
    }
 }
 
-static void no_bios_text(u16 *fb, int x, int y, const char *str)
+static void no_bios_text(pixel_t *fb, int x, int y, const char *str)
 {
    draw_text(fb, 320, 240, x, y, str);
 }
@@ -289,7 +291,7 @@ static const char *bios_for_region(u8 regionid)
 
 static void no_bios_run(void)
 {
-   static u16 fb[320 * 240];
+   static pixel_t fb[320 * 240];
    static int16_t silence[2 * 735];
    static const char *lines[] = {
       "NO SATURN BIOS FOUND",
@@ -320,10 +322,14 @@ static void no_bios_run(void)
       no_bios_msg_sent = true;
    }
    for (i = 0; i < 320 * 240; i++)
+#ifdef USE_16BPP
       fb[i] = 0x000C; /* dark blue in both 16-bit formats */
+#else
+      fb[i] = 0x000063;
+#endif
    for (i = 0; i < n; i++)
       no_bios_text(fb, (320 - (int)strlen(lines[i]) * 8) / 2, (240 - n * 13) / 2 + i * 13, lines[i]);
-   video_cb(fb, 320, 240, 320 * 2);
+   video_cb(fb, 320, 240, 320 * sizeof(pixel_t));
    audio_batch_cb(silence, 735);  /* keeps audio-synced frontends pacing at 60 fps */
 }
 
@@ -681,7 +687,7 @@ void YuiSwapBuffers(void)
 
    game_width  = current_width;
    game_height = current_height;
-   Vdp2ExactSkipVerifyPicture((const u16 *)dispbuffer, current_width, current_height);
+   Vdp2ExactSkipVerifyPicture((const pixel_t *)dispbuffer, current_width, current_height);
 
 #ifdef YABANJIN_DEV
    {
@@ -692,8 +698,8 @@ void YuiSwapBuffers(void)
       if (devsession_stats_text(&l1, &l2))
       {
          /* above the bottom line, where RetroArch shows its own FPS counter */
-         draw_text((u16 *)dispbuffer, game_width, game_height, 4, game_height - 37, l1);
-         draw_text((u16 *)dispbuffer, game_width, game_height, 4, game_height - 26, l2);
+         draw_text((pixel_t *)dispbuffer, game_width, game_height, 4, game_height - 37, l1);
+         draw_text((pixel_t *)dispbuffer, game_width, game_height, 4, game_height - 26, l2);
       }
    }
 #endif
@@ -703,7 +709,7 @@ void YuiSwapBuffers(void)
       extern int vdp2_interlace, vdp2_is_odd_frame;
       vout_data = dispbuffer;
       vout_height = game_height;
-      vout_pitch = game_width * 2;
+      vout_pitch = game_width * sizeof(pixel_t);
       if (deinterlace_bob && vdp2_interlace && game_height >= 448)
       {
          vout_data = (const u8 *)dispbuffer + (vdp2_is_odd_frame ? vout_pitch : 0);
@@ -1839,7 +1845,9 @@ bool retro_load_game(const struct retro_game_info *info)
    if (!info)
       return false;
 
-#ifdef USE_RGB_565
+#if !defined(USE_16BPP)
+   enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_XRGB8888;
+#elif defined(USE_RGB_565)
    enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;
 #else
    enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_0RGB1555;
@@ -2385,7 +2393,7 @@ void retro_run(void)
       if (vout_data)
          video_cb(can_dupe ? NULL : vout_data, game_width, vout_height, vout_pitch);
       else
-         video_cb(can_dupe ? NULL : dispbuffer, game_width, game_height, game_width * 2);
+         video_cb(can_dupe ? NULL : dispbuffer, game_width, game_height, game_width * sizeof(pixel_t));
    }
 #ifdef YABANJIN_DEV
    /* 2: the picture didn't change, it wasn't drawn again (exact skip) */
