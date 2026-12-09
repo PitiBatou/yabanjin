@@ -1407,8 +1407,13 @@ void emit_cmpeqimm(int s, int imm, int sr, int temp)
 {
   assert(temp>=0);
   emit_orimm(sr,1,sr);
-  emit_addimm(sr,-1,temp);
   emit_cmpimm(s,imm);
+  /* SR-1 after the compare, by LEA, which keeps the flags: s is temp itself when R0 is a
+     constant the block has not loaded (imm8_assemble) */
+  assem_debug("lea -1(%%%s),%%%s\n",regname[sr],regname[temp]);
+  output_byte(0x8D);
+  output_modrm(1,sr,temp);
+  output_byte(0xFF);
   emit_cmovne_reg(temp,sr);
 }
 void emit_cmpge(int s1, int s2, int sr, int temp)
