@@ -2902,7 +2902,9 @@ void m68k_op_rol_32_r(void)
 
 		*r_dst = res;
 
-		FLAG_C = (src >> (32 - shift)) << 8;
+		/* The carry is the last bit rotated out, bit 0 of the result. A count of 32 leaves shift 0,
+		   where src >> 32 is undefined in C (32-bit ARM gives 0). */
+		FLAG_C = res << 8;
 		FLAG_N = NFLAG_32(res);
 		FLAG_Z = res;
 		FLAG_V = VFLAG_CLEAR;
