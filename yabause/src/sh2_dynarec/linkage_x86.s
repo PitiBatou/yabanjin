@@ -317,6 +317,17 @@ div1:
 	/* eax = dividend */
 	/* ecx = divisor */
 	/* edx = sr */
+	/* The body uses ebx, ebp and edi as scratch: the registers the generated code holds stay as they
+	   were, as a C call keeps them */
+	push	%ebx
+	push	%ebp
+	push	%edi
+	call	div1_core
+	pop	%edi
+	pop	%ebp
+	pop	%ebx
+	ret
+div1_core:
 	bt	$9, %edx   /* M bit */
 	jc	div1_negative_divisor
 	bts	$0, %edx   /* Get T bit and set */
@@ -374,85 +385,32 @@ div1_negative_divisor:
 	ret
 	.size	div1, .-div1
 
-.globl macl
-	.type	macl, @function
-macl:
-	/* ebx = sr */
-	/* ebp = multiplicand address */
-	/* edi = multiplicand address */
-	/* eax = return MACL */
-	/* edx = return MACH */
-	push	%edx /* MACH */
-	push	%eax /* MACL */
-	mov	%edi, %eax
-	call	DynarecReadLong
-	mov	%eax, %esi
-	mov	%ebp, %eax
-	call	DynarecReadLong
-	add	$4, %ebp
-	add	$4, %edi
-	imul	%esi
-	add	(%esp), %eax /* MACL */
-	adc	4(%esp), %edx /* MACH */
-	add	$8, %esp
-	test	$0x2, %bl
-	jne	macl_saturation
+/* MAC.L and MAC.W through DynarecMacL and DynarecMacW in C, as on x86-64 and ARM64: ebx = SR,
+   ebp = the address of the first operand (addr[0]), edi = the second's (addr[1]), eax = MACL,
+   edx = MACH. MACL returns in eax and MACH in edx, ebp and edi advanced. The C call keeps esi (the
+   cycle count) and ebx; ecx is kept as well. */
+.macro mac name, func
+	.globl	\name
+	.type	\name, @function
+\name:
+	push	%ecx
+	push	%edi
+	push	%ebp
+	mov	%esp, %ecx
+	push	%ecx /* addr */
+	push	%ebx /* sr */
+	push	%edx /* mach */
+	push	%eax /* macl */
+	call	\func
+	add	$16, %esp
+	pop	%ebp
+	pop	%edi
+	pop	%ecx
 	ret
-macl_saturation:
-	mov	$0xFFFF8000, %esi
-	xor	%ecx, %ecx
-	cmp	%esi, %edx
-	cmovl	%esi, %edx
-	cmovl	%ecx, %eax
-	not	%esi
-	not	%ecx
-	cmp	%esi, %edx
-	cmovg	%esi, %edx
-	cmovg	%ecx, %eax
-	ret
-	.size	macl, .-macl
-
-.globl macw
-	.type	macw, @function
-macw:
-	/* ebx = sr */
-	/* ebp = multiplicand address */
-	/* edi = multiplicand address */
-	/* eax = return MACL */
-	/* edx = return MACH */
-	push	%edx /* MACH */
-	push	%eax /* MACL */
-	mov	%edi, %eax
-	call	DynarecReadWord
-	movswl	%ax, %esi
-	mov	%ebp, %eax
-	call	DynarecReadWord
-	movswl	%ax, %eax
-	add	$2, %ebp
-	add	$2, %edi
-	imul	%esi
-	test	$0x2, %bl
-	jne	macw_saturation
-	add	(%esp), %eax /* MACL */
-	adc	4(%esp), %edx /* MACH */
-	add	$8, %esp
-	ret
-macw_saturation:
-	mov	(%esp), %esi
-	sar	$31, %esi
-	add	(%esp), %eax /* MACL */
-	adc	%esi, %edx
-	mov	$0x80000000, %esi
-	mov	$0x7FFFFFFF, %ecx
-	add	%eax, %esi
-	adc	$0, %edx
-	cmovne	%ecx, %eax
-	not	%ecx
-	cmovl	%ecx, %eax
-	pop	%edx
-	pop	%edx
-	ret
-	.size	macw, .-macw
+	.size	\name, .-\name
+.endm
+	mac	macl, DynarecMacL
+	mac	macw, DynarecMacW
 
 .globl master_handle_bios
 	.type	master_handle_bios, @function

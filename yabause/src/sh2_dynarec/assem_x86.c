@@ -2329,6 +2329,33 @@ void emit_idiv(int rs)
   output_byte(0xF7);
   output_modrm(3,rs,7);
 }
+// DMULU.L and DMULS.L with MACH (th) and MACL (tl, or -1 for none) in any registers: mul and imul
+// write EDX:EAX, so EAX and EDX are kept on the stack and restored unless they are th or tl, and the
+// second factor is read from the stack, where moving the first into EAX can't overwrite it
+void emit_dmul_anyreg(int s1, int s2, int th, int tl, int sign)
+{
+  emit_pushreg(EDX);
+  emit_pushreg(EAX);
+  emit_pushreg(s2);
+  if(s1!=EAX) emit_mov(s1,EAX);
+  assem_debug("%s (%%esp)\n",sign?"imul":"mul");
+  output_byte(0xF7); output_byte(sign?0x2C:0x24); output_byte(0x24);
+  assem_debug("mov %%eax,(%%esp)\n");
+  output_byte(0x89); output_byte(0x04); output_byte(0x24);
+  emit_pushreg(EDX);
+  // the stack: MACH, MACL, the saved EAX, the saved EDX
+  assem_debug("mov 8(%%esp),%%eax; mov 12(%%esp),%%edx\n");
+  output_byte(0x8B); output_byte(0x44|(EAX<<3)); output_byte(0x24); output_byte(8);
+  output_byte(0x8B); output_byte(0x44|(EDX<<3)); output_byte(0x24); output_byte(12);
+  if(tl>=0) {
+    assem_debug("mov 4(%%esp),%%%s\n",regname[tl]);
+    output_byte(0x8B); output_byte(0x44|(tl<<3)); output_byte(0x24); output_byte(4);
+  }
+  assem_debug("mov (%%esp),%%%s\n",regname[th]);
+  output_byte(0x8B); output_byte(0x04|(th<<3)); output_byte(0x24);
+  assem_debug("add $16,%%esp\n");
+  output_byte(0x83); output_byte(0xC4); output_byte(16);
+}
 void emit_cdq()
 {
   assem_debug("cdq\n");

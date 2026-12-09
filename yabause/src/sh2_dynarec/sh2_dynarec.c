@@ -241,7 +241,8 @@ static u32 mac_read_word(u32 a)
   return DynarecReadWord(a);
 }
 
-// macl and macw in linkage_arm64.s (linkage_arm.s does them in assembly):
+// macl and macw in linkage_arm64.s, linkage_x64.s and linkage_x86.s (linkage_arm.s does them in
+// assembly):
 // MAC.L/MAC.W @Rm+,@Rn+ with addr[0]=Rm and addr[1]=Rn (both incremented).
 // Return MACL in the low and MACH in the high word. Saturation (S) as the
 // SH-1/SH-2 programming manual describes it and Mednafen does: MAC.L limits
@@ -1991,7 +1992,13 @@ void load_alloc(struct regstat *current,int i)
 
   // Need a register to load from memory_map
   alloc_reg(current,i,MOREG);
-  if(rt1[i]==TBIT||get_reg(current->regmap,rt1[i])<0) {
+  if(rt1[i]==TBIT||get_reg(current->regmap,rt1[i])<0
+  #ifndef HOST_TEMPREG
+     // A destination that is not needed loses its register in a later pass, and the free
+     // registers then go to preloads: 32-bit x86, with no spare register, keeps two free
+     ||((current->u>>rt1[i])&1)
+  #endif
+    ) {
     // dummy load, but we still need a register to calculate the address
     alloc_reg_temp(current,i,-1);
     minimum_free_regs[i]=1;
@@ -2155,20 +2162,14 @@ void multdiv_alloc(struct regstat *current,int i)
     }
   }
   if(opcode[i]==3) {
-    // DMULU.L / DMULS.L
-    #if defined(__i386__)
+    // DMULU.L / DMULS.L. MACH and MACL go in any registers, on 32-bit x86 too (emit_dmul_anyreg):
+    // pinning them to EDX and EAX would drop whatever those held, such as the SR a BT/S after a
+    // DMUL in its delay slot tests
     if(!(current->u&(1LL<<MACH))) {
-      alloc_x86_reg(current,i,MACH,EDX); // Don't need to alloc MACH if it's unneeded
+      alloc_reg(current,i,MACH); // Don't need to alloc MACH if it's unneeded
       current->u&=~(1LL<<MACL); // But if it is, then assume MACL is needed since it will be overwritten
     }
-    alloc_x86_reg(current,i,MACL,EAX);
-    #else
-    if(!(current->u&(1LL<<MACH))) {
-      alloc_reg(current,i,MACH);
-      current->u&=~(1LL<<MACL);
-    }
     alloc_reg(current,i,MACL);
-    #endif
     clear_const(current,rs1[i]);
     clear_const(current,rs2[i]);
     clear_const(current,MACH);
@@ -2422,6 +2423,24 @@ void alu_assemble(int i,struct regstat *i_regs)
           t=HOST_TEMPREG;
         }
       }
+      #else
+      if(t<0&&(opcode2[i]&3)) {
+        // The same without a spare register (32-bit x86): a register holding neither Rm nor SR
+        // takes the copy, its own value kept on the stack meanwhile
+        sr=get_reg(i_regs->regmap,SR);
+        s=get_reg(i_regs->regmap,rs1[i]);
+        if(sr>=0&&s>=0&&!(i_regs->u&(1LL<<TBIT))) {
+          int r=0;
+          while(r==s||r==sr) r++;
+          emit_pushreg(r);
+          emit_loadreg(rs2[i],r);
+          if(opcode2[i]==10) emit_subc(s,r,sr);
+          if(opcode2[i]==11) emit_subv(s,r,sr);
+          if(opcode2[i]==14) emit_addc(s,r,sr);
+          if(opcode2[i]==15) emit_addv(s,r,sr);
+          emit_popreg(r);
+        }
+      }
       #endif
       if(t>=0) {
         s=get_reg(i_regs->regmap,rs1[i]);
@@ -2479,8 +2498,25 @@ void alu_assemble(int i,struct regstat *i_regs)
         emit_loadreg(rs1[i],HOST_TEMPREG);
         s=HOST_TEMPREG;
       }
-      #endif
       emit_negc(s,t,sr);
+      #else
+      // No spare register (32-bit x86): without its own register Rm goes into Rn's, which NEGC
+      // writes, or, when the result is not needed, into a register that holds no SR, its own value
+      // kept on the stack meanwhile
+      if(s<0&&t>=0) {
+        emit_loadreg(rs1[i],t);
+        s=t;
+      }
+      if(s>=0) emit_negc(s,t,sr);
+      else {
+        int r=0;
+        while(r==sr) r++;
+        emit_pushreg(r);
+        emit_loadreg(rs1[i],r);
+        emit_negc(r,-1,sr);
+        emit_popreg(r);
+      }
+      #endif
     }
   }
 }
@@ -3152,12 +3188,20 @@ void multdiv_assemble(int i,struct regstat *i_regs)
     if(th>=0) {
       // DMULU.L / DMULS.L
       #if defined(__i386__)
-      assert(tl==EAX);
-      assert(th==EDX);
-      assert(s1!=EAX); // This would work only if s1 is clean or dead
-      if(s1!=EAX) emit_mov(s1,EAX);
-      if(opcode2[i]==5) emit_mul(s2); // DMULU.L
-      if(opcode2[i]==13) emit_imul(s2); // DMULS.L
+      // mul and imul take one factor in EAX and write EDX:EAX. With MACH in EDX and MACL in EAX, or
+      // in no register when the pass that drops unneeded registers took it (see below), the
+      // multiply writes them in place, EAX's own value kept around it in the second case.
+      // Elsewhere emit_dmul_anyreg goes through the stack
+      if(th==EDX&&(tl==EAX||tl<0)) {
+        int f=s2;
+        if(tl!=EAX) emit_pushreg(EAX);
+        if(s2==EAX) f=s1; // the factor in EAX stays there, the other one is the operand
+        else if(s1!=EAX) emit_mov(s1,EAX);
+        if(opcode2[i]==5) emit_mul(f); // DMULU.L
+        if(opcode2[i]==13) emit_imul(f); // DMULS.L
+        if(tl!=EAX) emit_popreg(EAX);
+      }
+      else emit_dmul_anyreg(s1,s2,th,tl,opcode2[i]==13);
       #else
       // MACL can be without a register where MACH has one (the pass that
       // drops unneeded registers takes it from the copy of a delay slot
@@ -3237,6 +3281,14 @@ void complex_assemble(int i,struct regstat *i_regs)
       emit_andimm(2,1,HOST_TEMPREG);
       emit_shlimm(0,1,1);
       emit_or(1,HOST_TEMPREG,1);
+    }
+    #elif defined(__i386__)
+    if(rs1[i]==rs2[i]) {
+      // The same in ECX from Rn in EAX and SR in EDX, without a spare register: T + Rn + Rn
+      emit_mov(EDX,ECX);
+      emit_andimm(ECX,1,ECX);
+      emit_add(ECX,EAX,ECX);
+      emit_add(ECX,EAX,ECX);
     }
     #endif
     emit_call((pointer)div1);
