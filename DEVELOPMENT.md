@@ -105,6 +105,15 @@ is one commit, checked on the bench, then played on the ARC-S.
     runners (`MEDNAFEN=`, `YMIR=`) and `vdp1check.py digest` writes the digests again.
   - The summary counts the lists drawn as both references, those that differ where they agree,
     and those where the references differ.
+- `checks/vdp2/` checks the VDP2's pictures against Mednafen's and Ymir's: seven groups of 150
+  random fields (`gen.py`, within what the VDP2 manual allows), each group with its features on
+  half the time. It runs on x64, and on a64 for the NEON compositing; both give the same line.
+  - A picture is compared at 5 bits a channel, on the dots where the references agree. `digests/`
+    holds, for each state, its own hash, those dots and a hash of the references' picture on them.
+    `build.sh ref` builds the references' runners and `vdp2check.py digest` writes the digests.
+  - The summary gives, by group, the fields that differ, those where the references differ, and
+    those with no reference picture, then a hash of every dot of Yabanjin's pictures.
+  - It needs NumPy.
 
 ## Environment switches
 

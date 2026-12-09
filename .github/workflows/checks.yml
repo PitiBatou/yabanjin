@@ -17,11 +17,11 @@ jobs:
       matrix:
         include:
           - target: x64
-            packages: ""
+            packages: python3-numpy
           - target: x86
             packages: gcc-multilib
           - target: a64
-            packages: gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+            packages: gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user python3-numpy
           - target: arm
             packages: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
     name: ${{ matrix.target }}

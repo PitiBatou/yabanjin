@@ -406,14 +406,16 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMA
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
----- The checks' references (checks/sh2, checks/scudsp, checks/scspdsp, checks/scsp, checks/vdp1) ----
+---- The checks' references (checks/sh2, checks/scudsp, checks/scspdsp, checks/scsp, checks/vdp1,
+checks/vdp2) ----
 Nothing of Mednafen or Ymir is included. Built from local copies of their source:
 - Mednafen 1.32.1 (GPL-2.0-or-later, https://mednafen.github.io/): checks/sh2/refs/mdfn.cpp
   includes its SH-2; checks/scudsp/mdfn_ref.cpp, checks/scsp/mdfn_ref.cpp and
-  checks/vdp1/refs/mdfn.cpp compile its SCU DSP, SCSP and VDP1; checks/scspdsp/build.sh lifts its
-  SCSP DSP step loop.
-- Ymir (GPL-3.0, https://github.com/StrikerX3/Ymir): checks/sh2/refs/ymir.cpp and
-  checks/vdp1/refs/ymir.cpp link its core.
+  checks/vdp1/refs/mdfn.cpp compile its SCU DSP, SCSP and VDP1; checks/vdp2/refs/mdfn.cpp
+  includes its VDP2; checks/scspdsp/build.sh and checks/vdp2/build.sh lift its SCSP DSP step loop
+  and its VDP1 framebuffer readout.
+- Ymir (GPL-3.0, https://github.com/StrikerX3/Ymir): checks/sh2/refs/ymir.cpp,
+  checks/vdp1/refs/ymir.cpp and checks/vdp2/refs/ymir.cpp link its core.
 checks/sh2/vectors.py downloads Ymir's SH-2 test vectors (GPL-3.0) at a fixed commit when run.
 The digests in each check's digests folder are results of running the references.
 
