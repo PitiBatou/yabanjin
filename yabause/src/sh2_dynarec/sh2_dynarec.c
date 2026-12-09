@@ -4490,6 +4490,7 @@ void rjump_assemble(int i,struct regstat *i_regs)
   signed char *i_regmap=i_regs->regmap;
   int temp;
   int target_saved=0;
+  int pc_in_temp=0; // BRAF/BSRF: PC+4 is in RTEMP's register from before the slot
   int rs,cc,adj,rh,ht;
   u64 bc_unneeded;
   int rte=(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==2);
@@ -4520,8 +4521,10 @@ void rjump_assemble(int i,struct regstat *i_regs)
       // PC-relative branch, put PC in a temporary register
       temp=get_reg(branch_regs[i].regmap,RTEMP);
       assert(temp>=0);
-      if(regs[i].regmap[temp]==RTEMP)
+      if(regs[i].regmap[temp]==RTEMP) {
         emit_movimm(start+i*2+4,temp);
+        pc_in_temp=1;
+      }
     }
     if(!rte&&(rs1[i]==rt1[i+1]||rs1[i]==rt2[i+1])) {
       // Delay slot abuse, make a copy of the branch address register
@@ -4703,8 +4706,9 @@ void rjump_assemble(int i,struct regstat *i_regs)
         if(opcode[i]==0&&opcode2[i]==3) {
           // PC-relative branch, add offset to PC
           temp=get_reg(branch_regs[i].regmap,RTEMP);
-          if(regs[i].regmap[temp]!=RTEMP) {
-            // Load PC if necessary
+          if(!pc_in_temp) {
+            // Load PC if necessary: the slot had the register, or Rn held a constant (no load
+            // before the slot) that is not in its register after it
             emit_movimm(start+i*2+4,temp);
           }
           emit_add(rs,temp,temp);
