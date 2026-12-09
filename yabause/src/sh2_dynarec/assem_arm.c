@@ -848,7 +848,6 @@ void emit_addimm(unsigned int rs,int imm,unsigned int rt)
   assert(rs<16);
   assert(rt<16);
   if(imm!=0) {
-    assert(imm>-65536&&imm<65536);
     u32 armval;
     if(genimm(imm,&armval)) {
       assem_debug("add %s,%s,#%d\n",regname[rt],regname[rs],imm);
@@ -856,16 +855,19 @@ void emit_addimm(unsigned int rs,int imm,unsigned int rt)
     }else if(genimm(-imm,&armval)) {
       assem_debug("sub %s,%s,#%d\n",regname[rt],regname[rs],imm);
       output_w32(0xe2400000|rd_rn_rm(rt,rs,0)|armval);
-    }else if(imm<0) {
-      assem_debug("sub %s,%s,#%d\n",regname[rt],regname[rs],(-imm)&0xFF00);
-      assem_debug("sub %s,%s,#%d\n",regname[rt],regname[rt],(-imm)&0xFF);
-      output_w32(0xe2400000|rd_rn_imm_shift(rt,rs,(-imm)>>8,8));
-      output_w32(0xe2400000|rd_rn_imm_shift(rt,rt,(-imm)&0xff,0));
     }else{
-      assem_debug("add %s,%s,#%d\n",regname[rt],regname[rs],imm&0xFF00);
-      assem_debug("add %s,%s,#%d\n",regname[rt],regname[rt],imm&0xFF);
-      output_w32(0xe2800000|rd_rn_imm_shift(rt,rs,imm>>8,8));
-      output_w32(0xe2800000|rd_rn_imm_shift(rt,rt,imm&0xff,0));
+      /* Any 32-bit value, a byte at a time: each byte is an ARM immediate (8 bits, an even rotation).
+         An add of imm's bytes or a sub of -imm's, whichever has fewer (a jump's address, BRAF's) */
+      u32 up=(u32)imm, dn=-(u32)imm;
+      int nup=0, ndn=0, sh, src=rs;
+      for(sh=0;sh<32;sh+=8) { nup+=((up>>sh)&0xff)!=0; ndn+=((dn>>sh)&0xff)!=0; }
+      u32 v=nup<=ndn?up:dn, op=nup<=ndn?0xe2800000:0xe2400000;
+      for(sh=0;sh<32;sh+=8) {
+        if(!((v>>sh)&0xff)) continue;
+        assem_debug("%s %s,%s,#%u\n",op==0xe2800000?"add":"sub",regname[rt],regname[src],((v>>sh)&0xff)<<sh);
+        output_w32(op|rd_rn_imm_shift(rt,src,(v>>sh)&0xff,sh));
+        src=rt;
+      }
     }
   }
   else if(rs!=rt) emit_mov(rs,rt);
@@ -1111,8 +1113,10 @@ void emit_swapb(int rs,int rt)
   assem_debug("pkhbt %s,%s,%s\n",regname[rt],regname[14],regname[rs]);
   output_w32(0xe6800010|rd_rn_rm(rt,14,rs));
   #else
-  assem_debug("eor %s,%s,%s,lsr #%d\n",regname[14],regname[rs],regname[rs],8);
-  output_w32(0xe0200020|rd_rn_rm(14,rs,rs)|(8<<7));
+  /* The two low bytes swapped in place by XOR, so rt starts as a copy of rs */
+  if(rs!=rt) emit_mov(rs,rt);
+  assem_debug("eor %s,%s,%s,lsr #%d\n",regname[14],regname[rt],regname[rt],8);
+  output_w32(0xe0200020|rd_rn_rm(14,rt,rt)|(8<<7));
   emit_andimm(14,0xff,14);
   emit_xor(14,rt,rt);
   assem_debug("eor %s,%s,%s,lsl #%d\n",regname[rt],regname[rt],regname[14],8);

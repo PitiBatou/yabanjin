@@ -540,7 +540,7 @@ macl:
 	   directly, as generated loads do: memory_map[addr>>12] >= 0 gives the
 	   host address addr + entry*4, a long there is stored halfword-swapped.
 	   Anything else goes through DynarecReadLong, in the same order. */
-	mov	r7, r14
+	push	{r2-r4, r7-r12, lr} /* every register but the results (r0, r1) and the two addresses (r5, r6) is kept: r10 is the cycle count, and a delay slot relies on it */
 	mov	r8, r0 /* MACL */
 	mov	r9, r1 /* MACH */
 	ldr	r2, .macmmptr
@@ -575,21 +575,21 @@ macl:
 	mov	r1, r9
 	smlal	r0, r1, r10, r12
 	tst	r4, #2
-	moveq	pc, lr
+	popeq	{r2-r4, r7-r12, pc}
 macl_saturation:
 	/* S=1: a sum outside 48 bits is limited towards the sign of the
 	   product (the manual's text, and Mednafen), also when the 64-bit sum
 	   wrapped */
 	add	r7, r1, #0x8000
 	cmp	r7, #0x10000
-	movlo	pc, lr /* MACH within -0x8000..0x7FFF */
+	poplo	{r2-r4, r7-r12, pc} /* MACH within -0x8000..0x7FFF */
 	teq	r10, r12
 	mov	r7, #0x8000
 	movmi	r0, #0
 	rsbmi	r1, r7, #0 /* 0xFFFF8000 */
 	mvnpl	r0, #0
 	subpl	r1, r7, #1 /* 0x00007FFF */
-	mov	pc, lr
+	pop	{r2-r4, r7-r12, pc}
 	.size	macl, .-macl
 
 	.align	2
@@ -602,7 +602,7 @@ macw:
 	/* r0 = return MACL */
 	/* r1 = return MACH */
 	/* direct reads for mapped memory as in macl; a word is stored as is */
-	mov	r7, r14
+	push	{r2-r4, r7-r12, lr} /* every register but the results (r0, r1) and the two addresses (r5, r6) is kept: r10 is the cycle count, and a delay slot relies on it */
 	mov	r8, r0 /* MACL */
 	mov	r9, r1 /* MACH */
 	ldr	r2, .macmmptr
@@ -644,19 +644,19 @@ macw:
 	tst	r4, #2
 	bne	macw_saturation
 	smlal	r0, r1, r10, r12
-	mov	pc, lr
+	pop	{r2-r4, r7-r12, pc}
 macw_saturation:
 	/* S=1: MACL alone takes the sum; on overflow it is limited towards the
 	   sign of the product and bit 0 of MACH is set (the manual's text, and
 	   Mednafen) */
 	mul	r7, r10, r12
 	adds	r0, r0, r7
-	movvc	pc, lr
+	popvc	{r2-r4, r7-r12, pc}
 	orr	r1, r1, #1
 	cmp	r7, #0
 	mvnge	r0, #0x80000000 /* 0x7FFFFFFF */
 	movlt	r0, #0x80000000
-	mov	pc, lr
+	pop	{r2-r4, r7-r12, pc}
 	.size	macw, .-macw
 .macmmptr:
 	.word	memory_map
@@ -716,5 +716,3 @@ breakpoint:
 	mov	pc, lr
 	.size	breakpoint, .-breakpoint
 	.section	.note.GNU-stack,"",%progbits
-	mov	r14, r7
-	mov	r14, r7
