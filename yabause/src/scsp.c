@@ -295,6 +295,13 @@ static u32 cdda_out_left;                       // Bytes of CDDA left to output
 #define M68K_IDLE_CHAIN(on) M68KMusashiIdleChain(on)
 #define M68K_OWED_MAX 10
 u32 m68k_owed_decilines;
+/* YAB_SCSP_SAMPLE_STEP=1: the samples placed among the 68K's chunks ("A line's samples among
+   the 68K's chunks", below) */
+static int sstep_on = -1;
+static u32 sstep_chunk;      /* chunks issued since the last ScspExec */
+static u32 sstep_n;          /* the coming line's samples placed */
+static u32 sstep_done;       /* of them, issued */
+static u8 sstep_at[16];      /* the chunk after which each is issued */
 u32 m68k_line_cycles[2] = { 716, 20 };
 static u32 m68k_deciline_frac;             // 1/1000 cycles
 static void M68KPayOwed (void);
@@ -2146,6 +2153,7 @@ ScspReset (void)
   m68k_mint_seen = 0;
   if (scsp_q)
     scsp_queue_resync();
+  sstep_n = sstep_done = sstep_chunk = 0;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2937,6 +2945,68 @@ M68KSetThreaded (int on)
     M68KThreadStop();      // the next M68KExec() decides again
 }
 
+/* A line's samples among the 68K's chunks (YAB_SCSP_SAMPLE_STEP=1). The chip makes a sample every
+   256 cycles of the 68K, so a sample interrupt or a key on between them is taken by the right
+   sample. Ten chunks run between two ScspExec calls; each sample of the coming line is issued
+   after the chunk its time falls in, worked out from the same count ScspExec uses, and the
+   samples still due when ScspExec comes are issued there. */
+
+static INLINE int
+scsp_sstep_enabled (void)
+{
+  if (UNLIKELY(sstep_on < 0))
+  {
+    const char *e = getenv("YAB_SCSP_SAMPLE_STEP");
+    sstep_on = e && e[0] == '1';
+  }
+  return sstep_on;
+}
+
+/* k samples: their timers, then the samples, queued for the thread (pipe) or made here */
+static void
+scsp_issue_samples (u32 k, int pipe)
+{
+  u32 cdstart, cdn = scsp_take_cdda(k, &cdstart);
+  if (pipe)
+    M68KQueuePush(M68KQ_TICK, (s32)(k | (cdn << 4) | ((cdstart >> 2) << 8)));
+  else if (scsp_q)
+    scsp_front_line(k, cdn, cdstart);
+  else
+    new_scsp_run_samples(k, cdn, cdstart);
+}
+
+/* After a chunk: how many of the line's samples fall after it */
+static INLINE u32
+scsp_sstep_due (void)
+{
+  const u32 w = sstep_chunk++;
+  u32 c = 0;
+  while (sstep_done + c < sstep_n && sstep_at[sstep_done + c] <= w)
+    c++;
+  sstep_done += c;
+  return c;
+}
+
+/* The coming line's sample places, from the count ScspExec will take for it */
+static void
+scsp_sstep_plan (void)
+{
+  const u32 a = ScspInternalVars->scsptiming2;
+  const u32 p = ((scspsoundlen << 16) + scsplines / 2) / scsplines;
+  u32 k, n = (a + p) >> 16;
+  sstep_chunk = 0;
+  sstep_done = 0;
+  if (n > 16 || !p)
+    n = 0;   /* placed at ScspExec */
+  for (k = 0; k < n; k++)
+  {
+    /* the sample's time in the line, 0-1, crossed at (k + 1) - a/65536 of p */
+    u32 w = (u32)((((u64)((k + 1) << 16) - a) * 10 + p - 1) / p);
+    sstep_at[k] = w ? (w > 10 ? 9 : w - 1) : 0;
+  }
+  sstep_n = n;
+}
+
 #ifdef YAB_PROFILE
 void M68KExecBody(s32 cycles);
 void M68KExec(s32 cycles) { YAB_PROF_BEGIN(PROF_M68K); M68KExecBody(cycles); YAB_PROF_END(PROF_M68K); }
@@ -2955,10 +3025,22 @@ M68KExec (s32 cycles)
   if (M68KQueueOn())
   {
     M68KQueuePush(M68KQ_EXEC, cycles);
+    if (UNLIKELY(sstep_on > 0))
+    {
+      const u32 c = scsp_sstep_due();
+      if (c)
+        scsp_issue_samples(c, 1);
+    }
     return;
   }
   M68KCatchUp();
   M68KExecInline(cycles);
+  if (UNLIKELY(sstep_on > 0))
+  {
+    const u32 c = scsp_sstep_due();
+    if (c)
+      scsp_issue_samples(c, M68KQueueOn());
+  }
 }
 
 /* The recompiler's line end (YabauseDynarecOneFrameExecC's): the line's last
@@ -2982,6 +3064,26 @@ M68KPayOwed (void)
     M68KThreadDecide();
   if (M68KQueueOn() && base < 0x8000)
   {
+    if (UNLIKELY(sstep_on > 0))
+    {
+      /* the chunks in runs that end where samples fall */
+      u32 k = 0, longer = 0;
+      while (n--)
+      {
+        u32 c;
+        longer |= (M68KDecilineCycles(inc) - base) << k;
+        k++;
+        c = scsp_sstep_due();
+        if (c || k == M68K_OWED_MAX || !n)
+        {
+          M68KQueuePush(M68KQ_EXECS, (base << 16) | (longer << 4) | k);
+          k = longer = 0;
+          if (c)
+            scsp_issue_samples(c, 1);
+        }
+      }
+      return;
+    }
     while (n)
     {
       u32 k = n < M68K_OWED_MAX ? n : M68K_OWED_MAX, longer = 0;
@@ -2995,7 +3097,20 @@ M68KPayOwed (void)
   M68KCatchUp();
   M68K_IDLE_CHAIN(1);
   for (i = 0; i < n; i++)
+  {
     M68KExecInline(M68KDecilineCycles(inc));
+    if (UNLIKELY(sstep_on > 0))
+    {
+      const u32 c = scsp_sstep_due();
+      if (c)
+      {
+        /* a sample's interrupt may end the 68K's idle wait: the chain starts again after it */
+        M68K_IDLE_CHAIN(0);
+        scsp_issue_samples(c, 0);
+        M68K_IDLE_CHAIN(1);
+      }
+    }
+  }
   M68K_IDLE_CHAIN(0);
 }
 
@@ -3163,6 +3278,21 @@ ScspExec ()
      /* The line's timers and samples, after the 68K's owed time. With the sound queue they
         are queued, or with the 68K in step, done here as the first stage does them. The CD
         audio is taken here either way: the CD block paces itself by that buffer. */
+     if (scsp_sstep_enabled())
+     {
+        /* the chunks owed first: they issue the samples placed among them */
+        if (m68k_owed_decilines)
+           M68KPayOwed();
+        if (UNLIKELY(m68k_thread_on < 0))
+           M68KThreadDecide();
+        pipe = M68KQueueOn();
+        if (!pipe)
+           M68KCatchUp();
+        if (timer_step > sstep_done)
+           scsp_issue_samples(timer_step - sstep_done, pipe);
+     }
+     else
+     {
      u32 cdstart, cdn = scsp_take_cdda(timer_step, &cdstart);
      if (UNLIKELY(m68k_thread_on < 0))
         M68KThreadDecide();
@@ -3176,6 +3306,7 @@ ScspExec ()
            scsp_front_line(timer_step, cdn, cdstart);
         else
            new_scsp_run_samples(timer_step, cdn, cdstart);
+     }
      }
   }
 
@@ -3222,6 +3353,9 @@ ScspExec ()
      scspsoundgenpos += scspsoundlen;
      scspsoundoutleft += scspsoundlen;
   }
+
+  if (UNLIKELY(sstep_on > 0))
+     scsp_sstep_plan();
 
   if (!scsp_q)
      ScspOutputAudio();
@@ -3512,6 +3646,16 @@ SoundLoadState (const void * stream, int version, int size)
     memcpy(scsp_cpu_ram_own, SoundRam, 0x80000);
     scsp_hazard = 0;
     scsp_queue_resync();
+  }
+
+  /* A state is saved at a frame's end: one chunk has run since the last line's samples, and
+     those placed after it are in the state */
+  if (scsp_sstep_enabled())
+  {
+    scsp_sstep_plan();
+    sstep_chunk = 1;
+    while (sstep_done < sstep_n && sstep_at[sstep_done] == 0)
+      sstep_done++;
   }
 
   return size;
