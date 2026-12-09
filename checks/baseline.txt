@@ -114,3 +114,7 @@ a64 scudsp: outcomes 48bf54ed
 arm scudsp: 30000 trials, 29556 ended and were compared, 14434 differ (1099 ended on one side only), first trial 7; 3242 stopped at another address
 arm scudsp: 1024 condition cases, 720 differ, first case 8
 arm scudsp: outcomes 48bf54ed
+x64 scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5
+x86 scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5
+a64 scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5
+arm scspdsp: 2000 trials, 0 differ; outcomes 91a18ad5

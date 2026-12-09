@@ -82,6 +82,12 @@ is one commit, checked on the bench, then played on the ARC-S.
   - About half the programs end differently from Mednafen, in every field, and 720 of the 1,024
     condition cases do. The baseline holds the counts and a hash of each trial's outcome, so any
     change shows.
+- `checks/scspdsp/` checks the SCSP's effect DSP against Mednafen's: 2,000 random programs, with
+  random coefficients, addresses, work registers and sound RAM, run 64 samples each. On ARM64 it
+  runs the recompiler. Every program ends as on Mednafen.
+  - `digests/` holds a digest of each trial's registers after each sample and of the sound RAM at
+    the end. `build.sh ref` lifts Mednafen's step loop from a local copy (`MEDNAFEN=`) and writes
+    them again.
 
 ## Environment switches
 
