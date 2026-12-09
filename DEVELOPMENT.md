@@ -511,10 +511,12 @@ Each commit says what it changes, why, and what was checked.
   against a run in full.
 
 **Save states and saves**
-- A state keeps the sound chip's whole state.
+- A state keeps the sound chip's whole state, with where the sound frame is, the frame's samples
+  made so far and the 68K's carried cycles. A state loaded into a fresh core hands out the same
+  samples at the same frames as the run that saved it.
 - The state's header is version 4: the signature, the byte order, the version and the size. The
   VDP1's timing section ends the state.
-- Each section has its own version; the sound section's is 8, and 7 loads too. A section of another
+- Each section has its own version; the sound section's is 10, and 7 to 9 load too. A section of another
   version fails the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
   picture is skipped at load.
 - A state belongs to the build that wrote it. A state from an earlier format is refused. No build

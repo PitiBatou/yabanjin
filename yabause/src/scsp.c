@@ -1671,6 +1671,7 @@ scsp_alloc_bufs (void)
 
 static u8 IsM68KRunning;
 static s32 savedcycles;  // Cycles left over from the last M68KExec() call
+extern u32 saved_m68k_cycles;  // yabause.c: the main loop's fraction of a 68K cycle
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -3273,7 +3274,7 @@ SoundSaveState (void ** stream)
   ScspQueueSync();
   int offset;
 
-  offset = MemStateWriteHeader(stream, "SCSP", 9);
+  offset = MemStateWriteHeader(stream, "SCSP", 10);
 
   M68KMusashiIdleSync();
 
@@ -3354,6 +3355,20 @@ SoundSaveState (void ** stream)
   /* version 9: whether the sound side has interrupted the main CPUs, which decides whether the
      68K runs in step or queued (M68KQueueOn) */
   MemStateWrite((void *)&m68k_mint_seen, sizeof(m68k_mint_seen), 1, stream);
+  /* version 10: where the sound side is in its frame (lines and the sample fraction) and the
+     frame's samples made so far, so a state loaded into a fresh core hands out the same samples
+     at the same frames as the run that saved it; and the 68K's carried cycles (the main loop's
+     fraction of a cycle, the cycles its last run went past its share) */
+  {
+    s32 pos = new_scsp_outbuf_pos;
+    MemStateWrite((void *)&saved_m68k_cycles, 4, 1, stream);
+    MemStateWrite((void *)&savedcycles, 4, 1, stream);
+    MemStateWrite((void *)&ScspInternalVars->scsptiming1, 4, 1, stream);
+    MemStateWrite((void *)&ScspInternalVars->scsptiming2, 4, 1, stream);
+    MemStateWrite((void *)&pos, 4, 1, stream);
+    MemStateWrite((void *)new_scsp_outbuf_l, sizeof(new_scsp_outbuf_l), 1, stream);
+    MemStateWrite((void *)new_scsp_outbuf_r, sizeof(new_scsp_outbuf_r), 1, stream);
+  }
 
   return MemStateFinishHeader(stream, offset);
 }
@@ -3367,8 +3382,9 @@ SoundLoadState (const void * stream, int version, int size)
   ScspQueueSync();
 
   /* new_scsp and the DSP are saved whole: another layout can't be read. 8 is
-     7 with the MIDI output's sender at the end, 9 is 8 with m68k_mint_seen. */
-  if (version < 7 || version > 9)
+     7 with the MIDI output's sender at the end, 9 is 8 with m68k_mint_seen, 10 is 9 with the
+     sound frame's position and samples. */
+  if (version < 7 || version > 10)
     return -1;
 
   MemStateRead((void *)&IsM68KRunning, 1, 1, stream);
@@ -3459,6 +3475,31 @@ SoundLoadState (const void * stream, int version, int size)
     MemStateRead((void *)&m68k_mint_seen, sizeof(m68k_mint_seen), 1, stream);
   else
     m68k_mint_seen = scsp.mcieb != 0;
+  /* An older state starts a new sound frame here: the samples a frame then hands out move by up
+     to a frame from the saved run's */
+  if (version >= 10)
+  {
+    s32 pos;
+    MemStateRead((void *)&saved_m68k_cycles, 4, 1, stream);
+    MemStateRead((void *)&savedcycles, 4, 1, stream);
+    MemStateRead((void *)&ScspInternalVars->scsptiming1, 4, 1, stream);
+    MemStateRead((void *)&ScspInternalVars->scsptiming2, 4, 1, stream);
+    MemStateRead((void *)&pos, 4, 1, stream);
+    MemStateRead((void *)new_scsp_outbuf_l, sizeof(new_scsp_outbuf_l), 1, stream);
+    MemStateRead((void *)new_scsp_outbuf_r, sizeof(new_scsp_outbuf_r), 1, stream);
+    if (ScspInternalVars->scsptiming1 >= scsplines)
+      ScspInternalVars->scsptiming1 = 0;
+    ScspInternalVars->scsptiming2 &= 0xFFFF;
+    new_scsp_outbuf_pos = pos < 0 ? 0 : pos > 900 ? 900 : pos;
+  }
+  else
+  {
+    ScspInternalVars->scsptiming1 = 0;
+    ScspInternalVars->scsptiming2 = 0;
+    new_scsp_outbuf_pos = 0;
+    saved_m68k_cycles = 0;
+    savedcycles = 0;
+  }
   if (cdda_next_in >= sizeof(cddabuf.data) || cdda_out_left > sizeof(cddabuf.data))
     cdda_next_in = cdda_out_left = 0;
   /* A state saved with more buffered plays on from its newest 6 sectors, as

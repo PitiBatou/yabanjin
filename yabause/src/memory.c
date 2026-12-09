@@ -1171,7 +1171,6 @@ int YabSaveStateBuffer(void ** buffer, size_t * size)
 // Not in the state, so a loaded state's timing can differ slightly from the
 // run that saved it:
 //    yabsys.SH2CycleFrac, yabsys.DecilineUsec
-//    [scsp.c] savedcycles, ScspInternalVars' timing fractions
 //    [scspnew.c] new_scsp_noise_base
 //    [sh2core.c] the watchdog timer's counter (wdt)
 
