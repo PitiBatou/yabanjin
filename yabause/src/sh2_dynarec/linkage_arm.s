@@ -232,11 +232,13 @@ dyna_linker:
 	teq	r1, r4
 	moveq	pc, r4 /* Stale i-cache */
 	bl	add_link
+	/* The branch's 24-bit offset, (target - (branch + 8)) / 4, masked before it goes in, so that a
+	   target at branch + 4 (offset -1) cannot borrow into the condition and opcode bits */
 	sub	r2, r4, r5
+	sub	r2, r2, #8
 	and	r1, r7, #0xff000000
 	lsl	r2, r2, #6
-	sub	r1, r1, #2
-	add	r1, r1, r2, lsr #8
+	orr	r1, r1, r2, lsr #8
 	str	r1, [r5]
 	mov	pc, r4
 .B3:
