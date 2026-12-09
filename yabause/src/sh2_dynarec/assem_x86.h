@@ -22,6 +22,11 @@
 #define EAX 0
 #define ECX 1
 #define EDX 2
+/* C functions the generated code calls take their arguments in registers (FASTCALL, regparm(3)):
+   eax, edx, ecx */
+#define ARG1_REG EAX
+#define ARG2_REG EDX
+#define ARG3_REG ECX
 #define EBX 3
 #define ESP 4
 #define EBP 5

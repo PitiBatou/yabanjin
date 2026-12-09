@@ -339,7 +339,7 @@ struct SH2_struct
 /* An SH-2 engine: the interpreter (sh2int.c) or the recompiler
    (sh2_dynarec/), chosen at start (SH2Init). What the two do differently;
    interrupts are the interpreter's in both. The recompiler runs whole frames
-   itself (YabauseDynarecOneFrameExec), so its Exec is never called. */
+   itself (YabauseDynarecOneFrameExecC), so its Exec is never called. */
 struct SH2Interface_struct
 {
    int (*Init)(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh);

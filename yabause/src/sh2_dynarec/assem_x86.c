@@ -23,7 +23,7 @@ u32 memory_map[1048576];
 ALIGNED(8) u32 mini_ht_master[32][2];
 ALIGNED(8) u32 mini_ht_slave[32][2];
 ALIGNED(4) u8 restore_candidate[512];
-int rccount;
+u32 rccount;
 int master_reg[22];
 int master_cc; // Cycle count
 int master_pc; // Virtual PC
@@ -110,7 +110,7 @@ void *kill_pointer(void *stub)
 }
 pointer get_pointer(void *stub)
 {
-  s32 *i_ptr=*((u32 **)(stub+6));
+  s32 *i_ptr=*((s32 **)(stub+6));
   return *i_ptr+(pointer)i_ptr+4;
 }
 
@@ -436,7 +436,7 @@ void alloc_reg_temp(struct regstat *cur,int i,signed char reg)
   drc_fatal("no host register free");
 }
 // Allocate a specific x86 register.
-void alloc_x86_reg(struct regstat *cur,int i,signed char reg,char hr)
+void alloc_x86_reg(struct regstat *cur,int i,signed char reg,int hr)
 {
   int n;
   u32 dirty=0;
@@ -1471,6 +1471,27 @@ void emit_subc(int s, int t, int sr)
   emit_shrimm(sr,1,sr);
   emit_sbb(s,t);
   emit_adc(sr,sr);
+}
+// ADDV/SUBV: t = t +/- s, T = signed overflow
+void emit_addv(int s, int t, int sr)
+{
+  emit_andimm(sr,~1,sr);
+  assem_debug("add %%%s,%%%s\n",regname[s],regname[t]);
+  output_byte(0x01);
+  output_modrm(3,t,s);
+  output_byte(0x71); // jno past the or
+  output_byte(3);
+  emit_orimm(sr,1,sr);
+}
+void emit_subv(int s, int t, int sr)
+{
+  emit_andimm(sr,~1,sr);
+  assem_debug("sub %%%s,%%%s\n",regname[s],regname[t]);
+  output_byte(0x29);
+  output_modrm(3,t,s);
+  output_byte(0x71); // jno past the or
+  output_byte(3);
+  emit_orimm(sr,1,sr);
 }
 void emit_shrsr(int t, int sr)
 {
@@ -2765,11 +2786,11 @@ void do_readstub(int n)
   if(type==LOADB_STUB) emit_xorimm(EAX,1,EAX);
 
   if(type==LOADB_STUB)
-    emit_call((int)MappedMemoryReadByteNocache);
+    emit_call((int)DynarecReadByte);
   if(type==LOADW_STUB)
-    emit_call((int)MappedMemoryReadWordNocache);
+    emit_call((int)DynarecReadWord);
   if(type==LOADL_STUB)
-    emit_call((int)MappedMemoryReadLongNocache);
+    emit_call((int)DynarecReadLong);
   if(type==LOADS_STUB)
   {
     // RTE instruction, pop PC and SR from stack
@@ -2777,7 +2798,7 @@ void do_readstub(int n)
     assert(pc>=0);
     if(rs==EAX||rs==ECX||rs==EDX)
       emit_writeword_indexed(rs,0,ESP);
-    emit_call((int)MappedMemoryReadLongNocache);
+    emit_call((int)DynarecReadLong);
     if(rs==ECX||rs==EDX)
       emit_readword_indexed(0,ESP,rs);
     if(pc==EAX) {
@@ -2795,7 +2816,7 @@ void do_readstub(int n)
       }else
         emit_addimm(rs,4,EAX);
     }
-    emit_call((int)MappedMemoryReadLongNocache);
+    emit_call((int)DynarecReadLong);
     assert(rt>=0);
     if(rt!=EAX) emit_mov(EAX,rt);
     if(pc==EAX||pc==ECX||pc==EDX)
@@ -2827,11 +2848,11 @@ void inline_readstub(int type, int i, u32 addr, signed char regmap[], int target
   save_regs(reglist);
   emit_movimm(addr,EAX);
   if(type==LOADB_STUB)
-    emit_call((int)MappedMemoryReadByteNocache);
+    emit_call((int)DynarecReadByte);
   if(type==LOADW_STUB)
-    emit_call((int)MappedMemoryReadWordNocache);
+    emit_call((int)DynarecReadWord);
   if(type==LOADL_STUB)
-    emit_call((int)MappedMemoryReadLongNocache);
+    emit_call((int)DynarecReadLong);
   assert(type!=LOADS_STUB);
   if(type==LOADB_STUB)
   {
@@ -2865,7 +2886,7 @@ void do_writestub(int n)
   if(addr<0) addr=get_reg(i_regmap,-1);
   assert(addr>=0);
   save_regs(reglist);
-  // "FASTCALL" api: address in eax, data in edx
+  // FASTCALL: address in eax, data in edx (the Dynarec* wrappers in sh2_dynarec.c)
   if(rs!=EAX) {
     if(rt==EAX) {
       if(rs==EDX) emit_xchg(EAX,EDX);
@@ -2897,7 +2918,7 @@ void inline_writestub(int type, int i, u32 addr, signed char regmap[], int targe
   int rt=get_reg(regmap,target);
   assert(rt>=0);
   save_regs(reglist);
-  // "FASTCALL" api: address in eax, data in edx
+  // FASTCALL: address in eax, data in edx (the Dynarec* wrappers in sh2_dynarec.c)
   if(rt!=EDX) emit_mov(rt,EDX);
   emit_movimm(addr,EAX); // FIXME - should be able to move the existing value
   if(type==STOREB_STUB)
@@ -2924,13 +2945,13 @@ void do_rmwstub(int n)
   if(addr<0) addr=get_reg(i_regmap,-1);
   assert(addr>=0);
   save_regs(reglist);
-  // "FASTCALL" api: address in eax, data in edx
+  // FASTCALL: address in eax, data in edx (the Dynarec* wrappers in sh2_dynarec.c)
   emit_xorimm(rs,1,rs);
   if(rs!=EAX) emit_mov(rs,EAX);
   if(rs==EAX||rs==ECX||rs==EDX)
     emit_writeword_indexed(rs,0,ESP);
   
-  emit_call((int)MappedMemoryReadByteNocache);
+  emit_call((int)DynarecReadByte);
   emit_mov(EAX,EDX);
   if(rs==EAX||rs==ECX||rs==EDX)
     emit_readword_indexed(0,ESP,EAX);
@@ -2968,15 +2989,9 @@ void do_unalignedwritestub(int n)
   emit_jmp(stubs[n][2]); // return address
 }
 
-void printregs(int edi,int esi,int ebp,int esp,int b,int d,int c,int a)
-{
-  printf("regs: %x %x %x %x %x %x %x (%x)\n",a,b,c,d,ebp,esi,edi,(&edi)[-1]);
-}
-
 int do_dirty_stub(int i)
 {
   assem_debug("do_dirty_stub %x\n",start+i*2);
-  u32 alignedlen=((((u32)source)+slen*2+2)&~2)-(u32)alignedsource;
   emit_pushimm(start+i*2+slave);
   emit_movimm(((u32)source)&~3,EAX); //alignedsource
   emit_movimm((u32)copy,EBX);
@@ -3006,11 +3021,11 @@ int do_map_r(int s,int ar,int map,int cache,int x,int a,int shift,int c,u32 addr
   }
   return map;
 }
-int do_map_r_branch(int map, int c, u32 addr, int *jaddr)
+int do_map_r_branch(int map, int c, u32 addr, pointer *jaddr)
 {
   if(!c) {
     emit_test(map,map);
-    *jaddr=(int)out;
+    *jaddr=(pointer)out;
     emit_js(0);
   }
   return map;
@@ -3041,10 +3056,10 @@ int do_map_w(int s,int ar,int map,int cache,int x,int c,u32 addr)
   emit_shlimm(map,2,map);
   return map;
 }
-void do_map_w_branch(int map, int c, u32 addr, int *jaddr)
+void do_map_w_branch(int map, int c, u32 addr, pointer *jaddr)
 {
   if(!c||can_direct_write(addr)) {
-    *jaddr=(int)out;
+    *jaddr=(pointer)out;
     emit_jc(0);
   }
 }
@@ -3095,7 +3110,7 @@ void do_miniht_insert(int return_address,int rt,int temp) {
 
 void wb_valid(signed char pre[],signed char entry[],u32 dirty_pre,u32 dirty,u64 u)
 {
-  int hr,reg,new_hr;
+  int hr,reg;
   for(hr=0;hr<HOST_REGS;hr++) {
     if(hr!=EXCLUDE_REG) {
       reg=pre[hr];
@@ -3115,6 +3130,51 @@ void wb_valid(signed char pre[],signed char entry[],u32 dirty_pre,u32 dirty,u64 
 // We don't need this for x86
 void literal_pool(int n) {}
 void literal_pool_jumpover(int n) {}
+
+// Stores from the generated code that miss the direct path: compiled code
+// in the page is invalidated first (cached_code), unless the store writes the
+// value already there (see assem_x64.c)
+int DynarecCacheWrite(u32 addr);
+static u8 *wram_base(u32 addr)
+{
+  u32 a=addr&0xDFFFFFFF;
+  if((a&0xFE000000)==0x06000000) return HighWram;
+  if((a&0xFFF00000)==0x00200000) return LowWram;
+  return NULL;
+}
+void FASTCALL WriteInvalidateLong(u32 addr, u32 val)
+{
+  if(!DynarecCacheWrite(addr)) return;
+  if((cached_code[addr>>15]>>((addr>>12)&7))&1) {
+    u8 *m=wram_base(addr);
+    if(!m||T2ReadLong(m,addr&0xFFFFF)!=val) invalidate_addr(addr);
+  }
+  DynarecWriteLong(addr,val);
+}
+void FASTCALL WriteInvalidateWord(u32 addr, u32 val)
+{
+  if(!DynarecCacheWrite(addr)) return;
+  val&=0xFFFF;
+  if((cached_code[addr>>15]>>((addr>>12)&7))&1) {
+    u8 *m=wram_base(addr);
+    if(!m||T2ReadWord(m,addr&0xFFFFF)!=val) invalidate_addr(addr);
+  }
+  DynarecWriteWord(addr,val);
+}
+void FASTCALL WriteInvalidateByte(u32 addr, u32 val)
+{
+  if(!DynarecCacheWrite(addr)) return;
+  val&=0xFF;
+  if((cached_code[addr>>15]>>((addr>>12)&7))&1) {
+    u8 *m=wram_base(addr);
+    if(!m||T2ReadByte(m,addr&0xFFFFF)!=val) invalidate_addr(addr);
+  }
+  DynarecWriteByte(addr,val);
+}
+void FASTCALL WriteInvalidateByteSwapped(u32 addr, u32 val)
+{
+  WriteInvalidateByte(addr^1,val);
+}
 
 // CPU-architecture-specific initialization, not needed for x86
 void arch_init() {}

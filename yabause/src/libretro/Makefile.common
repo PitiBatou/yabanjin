@@ -88,6 +88,14 @@ endif
 ifneq ($(DYNAREC),0)
 FLAGS += -DSH2_DYNAREC
 SOURCES_C += $(SOURCE_DIR)/sh2_dynarec/sh2_dynarec.c
+ifeq ($(DYNAREC),1)
+OBJECTS_S += $(SOURCE_DIR)/sh2_dynarec/linkage_x86.s
+# linkage_x86.s and the code it runs address their data directly: the library keeps text relocations
+LDFLAGS += -Wl,-z,notext
+# linkage_x86.s and the generated code call C with the stack aligned to 4 bytes, not 16: functions
+# that need more align it themselves
+FLAGS += -mstackrealign
+endif
 ifeq ($(DYNAREC),3)
 OBJECTS_S += $(SOURCE_DIR)/sh2_dynarec/linkage_arm.s
 endif

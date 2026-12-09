@@ -59,12 +59,14 @@ SH2_struct *CurrentSH2 = NULL;
 
 // The generated code and linkage call these with the calling convention the
 // recompiler was written for (no SH2 context argument); they forward to the
-// core's per-CPU memory and on-chip timer functions.
+// core's per-CPU memory and on-chip timer functions. FASTCALL passes the
+// arguments in registers on 32-bit x86, where the generated code calls them
+// with the address in eax and the value in edx.
 
-u32 DynarecReadByte(u32 addr) { return MappedMemoryReadByteNocache(CurrentSH2, addr); }
-u32 DynarecReadWord(u32 addr) { return MappedMemoryReadWordNocache(CurrentSH2, addr); }
-u32 DynarecReadLong(u32 addr) { return MappedMemoryReadLongNocache(CurrentSH2, addr); }
-void DynarecWriteByte(u32 addr, u32 val) { MappedMemoryWriteByteNocache(CurrentSH2, addr, (u8)val); }
+u32 FASTCALL DynarecReadByte(u32 addr) { return MappedMemoryReadByteNocache(CurrentSH2, addr); }
+u32 FASTCALL DynarecReadWord(u32 addr) { return MappedMemoryReadWordNocache(CurrentSH2, addr); }
+u32 FASTCALL DynarecReadLong(u32 addr) { return MappedMemoryReadLongNocache(CurrentSH2, addr); }
+void FASTCALL DynarecWriteByte(u32 addr, u32 val) { MappedMemoryWriteByteNocache(CurrentSH2, addr, (u8)val); }
 /* Bus wait cycles (master, slave) of reads that are not charged yet: the read
    handlers can't reach the cycle counter (a host register), so the next CPU
    switch adds them to the CPU's counter (scsp.c Sh2ScspBusWait). */
@@ -93,7 +95,7 @@ static INLINE void DynarecChargeBusWait(void)
    past it, Dungeons & Dragons Collection in one burst; the others leave 3,300 at most. */
 u32 yab_kick[3];
 static u32 yab_kick_off[2];
-void DynarecWriteWord(u32 addr, u32 val)
+void FASTCALL DynarecWriteWord(u32 addr, u32 val)
 {
   if (((addr >> 24) & 0xF) == 1 && !yab_kick_off[CurrentSH2 != MSH2]) yab_kick[0] = 1;
   MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val);
@@ -114,7 +116,7 @@ void DynarecFRTExec(u32 cycles)
   SH2TimersExec(CurrentSH2, cycles);
 }
 #else
-void DynarecWriteWord(u32 addr, u32 val) { MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val); }
+void FASTCALL DynarecWriteWord(u32 addr, u32 val) { MappedMemoryWriteWordNocache(CurrentSH2, addr, (u16)val); }
 void DynarecFRTExec(u32 cycles) { DynarecChargeBusWait(); SH2TimersExec(CurrentSH2, cycles); }
 #endif
 /* The time a CPU carries from one slice to the next: its counter's overshoot, the bus wait owed,
@@ -141,7 +143,7 @@ void DynarecCarrySet(int n, const u32 v[4])
   yab_kick_off[n] = v[3];
 #endif
 }
-void DynarecWriteLong(u32 addr, u32 val) { MappedMemoryWriteLongNocache(CurrentSH2, addr, val); }
+void FASTCALL DynarecWriteLong(u32 addr, u32 val) { MappedMemoryWriteLongNocache(CurrentSH2, addr, val); }
 
 // The on-chip cache's data array (0xC0000000-0xC0000FFF), used as fast RAM by
 // games (SGL keeps work variables there; NiGHTS reads and writes it ~20000
@@ -466,15 +468,14 @@ void invalidate_addr(u32 addr);
 void remove_hash(int vaddr);
 void dyna_linker();
 void verify_code();
-u32 DynarecMasterRteInterrupts(u32 pc);
-u32 DynarecSlaveRteInterrupts(u32 pc);
+/* Called from the generated code, their arguments in ARG1_REG..ARG3_REG (FASTCALL: in registers on
+   32-bit x86 too) */
+u32 FASTCALL DynarecMasterRteInterrupts(u32 pc);
+u32 FASTCALL DynarecSlaveRteInterrupts(u32 pc);
 void DynarecMasterRtePop(void);
 void DynarecSlaveRtePop(void);
-void cc_interrupt();
-void cc_interrupt_master();
-void slave_entry();
-int idle_call_is_empty(u32 desc,u32 addr);
-int idle_counter_skip(int cc,u32 desc,u32 iter);
+int FASTCALL idle_call_is_empty(u32 desc,u32 addr);
+int FASTCALL idle_counter_skip(int cc,u32 desc,u32 iter);
 
 /* Stress modes for testing the recompiler, read from the environment when it
    starts; all off, the code compiled is the usual code.
@@ -488,20 +489,12 @@ static int drc_junk,drc_stubs;
 /* The C loop's turn: each SH-2 runs this many tenths of a line before the other (YAB_SLICE_TENTHS
    for tests). Five measured 2.5-5.5 % faster than one on the ARC-S, its pictures and sound as close
    to Mednafen's and Ymir's over the 98 test games */
-#if defined(__aarch64__) || defined(__x86_64__)
 static int drc_slice_tenths;
-#endif
+/* Where generated code ends a slice, back to the frame loop in C (YabauseDynarecOneFrameExecC) */
 void slice_exit_master();
 void slice_exit_slave();
-/* Where generated code ends a slice: the frame loop in C (YabauseDynarecOneFrameExecC) on the 64-bit
-   backends, the assembly loop (linkage_arm.s) on 32-bit ARM */
-#ifdef DRC_64
 #define SLICE_EXIT_SLAVE ((pointer)slice_exit_slave)
 #define SLICE_EXIT_MASTER ((pointer)slice_exit_master)
-#else
-#define SLICE_EXIT_SLAVE ((pointer)cc_interrupt)
-#define SLICE_EXIT_MASTER ((pointer)slave_entry)
-#endif
 void div1();
 void macl();
 void macw();
@@ -3617,8 +3610,9 @@ void address_generation(int i,struct regstat *i_regs,signed char entry[])
   }
   // Preload constants for next instruction
   if(itype[i+1]==LOAD||itype[i+1]==STORE||itype[i+1]==RMW) {
-    int agr,ra,rm;
+    int agr,ra;
     #ifndef HOST_IMM_ADDR32
+    int rm;
     // Mapper entry
     agr=MGEN1+((i+1)&1);
     rm=get_reg(i_regs->regmap,agr);
@@ -4240,9 +4234,7 @@ void do_ccstub(int n)
   if(stubs[n][3]) emit_addimm(HOST_CCREG,CLOCK_DIVIDER*stubs[n][3],HOST_CCREG);
 #ifdef DRC_64
   if(every) {
-    // With cycles left the stub goes on at once; with YAB_DRC_TINY a check
-    // that is not a call or return swaps the CPUs instead (the linkage sees
-    // the count's sign)
+    // With cycles left the stub goes on at once; past the limit the slice ends
     pointer ended,skip=0;
     emit_cmpimm(HOST_CCREG,limit);
     ended=(pointer)out;
@@ -4501,11 +4493,20 @@ void rjump_assemble(int i,struct regstat *i_regs)
     // A PC-relative slot addresses from the jump's target (pcrel_pc):
     // pcrel_assemble finds it in master_pc (RTE's is there since its pop)
     int s=get_reg(i_regmap,rs1[i]);
-    if(s>=0&&((i_regs->wasdoingcp>>s)&1)) emit_movimm(cpmap[i][s],HOST_TEMPREG); // a constant not in its register yet
-    else if(s>=0) emit_mov(s,HOST_TEMPREG);
-    else emit_loadreg(rs1[i],HOST_TEMPREG);
-    if(opcode[i]==0&&opcode2[i]==3) emit_addimm(HOST_TEMPREG,start+i*2+4,HOST_TEMPREG); // BRAF, BSRF
-    emit_writeword(HOST_TEMPREG,slave?(pointer)&slave_pc:(pointer)&master_pc);
+#ifdef HOST_TEMPREG
+    const int tmp=HOST_TEMPREG;
+#else
+    const int tmp=EAX; // 32-bit x86 has no spare register: EAX is kept on the stack meanwhile
+    emit_pushreg(EAX);
+#endif
+    if(s>=0&&((i_regs->wasdoingcp>>s)&1)) emit_movimm(cpmap[i][s],tmp); // a constant not in its register yet
+    else if(s>=0) emit_mov(s,tmp);
+    else emit_loadreg(rs1[i],tmp);
+    if(opcode[i]==0&&opcode2[i]==3) emit_addimm(tmp,start+i*2+4,tmp); // BRAF, BSRF
+    emit_writeword(tmp,slave?(pointer)&slave_pc:(pointer)&master_pc);
+#ifndef HOST_TEMPREG
+    emit_popreg(EAX);
+#endif
   }
   #ifdef REG_PREFETCH
   if(rt1[i]==PR) 
@@ -4853,7 +4854,7 @@ static int idle_loop(int i)
 // reached. Like the other idle loops, it resumes at the loop start: frames
 // are the same as with the counting loop run (NiGHTS, 600 frames); only the
 // counter of an unfinished slice can differ by a few passes.
-int idle_counter_skip(int cc,u32 desc,u32 iter)
+int FASTCALL idle_counter_skip(int cc,u32 desc,u32 iter)
 {
   int *reg=((desc>>8)&1)?slave_reg:master_reg;
   int n=0;
@@ -4896,7 +4897,7 @@ static u16 idle_read_word(SH2_struct *sh,u32 a)
 
 // Called from an idle loop's back edge (registers written back): is the
 // subroutine the loop calls still just "rts; nop"?
-int idle_call_is_empty(u32 desc,u32 addr)
+int FASTCALL idle_call_is_empty(u32 desc,u32 addr)
 {
   SH2_struct *sh=(desc>>16)?SSH2:MSH2;
   int *reg=(desc>>16)?slave_reg:master_reg;
@@ -4942,17 +4943,17 @@ static void idle_yield(int i,int idle,signed char i_regmap[],u32 i_dirty)
   assem_debug("idle loop yield\n");
   wb_dirtys(i_regmap,i_dirty);
   if(idle==2) {
-    emit_movimm(idle_call_desc,0);
-    emit_movimm(idle_call_addr,1);
+    emit_movimm(idle_call_desc,ARG1_REG);
+    emit_movimm(idle_call_addr,ARG2_REG);
     emit_call((pointer)idle_call_is_empty);
     emit_test(0,0);
     nonidle=(pointer)out;
     emit_jeq(0);
   }
   if(idle==3) {
-    emit_mov(HOST_CCREG,0);
-    emit_movimm(idle_cnt_desc,1);
-    emit_movimm(idle_cnt_iter,2);
+    emit_mov(HOST_CCREG,ARG1_REG);
+    emit_movimm(idle_cnt_desc,ARG2_REG);
+    emit_movimm(idle_cnt_iter,ARG3_REG);
     emit_call((pointer)idle_counter_skip);
     emit_mov(0,HOST_CCREG);
   }
@@ -6208,10 +6209,8 @@ void sh2_dynarec_init()
   idle_skip_off = getenv("YAB_DYNAREC_IDLE") && !atoi(getenv("YAB_DYNAREC_IDLE"));
   drc_junk = getenv("YAB_DRC_JUNK") ? atoi(getenv("YAB_DRC_JUNK")) : 0;
   drc_stubs = getenv("YAB_DRC_STUBS") && atoi(getenv("YAB_DRC_STUBS"));
-#if defined(__aarch64__) || defined(__x86_64__)
   drc_slice_tenths = getenv("YAB_SLICE_TENTHS") ? atoi(getenv("YAB_SLICE_TENTHS")) : 5;
   if (drc_slice_tenths < 1) drc_slice_tenths = 1;
-#endif
 #ifndef DRC_64
   drc_junk = drc_stubs = 0;
 #endif
@@ -9358,11 +9357,10 @@ static u32 rte_pop(SH2_struct *sh, int *reg)
 void DynarecMasterRtePop(void) { master_pc = rte_pop(MSH2, master_reg); }
 void DynarecSlaveRtePop(void) { slave_pc = rte_pop(SSH2, slave_reg); }
 
-u32 DynarecMasterRteInterrupts(u32 pc) { return rte_interrupts(MSH2, master_reg, pc); }
-u32 DynarecSlaveRteInterrupts(u32 pc) { return rte_interrupts(SSH2, slave_reg, pc); }
+u32 FASTCALL DynarecMasterRteInterrupts(u32 pc) { return rte_interrupts(MSH2, master_reg, pc); }
+u32 FASTCALL DynarecSlaveRteInterrupts(u32 pc) { return rte_interrupts(SSH2, slave_reg, pc); }
 
-#if defined(__aarch64__) || defined(__x86_64__)
-int DynarecRunSlice(int slave, u32 cycles);   /* linkage_arm64.s, linkage_x64.s */
+int DynarecRunSlice(int slave, u32 cycles);   /* linkage_*.s */
 void DynarecFRTExec(u32 cycles);
 void ScuDecilineTick(u32 cycles);
 void ScuExec(u32 timing);
@@ -9472,7 +9470,6 @@ void YabauseDynarecOneFrameExecC(int m68kcycles, int m68kcenticycles)
       }
    }
 }
-#endif
 
 void DynarecMasterHandleInterrupts()
 {

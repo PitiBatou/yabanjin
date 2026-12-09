@@ -90,6 +90,12 @@ ifneq (,$(findstring unix,$(platform)))
 		DYNAREC = 3
 	endif
 
+	# 32-bit x86, CC="gcc -m32" included (its -dumpmachine still says x86_64): the 32-bit x86
+	# SH-2 recompiler
+	ifneq ($(shell echo | $(CC) -dM -E - 2>/dev/null | grep -c __i386__),0)
+		DYNAREC = 1
+	endif
+
 # The Anbernic RG ARC-S (Rockchip RK3566, four Cortex-A55), built with RikuGame's Buildroot
 # toolchain (CC=... on the command line), its code tuned for the A55.
 else ifeq ($(platform), arcs)

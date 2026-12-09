@@ -423,17 +423,10 @@ int YabauseEmulate(void) {
    #if defined(SH2_DYNAREC)
    if (SH2IsRecompiled()) {
      DynarecMapDataArrays();
-#if defined(__aarch64__) || defined(__x86_64__)
      if (yabsys.IsPal)
-       YabauseDynarecOneFrameExecC(722,0);
+       YabauseDynarecOneFrameExecC(722,0); // m68kcycles, m68kcenticycles
      else
        YabauseDynarecOneFrameExecC(716,20);
-#else
-     if (yabsys.IsPal)
-       YabauseDynarecOneFrameExec(722,0); // m68kcycles,m68kcenticycles
-     else
-       YabauseDynarecOneFrameExec(716,20);
-#endif
      ScspFrameEnd();
      return 0;
    }
