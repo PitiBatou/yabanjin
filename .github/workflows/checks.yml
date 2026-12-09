@@ -1,0 +1,34 @@
+# Yabanjin's disc-free checks (checks/run.sh) on each recompiler backend.
+name: checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x64
+            packages: ""
+          - target: x86
+            packages: gcc-multilib
+          - target: a64
+            packages: gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+          - target: arm
+            packages: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+    name: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the compilers
+        if: matrix.packages != ''
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
+      - name: Run the checks
+        run: checks/run.sh ${{ matrix.target }}

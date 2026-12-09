@@ -38,8 +38,36 @@ by chip.
 - Long scripted play, 30,000 frames, finds crashes the bench is too short for.
 - Recorded play on the ARC-S is replayed on each new build to compare speed.
 
-The bench, the chip tests and the test games are kept outside this repository: the games are
-commercial. Each fix is one commit, checked on the bench, then played on the ARC-S.
+The bench and the test games are kept outside this repository: the games are commercial. Each fix
+is one commit, checked on the bench, then played on the ARC-S.
+
+**The checks in this repository** (`checks/`)
+- They need no discs and no BIOS. `checks/run.sh TARGET` builds the parts it checks for one
+  recompiler backend and runs them:
+
+  | Target | Backend | Runs |
+  |---|---|---|
+  | `x64` | x86-64 | natively |
+  | `x86` | 32-bit x86 | natively, built with `gcc -m32` |
+  | `a64` | ARM64 | under `qemu-aarch64` |
+  | `arm` | 32-bit ARM | under `qemu-arm` |
+
+- Each check prints summary lines. `run.sh` compares them with `checks/baseline.txt` and exits 1
+  on any difference. `UPDATE=1` writes the target's new lines into the baseline instead.
+- The GitHub workflow `.github/workflows/checks.yml` runs the four targets on each push.
+- `checks/sh2/` checks the SH-2: its interpreter and its recompiler, with long slices, short slices
+  and as the slave.
+  - `sh2-fuzz`: random programs from `sh2gen.py`. The x86 targets run 40,000 (seed 2), the ARM
+    targets 20,000 under QEMU (seed 1).
+  - `sh2-hand`: hand-written programs from `hand.py`, one set for each fault the random programs
+    found.
+  - `sh2-vectors`: Ymir's own divider and MAC test vectors, fetched from Ymir at a fixed commit.
+  - Mednafen and Ymir are not built by the checks. `checks/sh2/digests/` holds a short digest of
+    the end state they agree on for each program: its registers and memory. `~` marks a program
+    they end differently, `-` one either refuses. Each digest file starts with the hash of its
+    programs, so a change to the generator shows.
+  - `build.sh mdfn ymir` builds the two references from local copies (`MEDNAFEN=`, `YMIR=`), and
+    `sh2check.py digest` writes the digests again from them.
 
 ## Environment switches
 
@@ -144,7 +172,8 @@ Each commit says what it changes, why, and what was checked.
   to the head of its list. This serves Burning Rangers' 3D routines.
 
 **SH-2 recompiler: checks**
-- It is checked against Mednafen and Ymir with `workbench/saturn/sh2fuzz`. The checks cover:
+- It is checked against Mednafen and Ymir with `checks/sh2`, on all four backends. The checks
+  cover:
   - delay slots as the chip runs them: RTE, PC-relative loads, a MAC's sum, PR and SR in slots;
   - register jumps;
   - cycle counts and block links;
@@ -189,8 +218,18 @@ Each commit says what it changes, why, and what was checked.
 - The stack holds nothing of the generated code's. Its pointer is a multiple of 16 there, so calls
   into C need no adjusting.
 - The master's slice end is a jump with the return address in r11. The slave's has it in r14.
-- The 98 test games give the ARM64 build's pictures and sound. The stress modes and `sh2fuzz`'s
-  programs give the same end states on both.
+- The 98 test games give the ARM64 build's pictures and sound. The stress modes and the SH-2
+  check's programs give the same end states on both.
+
+**The 32-bit backends** (`assem_arm.c`, `linkage_arm.s`; `assem_x86.c`, `linkage_x86.s`)
+- They come from Yabadabadoo and keep its register layout. Each slice ends in the C frame loop, as
+  on the 64-bit backends.
+- 32-bit ARM builds its C as ARM code (`-marm`). Before ARMv6 it byte-swaps without `rev16`.
+- 32-bit x86 has six registers for the allocator. A block may spill the cycle count to
+  `master_cc` or `slave_cc`, so code that ends a slice (the wake-up of the other CPU) reads and sets
+  it there when it is not in its register.
+- No device runs them. `checks/run.sh arm` and `x86` check them, and the 98 test games give the
+  x86-64 build's pictures and sound on both.
 
 **SH-2**
 - Cache data array reads return memory near the PC when no cache is modelled.

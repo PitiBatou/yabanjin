@@ -177,13 +177,11 @@ None of these is done.
 - ST-V: the EEPROM kept as the game's save.
 - Windows: first a MinGW-w64 `.dll` on the SH-2 interpreter. Then the x86-64 recompiler with
   Win64's calling convention.
-- The 32-bit x86 recompiler backend: it lacks emitters the shared code calls. It is brought up to
-  date or removed.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
-- A safety pass: errors in place of the recompiler's six exits, save states read within their
-  size, the address sanitizer over all 98 games, and fuzzers for the disc and state loaders.
+- A safety pass: save states read within their size, the address sanitizer over all 98 games,
+  and fuzzers for the disc and state loaders.
 - ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.
 - The fixes that apply to elderica's branch, offered there.
 

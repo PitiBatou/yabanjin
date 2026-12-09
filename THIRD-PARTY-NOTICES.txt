@@ -405,3 +405,10 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---- The SH-2 check's references (checks/sh2) ----
+Nothing of Mednafen or Ymir is included. checks/sh2/refs/mdfn.cpp includes Mednafen 1.32.1's SH-2
+(GPL-2.0-or-later, https://mednafen.github.io/) from a local copy of its source when built.
+checks/sh2/refs/ymir.cpp links Ymir's core (GPL-3.0, https://github.com/StrikerX3/Ymir) from a
+local build. checks/sh2/vectors.py downloads Ymir's SH-2 test vectors (GPL-3.0) at a fixed commit
+when run. The digests in checks/sh2/digests are results of running both references.

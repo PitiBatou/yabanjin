@@ -1,0 +1,80 @@
+x64 sh2-fuzz: fuzz-2-40000: 40000 programs, 32279 with the references agreeing, 0 where they differ, 7721 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-dsentry: 120 programs, 120 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-dsmul: 704 programs, 704 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-pcrel: 72 programs, 72 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-prslot: 52 programs, 52 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-stale: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-macslot: 48 programs, 48 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-rmwconst: 4 programs, 4 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-sameidx: 9 programs, 9 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-hand: hand-illegal: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x64 sh2-vectors: divu: 5012 cases from Ymir's vectors
+x64 sh2-vectors:   Yabanjin interpreter         5012 of 5012 as the vectors
+x64 sh2-vectors:   Yabanjin recompiler          5012 of 5012 as the vectors
+x64 sh2-vectors:   Yabanjin recompiler, short slices   5012 of 5012 as the vectors
+x64 sh2-vectors:   Yabanjin recompiler, slave   5012 of 5012 as the vectors
+x64 sh2-vectors: mac: 5002 cases from Ymir's vectors
+x64 sh2-vectors:   Yabanjin interpreter         5002 of 5002 as the vectors
+x64 sh2-vectors:   Yabanjin recompiler          5002 of 5002 as the vectors
+x64 sh2-vectors:   Yabanjin recompiler, short slices   5002 of 5002 as the vectors
+x64 sh2-vectors:   Yabanjin recompiler, slave   5002 of 5002 as the vectors
+x86 sh2-fuzz: fuzz-2-40000: 40000 programs, 32279 with the references agreeing, 0 where they differ, 7721 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-dsentry: 120 programs, 120 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-dsmul: 704 programs, 704 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-pcrel: 72 programs, 72 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-prslot: 52 programs, 52 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-stale: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-macslot: 48 programs, 48 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-rmwconst: 4 programs, 4 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-sameidx: 9 programs, 9 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-hand: hand-illegal: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+x86 sh2-vectors: divu: 5012 cases from Ymir's vectors
+x86 sh2-vectors:   Yabanjin interpreter         5012 of 5012 as the vectors
+x86 sh2-vectors:   Yabanjin recompiler          5012 of 5012 as the vectors
+x86 sh2-vectors:   Yabanjin recompiler, short slices   5012 of 5012 as the vectors
+x86 sh2-vectors:   Yabanjin recompiler, slave   5012 of 5012 as the vectors
+x86 sh2-vectors: mac: 5002 cases from Ymir's vectors
+x86 sh2-vectors:   Yabanjin interpreter         5002 of 5002 as the vectors
+x86 sh2-vectors:   Yabanjin recompiler          5002 of 5002 as the vectors
+x86 sh2-vectors:   Yabanjin recompiler, short slices   5002 of 5002 as the vectors
+x86 sh2-vectors:   Yabanjin recompiler, slave   5002 of 5002 as the vectors
+a64 sh2-fuzz: fuzz-1-20000: 20000 programs, 16248 with the references agreeing, 0 where they differ, 3752 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-dsentry: 120 programs, 120 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-dsmul: 704 programs, 704 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-pcrel: 72 programs, 72 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-prslot: 52 programs, 52 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-stale: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-macslot: 48 programs, 48 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-rmwconst: 4 programs, 4 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-sameidx: 9 programs, 9 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-hand: hand-illegal: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+a64 sh2-vectors: divu: 5012 cases from Ymir's vectors
+a64 sh2-vectors:   Yabanjin interpreter         5012 of 5012 as the vectors
+a64 sh2-vectors:   Yabanjin recompiler          5012 of 5012 as the vectors
+a64 sh2-vectors:   Yabanjin recompiler, short slices   5012 of 5012 as the vectors
+a64 sh2-vectors:   Yabanjin recompiler, slave   5012 of 5012 as the vectors
+a64 sh2-vectors: mac: 5002 cases from Ymir's vectors
+a64 sh2-vectors:   Yabanjin interpreter         5002 of 5002 as the vectors
+a64 sh2-vectors:   Yabanjin recompiler          5002 of 5002 as the vectors
+a64 sh2-vectors:   Yabanjin recompiler, short slices   5002 of 5002 as the vectors
+a64 sh2-vectors:   Yabanjin recompiler, slave   5002 of 5002 as the vectors
+arm sh2-fuzz: fuzz-1-20000: 20000 programs, 16248 with the references agreeing, 0 where they differ, 3752 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-dsentry: 120 programs, 120 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-dsmul: 704 programs, 704 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-pcrel: 72 programs, 72 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-prslot: 52 programs, 52 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-stale: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-macslot: 48 programs, 48 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-rmwconst: 4 programs, 4 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-sameidx: 9 programs, 9 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-hand: hand-illegal: 8 programs, 8 with the references agreeing, 0 where they differ, 0 refused; differ by run (int drcm drct drcs): 0 0 0 0
+arm sh2-vectors: divu: 5012 cases from Ymir's vectors
+arm sh2-vectors:   Yabanjin interpreter         5012 of 5012 as the vectors
+arm sh2-vectors:   Yabanjin recompiler          5012 of 5012 as the vectors
+arm sh2-vectors:   Yabanjin recompiler, short slices   5012 of 5012 as the vectors
+arm sh2-vectors:   Yabanjin recompiler, slave   5012 of 5012 as the vectors
+arm sh2-vectors: mac: 5002 cases from Ymir's vectors
+arm sh2-vectors:   Yabanjin interpreter         5002 of 5002 as the vectors
+arm sh2-vectors:   Yabanjin recompiler          5002 of 5002 as the vectors
+arm sh2-vectors:   Yabanjin recompiler, short slices   5002 of 5002 as the vectors
+arm sh2-vectors:   Yabanjin recompiler, slave   5002 of 5002 as the vectors

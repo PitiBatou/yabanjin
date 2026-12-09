@@ -13,3 +13,5 @@
 *.a
 .DS_Store
 yabause/src/libretro/pgo-profile/
+checks/out/
+__pycache__/
