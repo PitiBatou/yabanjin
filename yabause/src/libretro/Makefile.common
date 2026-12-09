@@ -98,6 +98,9 @@ FLAGS += -mstackrealign
 endif
 ifeq ($(DYNAREC),3)
 OBJECTS_S += $(SOURCE_DIR)/sh2_dynarec/linkage_arm.s
+# The generated code calls C with bl, which stays in ARM state: the C is built as ARM code, not
+# the Thumb most 32-bit ARM compilers default to
+FLAGS += -marm
 endif
 ifeq ($(DYNAREC),2)
 OBJECTS_S += $(SOURCE_DIR)/sh2_dynarec/linkage_x64.s
