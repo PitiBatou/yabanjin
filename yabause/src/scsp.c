@@ -2270,7 +2270,9 @@ enum { M68KQ_EXEC,     /* a 68K chunk: its cycles */
        M68KQ_TICK,     /* a line's timers and its samples queued: count | CD count << 4 | CD start / 4 << 8 */
        M68KQ_OUT };    /* the frame's samples queued for handing out: slot of sq_gen */
 #define M68KQ_SIZE 8192                   // > 3 frames of decilines (a power of 2)
-static struct { s32 type, arg; u32 res; } m68kq[M68KQ_SIZE];   // res: what the entry left (M68KQ_RES_*)
+static struct { s32 type, arg; u32 res; u32 sm, cd; } m68kq[M68KQ_SIZE];   // res: what the entry left (M68KQ_RES_*)
+/* sm, cd (YAB_SCSP_SAMPLE_STEP=1, EXEC and EXECS): the samples made after each chunk, two bits a
+   chunk, and the CD samples they take, count | start / 4 << 8 */
 enum { M68KQ_RES_MCI = 1,   /* MCIEB has a bit set after it */
        M68KQ_RES_INT = 2 }; /* it raised an interrupt for the main CPUs */
 #define M68KQ_LAG 2048                    // the entries the emulation thread queues ahead of the first stage, at most
@@ -2423,13 +2425,41 @@ M68KQueueRunOne (void)
   {
   case M68KQ_EXEC:
     M68KExecInline(arg);
+    if (UNLIKELY(m68kq[t % M68KQ_SIZE].sm))
+    {
+      u32 cd = m68kq[t % M68KQ_SIZE].cd;
+      scsp_front_line(m68kq[t % M68KQ_SIZE].sm, cd & 0xFF, (cd >> 8) * 4);
+    }
     break;
   case M68KQ_EXECS:
   {
     s32 i, n = arg & 15, longer = (arg >> 4) & 0x3FF, base = arg >> 16;
+    u32 sm = m68kq[t % M68KQ_SIZE].sm;
     M68K_IDLE_CHAIN(1);
-    for (i = 0; i < n; i++)
-      M68KExecInline(base + ((longer >> i) & 1));
+    if (LIKELY(!sm))
+      for (i = 0; i < n; i++)
+        M68KExecInline(base + ((longer >> i) & 1));
+    else
+    {
+      /* the samples after their chunks, each group taking its share of the CD samples in order */
+      u32 cd = m68kq[t % M68KQ_SIZE].cd, cdn = cd & 0xFF, cdpos = (cd >> 8) * 4;
+      for (i = 0; i < n; i++)
+      {
+        const u32 s = (sm >> (2 * i)) & 3;
+        M68KExecInline(base + ((longer >> i) & 1));
+        if (s)
+        {
+          const u32 c = s < cdn ? s : cdn;
+          M68K_IDLE_CHAIN(0);
+          scsp_front_line(s, c, cdpos);
+          M68K_IDLE_CHAIN(1);
+          cdn -= c;
+          cdpos += c * 4;
+          if (cdpos >= sizeof(cddabuf.data))
+            cdpos -= sizeof(cddabuf.data);
+        }
+      }
+    }
     M68K_IDLE_CHAIN(0);
     break;
   }
@@ -2612,7 +2642,7 @@ M68KQueueOn (void)
 }
 
 static INLINE void
-M68KQueuePush (s32 type, s32 arg)
+M68KQueuePushS (s32 type, s32 arg, u32 sm, u32 cd)
 {
   u32 h;
   if (type != M68KQ_EXEC && type != M68KQ_EXECS && m68k_owed_decilines)
@@ -2622,12 +2652,16 @@ M68KQueuePush (s32 type, s32 arg)
     M68KQueueDrain();
   m68kq[h % M68KQ_SIZE].type = type;
   m68kq[h % M68KQ_SIZE].arg = arg;
+  m68kq[h % M68KQ_SIZE].sm = sm;
+  m68kq[h % M68KQ_SIZE].cd = cd;
   sq_stat[SQS_Q1]++;
   __atomic_store_n(&m68kq_head, h + 1, __ATOMIC_SEQ_CST);
   if (__atomic_load_n(&m68k_thread_sleeping, __ATOMIC_SEQ_CST) &&
       h + 1 - __atomic_load_n(&m68kq_tail, __ATOMIC_SEQ_CST) >= m68k_wake)
     ScspQueueWake();
 }
+
+#define M68KQueuePush(type, arg) M68KQueuePushS(type, arg, 0, 0)
 
 /* The emulation thread: wait until the queue has run past entry idx, running what the thread
    isn't */
@@ -3024,13 +3058,17 @@ M68KExec (s32 cycles)
     M68KThreadDecide();
   if (M68KQueueOn())
   {
-    M68KQueuePush(M68KQ_EXEC, cycles);
     if (UNLIKELY(sstep_on > 0))
     {
       const u32 c = scsp_sstep_due();
       if (c)
-        scsp_issue_samples(c, 1);
+      {
+        u32 cdstart, cdn = scsp_take_cdda(c, &cdstart);
+        M68KQueuePushS(M68KQ_EXEC, cycles, c, cdn | ((cdstart >> 2) << 8));
+        return;
+      }
     }
+    M68KQueuePush(M68KQ_EXEC, cycles);
     return;
   }
   M68KCatchUp();
@@ -3066,20 +3104,41 @@ M68KPayOwed (void)
   {
     if (UNLIKELY(sstep_on > 0))
     {
-      /* the chunks in runs that end where samples fall */
-      u32 k = 0, longer = 0;
+      /* the chunks as usual, each entry carrying the samples made after its chunks */
+      u32 k = 0, longer = 0, sm = 0, tot = 0;
       while (n--)
       {
         u32 c;
         longer |= (M68KDecilineCycles(inc) - base) << k;
-        k++;
         c = scsp_sstep_due();
-        if (c || k == M68K_OWED_MAX || !n)
+        if (UNLIKELY(c > 3))
         {
-          M68KQueuePush(M68KQ_EXECS, (base << 16) | (longer << 4) | k);
-          k = longer = 0;
-          if (c)
-            scsp_issue_samples(c, 1);
+          /* more than a chunk's two bits hold: the entry ends here, the samples after it */
+          k++;
+          if (tot)
+          {
+            u32 cdstart, cdn = scsp_take_cdda(tot, &cdstart);
+            M68KQueuePushS(M68KQ_EXECS, (base << 16) | (longer << 4) | k, sm, cdn | ((cdstart >> 2) << 8));
+          }
+          else
+            M68KQueuePush(M68KQ_EXECS, (base << 16) | (longer << 4) | k);
+          scsp_issue_samples(c, 1);
+          k = longer = sm = tot = 0;
+          continue;
+        }
+        sm |= c << (2 * k);
+        tot += c;
+        k++;
+        if (k == M68K_OWED_MAX || !n)
+        {
+          if (tot)
+          {
+            u32 cdstart, cdn = scsp_take_cdda(tot, &cdstart);
+            M68KQueuePushS(M68KQ_EXECS, (base << 16) | (longer << 4) | k, sm, cdn | ((cdstart >> 2) << 8));
+          }
+          else
+            M68KQueuePush(M68KQ_EXECS, (base << 16) | (longer << 4) | k);
+          k = longer = sm = tot = 0;
         }
       }
       return;
