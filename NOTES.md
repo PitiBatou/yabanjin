@@ -201,12 +201,6 @@ game by game.
   frame 19440, and the same stubs sent through the call give that picture too. The bench's 98 games
   show nothing of it. Which step depends on the code's size is unknown: the blocks' expiry in a
   session that recompiles 130 blocks a frame is the first suspect.
-- **The wake-up yield on the 64-bit backends may miss a spilled cycle count.** After a word write
-  that wakes the other CPU, `emit_kick_yield` reads and sets the cycle count in its register. A block
-  may hold the count in `master_cc` or `slave_cc` instead (register map `-1` at HOST_CCREG). The
-  yield then neither ends the slice nor keeps the right leftover. The 32-bit x86 backend handles both
-  places. Unchecked: whether a block of the 98 games reaches a word-write stub that way. The ARM64
-  and x86-64 builds agree, as they share the allocator.
 - **The interpreter** (`YAB_SH2_INTERP=1`, tenth-line slices):
   - 96 games reach the same scenes as on the recompiler.
   - 90 have other pictures and all 98 have other sound. Another timing model moves every game.

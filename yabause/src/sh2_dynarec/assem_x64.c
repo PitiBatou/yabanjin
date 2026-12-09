@@ -1744,9 +1744,10 @@ void inline_readstub(int type, int i, u32 addr, signed char regmap[], int target
 /* After a word-write stub's call: if the write woke the other CPU (DynarecWriteWord set
    the CPU's kick), end this slice at the next cycle check, keeping the cycles left (see
    DynarecWriteWord and assem_arm.c). Registers 0-2 are free here (after the call, before
-   restore_regs). */
+   restore_regs). The count may be out of HOST_CCREG, in its slot: a block can spill it, and
+   HOST_CCREG then holds another register's value or nothing. */
 #define KICK_CC (CLOCK_DIVIDER*YAB_CALLCAP)
-static void emit_kick_yield(void)
+static void emit_kick_yield(signed char regmap[])
 {
   pointer jaddr;
   emit_movimm_ptr((pointer)&yab_time[slave],1);
@@ -1757,11 +1758,20 @@ static void emit_kick_yield(void)
   emit_zeroreg(0);
   emit_writeword_indexed(0,DRC_TIME_KICK,1);
   emit_readword_indexed(DRC_TIME_LEFT,1,0);
-  emit_add(0,HOST_CCREG,0);
-  emit_movimm(KICK_CC,2);
-  emit_sub(0,2,0);
-  emit_writeword_indexed(0,DRC_TIME_LEFT,1);
-  emit_movimm(KICK_CC,HOST_CCREG);
+  if(regmap[HOST_CCREG]==CCREG) {
+    emit_add(0,HOST_CCREG,0);
+    emit_movimm(KICK_CC,2);
+    emit_sub(0,2,0);
+    emit_writeword_indexed(0,DRC_TIME_LEFT,1);
+    emit_movimm(KICK_CC,HOST_CCREG);
+  } else {
+    emit_loadreg(CCREG,2);
+    emit_add(0,2,0);
+    emit_movimm(KICK_CC,2);
+    emit_sub(0,2,0);
+    emit_writeword_indexed(0,DRC_TIME_LEFT,1);
+    emit_storereg(CCREG,2);
+  }
   set_jump_target(jaddr,(pointer)out);
 }
 
@@ -1872,7 +1882,7 @@ void do_writestub(int n)
     emit_call((pointer)WriteInvalidateWord);
   if(type==STOREL_STUB)
     emit_call((pointer)WriteInvalidateLong);
-  if(type==STOREW_STUB) emit_kick_yield();
+  if(type==STOREW_STUB) emit_kick_yield(i_regmap);
 
   restore_regs(reglist);
   emit_jmp(stubs[n][2]); // return address
@@ -1893,7 +1903,7 @@ void inline_writestub(int type, int i, u32 addr, signed char regmap[], int targe
     emit_call((pointer)WriteInvalidateWord);
   if(type==STOREL_STUB)
     emit_call((pointer)WriteInvalidateLong);
-  if(type==STOREW_STUB) emit_kick_yield();
+  if(type==STOREW_STUB) emit_kick_yield(regmap);
   restore_regs(reglist);
 }
 

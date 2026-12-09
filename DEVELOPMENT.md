@@ -209,6 +209,8 @@ Each commit says what it changes, why, and what was checked.
   that wakes the other CPU ends early and puts its leftover cycles there. The bus waits of slow
   reads, which C handlers can't add to the cycle register, are owed there. The slice's end settles
   the account (`DynarecFRTExec`), and a save state holds it.
+- A block may spill the cycle count to `master_cc` or `slave_cc`. The wake-up check after a word
+  write then reads and sets the count there, on every backend.
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.
@@ -278,9 +280,8 @@ Each commit says what it changes, why, and what was checked.
 - They come from Yabadabadoo and keep its register layout. Each slice ends in the C frame loop, as
   on the 64-bit backends.
 - 32-bit ARM builds its C as ARM code (`-marm`). Before ARMv6 it byte-swaps without `rev16`.
-- 32-bit x86 has six registers for the allocator. A block may spill the cycle count to
-  `master_cc` or `slave_cc`, so code that ends a slice (the wake-up of the other CPU) reads and sets
-  it there when it is not in its register.
+- 32-bit x86 has six registers for the allocator, so blocks often spill the cycle count to
+  `master_cc` or `slave_cc`.
 - No device runs them. `checks/run.sh arm` and `x86` check them, and the 98 test games give the
   x86-64 build's pictures and sound on both.
 
