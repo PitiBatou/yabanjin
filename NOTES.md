@@ -34,15 +34,6 @@ These are seen on 0.5.3 or earlier and are still to check on 0.6.0.
   - It shows as flicker when the display repeats a refresh, which breaks the alternation. An ARC-S
     session log has 200 of 4,632 refreshes repeated, and 22 long gaps.
   - To look at: the device's pacing in a fight. Failing that, a frame-blend option for such games.
-- **Waku Waku 7, the voices:**
-  - Its voices sound brighter than Mednafen's.
-  - The measurement is against Mednafen's sound recording of the same scene. It is of the block
-    sound model, which d356's per-sample model replaces.
-  - It shows no clipping and a slightly lower level, but 1.3-4x Mednafen's share of energy above
-    5 kHz.
-  - Sample interpolation is a small part of it (Mednafen's is linear, with 6 fraction bits;
-    165a391d).
-  - The per-sample model is unmeasured.
 - **Waku Waku 7, the select music:**
   - At the character select, Mednafen stops the music on the pick. Then come 0.7 s of silence, then
     "RAI!" alone.
