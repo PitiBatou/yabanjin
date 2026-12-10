@@ -376,8 +376,6 @@ screen off.
 - **Save states:** `MemStateRead` copies without checking the state's size, and each section's size
   field is trusted. A truncated or altered state is read past its buffer. Two values are checked:
   the SH-2's pending-interrupt count and the saved picture's size.
-- **The recompiler:** six internal checks ("this shouldn't happen") call `exit()` in each build: four
-  in `sh2_dynarec.c`, two in its backend.
 - **The sanitizers** (`DEBUG_ASAN`, `DEBUG_UBSAN`, `DEBUG_TSAN`) have run over the bench on the
   x86-64 recompiler: the thread sanitizer over the 98 games, the undefined-behaviour sanitizer over
   35, the address sanitizer over 38. None has an open finding.
