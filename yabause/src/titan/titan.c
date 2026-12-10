@@ -167,7 +167,7 @@ static INLINE u32 TitanFixAlpha(u32 pixel) { return (((pixel << 7) & 0x7C00) | (
 #elif USE_RGB_565
 static INLINE u32 TitanFixAlpha(u32 pixel) { return (((pixel << 8) & 0xF800) | ((pixel >> 5) & 0x7C0) | ((pixel >> 19) & 0x1F)); }
 #else
-static INLINE u32 TitanFixAlpha(u32 pixel) { return ((((pixel & 0x3F000000) << 2) + 0x03000000) | (pixel & 0x00FFFFFF)); }
+static INLINE u32 TitanFixAlpha(u32 pixel) { return ((pixel & 0xFF) << 16) | (pixel & 0xFF00) | ((pixel >> 16) & 0xFF); } /* XRGB8888: red and blue bytes swapped */
 #endif
 
 static INLINE u8 TitanGetAlpha(u32 pixel) { return (pixel >> 24) & 0x3F; }
@@ -1141,8 +1141,8 @@ static INLINE __attribute__((always_inline)) int TitanFinish4(const int mode, co
    }
 #else
    {
-      const uint32x4_t v = vaddq_u32(vorrq_u32(vshlq_n_u32(vandq_u32(px, full), 2), vandq_u32(px, vdupq_n_u32(0x00FFFFFF))), vdupq_n_u32(0x03000000));
-      vst1q_u32(out, vandq_u32(v, vtstq_u32(px, px)));
+      static const uint8_t order[16] = { 2, 1, 0, 255, 6, 5, 4, 255, 10, 9, 8, 255, 14, 13, 12, 255 }; /* XRGB8888: red and blue swapped */
+      vst1q_u32(out, vreinterpretq_u32_u8(vqtbl1q_u8(vreinterpretq_u8_u32(px), vld1q_u8(order))));
    }
 #endif
    return 1;
