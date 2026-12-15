@@ -7,6 +7,7 @@ FASTMATH = 0
 DYNAREC = 0
 HAVE_THREADS = 1
 USE_RGB_565 = 1
+USE_RGB_888 = 0
 
 ifeq ($(platform),)
 	platform = unix

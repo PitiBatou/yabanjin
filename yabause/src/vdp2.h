@@ -448,7 +448,7 @@ void Vdp2PictureBeforeLoad(void);
 /* Exact skip of unchanged fields (vdp2.c) */
 void Vdp2ExactSkipInvalidate(void);
 void Vdp2SetExactSkipAllowed(int allowed);
-void Vdp2ExactSkipVerifyPicture(const u16 *pic, int width, int height);
+void Vdp2ExactSkipVerifyPicture(const pixel_t *pic, int width, int height);
 /* The software renderer doesn't draw the sprite layer this field: nothing it
    reads changed since it was last drawn, its lines are kept (vdp2.c) */
 extern int vdp2_sprite_kept;

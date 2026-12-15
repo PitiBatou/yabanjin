@@ -147,7 +147,9 @@ M68KMAKE_INC_SOURCES := $(SOURCE_DIR)/musashi/m68kops.h \
 OBJECTS_C += $(SOURCES_C:.c=.c.o)
 
 
-ifeq ($(USE_RGB_565), 1)
+ifeq ($(USE_RGB_888), 1)
+    # 8 bits a channel, as the compositor works (XRGB8888)
+else ifeq ($(USE_RGB_565), 1)
     FLAGS += -DUSE_16BPP=1 -DUSE_RGB_565=1
 else
     FLAGS += -DUSE_16BPP=1 -DUSE_RGB_555=1
