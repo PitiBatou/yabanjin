@@ -219,7 +219,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
    },
    {
       "yabanjin_sound_sample_timing",
-      "Sound Sample Timing (Test)",
+      "Sound Sample Timing",
       NULL,
       "'Sample' makes each sound sample at its own point among the sound CPU's work, as the chip does, instead of all of a scanline's samples at its end. Closer to the hardware in a few games, at about 2 % more CPU. Applies at the next game start.",
       NULL,
