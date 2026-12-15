@@ -7,6 +7,7 @@ FLAGS        :=
 DYNAREC      := 0
 HAVE_THREADS := 1
 USE_RGB_565  := 1
+USE_RGB_888  := 1
 
 ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
   # the ARM64 SH-2 recompiler (the DSP recompilers turn on by themselves on AArch64)
