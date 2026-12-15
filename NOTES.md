@@ -62,8 +62,6 @@ These are seen on 0.5.3 or earlier and are still to check on 0.6.0.
 - **Dark Savior's data-array stand-in** (`libretro.c`, `data_array_standin`) is the one per-game
   entry of its kind. The game's map scan reads the SH-2 cache's data array, which Mednafen
   emulates.
-- **Albert Odyssey, its dark fades:** banded, as the picture leaves in RGB565. Frame 2700 of the
-  bench run has 224 colours, against 1,208 on Mednafen and 1,192 on Ymir.
 - **Bench pictures to compare by eye with Mednafen's:**
   - Gex: Mednafen reads two files near frame 4100, Yabanjin none.
   - Soukyuu Gurentai, near frame 2500.
@@ -143,14 +141,11 @@ game by game.
   - A 64- or 128-colour dot of 0 with a colour bank of 0. The chip writes it.
   - Mode 5. The references differ.
 - **SCSP:**
-  - The 68K and the samples go a line at a time: two or three samples together, with one sample
-    interrupt (bit 10) for them all, and a KYONEX in between taken by the line's first sample.
-    - celeriyacon's scspadpcm counts 12 sample interrupts between a KYONEX and a correction of the
-      slots' pitch, and so does libyaul's scsp-adpcm, with the same driver. Their ADPCM voices come
-      out noisy here.
-    - An experiment ran 256 cycles of the 68K, then a sample, in turn (sound thread and idle skip
-      off). The voice at 14 s is then Ymir's, correlation 1.0000. Others differ still.
-    - Doing it means a queue entry a sample, 44,100 a second for 15,700. No game is known to need it.
+  - With Sound Sample Timing on Line, the 68K and the samples go a line at a time: two or three
+    samples together, with one sample interrupt (bit 10) for them all. celeriyacon's scspadpcm and
+    libyaul's scsp-adpcm then have noisy ADPCM voices. On Sample, the default, each sample is made
+    after the 68K's chunk it falls in. scspadpcm then matches Mednafen's sound for seconds 12-18,
+    and its mean correlation goes from 0.20 to 0.50.
   - Key off's envelope step.
   - SBCTL on an ended waveform.
   - Noise with SDIR.

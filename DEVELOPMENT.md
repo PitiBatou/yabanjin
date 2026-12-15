@@ -141,6 +141,7 @@ compare only with the same set.
 | `YAB_M68K_SPIN=N` | Polls of an empty queue before the sound thread sleeps (0) |
 | `YAB_M68K_THREAD_BATCH`, `YAB_M68K_THREAD_LOG` | The sound thread's scheduling class; its log |
 | `YAB_SCSP_QUEUE_CHECK=1` | Each queued step checked against the step run in place |
+| `YAB_SCSP_SAMPLE_STEP=0/1` | Each sample made after its 68000 chunk, over the core option. **Moves results** |
 | `YAB_68K_IDLE=0/1`, `YAB_68K_IDLE_LOG=1` | The 68000's idle-loop skipping, over the core option; its log. **Moves results** |
 | `YAB_SCSP_DSP_JIT=0` | The sound DSP interpreted (ARM64) |
 | `YAB_SCU_DSP_JIT=0`, `YAB_DSPJIT_CHECK=1`, `YAB_DSPJIT_LOG=1` | The SCU DSP interpreted (ARM64); compiled code checked against the interpreter; a log |
@@ -480,6 +481,10 @@ Each commit says what it changes, why, and what was checked.
 - The effect DSP is bit for bit as Mednafen's: the CD inputs 8 bits up, a 26-bit accumulator, signed
   ADRS, and MIXS wrapping at 20 bits.
 - The effect DSP is decoded once per program. On ARM64 hosts it is recompiled (`scsp_dsp_a64.c`).
+- The chip makes a sample every 256 cycles of the 68000. With the core option Sound Sample Timing on
+  Sample, the default, each sample is made after the 68000 chunk it falls in. On Line, a line's
+  samples are made at its end. With the sound thread, the samples' places ride in the entries the
+  chunks already queue (`scsp.c`, "A line's samples among the 68K's chunks").
 - With the core option Sound CPU on Second Core, a second thread runs the 68000 and the timers,
   and makes the samples behind them (`scsp.c`, "Sound queue").
   - The samples are made from a sound RAM and slots of their own. Each write a CPU makes is queued
@@ -539,6 +544,9 @@ Each commit says what it changes, why, and what was checked.
   from the system folder. RAM sizes come from Mednafen's and Ymir's databases.
 - Dark Savior draws VDP1 every frame.
 - There is a Deinterlacing option (Weave, Bob).
+- The picture is handed over as XRGB8888 (`USE_RGB_888=1`, the default). The VDP2's colour
+  calculation keeps 8 bits a channel, so dark fades and shadows keep their steps. `USE_RGB_888=0`
+  builds the RGB565 output.
 - There is a 6Player option per port.
 - The disc drive's seeks and data reads light LED 1 of libretro's LED interface. A streamed play is
   left out.
