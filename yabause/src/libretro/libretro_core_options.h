@@ -229,7 +229,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
          { "sample", NULL },
          { NULL, NULL },
       },
-      "line"
+      "sample"
    },
    {
       "yabanjin_rotation_line_color",
