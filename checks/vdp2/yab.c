@@ -4,8 +4,8 @@
    registers and RAM set, VIDSoftVdp2DrawStart, DrawScreens, DrawEnd.
 
    yab [-t N] [-time N] OUTDIR STATE...   OUTDIR/<name>.yab per state (state.h's v2o, 5 bits a
-                                          channel: the core's picture is RGB565 with green's
-                                          low bit 0)
+                                          channel: the core's 16-bit picture is RGB565 with
+                                          green's low bit 0; its 32-bit one is cut to 5 bits)
    yab -convert RAW OUT.v2s               a capture (capture.patch's .raw) as a state
    yab -rawpic OUT RAWPIC.v2o             a capture's .out as a v2o
 
@@ -212,7 +212,7 @@ static int convert(const char *raw, const char *out)
    return 0;
 }
 
-static void pic_write(const char *path, const u16 *px, int w, int h, int interlace, int odd)
+static void pic_write(const char *path, const pixel_t *px, int w, int h, int interlace, int odd)
 {
    struct v2o o = { V2O_MAGIC, w, h, 5 };
    u32 *out = calloc(w * h, 4);
@@ -224,10 +224,30 @@ static void pic_write(const char *path, const u16 *px, int w, int h, int interla
          continue;
       for (x = 0; x < w; x++)
       {
-         const u16 p = px[y * w + x];
+         const pixel_t p = px[y * w + x];
+#ifdef USE_16BPP
          out[y * w + x] = (u32)(p >> 11) << 19 | (u32)((p >> 6) & 0x1F) << 11 | (u32)(p & 0x1F) << 3;
+#else
+         out[y * w + x] = p & 0xF8F8F8;
+#endif
       }
    }
+   if (!(f = fopen(path, "wb"))) { perror(path); exit(1); }
+   fwrite(&o, sizeof(o), 1, f);
+   fwrite(out, 4, w * h, f);
+   fclose(f);
+   free(out);
+}
+
+/* A captured RGB565 picture, every line, as a v2o */
+static void pic_write16(const char *path, const u16 *px, int w, int h)
+{
+   struct v2o o = { V2O_MAGIC, w, h, 5 };
+   u32 *out = calloc(w * h, 4);
+   FILE *f;
+   int i;
+   for (i = 0; i < w * h; i++)
+      out[i] = (u32)(px[i] >> 11) << 19 | (u32)((px[i] >> 6) & 0x1F) << 11 | (u32)(px[i] & 0x1F) << 3;
    if (!(f = fopen(path, "wb"))) { perror(path); exit(1); }
    fwrite(&o, sizeof(o), 1, f);
    fwrite(out, 4, w * h, f);
@@ -241,7 +261,7 @@ static int rawpic(const char *raw, const char *out)
    u32 *hdr = slurp(raw, &n);
    if (hdr[0] != 0x4F433256 || hdr[3] != 2) { fprintf(stderr, "%s: not a captured picture\n", raw); return 1; }
    /* every line: the capture's other field is the frame before's */
-   pic_write(out, (const u16 *)(hdr + 4), hdr[1], hdr[2], 0, 0);
+   pic_write16(out, (const u16 *)(hdr + 4), hdr[1], hdr[2]);
    return 0;
 }
 
@@ -444,7 +464,7 @@ int main(int argc, char **argv)
       if (strcmp(outdir, "-"))
       {
          snprintf(path, sizeof(path), "%s/%.*s.yab", outdir, (int)(strrchr(base, '.') ? strrchr(base, '.') - base : (long)strlen(base)), base);
-         pic_write(path, (const u16 *)dispbuffer, vdp2width, vdp2height, vdp2_interlace, vdp2_is_odd_frame);
+         pic_write(path, dispbuffer, vdp2width, vdp2height, vdp2_interlace, vdp2_is_odd_frame);
       }
       free(s);
    }
