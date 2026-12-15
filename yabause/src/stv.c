@@ -292,6 +292,7 @@ void StvFreeRom(void)
    free(stv_rom);
    stv_rom = NULL;
    stv_game = NULL;
+   StvEepAttach(NULL);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -436,6 +437,10 @@ static struct
    int busy;      /* the write's time left, in port accesses */
 } eep;
 
+static char eep_path[1024];
+static int eep_changed;      /* written since the file was */
+int stv_eep_written;
+
 /* A write's time, in accesses of the SMPC's ports: the chip's 10 ms are not modelled, only that it
    stays busy for the next few polls */
 #define EEP_WRITE_ACCESSES 64
@@ -469,6 +474,7 @@ static u8 StvEepBus(int cs, int sk, int di)
          }
          else
             eep.mem[eep.addr & 0x3F] = eep.data;
+         eep_changed = stv_eep_written = 1;
          eep.phase = EEP_WRITING;
          eep.busy = EEP_WRITE_ACCESSES;
       }
@@ -619,6 +625,48 @@ static void StvEepDefault(const stv_game_t *game)
    memcpy(tmp + 0x44, tmp + 0x08, 0x3C);
    for (a = 0; a < 0x40; a++)
       eep.mem[a] = (u16)((tmp[a * 2] << 8) | tmp[a * 2 + 1]);
+}
+
+void StvEepAttach(const char *path)
+{
+   u8 buf[0x80];
+   FILE *f;
+   int i;
+
+   snprintf(eep_path, sizeof(eep_path), "%s", path ? path : "");
+   eep_changed = stv_eep_written = 0;
+   if (!eep_path[0] || !(f = fopen(eep_path, "rb")))
+      return;
+   if (fread(buf, 1, sizeof(buf), f) == sizeof(buf) && fgetc(f) == EOF)
+      for (i = 0; i < 0x40; i++)
+         eep.mem[i] = (u16)((buf[i * 2] << 8) | buf[i * 2 + 1]);
+   fclose(f);
+}
+
+/* Written beside the file and renamed over it, so a cut leaves the old or the new whole */
+void StvEepFlush(void)
+{
+   char tmp[sizeof(eep_path) + 4];
+   u8 buf[0x80];
+   FILE *f;
+   int i, ok;
+
+   if (!eep_path[0] || !eep_changed)
+      return;
+   for (i = 0; i < 0x40; i++)
+   {
+      buf[i * 2] = (u8)(eep.mem[i] >> 8);
+      buf[i * 2 + 1] = (u8)eep.mem[i];
+   }
+   snprintf(tmp, sizeof(tmp), "%s.new", eep_path);
+   if (!(f = fopen(tmp, "wb")))
+      return;
+   ok = fwrite(buf, 1, sizeof(buf), f) == sizeof(buf);
+   ok = (fclose(f) == 0) && ok;
+   if (ok && rename(tmp, eep_path) == 0)
+      eep_changed = 0;
+   else
+      remove(tmp);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

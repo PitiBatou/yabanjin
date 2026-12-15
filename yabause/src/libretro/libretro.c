@@ -1896,6 +1896,13 @@ bool retro_load_game(const struct retro_game_info *info)
             return false;
          }
          log_cb(RETRO_LOG_INFO, "ST-V: %s%s, BIOS %s\n", game->name, game->broken ? " (listed by Mednafen as not working)" : "", bios_path);
+         {
+            /* The EEPROM's settings and high scores, beside the game's other saves */
+            char name[PATH_MAX_LENGTH], eep[PATH_MAX_LENGTH];
+            extract_basename(name, info->path, sizeof(name));
+            snprintf(eep, sizeof(eep), "%s%c%s.eep", g_save_dir[0] ? g_save_dir : g_system_dir, slash, name);
+            StvEepAttach(eep);
+         }
       }
    }
 
@@ -2412,9 +2419,10 @@ void retro_run(void)
       a freeze or a flat battery no longer loses the session's saves */
    {
       static unsigned bup_flush_in;
-      if (BupRamWritten)
+      if (BupRamWritten || stv_eep_written)
       {
          BupRamWritten = 0;
+         stv_eep_written = 0;
          bup_flush_in = 60;
       }
       else if (bup_flush_in && --bup_flush_in == 0)

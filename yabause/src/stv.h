@@ -78,6 +78,12 @@ void FASTCALL StvIoWriteLong(SH2_struct *sh, u32 addr, u32 val);
 
 void StvReset(void);
 
+/* The game's EEPROM kept in a file, 64 big-endian words: read over the cabinet's default once the
+   ROM is loaded (StvLoadRom), written again by StvEepFlush. An empty path keeps none. */
+void StvEepAttach(const char *path);
+void StvEepFlush(void);
+extern int stv_eep_written;   /* set when the game writes the EEPROM; the frontend clears it */
+
 /* The cabinet's controls for this frame: each player's buttons as Mednafen's gamepad word (bit 0 Z,
    1 Y, 2 X, 4-7 up, down, left, right, 8 B, 9 C, 10 A, 11 Start), the coin, Test and Service */
 void StvSetInput(u16 p1, u16 p2, int coin, int test, int service);

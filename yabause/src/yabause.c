@@ -260,6 +260,7 @@ void YabFlushBackups(void)
    }
 
    CartFlush();
+   StvEepFlush();
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -288,6 +289,7 @@ void YabauseDeInit(void) {
       T1MemoryDeInit(BupRam);
    }
    BupRam = NULL;
+   StvEepFlush();
 
    CartDeInit();
    Cs2DeInit();
