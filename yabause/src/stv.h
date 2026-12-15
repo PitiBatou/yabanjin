@@ -92,6 +92,10 @@ void StvSetInput(u16 p1, u16 p2, int coin, int test, int service);
    or direction (ddr) or before a read: what the port's data register reads */
 u8 StvSmpcPort(int port, u8 pdr, u8 ddr);
 
+/* After a state load: the lines as the ports' data registers left them, taken as already driven,
+   so the next access changes nothing it didn't change before; the EEPROM between commands */
+void StvSmpcPortsLoaded(u8 pdr1, u8 pdr2);
+
 /* The ST-V BIOS images store their 16-bit words little-endian: swaps each word of the BIOS as
    loaded, so the SH-2s read it as a Saturn BIOS. */
 void StvSwapBios(u8 *biosrom);

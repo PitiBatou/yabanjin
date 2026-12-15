@@ -925,6 +925,14 @@ int SmpcLoadState(const void * stream, int version, int size)
    // this build's format holds
    MemStateRead((void *)SmpcInternalVars, sizeof(SmpcInternal), 1, stream);
 
+   /* An ST-V's ports: the lines the game drives are its data registers' output bits */
+   if (stv_game)
+   {
+      stv_pdr_out[0] = SmpcRegs->PDR[0];
+      stv_pdr_out[1] = SmpcRegs->PDR[1];
+      StvSmpcPortsLoaded(SmpcRegs->PDR[0], SmpcRegs->PDR[1]);
+   }
+
    // Read ID's of currently emulated peripherals(fix me)
 
    return size;

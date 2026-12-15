@@ -704,6 +704,16 @@ u8 StvSmpcPort(int port, u8 pdr, u8 ddr)
    return (u8)((pdr & ddr) | (tmp & ~ddr));
 }
 
+void StvSmpcPortsLoaded(u8 pdr1, u8 pdr2)
+{
+   prev_ectrl = pdr1 & 0x1C;
+   prev_sctrl = pdr2 & 0x18;
+   eep.phase = EEP_IDLE;
+   eep.prev_sk = (prev_ectrl & 0x08) != 0;
+   eep.dout = 1;
+   eep.busy = 0;
+}
+
 
 ///////////////////////////////////////////////////////////////////////////////
 // The cabinet's controls (Mednafen's STVIO_UpdateInput). Each player's buttons as Mednafen's
