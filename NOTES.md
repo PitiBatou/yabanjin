@@ -399,7 +399,6 @@ screen off.
   The light-gun games run with a pad.
 - **PAL:** only Rayman and Exhumed run at 50 Hz in the test set.
 - **ST-V:**
-  - The EEPROM is not kept between starts, so high scores and settings reset.
   - Critter Crusher's hammer and Groove on Fight's static are to compare with Mednafen.
   - The 315-5881 and 315-5838 chips are not modelled (Final Fight Revenge, Astra SuperStars,
     Decathlete, Steep Slope Sliders).

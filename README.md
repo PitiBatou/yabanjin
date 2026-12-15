@@ -174,7 +174,6 @@ authors, or Anbernic. Please don't report Yabanjin problems to them.
 
 None of these is done.
 
-- ST-V: the EEPROM kept as the game's save.
 - Windows: first a MinGW-w64 `.dll` on the SH-2 interpreter. Then the x86-64 recompiler with
   Win64's calling convention.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
@@ -192,10 +191,8 @@ behind each, and the games seen playing wrong on 0.5.3 or before, still to check
 
 - Fast forward gains nothing on a woven interlaced screen (Virtua Fighter 2, Fighting Vipers).
   With the Bob deinterlacer, the hidden fields are skipped.
-- ST-V:
-  - High scores and settings reset at each start.
-  - The 315-5881 and 315-5838 chips are not modelled (Final Fight Revenge, Astra SuperStars,
-    Decathlete, Steep Slope Sliders).
+- ST-V: the 315-5881 and 315-5838 chips are not modelled (Final Fight Revenge, Astra SuperStars,
+  Decathlete, Steep Slope Sliders).
 - Controllers are the standard pad and the 6Player. Light-gun games run with a pad.
 - PAL is lightly tested: two games of the test set run at 50 Hz.
 - The x86-64 recompiler differs from the ARM64 one in eight pictures of a recorded Burning Rangers
