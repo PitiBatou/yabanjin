@@ -563,6 +563,8 @@ Each commit says what it changes, why, and what was checked.
   folder as `<game>.eep`, 64 big-endian words. Without one it starts as a cabinet set up for the
   game would hold it. It is written a second after the game changes it, as backup RAM is, and at
   the end, through a temporary file renamed over it. Save states leave it out.
+- After a state load, the sound side's reset lines and the EEPROM's lines come from the loaded SMPC
+  port registers.
 - The cabinet's controls come from the RetroPad. The coin is on Select. Test and Service are on L3
   and R3.
 - Vertical cabinets are turned a quarter left.

@@ -1,7 +1,8 @@
 # Yabanjin
 
-Yabanjin is a libretro Sega Saturn core for ARM64 handhelds. It renders in software. It has SH-2
-recompilers for ARM64 and, on Linux PCs, for x86-64. Its first target is the Anbernic RG ARC-S, as
+Yabanjin is a libretro Sega Saturn and ST-V core for ARM64 handhelds. It renders in software. It
+has SH-2 recompilers for ARM64 and, on Linux PCs, for x86-64. Its 32-bit ARM and x86 recompilers
+pass the same checks but run on no device. Its first target is the Anbernic RG ARC-S, as
 part of RikuGame: that is where it is tuned and played.
 
 Yabanjin is a hard fork of Yabadabadoo. Yabadabadoo is ProRapSuperstarOriginalMaster's libretro fork
@@ -78,6 +79,8 @@ A game is one of these:
 - an ST-V game's MAME-format `.zip`.
 
 Some listed games need a cartridge. The core chooses it by the game's product code.
+
+An ST-V game's settings and high scores are kept as `<game>.eep` in the save folder.
 
 A save state belongs to the build that wrote it. A state of another layout is refused, and no build
 promises to load another's. Across updates, a game's own saves are the ones to rely on.
@@ -186,8 +189,8 @@ None of these is done.
 
 ## Known issues
 
-These are seen on 0.5.3; those rechecked on 0.6.0 say so. [NOTES.md](NOTES.md) has the findings
-behind each, and the games seen playing wrong on 0.5.3 or before, still to check on 0.6.0.
+[NOTES.md](NOTES.md) has the findings behind each, and the games seen playing wrong on an earlier
+release, still to check.
 
 - Fast forward gains nothing on a woven interlaced screen (Virtua Fighter 2, Fighting Vipers).
   With the Bob deinterlacer, the hidden fields are skipped.

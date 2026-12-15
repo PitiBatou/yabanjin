@@ -20,7 +20,7 @@ second of sound. It runs in three places:
 
 ## Games that don't work or play wrong
 
-These are seen on 0.5.3 or earlier and are still to check on 0.6.0.
+These are seen on an earlier release and are still to check.
 
 - **Magic Carpet (USA), its speed:** its game loop runs about a fifth faster than in Mednafen and
   Ymir. Its 3D view changes 39 times in 200 frames here, 32 in both. The panel's icons blink every
@@ -96,10 +96,11 @@ game by game.
   blocks interrupts for the instruction after LDC, LDS, STC and STS.
 - **Recompiler, a store over code later in the same block:** the block runs the old instruction
   until it is left. A loop that rewrites itself inside one block runs stale code. This is 4 of the
-  5 differences `sh2fuzz` finds against Mednafen and Ymir.
+  5 differences the SH-2 fuzzer (`checks/sh2/sh2gen.py`) finds against Mednafen and Ymir when
+  asked for these cases. It leaves them out by default.
 - **An invalid opcode or a branch in a delay slot:** the chip raises the slot illegal instruction
   exception. That is vector 6, with the branch's target stacked (SH7604 hardware manual 4.5.3).
-  Neither SH-2 core does. This is the fifth `sh2fuzz` difference.
+  Neither SH-2 core does. This is the fifth fuzzer difference.
 - **Recompiler, smaller:**
   - The first pass reads the previous block's length when it decides whether a literal lies inside
     the block. The effect is cancelled where register jumps are resolved. The root is left.
@@ -205,9 +206,8 @@ game by game.
 - **A constant offset in silence:** -5 in Waku Waku 7 and about -16 in Grandia, where Mednafen has
   0. The likely cause is the effect DSP's outputs at -1. It is unmeasured with the effect DSP that
   matches Mednafen's bit for bit.
-- **Final Fight Revenge and Panzer Dragoon Saga** are 1.14x and 1.26x louder with the per-sample
-  model than with the block model. They are the only two of the 98. In the others, the block model
-  is 1.6-1.7x Mednafen's level. The levels of these two against Mednafen's are unmeasured.
+- **Final Fight Revenge and Panzer Dragoon Saga:** their levels against Mednafen's are
+  unmeasured.
 - **An interrupt the sound side raises from the queue is late.** With the sound thread on, the
   first interrupt for the main CPUs after a reset reaches them at the emulation thread's next
   touch of sound hardware, or at the frame's end at most, where the frame's samples are waited
@@ -215,10 +215,9 @@ game by game.
   So does any raised by a 68K that sets MCIEB itself.
   - 14 of the 98 test games have one such interrupt in their bench run. King of Fighters '96 is
     the only one whose sound differs from the option off: one second of it, from frame 3540.
-  - It is the same in every run, and on the ARM64 and x86-64 builds.
-- **By ear, unchecked with the per-sample model:**
-  - Burning Rangers' busy scenes. Their output is at full scale with the block model.
-  - Dragon Force II's dialogue. It is about 1.5x Mednafen's level with the block model.
+  - On ARM64 it is the same in every run. On x86-64 it varies from run to run.
+- **By ear, unchecked against Mednafen:** Burning Rangers' busy scenes and Dragon Force II's
+  dialogue.
 
 ## Speed
 
@@ -374,7 +373,7 @@ screen off.
 - **The sanitizers** (`DEBUG_ASAN`, `DEBUG_UBSAN`, `DEBUG_TSAN`) have run over the bench on the
   x86-64 recompiler: the thread sanitizer over the 98 games, the undefined-behaviour sanitizer over
   35, the address sanitizer over 38. None has an open finding.
-- **Warnings:** `-Wall -Wextra` gives 296 warnings, mostly unused parameters.
+- **Warnings:** `-Wall` builds with none. `-Wextra` is not counted.
 
 ## Play, beyond the bench
 
