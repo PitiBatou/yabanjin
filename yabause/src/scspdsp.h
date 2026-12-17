@@ -76,7 +76,7 @@ union ScspDspInstruction {
       u64 adreb : 1;
       u64 nxadr : 1;
    } part;
-   u32 all;
+   u64 all;
 };
 #else
 union ScspDspInstruction {
