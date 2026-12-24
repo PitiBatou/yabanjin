@@ -112,6 +112,7 @@ Bundled third-party code keeps its own license:
 - libchdr, with miniz, Zstandard, the LZMA SDK and dr_flac (`yabause/src/libchdr`);
 - Musashi (`yabause/src/musashi`);
 - JUnzip (`yabause/src/junzip.c`);
+- MAME's 315-5881 code, BSD-3-Clause (`yabause/src/stv5881.c`);
 - libretro-common (`yabause/src/libretro/libretro-common`).
 
 The ST-V support (`yabause/src/stv.c`, `stv.h`, `stv_db.h`) is modelled on Mednafen's, under the
@@ -142,6 +143,9 @@ Their notices are collected in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt
   - `stv.c` and `stv.h` follow its ST-V cartridge (`ss/cart/stv.cpp`), its I/O board
     (`ss/stvio.cpp`) and its AK93C45 EEPROM models.
   - Their headers carry the notice.
+- **MAME**: the ST-V's 315-5881 chip (`stv5881.c`) is ported from MAME's `315-5881_crypt.cpp` by
+  Andreas Naive, Olivier Galibert and David Haywood (BSD-3-Clause), with the games' keys from its
+  ST-V driver. MAME also serves as the reference for the protected ST-V games.
 - **Ymir** by StrikerX3 and its contributors: the second reference. Yabanjin's output, picture and
   sound, is compared with Mednafen's and Ymir's. Ymir's notes on finicky games and Mednafen's game
   database are where most of the test games come from.
@@ -162,6 +166,7 @@ Their projects:
 - Yabadabadoo: https://github.com/ProRapSuperstarOriginalMaster/Yabadabadoo
 - elderica's branch: https://github.com/elderica/Yabadabadoo
 - Mednafen: https://mednafen.github.io/
+- MAME: https://www.mamedev.org/
 - Ymir: https://github.com/ymir-emu/Ymir
 - MiSTer's Saturn core: https://github.com/MiSTer-devel/Saturn_MiSTer
 
@@ -171,7 +176,7 @@ Yabanjin was built with AI assistance throughout: the code changes were written 
 (Anthropic's Claude Opus and Claude Fable, via Claude Code), working under its maintainer's
 direction, and tested on real hardware. It is an unofficial personal fork, not affiliated with or
 endorsed by the Yabause, Yabadabadoo or YabaSanshiro authors, elderica, the Mednafen or Ymir
-authors, or Anbernic. Please don't report Yabanjin problems to them.
+authors, the MAME authors, or Anbernic. Please don't report Yabanjin problems to them.
 
 ## Plans
 
@@ -184,7 +189,7 @@ None of these is done.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
 - A safety pass: save states read within their size, the address sanitizer over all 98 games,
   and fuzzers for the disc and state loaders.
-- ST-V: the 315-5881 and 315-5838 chips, and the split clone sets.
+- ST-V: Decathlete's 315-5838 chip, and the split clone sets.
 - The fixes that apply to elderica's branch, offered there.
 
 ## Known issues
@@ -194,8 +199,7 @@ release, still to check.
 
 - Fast forward gains nothing on a woven interlaced screen (Virtua Fighter 2, Fighting Vipers).
   With the Bob deinterlacer, the hidden fields are skipped.
-- ST-V: the 315-5881 and 315-5838 chips are not modelled (Final Fight Revenge, Astra SuperStars,
-  Decathlete, Steep Slope Sliders).
+- ST-V: Decathlete's 315-5838 chip is not modelled.
 - Controllers are the standard pad and the 6Player. Light-gun games run with a pad.
 - PAL is lightly tested: two games of the test set run at 50 Hz.
 - The x86-64 recompiler differs from the ARM64 one in eight pictures of a recorded Burning Rangers

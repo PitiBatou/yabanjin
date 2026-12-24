@@ -2,13 +2,14 @@
    cartridge space, size, how the file's bytes lie on the 16-bit bus, the file's name in its MAME set,
    and for a first file named alike in several sets, the CRC-32 of its first 0x80 bytes).
    Taken from Mednafen 1.32.1's ss/db.cpp (Copyright (C) Mednafen Team; GPL-2.0-or-later), its
-   entries and order unchanged; "broken" marks the games Mednafen lists as not working. */
+   entries and order unchanged. "broken" marks the games Mednafen lists as not working, less
+   Astra SuperStars and Steep Slope Sliders, which the 315-5881 runs. */
 #ifndef STV_DB_H
 #define STV_DB_H
 
 static const stv_game_t stv_games[] =
 {
-   { "Astra SuperStars", 0x1, STV_CTL_6B, STV_CHIP_315_5881, STV_TWIDDLE_NONE, 0, 1, {
+   { "Astra SuperStars", 0x1, STV_CTL_6B, STV_CHIP_315_5881, STV_TWIDDLE_NONE, 0, 0, {
       { 0x0000001, 0x0100000, STV_MAP_BYTE, "epr20825.13" },
       { 0x0400000, 0x0400000, STV_MAP_16LE, "mpr20827.2" },
       { 0x0800000, 0x0400000, STV_MAP_16LE, "mpr20828.3" },
@@ -453,7 +454,7 @@ static const stv_game_t stv_games[] =
       { 0x0800000, 0x0400000, STV_MAP_16LE, "mpr-18274.ic3" },
       { 0x0C00000, 0x0200000, STV_MAP_16LE, "mpr-18275.ic4" },
    } },
-   { "Steep Slope Sliders", 0x1, STV_CTL_3B, STV_CHIP_315_5881, STV_TWIDDLE_NONE, 0, 1, {
+   { "Steep Slope Sliders", 0x1, STV_CTL_3B, STV_CHIP_315_5881, STV_TWIDDLE_NONE, 0, 0, {
       { 0x0000001, 0x0080000, STV_MAP_BYTE, "epr21488.13" },
       { 0x0100001, 0x0080000, STV_MAP_BYTE, "epr21488.13" },
       { 0x0400000, 0x0400000, STV_MAP_16LE, "mpr21489.2" },

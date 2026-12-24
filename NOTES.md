@@ -399,8 +399,9 @@ screen off.
 - **PAL:** only Rayman and Exhumed run at 50 Hz in the test set.
 - **ST-V:**
   - Critter Crusher's hammer and Groove on Fight's static are to compare with Mednafen.
-  - The 315-5881 and 315-5838 chips are not modelled (Final Fight Revenge, Astra SuperStars,
-    Decathlete, Steep Slope Sliders).
+  - Decathlete's 315-5838 chip is not modelled. MAME has it (src/mame/sega/315-5838_317-0229_comp.cpp).
+  - The 315-5881 is unchecked in Tecmo World Cup '98 and Elan Doree: their sets were not at hand.
+    They keep their "broken" mark until checked.
   - The sets Mednafen marks as not working are not modelled either.
   - The two split clones need a merged set, or the parent's zip read.
 

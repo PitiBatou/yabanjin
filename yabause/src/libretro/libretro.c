@@ -1895,7 +1895,7 @@ bool retro_load_game(const struct retro_game_info *info)
             log_cb(RETRO_LOG_ERROR, "ST-V: can't read %s's ROMs from %s\n", game->name, info->path);
             return false;
          }
-         log_cb(RETRO_LOG_INFO, "ST-V: %s%s, BIOS %s\n", game->name, game->broken ? " (listed by Mednafen as not working)" : "", bios_path);
+         log_cb(RETRO_LOG_INFO, "ST-V: %s%s, BIOS %s\n", game->name, game->broken ? " (not working)" : "", bios_path);
          {
             /* The EEPROM's settings and high scores, beside the game's other saves */
             char name[PATH_MAX_LENGTH], eep[PATH_MAX_LENGTH];

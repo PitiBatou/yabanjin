@@ -1268,6 +1268,7 @@ int YabSaveStateStream(void ** stream)
 
    // a VDP1 list still drawing (vdp1time.c), the state's last section
    Vdp1TimeSaveState(stream);
+   StvSaveState(stream);
 
    i += MemStateFinishHeader(stream, offset);
 
@@ -1470,6 +1471,7 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    MemStateSetOffset(MemStateGetOffset() + outputwidth * outputheight * (int)sizeof(u32));
 
    Vdp1TimeLoadState(stream, (int)size_stream);
+   StvLoadState(stream, (int)size_stream);
 
    return 0;
 }

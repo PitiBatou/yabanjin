@@ -46,7 +46,8 @@ SOURCES_C := $(SOURCE_DIR)/bios.c \
 	$(SOURCE_DIR)/sh2idle.c \
 	$(SOURCE_DIR)/sh2int.c \
 	$(SOURCE_DIR)/smpc.c \
-	$(SOURCE_DIR)/stv.c
+	$(SOURCE_DIR)/stv.c \
+	$(SOURCE_DIR)/stv5881.c
 
 # CHD images (libchdr, its codecs and their decoders, built as one file: unity.c) and zip files
 # (junzip, with libchdr's miniz for zlib's inflate and CRC-32: zipped discs and ST-V sets)

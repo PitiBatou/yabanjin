@@ -556,13 +556,20 @@ Each commit says what it changes, why, and what was checked.
 **ST-V**, Sega's arcade Saturn
 - A MAME-format zip is found in Mednafen's game table by its files' names and sizes. Where sets
   share a name, the CRC-32 of a first file's first 0x80 bytes decides.
-- Modelled: the cartridge ROM, the I/O board, the EEPROM and Radiant Silvergun's protection
-  counter.
+- Modelled: the cartridge ROM, the I/O board, the EEPROM, Radiant Silvergun's protection
+  counter and the 315-5881.
+- The 315-5881 (`stv5881.c`, from MAME's code) decrypts and decompresses data from the cartridge
+  ROM. A game writes a sub-key and an address to registers at 0x04FFFFF0, then reads the data port
+  at 0x04FFFFFC; each 16-bit read takes the stream's next word. The game keys are MAME's. It is in
+  Astra SuperStars, Final Fight Revenge, Steep Slope Sliders, Tecmo World Cup '98 and Elan Doree.
+- Decathlete's 315-5838 is not modelled.
 - The cabinet's BIOS is chosen by area, from `stvbios.zip`.
 - The EEPROM holds the cabinet's settings and the game's high scores. It is kept in the save
   folder as `<game>.eep`, 64 big-endian words. Without one it starts as a cabinet set up for the
   game would hold it. It is written a second after the game changes it, as backup RAM is, and at
   the end, through a temporary file renamed over it. Save states leave it out.
+- Save states hold the cartridge protection's state in an `STVC` block after the last section.
+  Older states, without one, load with the protection as reset.
 - After a state load, the sound side's reset lines and the EEPROM's lines come from the loaded SMPC
   port registers.
 - The cabinet's controls come from the RetroPad. The coin is on Select. Test and Service are on L3

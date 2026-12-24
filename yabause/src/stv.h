@@ -38,7 +38,7 @@ typedef struct
    u8 chip;
    u8 twiddle;
    u8 rotate;
-   u8 broken;    /* listed by Mednafen as not working */
+   u8 broken;    /* not working: Mednafen's list, less the games the 315-5881 runs */
    stv_rom_t roms[16];
 } stv_game_t;
 
@@ -99,5 +99,10 @@ void StvSmpcPortsLoaded(u8 pdr1, u8 pdr2);
 /* The ST-V BIOS images store their 16-bit words little-endian: swaps each word of the BIOS as
    loaded, so the SH-2s read it as a Saturn BIOS. */
 void StvSwapBios(u8 *biosrom);
+
+/* The cartridge protection's state, written after the save state's last section and read
+   from there when present */
+void StvSaveState(void **stream);
+void StvLoadState(const void *stream, int end);
 
 #endif

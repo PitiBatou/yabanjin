@@ -22,6 +22,7 @@
 #include "scsp.h"
 #include "smpc.h"
 #include "stv_db.h"
+#include "stv5881.h"
 
 #define STV_ROM_SIZE 0x3000000   /* the cartridge space the table's layouts fill */
 
@@ -33,6 +34,11 @@ static u8 *stv_rom = NULL;
 /* Radiant Silvergun's protection: a write of 1 to 0x04FFFFF0 starts a counter that the reads at
    0x04FFFFFC and up return, stepping once a read */
 static u8 rsg_on, rsg_counter;
+
+/* The 315-5881's four 32-bit registers at 0x04FFFFF0, as written: 0 enables the chip (bit 16),
+   2 holds the stream's address, 3 its sub-key (the high half). Read back while the chip is on,
+   or when not zero; the ROM shows through otherwise. */
+static u32 prot_reg[4];
 
 /* The I/O board's eight ports, A to H: what the board drives in, what the CPU drives out, and
    the data direction (a bit set: that port is an input) */
@@ -303,10 +309,52 @@ static INLINE u32 StvRomOffset(u32 addr)
    return (addr - 0x02000000) & 0x3FFFFFF;
 }
 
+static INLINE int StvIs5881(void)
+{
+   return stv_game && stv_game->chip == STV_CHIP_315_5881;
+}
+
+/* A 16-bit read of the 315-5881's window, 0x04FFFFF0-0x04FFFFFF: each read of the data port at
+   0x04FFFFFC or 0x04FFFFFE takes the stream's next word */
+static u16 Stv5881BusRead(u32 addr)
+{
+   u32 o = StvRomOffset(addr);
+   u32 reg = prot_reg[(addr >> 2) & 3];
+   int on = (prot_reg[0] & 0x00010000) != 0;
+   if (on && addr >= 0x04FFFFFC)
+      return Stv5881Read();
+   if (on || reg)
+      return (addr & 2) ? (u16)reg : (u16)(reg >> 16);
+   return (u16)((stv_rom[o] << 8) | stv_rom[o + 1]);
+}
+
+static void Stv5881BusWrite(u32 addr, u16 val)
+{
+   int n = (addr >> 2) & 3;
+   if (addr & 2)
+      prot_reg[n] = (prot_reg[n] & 0xFFFF0000) | val;
+   else
+      prot_reg[n] = (prot_reg[n] & 0x0000FFFF) | ((u32)val << 16);
+   if (n == 2)
+   {
+      if (addr & 2)
+         Stv5881SetAddrHigh(val);
+      else
+         Stv5881SetAddrLow(val);
+   }
+   else if (n == 3)
+      Stv5881SetSubkey((u16)(prot_reg[3] >> 16));
+}
+
 u8 FASTCALL StvCartReadByte(SH2_struct *sh, u32 addr)
 {
    u32 o = StvRomOffset(addr & 0x0FFFFFFF);
    (void)sh;
+   if ((addr & 0x0FFFFFF0) == 0x04FFFFF0 && StvIs5881())
+   {
+      u16 w = Stv5881BusRead(addr & 0x0FFFFFFE);
+      return (addr & 1) ? (u8)w : (u8)(w >> 8);
+   }
    if ((addr & 0x0FFFFFFF) >= 0x04FFFFFC && rsg_on)
    {
       u16 w = StvCartReadWord(sh, addr & ~1);
@@ -319,6 +367,8 @@ u16 FASTCALL StvCartReadWord(SH2_struct *sh, u32 addr)
 {
    u32 o = StvRomOffset(addr & 0x0FFFFFFE);
    (void)sh;
+   if ((addr & 0x0FFFFFF0) == 0x04FFFFF0 && StvIs5881())
+      return Stv5881BusRead(addr & 0x0FFFFFFE);
    if ((addr & 0x0FFFFFFF) >= 0x04FFFFFC && rsg_on)
    {
       u16 w = (u16)(((((rsg_counter & 0x7F) << 1) + 0) << 8) | ((((rsg_counter & 0x7F) << 1) + 1) << 0))
@@ -331,13 +381,17 @@ u16 FASTCALL StvCartReadWord(SH2_struct *sh, u32 addr)
 
 u32 FASTCALL StvCartReadLong(SH2_struct *sh, u32 addr)
 {
-   return ((u32)StvCartReadWord(sh, addr) << 16) | StvCartReadWord(sh, addr + 2);
+   /* The high half is read first: the data ports return words in turn */
+   u32 hi = StvCartReadWord(sh, addr);
+   return (hi << 16) | StvCartReadWord(sh, addr + 2);
 }
 
 void FASTCALL StvCartWriteWord(SH2_struct *sh, u32 addr, u16 val)
 {
    (void)sh;
-   if (stv_game && stv_game->chip == STV_CHIP_RSG && (addr & 0x0FFFFFFE) == 0x04FFFFF0)
+   if ((addr & 0x0FFFFFF0) == 0x04FFFFF0 && StvIs5881())
+      Stv5881BusWrite(addr & 0x0FFFFFFE, val);
+   else if (stv_game && stv_game->chip == STV_CHIP_RSG && (addr & 0x0FFFFFFE) == 0x04FFFFF0)
    {
       rsg_on = val & 1;
       rsg_counter = 0;
@@ -779,6 +833,9 @@ void StvReset(void)
 {
    rsg_on = 0;
    rsg_counter = 0;
+   memset(prot_reg, 0, sizeof(prot_reg));
+   if (StvIs5881())
+      Stv5881Reset(Stv5881Key(stv_game->name), stv_rom, STV_ROM_SIZE);
    io_dir = 0xFF;
    memset(io_out, 0xFF, sizeof(io_out));
    memset(io_in, 0xFF, sizeof(io_in));
@@ -790,6 +847,49 @@ void StvReset(void)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+
+/* The cartridge's protection in a save state: an "STVC" block after the state's last section,
+   skipped by cores that don't know it and missing from older states (then left as reset) */
+#define STV_STATE_FIXED (4 + 4 * 4)
+
+void StvSaveState(void **stream)
+{
+   static u8 chip[4096];
+   u32 flags = rsg_on | ((u32)rsg_counter << 8);
+   int n = Stv5881StateSize(), offset;
+   if (!stv_game || n > (int)sizeof(chip))
+      return;
+   memset(chip, 0, sizeof(chip));
+   if (StvIs5881())
+      Stv5881StateSave(chip);
+   offset = MemStateWriteHeader(stream, "STVC", 1);
+   MemStateWrite((void *)&flags, 4, 1, stream);
+   MemStateWrite((void *)prot_reg, 4, 4, stream);
+   MemStateWrite((void *)chip, 1, n, stream);
+   MemStateFinishHeader(stream, offset);
+}
+
+void StvLoadState(const void *stream, int end)
+{
+   static u8 chip[4096];
+   int version, size, at = MemStateGetOffset(), n = Stv5881StateSize();
+   u32 flags;
+   if (!stv_game || at + 12 > end || n > (int)sizeof(chip))
+      return;
+   if (MemStateCheckRetrieveHeader(stream, "STVC", &version, &size) != 0 || version != 1
+       || size != STV_STATE_FIXED + n || at + 12 + size > end)
+   {
+      MemStateSetOffset(at);
+      return;
+   }
+   MemStateRead((void *)&flags, 4, 1, stream);
+   MemStateRead((void *)prot_reg, 4, 4, stream);
+   MemStateRead((void *)chip, 1, n, stream);
+   rsg_on = flags & 1;
+   rsg_counter = (u8)(flags >> 8);
+   if (StvIs5881())
+      Stv5881StateLoad(chip);
+}
 
 void StvSwapBios(u8 *biosrom)
 {
