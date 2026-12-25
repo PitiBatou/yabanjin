@@ -343,7 +343,6 @@ screen off.
   - Win64 passes rcx, rdx, r8, r9, wants 32 bytes of shadow space, and keeps rsi and rdi.
   - So `emit_call`, the helpers in `linkage_x64.s` and the frame loop's calls need a second form.
   - `mprotect` becomes `VirtualProtect`.
-  - The interpreter build with MinGW-w64 comes first.
 - **Hosts that refuse writable and executable memory** (macOS, SELinux's `execmem`, newer Android
   devices):
   - The SH-2 recompiler `mprotect`s a static buffer RWX. The DSP recompilers `mmap` RWX.

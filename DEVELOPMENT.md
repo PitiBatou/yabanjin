@@ -708,6 +708,23 @@ Speed on an Intel i3-12100F, in ms a frame (gcc 16, `-O3`, no PGO, every frame d
 | Marvel vs. SF | 3.74 | 1.40 | 12x |
 | X-Men vs. SF | 3.01 | 1.39 | 12x |
 
+## Building for Windows
+
+In `yabause/src/libretro`, with MinGW-w64 (cross-compiling from Linux here):
+
+```sh
+make platform=win CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar
+```
+
+The core is `yabanjin_libretro.dll`. It runs the SH-2 interpreter: the x86-64 recompiler assumes
+the System V calling convention (NOTES.md, Windows). The link is static, so the `.dll` needs only
+`KERNEL32.dll` and the Universal C Runtime that Windows 10 and later carry.
+
+**Checks:** under Wine, the `.dll` gives the same pictures and sound as the Linux build with
+`DYNAREC=0`, byte for byte: Batsugun, Burning Rangers, NiGHTS, Virtua Fighter 2, Fighters Megamix,
+Panzer Dragoon Saga, Sega Rally Championship Plus and Radiant Silvergun, 1,200 to 3,600 frames
+each.
+
 ## Building for Android
 
 With the Android NDK (r27c), from `yabause/src/libretro`:

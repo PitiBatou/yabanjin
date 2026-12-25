@@ -65,8 +65,10 @@ The Makefile is in `yabause/src/libretro`.
 - **For the host:** `make`. This is `platform=unix`. On an ARM64 host it includes the ARM64
   recompiler, and on Linux x86-64 the x86-64 recompiler.
 - **For Android:** `ndk-build` in `yabause/src/libretro/jni`.
+- **For Windows:** `make platform=win CC=x86_64-w64-mingw32-gcc`, with MinGW-w64. This build runs
+  the SH-2 interpreter.
 
-The core is `yabanjin_libretro.so`. Its core info file is `yabanjin_libretro.info`, beside the
+The core is `yabanjin_libretro.so`, or `yabanjin_libretro.dll` on Windows. Its core info file is `yabanjin_libretro.info`, beside the
 Makefile. Each build is described in DEVELOPMENT.md.
 
 ## Using it
@@ -94,6 +96,8 @@ The baseline is a Cortex-A53 or Cortex-A55 SoC, and anything above it:
   decently there.
 - **Allwinner H700:** the RG35XX H, RG35XX SP, RG34XX H and RG40XX V. None of these has been tried.
 - **Raspberry Pi 4,** maybe even a Pi 3.
+- **x86-64 PCs:** Linux with the x86-64 recompiler; Windows with the interpreter, tested under Wine
+  only.
 - **Unisoc T618, on Android:** tested on a Samsung Galaxy Tab A8. By extension, the Retroid Pocket 3+,
   RG405M and RG405V, RG505 and RG Rotate should run it.
 
@@ -182,8 +186,8 @@ authors, the MAME authors, or Anbernic. Please don't report Yabanjin problems to
 
 None of these is done.
 
-- Windows: first a MinGW-w64 `.dll` on the SH-2 interpreter. Then the x86-64 recompiler with
-  Win64's calling convention.
+- Windows: the x86-64 recompiler with Win64's calling convention. The `.dll` runs the SH-2
+  interpreter.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
