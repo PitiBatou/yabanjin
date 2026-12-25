@@ -277,7 +277,7 @@ static void no_bios_run(void)
       "NO SATURN BIOS FOUND",
       "",
       "A REAL SATURN BIOS IS NEEDED",
-      "TO RUN GAMES AT FULL SPEED.",
+      "TO RUN GAMES.",
       "",
       "PUT ONE OF THESE FILES IN",
       "THE BIOS FOLDER:",
