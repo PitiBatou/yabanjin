@@ -289,8 +289,8 @@ static u32 cdda_out_left;                       // Bytes of CDDA left to output
    merged call is not the same: an interrupt's cycles are charged at the end of
    the call), before anything touches sound RAM, the SCSP or the 68K
    (M68KCatchUp), before the line's samples (ScspExec) and before the line's
-   last chunk (M68KExec): the same as running the 68K after every deciline,
-   as the interpreter's loop does. They run one right after the other, so once
+   last chunk (M68KExec): the same as running the 68K after every deciline.
+   They run one right after the other, so once
    one is an idle skip the rest are too (M68KMusashiIdleChain). */
 #define M68K_IDLE_CHAIN(on) M68KMusashiIdleChain(on)
 #define M68K_OWED_MAX 10
@@ -1678,7 +1678,7 @@ scsp_alloc_bufs (void)
 
 static u8 IsM68KRunning;
 static s32 savedcycles;  // Cycles left over from the last M68KExec() call
-extern u32 saved_m68k_cycles;  // yabause.c: the main loop's fraction of a 68K cycle
+extern u32 saved_m68k_cycles;  // yabause.c: a field of the save state
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1923,13 +1923,11 @@ Sh2ScspBusWait (SH2_struct *sh, u32 cycles)
   if (sh2_dmac_active)
     return;
 #ifdef SH2_DYNAREC
-  if (SH2IsRecompiled())
-  {
-    yab_time[sh != MSH2].owed += cycles;
-    return;
-  }
+  yab_time[sh != MSH2].owed += cycles;
+#else
+  /* The checks build the SCSP without an SH-2 */
+  (void)sh; (void)cycles;
 #endif
-  sh->cycles += cycles;
 }
 
 //////////////////////////////////////////////////////////////////////////////

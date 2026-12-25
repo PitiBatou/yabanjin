@@ -1,9 +1,10 @@
 #ifndef SH2_DYNAREC_H
 #define SH2_DYNAREC_H
 
-#define SH2CORE_DYNAREC 2
+#include "../sh2core.h"
 
 void sh2_dynarec_init(void);
+void sh2_dynarec_cleanup(void);
 int verify_dirty(pointer addr);
 void invalidate_all_pages(void);
 
@@ -31,6 +32,24 @@ struct DynarecTime
 extern struct DynarecTime yab_time[2];
 #define DRC_TIME_KICK 0
 #define DRC_TIME_LEFT 4
+
+/* The SH-2s' registers, which the recompiler keeps, and its reset. SetPC also finds the compiled
+   code to enter at. */
+void SH2DynarecReset(SH2_struct *context);
+void SH2DynarecGetRegisters(SH2_struct *context, sh2regs_struct *regs);
+void SH2DynarecSetRegisters(SH2_struct *context, const sh2regs_struct *regs);
+u32 SH2DynarecGetVBR(SH2_struct *context);
+u32 SH2DynarecGetPC(SH2_struct *context);
+void SH2DynarecSetGPR(SH2_struct *context, int num, u32 value);
+void SH2DynarecSetSR(SH2_struct *context, u32 value);
+void SH2DynarecSetGBR(SH2_struct *context, u32 value);
+void SH2DynarecSetVBR(SH2_struct *context, u32 value);
+void SH2DynarecSetMACH(SH2_struct *context, u32 value);
+void SH2DynarecSetMACL(SH2_struct *context, u32 value);
+void SH2DynarecSetPR(SH2_struct *context, u32 value);
+void SH2DynarecSetPC(SH2_struct *context, u32 value);
+/* Code written over in RAM: SCU DMA, cheats, a program loaded by the CD block */
+void SH2DynarecWriteNotify(u32 start, u32 length);
 
 void DynarecCarryGet(int n, u32 v[4]);
 void DynarecCarrySet(int n, const u32 v[4]);

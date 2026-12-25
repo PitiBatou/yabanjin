@@ -43,8 +43,6 @@ SOURCES_C := $(SOURCE_DIR)/bios.c \
 	$(SOURCE_DIR)/scu_dsp_a64.c \
 	$(SOURCE_DIR)/sh2cache.c \
 	$(SOURCE_DIR)/sh2core.c \
-	$(SOURCE_DIR)/sh2idle.c \
-	$(SOURCE_DIR)/sh2int.c \
 	$(SOURCE_DIR)/smpc.c \
 	$(SOURCE_DIR)/stv.c \
 	$(SOURCE_DIR)/stv5881.c
@@ -86,7 +84,10 @@ else
 	SOURCES_C += $(SOURCE_DIR)/thr-dummy.c
 endif
 
-ifneq ($(DYNAREC),0)
+# The SH-2 runs on a recompiler only: one backend each for ARM64, x86-64, 32-bit ARM and x86
+ifeq ($(filter 1 2 3 4,$(DYNAREC)),)
+$(error No SH-2 recompiler for this target: Yabanjin builds for ARM64, x86-64 Linux, 32-bit ARM and 32-bit x86)
+endif
 FLAGS += -DSH2_DYNAREC
 SOURCES_C += $(SOURCE_DIR)/sh2_dynarec/sh2_dynarec.c
 ifeq ($(DYNAREC),1)
@@ -108,7 +109,6 @@ OBJECTS_S += $(SOURCE_DIR)/sh2_dynarec/linkage_x64.s
 endif
 ifeq ($(DYNAREC),4)
 OBJECTS_S += $(SOURCE_DIR)/sh2_dynarec/linkage_arm64.s
-endif
 endif
 
 ifneq ($(STATIC_LINKING), 1)

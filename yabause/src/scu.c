@@ -62,10 +62,9 @@ static struct
 /* SH-2 cycles of the current line already ticked by ScuDecilineTick */
 static u32 scu_line_ticked;
 
-/* Set once ends can be ticked finer than a line: by ScuDecilineTick (the
-   recompilers) or ScuExec every tenth of a line (the interpreter's
-   deciline mode). Until then an end is sent at once, as before: due only at
-   the line's end, a chain of short DMAs falls behind */
+/* Set once ends are ticked finer than a line, by ScuDecilineTick. Until then
+   an end is sent at once: due only at the line's end, a chain of short DMAs
+   falls behind */
 static int scu_fine_ticks;
 static void ScuTestInterruptMask(void);
 static void ScuWriteIST(u32 val);
@@ -532,7 +531,6 @@ void get_write_add_a_to_cpu(struct QueuedDma * dma)
    }
 }
 
-int sh2_check_wait(SH2_struct * sh, u32 addr, int size);
 void get_add(struct QueuedDma * dma);
 
 void do_writes_b(struct QueuedDma* dma)
@@ -559,9 +557,6 @@ void do_writes_b(struct QueuedDma* dma)
 
 void scu_dma_tick_to_b(struct QueuedDma *dma)
 {
-   if (sh2_check_wait(NULL, dma->read_address, 2))
-      return;
-
    if (dma->count_mod_4 == 0)
    {
       do_writes_b(dma);
@@ -658,9 +653,6 @@ void do_writes_a_to_cpu(struct QueuedDma * dma)
 
 void scu_dma_tick_a_to_cpu(struct QueuedDma *dma)
 {
-   if (sh2_check_wait(NULL, dma->read_address, 2))
-      return;
-
    if (dma->count_mod_4 == 0)
    {
       do_writes_a_to_cpu(dma);
@@ -738,9 +730,6 @@ void scu_dma_tick_32(struct QueuedDma * dma)
 {
    u32 src_val = 0;
 
-   if (sh2_check_wait(NULL, dma->read_address, 2))
-      return;
-   
    src_val = MappedMemoryReadLongNocache(MSH2, dma->read_address);
    MappedMemoryWriteLongNocache(MSH2, dma->write_address, src_val);
 
@@ -999,9 +988,6 @@ void scu_dma_tick_dsp(struct QueuedDma * dma)
 
    if (dma->dsp_dma_type == 1)
    {
-      if (sh2_check_wait(NULL, dma->dsp_address, 2))
-         return;
-
       sc->MD[dma->dsp_bank][dma->ct] = MappedMemoryReadLongNocache(MSH2, dma->dsp_address);
       dma->ct++;
       dma->ct &= 0x3F;
@@ -1093,9 +1079,6 @@ void scu_dma_tick_dsp(struct QueuedDma * dma)
       }
       else
       {
-         if (sh2_check_wait(NULL, dma->dsp_address, 2))
-            return;
-
          sc->MD[dma->dsp_bank][dma->ct] = MappedMemoryReadLongNocache(MSH2, dma->dsp_address);
          dma->ct++;
          dma->ct &= 0x3F;
@@ -1162,9 +1145,6 @@ void do_write_from_b(struct QueuedDma * dma)
 
 void scu_dma_tick_from_b(struct QueuedDma * dma)
 {
-   if (sh2_check_wait(NULL, dma->read_address, 1))
-      return;
-
    if(dma->count_mod_4 == 0)
    {
       do_write_from_b(dma);
@@ -2615,8 +2595,6 @@ void ScuExec(u32 cycles) {
    u32 timing = cycles / 2;
    int scu_dma_cycles = cycles;
 
-   if (yabsys.DecilineMode)
-      scu_fine_ticks = 1;
    ScuDmaEndTick(cycles > scu_line_ticked ? cycles - scu_line_ticked : 0);
    scu_line_ticked = 0;
 

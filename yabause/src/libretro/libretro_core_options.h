@@ -245,22 +245,6 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       },
       "enabled"
    },
-#ifndef SH2_DYNAREC /* shown where the interpreter is the SH-2 core; recompiler builds keep its default */
-   {
-      "yabanjin_sh2_timeslice",
-      "SH2 Time Slice (Restart Required)",
-      NULL,
-      "How often the SH-2 CPUs are synchronized with the rest of the system. 'Scanline' is faster than 'Tenth of a scanline' but less accurate.",
-      NULL,
-      NULL,
-      {
-         { "deciline", "Tenth of a scanline" },
-         { "line",     "Scanline" },
-         { NULL, NULL },
-      },
-      "line"
-   },
-#endif
 #ifdef HAVE_THREADS
    {
       "yabanjin_numthreads",

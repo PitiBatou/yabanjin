@@ -50,6 +50,6 @@ firmware4_opt = "true"
 firmware5_desc = "stvbios.zip (ST-V BIOS, MAME set)"
 firmware5_path = "stvbios.zip"
 firmware5_opt = "true"
-notes = "(!) A real Saturn BIOS is required: the SH-2 recompiler does not run the HLE BIOS.|(!) sega_101.bin (md5): 85ec9ca47d8f6807718151cbcca8b964|(!) mpr-17933.bin (md5): 3240872c70984b6cbfda1586cab68dbe|(!) mpr-18811-mx.ic1 (md5): 255113ba943c92a54facd25a10fd780c|(!) mpr-19367-mx.ic1 (md5): 1cd19988d1d72a3e7caa0b73234c96b4|(!) ST-V games are MAME-format zips and need MAME's stvbios.zip.|Saves, backup RAM and ST-V EEPROMs go in the save folder."
+notes = "(!) A real Saturn BIOS is required.|(!) sega_101.bin (md5): 85ec9ca47d8f6807718151cbcca8b964|(!) mpr-17933.bin (md5): 3240872c70984b6cbfda1586cab68dbe|(!) mpr-18811-mx.ic1 (md5): 255113ba943c92a54facd25a10fd780c|(!) mpr-19367-mx.ic1 (md5): 1cd19988d1d72a3e7caa0b73234c96b4|(!) ST-V games are MAME-format zips and need MAME's stvbios.zip.|Saves, backup RAM and ST-V EEPROMs go in the save folder."
 
 description = "A Sega Saturn and ST-V core, software rendered, with SH-2 recompilers for ARM64, x86-64, 32-bit ARM and x86. Built for ARM64 handhelds such as RK3566 devices. A hard fork of Yabadabadoo (elderica's aarch64-dynarec branch), itself a libretro fork of Yabause."

@@ -143,7 +143,7 @@ void DynarecMapDataArrays(void)
 
 // div1 in linkage_arm64.s (the code compiled for DIV1 calls it with Rn, Rm and SR;
 // linkage_arm.s does the same in assembly)
-// DIV1 Rm,Rn (as sh2int.c): returns Rn in the low and SR in the high word
+// DIV1 Rm,Rn: returns Rn in the low and SR in the high word
 u64 DynarecDiv1(u32 rn,u32 rm,u32 sr)
 {
   u32 old_q=(sr>>8)&1,m=(sr>>9)&1,q,tmp0,tmp1;
@@ -162,8 +162,7 @@ u64 DynarecDiv1(u32 rn,u32 rm,u32 sr)
   return ((u64)sr<<32)|rn;
 }
 
-/* The sound CPU runs after every deciline (the frame loop), as in the interpreter's frame loop
-   (yabause.c), not once per line: a line is ~1800 SH-2 cycles, so a CPU polling sound RAM for the
+/* The sound CPU runs after every deciline (the frame loop), not once per line: a line is ~1800 SH-2 cycles, so a CPU polling sound RAM for the
    68K's answer saw it and replied before the 68K's next instruction (Vampire Savior: the master
    wrote its next command between the 68K's ack and the store after it; the 68K then never built its
    sound area map). The first nine decilines' chunks are only owed (the frame loop counts them in
@@ -376,7 +375,7 @@ struct ll_entry
 #define MGEN1 32 // Maptable address generation temporary register
 #define MGEN2 33 // Maptable address generation temporary register
 
-// SR's defined bits (M, Q, I3-I0, S, T): what LDC and RTE write to it, as the interpreter does.
+// SR's defined bits (M, Q, I3-I0, S, T): what LDC and RTE write to it.
 // Unmasked, Virtua Fighter 2's slave set its interrupt mask with LDC from -16 and carried
 // 0xFFFFFFF0, M and Q set, into the SR its MAC.L calls read.
 #define SR_MASK 0x3F3
@@ -1608,7 +1607,7 @@ void clean_blocks(u32 page)
 // index i computes from, as if it sat there: its own, except in the delay
 // slot of BRA/BSR, where PC reads as the branch target+2 (SH-2 manual,
 // Beetle; Mortal Kombat Trilogy's sprite colour modes, U44), as if the slot
-// sat at target-2. The interpreter does the same (sh2int.c SH2delay).
+// sat at target-2.
 // A PC-relative instruction (MOV.W and MOV.L @(disp,PC), MOVA) in the delay
 // slot of a taken branch addresses from the branch's target: PC reads as
 // target+2, as if the slot sat two bytes before the target. pcrel_pc() is
@@ -3250,8 +3249,8 @@ void complex_assemble(int i,struct regstat *i_regs)
   if(opcode[i]==3&&opcode2[i]==4) { // DIV1
     #ifdef HOST_TEMPREG
     if(rs1[i]==rs2[i]) {
-      // DIV1 Rn,Rn: Rn is in register 0 only (complex_alloc). As in
-      // sh2int.c the divisor is Rn after the shift: (Rn<<1)|T into 1.
+      // DIV1 Rn,Rn: Rn is in register 0 only (complex_alloc). The divisor
+      // is Rn after the shift: (Rn<<1)|T into 1.
       emit_andimm(2,1,HOST_TEMPREG);
       emit_shlimm(0,1,1);
       emit_or(1,HOST_TEMPREG,1);
@@ -4547,8 +4546,8 @@ void rjump_assemble(int i,struct regstat *i_regs)
   }
   #endif
   if(rt1[i]==PR) {
-    // The delay slot sees the new PR (JSR/BSRF set PR first, as the
-    // interpreter does): set it before the slot when the slot reads or
+    // The delay slot sees the new PR (JSR/BSRF set PR first): set it
+    // before the slot when the slot reads or
     // writes PR (Sonic Jam: "jsr @Rm; sts.l pr,@-r15")
     if(rt1[i+1]==PR||rt2[i+1]==PR||rs1[i+1]==PR||rs2[i+1]==PR||rs3[i+1]==PR) {
       int rt,return_address;
@@ -4613,7 +4612,7 @@ void rjump_assemble(int i,struct regstat *i_regs)
     assert(temp>=0);
     emit_readword(slave?(pointer)&slave_pc:(pointer)&master_pc,temp);
     store_regs_bt(branch_regs[i].regmap,branch_regs[i].dirty,-1);
-    // Take a pending interrupt the handler masked now (as the interpreter does)
+    // Take a pending interrupt the handler masked now
     if(temp!=0) emit_mov(temp,0);
     emit_call(slave?(pointer)DynarecSlaveRteInterrupts:(pointer)DynarecMasterRteInterrupts);
     if(temp!=0) emit_mov(0,temp);
@@ -4716,8 +4715,7 @@ void rjump_assemble(int i,struct regstat *i_regs)
 // "mov.b @r1,r0; tst #0x80,r0; bt loop"). Every iteration then does the
 // same thing until memory is changed by the other CPU, DMA or an interrupt
 // handler, all of which happen between time slices, so the rest of the
-// slice can be skipped when the branch is taken. This is the check the
-// interpreter does in sh2idle.c.
+// slice can be skipped when the branch is taken.
 //
 // Returns 1 for such a loop, or 2 if the loop also calls a subroutine
 // through "jsr @Rn" (SGL's frame wait calls a user hook that is normally an
@@ -6712,10 +6710,10 @@ static int writes_sr(u16 op)
   return (op&0xF0FF)==0x400E||(op&0xF0FF)==0x4007;
 }
 
-// The exit of a block that ends with a write to SR. The interpreter takes a
-// pending interrupt as soon as the mask allows it; compiled code only between
-// slices, so code that opens the mask for an instruction or two (Marvel Super
-// Heroes vs. Street Fighter's title waits on a flag that way) never let it in.
+// The exit of a block that ends with a write to SR. The chip takes a pending
+// interrupt as soon as the mask allows it; compiled code takes one only between
+// slices, which code that opens the mask for an instruction or two never reaches
+// (Marvel Super Heroes vs. Street Fighter's title waits on a flag that way).
 // Here the registers are written back and the RTE check runs on the next
 // address: it returns the handler, or the next address when nothing is due.
 static void sr_write_exit(int i)
@@ -7075,8 +7073,8 @@ static int sh2_recompile_block_body(int addr)
       case 0x0E: strcpy(insn[i],"MOV"); type=IMM8; break;
       default: strcpy(insn[i],"???"); type=NI; break;
     }
-    // An invalid opcode takes the illegal instruction exception (vector 4), as
-    // in the interpreter: compiled as TRAPA #4. In a delay slot it stays a no-op.
+    // An invalid opcode takes the illegal instruction exception (vector 4):
+    // compiled as TRAPA #4. In a delay slot it stays a no-op.
     // CLRT, SETT, CLRMAC, NOP, DIV0U, RTS, SLEEP and RTE have bits 8-11 clear.
     // LDS/LDC/STS/STC name their register in bits 4-7, 0 to 2 only: read as
     // MACH/SR plus the field, a higher one named the recompiler's own
@@ -9355,8 +9353,8 @@ static int sh2_recompile_block_body(int addr)
 
 #include "../sh2core.h"
 
-// After RTE: take a pending interrupt that the handler had masked (as the
-// interpreter does) and return the PC to continue at: pc, or the handler.
+// After RTE: take a pending interrupt that the handler had masked and
+// return the PC to continue at: pc, or the handler.
 // Unlike Dynarec*HandleInterrupts this does not look up the handler's block:
 // that can compile, and compiling can expire the block this is called from.
 // The RTE code jumps to the returned PC through jump_vaddr, which looks it up.
@@ -9544,18 +9542,6 @@ void DynarecSlaveHandleInterrupts()
   }
 }
 
-int SH2DynarecInit(enum SHMODELTYPE model, SH2_struct *msh, SH2_struct *ssh) {return 0;}
-
-void SH2DynarecDeInit() {
-  sh2_dynarec_cleanup();
-}
-   
-void FASTCALL SH2DynarecExec(SH2_struct *context, u32 cycles) {
-  /* The frame loop runs the recompiler; this entry is never called */
-  (void)context; (void)cycles;
-  abort();
-}
-
 u32 SH2DynarecGetSR(SH2_struct *context)
 {
   if(context==MSH2) 
@@ -9709,26 +9695,6 @@ void SH2DynarecWriteNotify(u32 start, u32 length) {
   DynarecCacheDma(start,length);
   invalidate_blocks(start>>12,(start+length-1)>>12);
 }
-
-SH2Interface_struct SH2Dynarec = {
-   .Init         = SH2DynarecInit,
-   .DeInit       = SH2DynarecDeInit,
-   .Reset        = SH2DynarecReset,
-   .Exec         = SH2DynarecExec,
-   .GetRegisters = SH2DynarecGetRegisters,
-   .GetVBR       = SH2DynarecGetVBR,
-   .GetPC        = SH2DynarecGetPC,
-   .SetRegisters = SH2DynarecSetRegisters,
-   .SetGPR       = SH2DynarecSetGPR,
-   .SetSR        = SH2DynarecSetSR,
-   .SetGBR       = SH2DynarecSetGBR,
-   .SetVBR       = SH2DynarecSetVBR,
-   .SetMACH      = SH2DynarecSetMACH,
-   .SetMACL      = SH2DynarecSetMACL,
-   .SetPR        = SH2DynarecSetPR,
-   .SetPC        = SH2DynarecSetPC,
-   .WriteNotify  = SH2DynarecWriteNotify,
-};
 
 u32 * decilinestop_p = &yabsys.DecilineStop;
 u32 * decilineusec_p = &yabsys.DecilineUsec;

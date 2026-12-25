@@ -49,18 +49,15 @@
 #include "yui.h"
 #include "bios.h"
 
-#if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
-#endif
 
 //////////////////////////////////////////////////////////////////////////////
 
 yabsys_struct yabsys;
 const char *bupfilename = NULL;
 
-#define SCSP_FRACTIONAL_BITS 20
 u32 saved_scsp_cycles = 0;//fixed point
-u32 saved_m68k_cycles = 0;//fixed point
+u32 saved_m68k_cycles = 0;   // a field of the SCSP's save state
 /* The x86 and x86-64 recompilers' frame loops keep their 68K remainder here (linkage_x*.s) */
 int saved_centicycles;
 //////////////////////////////////////////////////////////////////////////////
@@ -98,7 +95,7 @@ int YabauseInit(yabauseinit_struct *init)
    yabsys.sh2_cache_enabled = init->sh2_cache_enabled;
 
    // Initialize both cpu's
-   if (SH2Init(init->sh2coretype) != 0)
+   if (SH2Init() != 0)
    {
       YabSetError(YAB_ERR_CANNOTINIT, _("SH2"));
       return -1;
@@ -187,7 +184,6 @@ int YabauseInit(yabauseinit_struct *init)
    MappedMemoryInit(MSH2, SSH2);
    YabauseSetVideoFormat(init->videoformattype);
    YabauseChangeTiming(CLKTYPE_26MHZ);
-   yabsys.DecilineMode = 1;
 
    if (init->biospath != NULL && strlen(init->biospath) && init->biospath_for_region)
    {
@@ -212,11 +208,7 @@ int YabauseInit(yabauseinit_struct *init)
 
    yabsys.usequickload = 0;
 
-   #if defined(SH2_DYNAREC)
-   if (SH2IsRecompiled()) {
-     sh2_dynarec_init();
-   }
-   #endif
+   sh2_dynarec_init();
 
    YabauseResetNoLoad();
 
@@ -308,12 +300,6 @@ void YabauseDeInit(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-void YabauseSetDecilineMode(int on) {
-   yabsys.DecilineMode = (on != 0);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
 void YabauseResetNoLoad(void) {
    SH2Reset(MSH2);
    YabauseStopSlave();
@@ -378,11 +364,6 @@ int YabauseExec(void) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-static INLINE u32 get_cycles_per_line_division(u32 clock, int frames, int lines, int divisions_per_line)
-{
-   return ((u64)(clock / frames) << SCSP_FRACTIONAL_BITS) / (lines * divisions_per_line);
-}
-
 #ifdef YAB_PROFILE
 int YabauseEmulateBody(void);
 int YabauseEmulate(void) { int r; YAB_PROF_BEGIN(PROF_FRAME); r = YabauseEmulateBody(); YAB_PROF_END(PROF_FRAME); return r; }
@@ -392,136 +373,15 @@ int YabauseEmulate(void) {
 #ifdef YAB_PROFILE
 #undef YabauseEmulate
 #endif
-   int oneframeexec = 0;
-
-   const u32 cyclesinc =
-      yabsys.DecilineMode ? yabsys.DecilineStop : yabsys.DecilineStop * 10;
-   const u32 usecinc =
-      yabsys.DecilineMode ? yabsys.DecilineUsec : yabsys.DecilineUsec * 10;
-	u32 m68k_cycles_per_deciline;
-	int lines, frames = 0;
-
    if (SmpcTakeSysres())
       YabauseSystemReset();
 
-   m68k_cycles_per_deciline = 0;
-
-   lines = 0;
-   frames = 0;
-
+   DynarecMapDataArrays();
+   // The 68000's cycles a line, and their hundredths
    if (yabsys.IsPal)
-   {
-      lines = 313;
-      frames = 50;
-   }
+      YabauseDynarecOneFrameExecC(722,0);
    else
-   {
-      lines = 263;
-      frames = 60;
-   }
-
-   m68k_cycles_per_deciline = get_cycles_per_line_division(44100 * 256, frames, lines, 10);
-   
-   #if defined(SH2_DYNAREC)
-   if (SH2IsRecompiled()) {
-     DynarecMapDataArrays();
-     if (yabsys.IsPal)
-       YabauseDynarecOneFrameExecC(722,0); // m68kcycles, m68kcenticycles
-     else
-       YabauseDynarecOneFrameExecC(716,20);
-     ScspFrameEnd();
-     return 0;
-   }
-   #endif
-
-   while (!oneframeexec)
-   {
-
-      if (yabsys.DecilineMode) {
-
-         // Since we run the SCU with half the number of cycles we send
-         // to SH2Exec(), we always compute an even number of cycles here
-         // and leave any odd remainder in SH2CycleFrac.
-         u32 sh2cycles;
-         yabsys.SH2CycleFrac += cyclesinc;
-         sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
-         yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
-
-         SH2Exec(MSH2, sh2cycles);
-
-         if (yabsys.IsSSH2Running)
-            SH2Exec(SSH2, sh2cycles);
-
-         yabsys.DecilineCount++;
-         if(yabsys.DecilineCount == 9)
-         {
-            // HBlankIN
-            Vdp2HBlankIN();
-         }
-
-         ScuExec(sh2cycles);
-
-      } else {  // !DecilineMode
-
-         const u32 decilinecycles = yabsys.DecilineStop >> YABSYS_TIMING_BITS;
-         u32 sh2cycles;
-         yabsys.SH2CycleFrac += cyclesinc;
-         sh2cycles = (yabsys.SH2CycleFrac >> (YABSYS_TIMING_BITS + 1)) << 1;
-         yabsys.SH2CycleFrac &= ((YABSYS_TIMING_MASK << 1) | 1);
-         SH2Exec(MSH2, sh2cycles - decilinecycles);
-         if (yabsys.IsSSH2Running)
-            SH2Exec(SSH2, sh2cycles - decilinecycles);
-
-         Vdp2HBlankIN();
-
-         SH2Exec(MSH2, decilinecycles);
-         if (yabsys.IsSSH2Running)
-            SH2Exec(SSH2, decilinecycles);
-
-         ScuExec(sh2cycles);
-
-      }  // if (yabsys.DecilineMode)
-
-      if (!yabsys.DecilineMode || yabsys.DecilineCount == 10)
-      {
-         // HBlankOUT
-         Vdp2HBlankOUT();
-         ScspExec();
-         yabsys.DecilineCount = 0;
-         yabsys.LineCount++;
-         if (yabsys.LineCount == yabsys.VBlankLineCount)
-         {
-            // VBlankIN
-            SmpcINTBACKEnd();
-            Vdp2VBlankIN();
-            CheatDoPatches();
-         }
-         else if (yabsys.LineCount == yabsys.MaxLineCount)
-         {
-            // VBlankOUT
-            Vdp2VBlankOUT();
-            yabsys.LineCount = 0;
-            oneframeexec = 1;
-         }
-      }
-
-      yabsys.UsecFrac += usecinc;
-      SmpcExec(yabsys.UsecFrac >> YABSYS_TIMING_BITS);
-      Cs2Exec(yabsys.UsecFrac >> YABSYS_TIMING_BITS);
-      yabsys.UsecFrac &= YABSYS_TIMING_MASK;
-      
-      {
-         /* the 68K's share of the line; the SCSP's samples are made a line at a
-            time (ScspExec) */
-         u32 m68k_integer_part;
-         saved_m68k_cycles += m68k_cycles_per_deciline;
-         m68k_integer_part = saved_m68k_cycles >> SCSP_FRACTIONAL_BITS;
-         M68KExec(m68k_integer_part);
-         saved_m68k_cycles -= m68k_integer_part << SCSP_FRACTIONAL_BITS;
-      }
-
-   }
-
+      YabauseDynarecOneFrameExecC(716,20);
    ScspFrameEnd();
 
    return 0;
@@ -1193,7 +1053,7 @@ void YabProfFrame(void)
 }
 
 static const char *yab_prof_names[PROF_COUNT] = {
-      "frame (YabauseEmulate)", "SH2Exec (interpreter)", "SCU", "68K", "SCSP", "SMPC", "CD block",
+      "frame (YabauseEmulate)", "SCU", "68K", "SCSP", "SMPC", "CD block",
       "HBlank IN/OUT", "VBlank-OUT", "  VDP2 DrawScreens", "  Vdp1Draw", "VBlank-IN",
       "  wait for layer threads", "  Titan compositing", "wait for VDP1 thread", "video output", "VDP2 state/VRAM snapshot", "VDP1 RAM snapshot", "VDP1 erase", "VDP1 list pre-scan",
       "VDP1 timing: walk", "VDP1 timing: list end", "VDP1 timing: writes journaled",

@@ -112,7 +112,8 @@ else ifeq ($(platform), arcs)
 	DYNAREC = 4
 
 # Windows, with MinGW-w64 (CC=x86_64-w64-mingw32-gcc when cross-compiling). Linked statically, so
-# the .dll needs only Windows' own libraries: no libwinpthread-1.dll beside it.
+# the .dll needs only Windows' own libraries: no libwinpthread-1.dll beside it. It has no SH-2
+# recompiler, so Makefile.common stops the build.
 else
 	TARGET := $(TARGET_NAME)_libretro.dll
 	CC ?= gcc

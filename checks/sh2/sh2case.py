@@ -85,8 +85,8 @@ def longs(*ls):
     return b''.join(struct.pack('>I', l & 0xFFFFFFFF) for l in ls)
 
 
-YAB_RUNS = ['int', 'drcm', 'drct', 'drcs']
-YAB_NAMES = {'int': 'interpreter', 'drcm': 'recompiler', 'drct': 'recompiler, short slices', 'drcs': 'recompiler, slave'}
+YAB_RUNS = ['drcm', 'drct', 'drcs']
+YAB_NAMES = {'drcm': 'recompiler', 'drct': 'recompiler, short slices', 'drcs': 'recompiler, slave'}
 
 
 def yab_command(env=None, binary=None):
@@ -102,7 +102,7 @@ def yab_command(env=None, binary=None):
 
 
 def run_yab(cases_path, out_prefix, extra=(), env=None, binary=None):
-    """Yabanjin's interpreter and recompiler; returns {run: {id: Result}}"""
+    """Yabanjin's recompiler, three ways; returns {run: {id: Result}}"""
     cmd, penv = yab_command(env, binary)
     cmd += [cases_path, out_prefix, *extra]
     for r in YAB_RUNS:

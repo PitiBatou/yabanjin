@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Part of Yabanjin's checks. SPDX-License-Identifier: GPL-2.0-or-later
 # vectors.py [divu|mac]...: Ymir's own SH-2 test vectors (its tests' sh2_divu_testdata.inc and
-# sh2_macwl_testdata.inc) as SH-2 check cases, run through Yabanjin's interpreter and recompiler
+# sh2_macwl_testdata.inc) as SH-2 check cases, run through Yabanjin's recompiler
 # and, where built, through the references (mdfn, ymir). Prints, per runner, how many cases end
 # with the vectors' values and the first that don't. Exits 1 if any of Yabanjin's runs differ.
 # SH2_REFS=1 also runs the references, where built (build.sh mdfn ymir).

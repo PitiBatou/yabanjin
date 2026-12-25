@@ -3,7 +3,7 @@
 #
 # build.sh RUNNER...: builds the SH-2 check's runners from this repository's source into
 # $CHECKS_OUT/sh2 (by default checks/out/sh2). Each runner links Yabanjin's SH-2 alone: its
-# interpreter, its recompiler with one backend, and the memory map.
+# recompiler with one backend, and the memory map.
 #
 #   a64   ARM64 backend, run under qemu-aarch64 (yab)          CC_A64, default aarch64-linux-gnu-gcc
 #   x64   x86-64 backend, run natively (yab-x64)               CC, default cc
@@ -21,7 +21,7 @@ mkdir -p "$OUT"
 F="-D__LIBRETRO__ -DHAVE_STDINT_H=1 -DSH2_DYNAREC -DHAVE_THREADS=1 -DHAVE_SYS_PARAM_H -DSIZEOF_DOUBLE=8
    -fno-strict-aliasing -std=gnu99 -O3 -w -I$Y -I$Y/libretro/libretro-common/include"
 [ -n "$ASSERT" ] || F="$F -DNDEBUG"
-SH2="$Y/sh2int.c $Y/sh2core.c $Y/sh2idle.c $Y/sh2cache.c $Y/memory.c $Y/sh2_dynarec/sh2_dynarec.c"
+SH2="$Y/sh2core.c $Y/sh2cache.c $Y/memory.c $Y/sh2_dynarec/sh2_dynarec.c"
 # Only the SH-2 is linked: the rest of the core's symbols stay unresolved and are never reached,
 # and exit() is wrapped so that a recompiler error ends the program it was running, not the runner
 L="-static -Wl,--unresolved-symbols=ignore-all -Wl,--wrap=exit"

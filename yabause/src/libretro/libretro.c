@@ -43,10 +43,7 @@
 #include "vidsoft.h"
 #include "libretro_core_options.h"
 #include "devsession.h"
-#include "sh2int.h"
-#ifdef SH2_DYNAREC
 #include "sh2_dynarec/sh2_dynarec.h"
-#endif
 
 yabauseinit_struct yinit;
 
@@ -95,8 +92,6 @@ static int addon_cart_type = CART_NONE;
 /* BIOS option: 0 = the game's region, 1 = Japan, 2 = USA/Europe */
 static int bios_choice = 0;
 static int numthreads = 1;
-static bool sh2_use_dynarec = false;
-static int deciline_mode = 1;
 /* Video standard (core option): -1 = the disc's region, else VIDEOFORMATTYPE_* */
 static int video_standard = -1;
 static int reported_pal = -1;  /* the timing the frontend was last given */
@@ -187,24 +182,9 @@ void retro_set_input_state(retro_input_state_t cb)
 }
 
 /* ---- No BIOS: a screen instead of the game -------------------------------
- * The recompiler needs a real BIOS and the interpreter (with the HLE BIOS) is
- * far too slow on the Miyoo, so builds with the recompiler refuse to start a
- * game without one. YAB_REQUIRE_BIOS=1 turns this on in other builds (to test
- * it), YAB_SH2_INTERP=1 turns it off (debugging on the device). */
+ * A game runs on a real BIOS only. Without one, the core shows a screen that
+ * asks for it. */
 #include "../font.h"   /* Yabause's OSD font: 9x10 cells, '#' = ink, '.' = outline */
-
-static bool bios_required(void)
-{
-   const char *e = getenv("YAB_REQUIRE_BIOS");
-   if (e)
-      return e[0] == '1';
-#ifdef SH2_DYNAREC
-   e = getenv("YAB_SH2_INTERP");
-   return !(e && e[0] == '1');
-#else
-   return false;
-#endif
-}
 
 /* Punctuation the OSD font lacks, same 9x10 format */
 static const char *no_bios_glyph(char c)
@@ -1097,15 +1077,6 @@ static void check_variables(void)
          multitap[1] = 1;
    }
 
-#ifdef SH2_DYNAREC
-   /* No "SH2 Core" option any more: always the recompiler. YAB_SH2_INTERP=1
-    * (debugging only) selects the interpreter */
-   {
-      const char *e = getenv("YAB_SH2_INTERP");
-      sh2_use_dynarec = !(e && e[0] == '1');
-   }
-#endif
-
    var.key = "yabanjin_vdp1_draw_timing";
    var.value = NULL;
    vdp1_every_frame_option = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
@@ -1173,18 +1144,6 @@ static void check_variables(void)
    var.value = NULL;
    vidsoft_rotation_dot_linecolor = !(environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
                                       strcmp(var.value, "disabled") == 0);
-
-#ifdef SH2_DYNAREC
-   /* A scanline for the recompiler; the interpreter (YAB_SH2_INTERP=1, debugging only) needs
-    * tenth-line slices, without which most games stay black */
-   deciline_mode = !sh2_use_dynarec;
-#else
-   var.key = "yabanjin_sh2_timeslice";
-   var.value = NULL;
-   deciline_mode = 1;
-   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
-      deciline_mode = strcmp(var.value, "line") != 0;
-#endif
 
    var.key = "yabanjin_numthreads";
    var.value = NULL;
@@ -1485,7 +1444,6 @@ void retro_init(void)
    game_height              = 240;
    vout_data                = NULL;
    uint64_t serialization_quirks = RETRO_SERIALIZATION_QUIRK_SINGLE_SESSION;
-   /* Performance level for interpreter CPU core is 16 */
    unsigned level           = 16;
 
    if (environ_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
@@ -1555,9 +1513,7 @@ static volatile int crash_in_run;  /* the frontend is inside retro_run() */
 static int crash_probe[2] = { -1, -1 };  /* pipe: tests whether a stack word is readable */
 static unsigned crash_test_frame;  /* YAB_CRASH_TEST=N: crash at frame N, to test the log */
 static unsigned crash_stall_test_frame;  /* YAB_STALL_TEST=N: stall at frame N */
-#ifdef SH2_DYNAREC
 extern char sh2_dynarec_target[];
-#endif
 
 static void crash_puts(int fd, const char *str)
 {
@@ -1610,12 +1566,8 @@ static void crash_dump(int sig, siginfo_t *si, void *ctx)
       crash_hex(fd, ") lr ", lr);
       crash_hex(fd, " (core+", lr - crash_base);
       crash_hex(fd, ") sp ", spv);
-#ifdef SH2_DYNAREC
       if (pc - (uintptr_t)sh2_dynarec_target < target_size)
          crash_puts(fd, " [pc in dynarec code]");
-#else
-      (void)target_size;
-#endif
       crash_puts(fd, "\nregs");
       for (i = 0; i < nregs; i++)
          crash_hex(fd, " ", (uintptr_t)regs[i]);
@@ -1933,10 +1885,8 @@ bool retro_load_game(const struct retro_game_info *info)
    }
 
    bool have_bios = does_file_exist(bios_path) == 1;
-   if (!have_bios && bios_required())
+   if (!have_bios)
    {
-      /* Lazy-proofing: without a BIOS the recompiler can't run and the
-       * interpreter is far too slow here, so don't start the game at all */
       log_cb(RETRO_LOG_ERROR, "No Saturn BIOS in %s (saturn_bios.bin, sega_101.bin or mpr-17933.bin): showing the no-BIOS screen\n", g_system_dir);
       no_bios_screen   = true;
       no_bios_msg_sent = false;
@@ -1946,11 +1896,6 @@ bool retro_load_game(const struct retro_game_info *info)
       return true;
    }
    no_bios_screen = false;
-
-   if (!have_bios)
-   {
-      log_cb(RETRO_LOG_WARN, "HLE bios is enabled, you should use a real bios, expect lots of issues otherwise\n");
-   }
 
    extract_basename(game_basename, info->path, sizeof(game_basename));
    extract_directory(g_roms_dir, info->path, sizeof(g_roms_dir));
@@ -1962,14 +1907,6 @@ bool retro_load_game(const struct retro_game_info *info)
       if (!read_m3u(info->path))
       {
          log_cb(RETRO_LOG_ERROR, "Aborting, this m3u file is invalid\n");
-         return false;
-      }
-      else if (!have_bios)
-      {
-         /* Changing discs goes through the real BIOS's disc check */
-         struct retro_message msg = { "Multi-disc games (.m3u) need the Saturn BIOS in the BIOS folder.", 60 * 10 };
-         log_cb(RETRO_LOG_ERROR, "Aborting, you don't have a real bios, but it is required for m3u support\n");
-         environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
          return false;
       }
       else
@@ -1989,22 +1926,9 @@ bool retro_load_game(const struct retro_game_info *info)
 
    yinit.cdcoretype           = CDCORE_ISO;
    yinit.cdpath               = disk_paths[disk_index];
-   /* Emulate BIOS */
-   yinit.biospath             = have_bios ? bios_path : NULL;
+   yinit.biospath             = bios_path;
    /* An ST-V game keeps its cabinet's BIOS: the region's choice is the Saturn's */
    yinit.biospath_for_region  = stv_game ? NULL : bios_for_region;
-   yinit.sh2coretype          = SH2CORE_INTERPRETER;
-#ifdef SH2_DYNAREC
-   /* The recompiler's HLE BIOS hooks are unmaintained; only use it with a
-    * real BIOS */
-   if (sh2_use_dynarec)
-   {
-      if (yinit.biospath)
-         yinit.sh2coretype = SH2CORE_DYNAREC;
-      else
-         log_cb(RETRO_LOG_WARN, "SH2 dynarec needs a real BIOS, using the interpreter\n");
-   }
-#endif
    yinit.carttype             = addon_cart_type;
    yinit.regionid             = REGION_AUTODETECT;
    if (stv_game)
@@ -2025,9 +1949,7 @@ bool retro_load_game(const struct retro_game_info *info)
 
    ret = YabauseInit(&yinit);
    /* after YabauseInit: it picks the BIOS by region (bios_for_region) */
-   log_cb(RETRO_LOG_INFO, "Starting emulation: SH2 %s, BIOS %s\n",
-          yinit.sh2coretype == SH2CORE_INTERPRETER ? "interpreter" : "recompiler",
-          yinit.biospath ? yinit.biospath : "HLE");
+   log_cb(RETRO_LOG_INFO, "Starting emulation: BIOS %s\n", yinit.biospath);
    if (ret != 0)
    {
       /* a frontend doesn't unload a game that failed to load: what the
@@ -2041,7 +1963,6 @@ bool retro_load_game(const struct retro_game_info *info)
    crash_log_install();
    reported_pal = yabsys.IsPal;  /* the frontend asks for the AV info after loading */
    init_frameskip();
-   YabauseSetDecilineMode(deciline_mode);
 
    log_cb(RETRO_LOG_DEBUG, "Enabling cheevos\n");
    bool cheevos_supported                  = true;
@@ -2270,7 +2191,6 @@ void retro_reset(void)
    YabauseReset();
    rom_cart_for_disc();
    game_settings_for_disc();
-   YabauseSetDecilineMode(deciline_mode);
 }
 
 void retro_run(void)

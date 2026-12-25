@@ -51,9 +51,7 @@
 
 #include "vidsoft.h"
 
-#if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
-#endif
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -1432,20 +1430,15 @@ int YabLoadStateStream(const void * stream, size_t size_stream)
    MemStateRead((void *)HighWram, 0x100000, 1, stream);
    MemStateRead((void *)LowWram, 0x100000, 1, stream);
 
-#if defined(SH2_DYNAREC)
    // Work RAM is restored only now, after the SH2 states: the recompiler has
    // already compiled code at the restored PCs from the old RAM contents.
    // Drop all compiled code and re-resolve both CPUs' entry points.
-   if (SH2IsRecompiled())
-   {
-      invalidate_all_pages();
-      SH2Core->SetPC(MSH2, SH2Core->GetPC(MSH2));
-      if (yabsys.IsSSH2Running)
-         SH2Core->SetPC(SSH2, SH2Core->GetPC(SSH2));
-      else
-         SH2Core->Reset(SSH2); // make sure the recompiler keeps the slave stopped
-   }
-#endif
+   invalidate_all_pages();
+   SH2DynarecSetPC(MSH2, SH2DynarecGetPC(MSH2));
+   if (yabsys.IsSSH2Running)
+      SH2DynarecSetPC(SSH2, SH2DynarecGetPC(SSH2));
+   else
+      SH2DynarecReset(SSH2); // make sure the recompiler keeps the slave stopped
 
    MemStateRead((void *)&yabsys.DecilineCount, sizeof(int), 1, stream);
    MemStateRead((void *)&yabsys.LineCount, sizeof(int), 1, stream);

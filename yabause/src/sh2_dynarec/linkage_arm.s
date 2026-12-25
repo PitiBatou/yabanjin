@@ -500,7 +500,7 @@ verify_code:
 	.type	div1, %function
 div1:
 	/* r0 = dividend (Rn), r1 = divisor (Rm), r2 = SR; returns Rn in r0 and
-	   SR in r2. As sh2int.c: q = old bit 31 of Rn, Rn = Rn<<1 | T, then
+	   SR in r2: q = old bit 31 of Rn, Rn = Rn<<1 | T, then
 	   Rn -= Rm if old Q == M (q ^= borrow) else Rn += Rm (q ^= carry),
 	   Q = q ^ M, T = (Q == M) */
 	lsrs	r3, r2, #1 /* carry = T */

@@ -19,7 +19,6 @@
 
 enum {
    PROF_FRAME,        // all of YabauseEmulate()
-   PROF_SH2,          // SH2Exec() calls (interpreter only)
    PROF_SCU,
    PROF_M68K,
    PROF_SCSP,

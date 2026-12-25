@@ -1,14 +1,12 @@
 /* Part of Yabanjin's checks. SPDX-License-Identifier: GPL-2.0-or-later */
-/* The SH-2 check, Yabanjin's side: runs a case file through Yabanjin's SH-2 interpreter (sh2int.c) and
-   its ARM64 recompiler (sh2_dynarec), each from the case's starting state to its end address, and
-   writes a result file for each:
-     OUT.int   the interpreter
+/* The SH-2 check, Yabanjin's side: runs a case file through Yabanjin's SH-2 recompiler
+   (sh2_dynarec) three ways, each from the case's starting state to its end address, and writes
+   a result file for each:
      OUT.drcm  the recompiler as the master, one long slice
      OUT.drct  the recompiler as the master, slices of 1-40 cycles (a slice ends at a branch's
                cycle check, so they end at about every other branch)
      OUT.drcs  the recompiler as the slave, slices of 1-40 cycles
-   Built for AArch64 from Yabanjin's own files (build.sh) and run under qemu-aarch64. Only the
-   SH-2 is linked: a slice's end returns here (yab_enter.s), and every allocatable host register
+   Built from Yabanjin's own files, for one backend (build.sh). Only the SH-2 is linked: a slice's end returns here (yab_enter.s), and every allocatable host register
    holds junk on the way back into compiled code.
 
    yab CASES OUT [-fresh] [-only ID [-trace]]
@@ -20,7 +18,6 @@
 #include <unistd.h>
 #include "case.h"
 #include "sh2core.h"
-#include "sh2int.h"
 #include "memory.h"
 #include "yabause.h"
 #include "cs0.h"
@@ -29,7 +26,6 @@
 
 /* What the core's other files would define */
 yabsys_struct yabsys;
-SH2Interface_struct *SH2CoreList[] = { &SH2Interpreter, &SH2Dynarec, NULL };
 static cartridge_struct cart;
 cartridge_struct *CartridgeArea = &cart;
 static ip_struct ip;
@@ -39,7 +35,7 @@ u32 m68k_owed_decilines, m68k_line_cycles[2];
 /* No ST-V game (stv.c): the memory map asks */
 const void *stv_game;
 
-/* The interpreter reports an invalid opcode before it takes the exception */
+/* The core's error report */
 void YabSetError(int type, const void *extra) { }
 
 extern SH2_struct *CurrentSH2;
@@ -117,27 +113,6 @@ static void get_regs(const sh2regs_struct *r, struct sh2res *o)
    o->reg[C_MACH] = r->MACH; o->reg[C_MACL] = r->MACL; o->reg[C_PR] = r->PR; o->reg[C_PC] = r->PC;
 }
 
-typedef u32 (FASTCALL *fetchfunc)(SH2_struct *, u32);
-typedef void (FASTCALL *opcodefunc)(SH2_struct *);
-
-static void run_int(const struct sh2case *c, struct sh2res *o)
-{
-   SH2_struct *sh = MSH2;
-   sh2regs_struct r;
-   u32 n;
-   start(sh);
-   set_regs(c, &r);
-   SH2Interpreter.SetRegisters(sh, &r);
-   for (n = 0; n < c->steps * 2 + 16 && sh->regs.PC != c->end_pc; n++) {
-      sh->instruction = ((fetchfunc *)sh->fetchlist)[(sh->regs.PC >> 20) & 0xFF](sh, sh->regs.PC);
-      ((opcodefunc *)sh->opcodes)[sh->instruction](sh);
-   }
-   o->status = sh->regs.PC == c->end_pc ? S_OK : S_TIMEOUT;
-   o->steps = n;
-   SH2Interpreter.GetRegisters(sh, &r);
-   get_regs(&r, o);
-}
-
 static int fresh, trace;
 static void run_drc(const struct sh2case *c, struct sh2res *o, int slave, int tiny)
 {
@@ -147,8 +122,8 @@ static void run_drc(const struct sh2case *c, struct sh2res *o, int slave, int ti
    int spent = 0, limit = (int)c->steps * 40 + 2000;
    if (fresh) sh2_dynarec_init();
    else {
-      SH2Dynarec.WriteNotify(sh2c_win[0].base, sh2c_win[0].len);
-      SH2Dynarec.WriteNotify(sh2c_win[1].base, sh2c_win[1].len);
+      SH2DynarecWriteNotify(sh2c_win[0].base, sh2c_win[0].len);
+      SH2DynarecWriteNotify(sh2c_win[1].base, sh2c_win[1].len);
    }
    start(sh);
    DynarecMapDataArrays();
@@ -156,7 +131,7 @@ static void run_drc(const struct sh2case *c, struct sh2res *o, int slave, int ti
    memory_map[0xC0000] = dataarray_map[slave];
    set_regs(c, &r);
    master_cc = slave_cc = 0;
-   SH2Dynarec.SetRegisters(sh, &r);
+   SH2DynarecSetRegisters(sh, &r);
    for (n = 0; spent < limit && (u32)(slave ? slave_pc : master_pc) != c->end_pc; n++) {
       int cycles = limit;
       if (tiny) { seed = seed * 1664525u + 1013904223u; cycles = 1 + (seed >> 16) % 40; }
@@ -164,7 +139,7 @@ static void run_drc(const struct sh2case *c, struct sh2res *o, int slave, int ti
       spent += cycles;
       if (trace) printf("  slice of %d: pc %08X, %d cycles over\n", cycles, slave ? slave_pc : master_pc, slave ? slave_cc : master_cc);
    }
-   SH2Dynarec.GetRegisters(sh, &r);
+   SH2DynarecGetRegisters(sh, &r);
    get_regs(&r, o);
    o->status = r.PC == c->end_pc ? S_OK : S_TIMEOUT;
    o->steps = n;
@@ -186,10 +161,10 @@ static void finish(const struct sh2case *c, struct sh2res *o, int show)
 
 int main(int argc, char **argv)
 {
-   static const char *names[4] = { "int", "drcm", "drct", "drcs" };
+   static const char *names[3] = { "drcm", "drct", "drcs" };
    static u8 mem[SH2C_NWIN][0x4000];
    struct sh2case c;
-   FILE *in, *out[4];
+   FILE *in, *out[3];
    u32 count, k;
    long only = -1;
    int i, w;
@@ -205,7 +180,7 @@ int main(int argc, char **argv)
    BiosRom = T2MemoryInit(0x80000);
    HighWram = T2MemoryInit(0x100000);
    LowWram = T2MemoryInit(0x100000);
-   if (SH2Init(SH2CORE_INTERPRETER) != 0) { fprintf(stderr, "SH2Init failed\n"); return 2; }
+   if (SH2Init() != 0) { fprintf(stderr, "SH2Init failed\n"); return 2; }
    MappedMemoryInit(MSH2, SSH2);
    for (i = 0; i < 2; i++) {
       SH2_struct *sh = i ? SSH2 : MSH2;
@@ -218,7 +193,7 @@ int main(int argc, char **argv)
    signal(SIGSEGV, on_signal); signal(SIGBUS, on_signal); signal(SIGILL, on_signal);
    signal(SIGABRT, on_signal); signal(SIGALRM, on_signal); signal(SIGTRAP, on_signal); signal(SIGFPE, on_signal);
 
-   for (i = 0; i < 4; i++) {
+   for (i = 0; i < 3; i++) {
       char path[1024];
       snprintf(path, sizeof(path), "%s.%s", argv[2], names[i]);
       out[i] = only < 0 ? sh2r_create(path, count) : NULL;
@@ -226,7 +201,7 @@ int main(int argc, char **argv)
    for (k = 0; k < count && sh2c_next(in, &c); k++) {
       if (only >= 0 && c.id != (u32)only) continue;
       cur_id = c.id;
-      for (i = 0; i < 4; i++) {
+      for (i = 0; i < 3; i++) {
          struct sh2res o;
          memset(&o, 0, sizeof(o));
          o.id = c.id;
@@ -235,8 +210,7 @@ int main(int argc, char **argv)
          in_case = 1;
          alarm(5);
          if (sigsetjmp(crashed, 1) == 0) {
-            if (i == 0) run_int(&c, &o);
-            else run_drc(&c, &o, i == 3, i >= 2);
+            run_drc(&c, &o, i == 2, i >= 1);
          } else {
             sigset_t all;
             sigfillset(&all);
@@ -251,6 +225,6 @@ int main(int argc, char **argv)
          if (out[i]) fwrite(&o, sizeof(o), 1, out[i]);
       }
    }
-   for (i = 0; i < 4; i++) if (out[i]) fclose(out[i]);
+   for (i = 0; i < 3; i++) if (out[i]) fclose(out[i]);
    return 0;
 }

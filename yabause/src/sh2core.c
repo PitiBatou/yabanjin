@@ -25,7 +25,6 @@
 
 #include <stdlib.h>
 #include "sh2core.h"
-#include "sh2int.h"   /* the interrupts, the interpreter's in both engines */
 #include "sh2divu.h"
 #include "yabprof.h"
 #include "debug.h"
@@ -41,13 +40,10 @@
 #include "smpc.h"
 #include "scu.h"
 
-#if defined(SH2_DYNAREC)
 #include "sh2_dynarec/sh2_dynarec.h"
-#endif
 
 SH2_struct *MSH2=NULL;
 SH2_struct *SSH2=NULL;
-SH2Interface_struct *SH2Core=NULL;
 
 void OnchipReset(SH2_struct *context);
 /* The FRT and WDT, defined beside SH2TimersDue */
@@ -60,9 +56,7 @@ void SCITransmitByte(u8);
 
 //////////////////////////////////////////////////////////////////////////////
 
-#ifdef SH2_DYNAREC
 void DynarecCachePurge(SH2_struct *sh);
-#endif
 
 void sh2_set_read_write_funcs(SH2_struct * sh)
 {
@@ -86,7 +80,7 @@ void sh2_set_read_write_funcs(SH2_struct * sh)
    }
 }
 
-int SH2Init(int coreid)
+int SH2Init(void)
 {
 
    // MSH2
@@ -109,20 +103,6 @@ int SH2Init(int coreid)
 
    sh2_set_read_write_funcs(SSH2);
 
-   // The engine: the recompiler where the build has one and it was asked for
-#if defined(SH2_DYNAREC)
-   SH2Core = coreid == SH2CORE_DYNAREC ? &SH2Dynarec : &SH2Interpreter;
-#else
-   SH2Core = &SH2Interpreter;
-#endif
-
-   if (SH2Core->Init(SHMT_SH2, MSH2, SSH2) != 0) {
-      free(MSH2);
-      free(SSH2);
-      MSH2 = SSH2 = NULL;
-      return -1;
-   }
-
    return 0;
 }
 
@@ -130,9 +110,8 @@ int SH2Init(int coreid)
 
 void SH2DeInit()
 {
-   if (SH2Core)
-      SH2Core->DeInit();
-   SH2Core = NULL;
+   if (MSH2)
+      sh2_dynarec_cleanup();
 
    if (MSH2)
    {
@@ -152,18 +131,17 @@ void SH2DeInit()
 void SH2Reset(SH2_struct *context)
 {
    int i;
-   SH2Interface_struct *core=SH2Core;
-   
+
    // Reset general registers
    for (i = 0; i < 15; i++)
-      core->SetGPR(context, i, 0x00000000);
+      SH2DynarecSetGPR(context, i, 0x00000000);
 
-   core->SetSR(context, 0x000000F0);
-   core->SetGBR(context, 0x00000000);
-   core->SetVBR(context, 0x00000000);
-   core->SetMACH(context, 0x00000000);
-   core->SetMACL(context, 0x00000000);
-   core->SetPR(context, 0x00000000);
+   SH2DynarecSetSR(context, 0x000000F0);
+   SH2DynarecSetGBR(context, 0x00000000);
+   SH2DynarecSetVBR(context, 0x00000000);
+   SH2DynarecSetMACH(context, 0x00000000);
+   SH2DynarecSetMACL(context, 0x00000000);
+   SH2DynarecSetPR(context, 0x00000000);
 
    // Internal variables
    context->delay = 0x00000000;
@@ -180,10 +158,9 @@ void SH2Reset(SH2_struct *context)
 
    // Reset Interrupts
    memset((void *)context->interrupts, 0, sizeof(interrupt_struct) * MAX_INTERRUPTS);
-   SH2InterpreterSetInterrupts(context, 0, context->interrupts);
+   context->NumberOfInterrupts = 0;
 
-   // Core specific reset
-   core->Reset(context);
+   SH2DynarecReset(context);
 
    // Reset Onchip modules
    OnchipReset(context);
@@ -195,42 +172,45 @@ void SH2Reset(SH2_struct *context)
 //////////////////////////////////////////////////////////////////////////////
 
 void SH2PowerOn(SH2_struct *context) {
-   SH2Interface_struct *core=SH2Core;
-   u32 VBR = core->GetVBR(context);
-   core->SetPC(context, context->MappedMemoryReadLong(context, VBR));
-   core->SetGPR(context, 15, context->MappedMemoryReadLong(context, VBR+4));
+   u32 VBR = SH2DynarecGetVBR(context);
+   SH2DynarecSetPC(context, context->MappedMemoryReadLong(context, VBR));
+   SH2DynarecSetGPR(context, 15, context->MappedMemoryReadLong(context, VBR+4));
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
-#ifdef YAB_PROFILE
-void FASTCALL SH2ExecBody(SH2_struct *context, u32 cycles);
-void FASTCALL SH2Exec(SH2_struct *context, u32 cycles) { YAB_PROF_BEGIN(PROF_SH2); SH2ExecBody(context, cycles); YAB_PROF_END(PROF_SH2); }
-#define SH2Exec SH2ExecBody
-#endif
-void FASTCALL SH2Exec(SH2_struct *context, u32 cycles)
-#ifdef YAB_PROFILE
-#undef SH2Exec
-#endif
-{
-   SH2Core->Exec(context, cycles);
-
-   SH2TimersExec(context, cycles);
-
-   if (context->model == SHMT_SH2 && yabsys.use_sh2_dma_timing)
-      sh2_dma_exec(context, cycles);
-
-   if (UNLIKELY(context->cycles < cycles))
-      context->cycles = 0;
-   else
-      context->cycles -= cycles;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
+/* Queues an interrupt, unless its vector already waits. The queue is sorted by level, the
+   highest last. */
 void SH2SendInterrupt(SH2_struct *context, u8 vector, u8 level)
 {
-   SH2InterpreterSendInterrupt(context, vector, level);
+   u32 i, i2;
+   interrupt_struct tmp;
+
+   for (i = 0; i < context->NumberOfInterrupts; i++)
+   {
+      if (context->interrupts[i].vector == vector)
+         return;
+   }
+
+   context->interrupts[context->NumberOfInterrupts].level = level;
+   context->interrupts[context->NumberOfInterrupts].vector = vector;
+   context->NumberOfInterrupts++;
+
+   for (i = 0; i < (context->NumberOfInterrupts-1); i++)
+   {
+      for (i2 = i+1; i2 < context->NumberOfInterrupts; i2++)
+      {
+         if (context->interrupts[i].level > context->interrupts[i2].level)
+         {
+            tmp.level = context->interrupts[i].level;
+            tmp.vector = context->interrupts[i].vector;
+            context->interrupts[i].level = context->interrupts[i2].level;
+            context->interrupts[i].vector = context->interrupts[i2].vector;
+            context->interrupts[i2].level = tmp.level;
+            context->interrupts[i2].vector = tmp.vector;
+         }
+      }
+   }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -246,7 +226,7 @@ void SH2NMI(SH2_struct *context)
 void SH2GetRegisters(SH2_struct *context, sh2regs_struct * r)
 {
    if (r != NULL) {
-      SH2Core->GetRegisters(context, r);
+      SH2DynarecGetRegisters(context, r);
    }
 }
 
@@ -255,15 +235,14 @@ void SH2GetRegisters(SH2_struct *context, sh2regs_struct * r)
 void SH2SetRegisters(SH2_struct *context, sh2regs_struct * r)
 {
    if (r != NULL) {
-      SH2Core->SetRegisters(context, r);
+      SH2DynarecSetRegisters(context, r);
    }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 void SH2WriteNotify(u32 start, u32 length) {
-   if (SH2Core->WriteNotify)
-      SH2Core->WriteNotify(start, length);
+   SH2DynarecWriteNotify(start, length);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -658,9 +637,7 @@ void FASTCALL OnchipWriteByte(SH2_struct *sh, u32 addr, u8 val) {
          sh->onchip.CCR = val & 0xCF;
 		 if (val & 0x10){
 			 cache_clear(&sh->onchip.cache);
-#ifdef SH2_DYNAREC
 			 DynarecCachePurge(sh);
-#endif
 		 }
 		 if ( (sh->onchip.CCR & 0x01)  ){
 			 cache_enable(&sh->onchip.cache);
@@ -774,9 +751,7 @@ void FASTCALL OnchipWriteWord(SH2_struct *sh, u32 addr, u16 val) {
          sh->onchip.CCR = val & 0xCF;
 		 if (val&0x10){
 			 cache_clear( &sh->onchip.cache );
-#ifdef SH2_DYNAREC
 			 DynarecCachePurge(sh);
-#endif
 		 }
 		 if ((sh->onchip.CCR & 0x01)){
 			 cache_enable(&sh->onchip.cache);
@@ -1060,8 +1035,8 @@ void FASTCALL AddressArrayWriteLong(SH2_struct *sh, u32 addr, u32 val)  {
 // Without the cache model the data array holds no cached lines, only what was
 // written to it. With the cache on in four-way mode the hardware returns
 // whatever lines are cached. For the games listed in libretro.c the stand-in
-// is the 4 KB at the CPU's last known PC: code under the interpreter, the BIOS
-// under the recompiler, which does not keep it. Dark Savior's map scan reads
+// is the 4 KB at the CPU's last known PC: the BIOS, as the recompiler does not
+// keep that PC. Dark Savior's map scan reads
 // stray addresses there and ends on the first nonzero byte (on zeros it runs
 // for hours). Other games read the buffer: Whizz waits for a zero at one such
 // address (0x86053960, a pointer plus a stray index) and on the stand-in never
@@ -1845,8 +1820,6 @@ u32 sh2_dma_access(u32 addr, u32 data, int is_read, int size)
    return 0;
 }
 
-int sh2_check_wait(SH2_struct * sh, u32 addr, int size);
-
 void dma_tick(SH2_struct *sh, u32 *CHCR, u32 *SAR, u32 *DAR, u32 *TCR, u32 *VCRDMA, int * active)
 {
    int src_increment = 0;
@@ -1854,14 +1827,6 @@ void dma_tick(SH2_struct *sh, u32 *CHCR, u32 *SAR, u32 *DAR, u32 *TCR, u32 *VCRD
    u8 dest_inc_mode = (*CHCR >> 14) & 3;
    u8 src_inc_mode = (*CHCR >> 12) & 3;
    u8 size = (*CHCR >> 10) & 3;
-   int check_size = size;
-
-   if (check_size > 2)
-      check_size = 2;//size 3 is also long size writes
-
-   if (sh2_check_wait(sh, *SAR, check_size))
-      return;
-
    if (dest_inc_mode == 1)
       dst_increment = 1;
    else if (dest_inc_mode == 2)
@@ -2188,7 +2153,6 @@ int SH2SaveState(SH2_struct *context, void ** stream)
       while ((div >>= 1) != 0)
          context->frc.shift++;
    }
-   context->NumberOfInterrupts = SH2InterpreterGetInterrupts(context, context->interrupts);
    MemStateWrite((void *)context->interrupts, sizeof(interrupt_struct), MAX_INTERRUPTS, stream);
    MemStateWrite((void *)&context->NumberOfInterrupts, sizeof(u32), 1, stream);
    MemStateWrite((void *)context->AddressArray, sizeof(u32), 0x100, stream);
@@ -2198,13 +2162,10 @@ int SH2SaveState(SH2_struct *context, void ** stream)
    MemStateWrite((void *)&context->isslave, sizeof(u8), 1, stream);
    MemStateWrite((void *)&context->isIdle, sizeof(u8), 1, stream);
    MemStateWrite((void *)&context->instruction, sizeof(u16), 1, stream);
-   // Version 2: the recompiler's carried time (zeros from the interpreter)
+   // Version 2: the recompiler's carried time
    {
       u32 carry[4] = { 0, 0, 0, 0 };
-#ifdef SH2_DYNAREC
-      if (SH2Core == &SH2Dynarec)
-         DynarecCarryGet(context->isslave, carry);
-#endif
+      DynarecCarryGet(context->isslave, carry);
       MemStateWrite((void *)carry, sizeof(u32), 4, stream);
    }
 
@@ -2247,7 +2208,6 @@ int SH2LoadState(SH2_struct *context, const void * stream, int version, int size
       context->NumberOfInterrupts = 0;
       return -1;
    }
-   SH2InterpreterSetInterrupts(context, context->NumberOfInterrupts, context->interrupts);
    MemStateRead((void *)context->AddressArray, sizeof(u32), 0x100, stream);
    MemStateRead((void *)context->DataArray, sizeof(u8), 0x1000, stream);
    MemStateRead((void *)&context->delay, sizeof(u32), 1, stream);
@@ -2260,10 +2220,7 @@ int SH2LoadState(SH2_struct *context, const void * stream, int version, int size
       u32 carry[4] = { 0, 0, 0, 0 };
       if (version >= 2)
          MemStateRead((void *)carry, sizeof(u32), 4, stream);
-#ifdef SH2_DYNAREC
-      if (SH2Core == &SH2Dynarec)
-         DynarecCarrySet(context->isslave, carry);
-#endif
+      DynarecCarrySet(context->isslave, carry);
    }
 
    // The SH2 dynarec is resynchronised in YabLoadStateStream() once work

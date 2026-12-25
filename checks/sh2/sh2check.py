@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Part of Yabanjin's checks. SPDX-License-Identifier: GPL-2.0-or-later
 #
-# sh2check.py: Yabanjin's SH-2 (its interpreter and its recompiler) against the end states two
-# references agree on: Mednafen 1.32.1's SH-2 and Ymir's. The references are not run here. Their
+# sh2check.py: Yabanjin's SH-2 recompiler against the end states two references agree on:
+# Mednafen 1.32.1's SH-2 and Ymir's. The references are not run here. Their
 # agreed end state for each program is stored as a digest in digests/, so the check runs with
 # Yabanjin's runner alone.
 #
