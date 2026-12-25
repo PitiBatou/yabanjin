@@ -111,12 +111,13 @@ else ifeq ($(platform), arcs)
 	LDFLAGS += -pthread
 	DYNAREC = 4
 
-# Windows
+# Windows, with MinGW-w64 (CC=x86_64-w64-mingw32-gcc when cross-compiling). Linked statically, so
+# the .dll needs only Windows' own libraries: no libwinpthread-1.dll beside it.
 else
 	TARGET := $(TARGET_NAME)_libretro.dll
 	CC ?= gcc
 	SHARED := -shared -Wl,--no-undefined -Wl,--version-script=link.T
-	LDFLAGS += -static-libgcc -lwinmm
+	LDFLAGS += -static -static-libgcc -lwinmm
 endif
 
 include Makefile.common
