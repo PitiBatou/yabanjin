@@ -178,7 +178,6 @@ compare only with the same set.
 | `YAB_SESSION=timing/full`, `YAB_SESSION_FILE=file`, `YAB_DEV_STATS=1` | The session log, over the core option |
 | `YAB_LOAD_STATE=file` | A state loaded once, at the first frame |
 | `YAB_CDLOG=1` | The CD block's commands logged |
-| `YAB_REQUIRE_BIOS=0/1` | Whether a BIOS file is required |
 | `YAB_CRASH_TEST=F`, `YAB_STALL_TEST=F` | A crash, or a stall, at frame F, for the crash log (`make DEV=1`) |
 | `YAB_DMA_TEST=direct:N/indirect:N` | A damaged SCU DMA, for the safety checks (`YAB_SAFETY_TEST` builds) |
 | `YAB_CART_FILL=1` | The cartridge RAM filled before a save (`YAB_SAFETY_TEST` builds) |
