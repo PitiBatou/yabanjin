@@ -504,6 +504,10 @@ void SmpcExec(s32 t) {
 
       SmpcInternalVars->timing -= t;
       if (SmpcInternalVars->timing <= 0) {
+         /* OREG31 reads the command run, for every command (Mednafen's SMPC); SYSRES sets it
+            once the reset is done */
+         if (SmpcRegs->COMREG < 0x20 && SmpcRegs->COMREG != 0x0D)
+            SmpcRegs->OREG[31] = SmpcRegs->COMREG;
          switch(SmpcRegs->COMREG) {
             case 0x0:
                SMPCLOG("smpc\t: MSHON not implemented\n");
