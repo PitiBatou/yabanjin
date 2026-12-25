@@ -410,29 +410,4 @@ div1:
 	mac	macl, DynarecMacL
 	mac	macw, DynarecMacW
 
-/* BIOS functions (emulated BIOS): eax = PC */
-	.global	master_handle_bios
-	.type	master_handle_bios, @function
-master_handle_bios:
-	popq	dynarec_local+DL_MASTER_IP(%rip)
-	mov	%eax, dynarec_local+DL_MASTER_PC(%rip)
-	mov	%r15d, dynarec_local+DL_MASTER_CC(%rip)
-	mov	MSH2(%rip), %rdi
-	call	BiosHandleFunc@PLT
-	mov	dynarec_local+DL_MASTER_CC(%rip), %r15d
-	jmp	*dynarec_local+DL_MASTER_IP(%rip)
-	.size	master_handle_bios, .-master_handle_bios
-
-	.global	slave_handle_bios
-	.type	slave_handle_bios, @function
-slave_handle_bios:
-	popq	dynarec_local+DL_SLAVE_IP(%rip)
-	mov	%eax, dynarec_local+DL_SLAVE_PC(%rip)
-	mov	%r15d, dynarec_local+DL_SLAVE_CC(%rip)
-	mov	SSH2(%rip), %rdi
-	call	BiosHandleFunc@PLT
-	mov	dynarec_local+DL_SLAVE_CC(%rip), %r15d
-	jmp	*dynarec_local+DL_SLAVE_IP(%rip)
-	.size	slave_handle_bios, .-slave_handle_bios
-
 	.section	.note.GNU-stack,"",@progbits

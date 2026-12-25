@@ -402,7 +402,6 @@ struct ll_entry
 #define SYSCALL 18// SYSCALL (TRAPA)
 #define NI 19     // Not implemented
 #define DATA 20   // Constant pool data not decoded as instructions
-#define BIOS 21   // Emulate BIOS function
 
   /* addressing modes */
 #define REGIND 1  // @Rn
@@ -472,9 +471,7 @@ void slice_exit_slave();
 void div1();
 void macl();
 void macw();
-void master_handle_bios();
 void add_to_linker(pointer addr,int target,int ext);
-void slave_handle_bios();
 
 // Needed by assembler
 void wb_register(signed char r,signed char regmap[],u32 dirty);
@@ -5439,18 +5436,6 @@ void system_assemble(int i,struct regstat *i_regs)
   }
 }
 
-void bios_assemble(int i,struct regstat *i_regs)
-{
-  assert(get_reg(i_regs->regmap,CCREG)==HOST_CCREG);
-  assert(!is_delayslot);
-  emit_movimm(start+i*2,0);
-  emit_addimm(HOST_CCREG,CLOCK_DIVIDER*ccadj[i],HOST_CCREG);
-  if(slave)
-    emit_call((pointer)slave_handle_bios); // Probably doesn't work
-  else
-    emit_call((pointer)master_handle_bios);
-}
-
 // MAC.L and MAC.W read MACH and MACL (the accumulator is not one of their rs*)
 static u64 unneeded_mac(u64 u,int i)
 {
@@ -7544,13 +7529,6 @@ static int sh2_recompile_block_body(int addr)
     // new mask allows (sr_write_exit)
     if(writes_sr(source[i])&&!(i>0&&(itype[i-1]==UJUMP||itype[i-1]==RJUMP||itype[i-1]==SJUMP))) done=1;
     if(trapa_ends_block(i)) done=1;
-    if(yabsys.emulatebios) {
-      if(start+i*2>=0x200&&start+i*2<0x600) {
-        strcpy(insn[i],"(BIOS)");
-        itype[i]=BIOS;
-        done=1;
-      }
-    }
     if(start+i*2==pagelimit-2) done=1;
     assert(start+i*2<pagelimit);
     if (i==MAXBLOCK-1) done=1;
@@ -9112,8 +9090,6 @@ static int sh2_recompile_block_body(int addr)
           complex_assemble(i,&regs[i]);break;
         case SYSTEM:
           system_assemble(i,&regs[i]);break;
-        case BIOS:
-          bios_assemble(i,&regs[i]);break;
         case UJUMP:
           ujump_assemble(i,&regs[i]);ds=1;break;
         case RJUMP:

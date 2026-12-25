@@ -380,8 +380,6 @@ u8 Cs2GetIP(int autoregion);
 u8 Cs2GetRegionID(void);
 int Cs2SaveState(void ** stream);
 int Cs2LoadState(const void * stream, int version, int size);
-u32 Cs2GetMasterStackAdress(void);
-u32 Cs2GetSlaveStackAdress(void);
 
 // external CD drive command
 void Cs2ForceOpenTray();

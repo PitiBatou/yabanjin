@@ -762,14 +762,6 @@ int Cs2ForceCloseTray( int coreid, const char * cdpath ) {
 
    Cs2Reset();
 
-   if (yabsys.emulatebios)
-   {
-      if (YabauseQuickLoadGame() != 0)
-      {
-         YabSetError(YAB_ERR_CANNOTINIT, _("Game"));
-         return -2;
-      }
-   }
    Cs2Area->cdi->ReadTOC(Cs2Area->TOC);
    return 0;
 };
@@ -1980,18 +1972,6 @@ int Cs2LoadState(const void * stream, int version, int size) {
 
    return size;
 }
-
-/*!
- * Get Master SH2 stack address from IP data
- * \return stack address
- */
-u32 Cs2GetMasterStackAdress(){ if (cdip) return cdip->msh2stack; else return 0x6002000; }
-
-/*!
- * Get Slave SH2 stack address from IP data
- * \return stack address
- */
-u32 Cs2GetSlaveStackAdress(){ if (cdip) return cdip->ssh2stack; else return 0x6001000; }
 
 //////////////////////////////////////////////////////////////////////////////
 

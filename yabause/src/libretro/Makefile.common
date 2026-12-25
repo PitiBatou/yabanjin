@@ -23,8 +23,7 @@ INCLUDE_DIRS := $(CORE_DIR) \
 
 OBJECTS_S :=
 
-SOURCES_C := $(SOURCE_DIR)/bios.c \
-	$(SOURCE_DIR)/cd-libretro.c \
+SOURCES_C := $(SOURCE_DIR)/cd-libretro.c \
 	$(SOURCE_DIR)/cheat.c \
 	$(SOURCE_DIR)/cs0.c \
 	$(SOURCE_DIR)/cs1.c \

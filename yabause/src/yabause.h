@@ -63,8 +63,6 @@ int YabauseExec(void);
 void YabauseStartSlave(void);
 void YabauseStopSlave(void);
 void YabauseSetVideoFormat(int type);
-void YabauseSpeedySetup(void);
-int YabauseQuickLoadGame(void);
 
 #define YABSYS_TIMING_BITS  20
 #define YABSYS_TIMING_MASK  ((1 << YABSYS_TIMING_BITS) - 1)
@@ -84,8 +82,6 @@ typedef struct
    u8 UseThreads;
    int NumThreads;
    u8 IsSSH2Running;
-   int emulatebios;
-   int usequickload;
    int use_sh2_dma_timing;
    int use_scu_dma_timing;
    int sh2_cache_enabled;

@@ -412,35 +412,6 @@ div1_negative_divisor:
 	mac	macl, DynarecMacL
 	mac	macw, DynarecMacW
 
-.globl master_handle_bios
-	.type	master_handle_bios, @function
-master_handle_bios:
-	mov	(%esp), %edx /* get return address */
-	mov	%eax, master_pc
-	mov	%esi, master_cc
-	mov	%edx, master_ip
-	mov	MSH2, %eax
-	call	BiosHandleFunc
-	mov	master_ip, %edx
-	mov	master_cc, %esi
-	mov	%edx, (%esp)
-	ret	/* jmp *master_ip */
-	.size	master_handle_bios, .-master_handle_bios
-
-.globl slave_handle_bios
-	.type	slave_handle_bios, @function
-slave_handle_bios:
-	pop	%edx /* get return address */
-	mov	%eax, slave_pc
-	mov	%esi, slave_cc
-	mov	%edx, slave_ip
-	mov	SSH2, %eax
-	call	BiosHandleFunc
-	mov	slave_ip, %edx
-	mov	slave_cc, %esi
-	jmp	*%edx /* jmp *slave_ip */
-	.size	slave_handle_bios, .-slave_handle_bios
-
 .globl breakpoint
 	.type	breakpoint, @function
 breakpoint:

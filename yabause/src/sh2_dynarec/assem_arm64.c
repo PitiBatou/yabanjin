@@ -839,7 +839,7 @@ static u32 junk_after_call(pointer a)
      a==(pointer)DynarecMasterRteInterrupts||a==(pointer)DynarecSlaveRteInterrupts||
      a==(pointer)idle_call_is_empty||a==(pointer)idle_counter_skip) return 0xE; // x0 is the result
   if(a==(pointer)WriteInvalidateLong||a==(pointer)WriteInvalidateWord||a==(pointer)WriteInvalidateByte||
-     a==(pointer)WriteInvalidateByteSwapped||a==(pointer)master_handle_bios||a==(pointer)slave_handle_bios) return 0xF;
+     a==(pointer)WriteInvalidateByteSwapped) return 0xF;
   if(a==(pointer)div1) return 0x8; // Rn in w0, Rm kept in w1, SR in w2
   if(a==(pointer)macl||a==(pointer)macw) return 0xC; // MACL in w0, MACH in w1
   return 0;

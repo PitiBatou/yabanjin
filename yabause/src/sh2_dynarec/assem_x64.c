@@ -770,8 +770,7 @@ static void x_rel32(pointer addr)
 // they are; anything else is a C function
 static int is_linkage(pointer a)
 {
-  return a==(pointer)div1||a==(pointer)macl||a==(pointer)macw||a==(pointer)verify_code||
-         a==(pointer)master_handle_bios||a==(pointer)slave_handle_bios;
+  return a==(pointer)div1||a==(pointer)macl||a==(pointer)macw||a==(pointer)verify_code;
 }
 
 /* Stress modes (sh2_dynarec.c, drc_junk): junk in registers a return from C,
@@ -803,7 +802,7 @@ static u32 junk_after_call(pointer a)
      a==(pointer)DynarecMasterRteInterrupts||a==(pointer)DynarecSlaveRteInterrupts||
      a==(pointer)idle_call_is_empty||a==(pointer)idle_counter_skip) return 0xE; // register 0 is the result
   if(a==(pointer)WriteInvalidateLong||a==(pointer)WriteInvalidateWord||a==(pointer)WriteInvalidateByte||
-     a==(pointer)WriteInvalidateByteSwapped||a==(pointer)master_handle_bios||a==(pointer)slave_handle_bios) return 0xF;
+     a==(pointer)WriteInvalidateByteSwapped) return 0xF;
   if(a==(pointer)div1) return 0x8; // Rn in 0, Rm kept in 1, SR in 2
   if(a==(pointer)macl||a==(pointer)macw) return 0xC; // MACL in 0, MACH in 1
   return 0;

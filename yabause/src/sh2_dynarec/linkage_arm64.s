@@ -401,35 +401,4 @@ macw:
 	ret
 	.size	macw, .-macw
 
-/* BIOS functions (emulated BIOS): w0 = PC */
-	.align	2
-	.global	master_handle_bios
-	.type	master_handle_bios, %function
-master_handle_bios:
-	str	w0, [x28, #DL_MASTER_PC]
-	ldaddr	x1, MSH2
-	str	w25, [x28, #DL_MASTER_CC]
-	str	x30, [x28, #DL_MASTER_IP]
-	ldr	x0, [x1] /* MSH2 */
-	bl	BiosHandleFunc
-	ldr	x30, [x28, #DL_MASTER_IP]
-	ldr	w25, [x28, #DL_MASTER_CC]
-	ret
-	.size	master_handle_bios, .-master_handle_bios
-
-	.align	2
-	.global	slave_handle_bios
-	.type	slave_handle_bios, %function
-slave_handle_bios:
-	str	w0, [x28, #DL_SLAVE_PC]
-	ldaddr	x1, SSH2
-	str	w25, [x28, #DL_SLAVE_CC]
-	str	x30, [x28, #DL_SLAVE_IP]
-	ldr	x0, [x1] /* SSH2 */
-	bl	BiosHandleFunc
-	ldr	x30, [x28, #DL_SLAVE_IP]
-	ldr	w25, [x28, #DL_SLAVE_CC]
-	ret
-	.size	slave_handle_bios, .-slave_handle_bios
-
 	.section	.note.GNU-stack,"",%progbits
