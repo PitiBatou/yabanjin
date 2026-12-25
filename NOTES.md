@@ -188,12 +188,6 @@ game by game.
   frame 19440, and the same stubs sent through the call give that picture too. The bench's 98 games
   show nothing of it. Which step depends on the code's size is unknown: the blocks' expiry in a
   session that recompiles 130 blocks a frame is the first suspect.
-- **The interpreter** (`YAB_SH2_INTERP=1`, tenth-line slices):
-  - 96 games reach the same scenes as on the recompiler.
-  - 90 have other pictures and all 98 have other sound. Another timing model moves every game.
-  - Astal and Soviet Strike stay black from the start.
-  - In the PC build, Resident Evil stops after the SEGA logo (black, garbage on the top line). The
-    recompiler reaches the title.
 - **Duke Nukem 3D and Quake** give other pictures on the ARC-S than under QEMU, from frames 1500
   and 900. They are the same in every run on each.
   - Nothing in the emulation follows host time but the SMPC's clock. Discs are read synchronously,
@@ -330,8 +324,7 @@ screen off.
     coordinate the x86-64 recompiler computes differently, not a race.
   - King of Fighters '96's last second of bench sound (frame 3,540) differs from run to run on
     the PC.
-  - A plain `make` on x86-64 builds the recompiler, with both differences. `DYNAREC=0` builds the
-    interpreter.
+  - A plain `make` on x86-64 builds the recompiler, with both differences.
 - **The recording's first picture hash** (frame 60) differs in every replay on any host. It is a
   black picture, 352 wide in the recording and 320 in a replay. The renderer keeps the last
   picture's size while the display is off, and that size is not in a save state.
@@ -343,6 +336,8 @@ screen off.
   - Win64 passes rcx, rdx, r8, r9, wants 32 bytes of shadow space, and keeps rsi and rdi.
   - So `emit_call`, the helpers in `linkage_x64.s` and the frame loop's calls need a second form.
   - `mprotect` becomes `VirtualProtect`.
+  - The rest of the core builds with MinGW-w64, and the Makefile's Windows branch links the `.dll`
+    statically. That build stops until the recompiler has its Win64 form.
 - **Hosts that refuse writable and executable memory** (macOS, SELinux's `execmem`, newer Android
   devices):
   - The SH-2 recompiler `mprotect`s a static buffer RWX. The DSP recompilers `mmap` RWX.

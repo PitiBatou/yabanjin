@@ -55,8 +55,8 @@ is one commit, checked on the bench, then played on the ARC-S.
 - Each check prints summary lines. `run.sh` compares them with `checks/baseline.txt` and exits 1
   on any difference. `UPDATE=1` writes the target's new lines into the baseline instead.
 - The GitHub workflow `.github/workflows/checks.yml` runs the four targets on each push.
-- `checks/sh2/` checks the SH-2: its interpreter and its recompiler, with long slices, short slices
-  and as the slave.
+- `checks/sh2/` checks the SH-2 recompiler three ways: with long slices, with short slices and as
+  the slave.
   - `sh2-fuzz`: random programs from `sh2gen.py`. The x86 targets run 40,000 (seed 2), the ARM
     targets 20,000 under QEMU (seed 1).
   - `sh2-hand`: hand-written programs from `hand.py`, one set for each fault the random programs
@@ -125,7 +125,6 @@ compare only with the same set.
 
 | Switch | What it does |
 |---|---|
-| `YAB_SH2_INTERP=1` | The interpreter instead of the recompiler |
 | `YAB_SLICE_TENTHS=N` | The SH-2s' turn, in tenths of a line (5). **Moves results** |
 | `YAB_DYNAREC_IDLE=0` | No idle-loop skipping. **Moves results** |
 | `YAB_DRC_STUBS=1` | Every cycle check through its stub |
@@ -617,10 +616,13 @@ Each commit says what it changes, why, and what was checked.
   layer from the picture only: VDP1 draws and the game runs as ever.
 - The emulator calls the libretro port by name, through `yui.h`, for sound, input and errors. The
   68000 is Musashi, called by name. No list of cores is searched at start.
-- Two tables remain, each for a choice made at run time:
-  - `SH2Core`: the interpreter or the recompiler. `SH2IsRecompiled()` tells which.
-  - `Cs2Area->cdi`: the disc image reader (`ISOCD`) or the reader with no disc (`DummyCD`: ST-V,
-    or a disc that fails to open).
+- The SH-2s run on the recompiler alone, called by name. Yabause's SH-2 interpreter is gone, with
+  its tenth-line frame loop and its time-slice option. The interrupt queue is `SH2SendInterrupt`
+  in `sh2core.c`.
+- Yabause's emulated BIOS is gone, with the recompiler's hooks for it and its quick loader. A game
+  starts on a real BIOS, and without one the core shows a screen that asks for it.
+- One table remains, for a choice made at run time: `Cs2Area->cdi` is the disc image reader
+  (`ISOCD`) or the reader with no disc (`DummyCD`: ST-V, or a disc that fails to open).
 - The software renderer is the only one, called by name (`vidsoft.h`). The CPU reads and writes
   the VDP1 framebuffer through it.
 - Frameskip leaves out only the backgrounds (VDP2) of a skipped frame. VDP1 runs every frame and
@@ -646,7 +648,8 @@ A plain `make` in the same folder builds the core for the host:
 
 - Where the compiler targets aarch64, it has the ARM64 SH-2 recompiler.
 - Where it targets x86-64, the x86-64 SH-2 recompiler (Building for x86-64, below).
-- Elsewhere, it has the interpreter alone.
+- Where it targets 32-bit ARM or x86, that recompiler.
+- Elsewhere, the build stops: there is no SH-2 engine but the recompilers.
 
 `make DEV=1` adds the development switches:
 
@@ -694,36 +697,18 @@ In `yabause/src/libretro`, with the host's gcc on Linux:
 make                    # clean: make clean
 ```
 
-This builds `yabanjin_libretro.so` with the x86-64 SH-2 recompiler. To run the SH-2 interpreter
-instead, set `YAB_SH2_INTERP=1`. `make DYNAREC=0` builds the interpreter only.
+This builds `yabanjin_libretro.so` with the x86-64 SH-2 recompiler.
 The SCU and SCSP DSPs run their interpreters here: their recompilers are for ARM64 only.
 
 Speed on an Intel i3-12100F, in ms a frame (gcc 16, `-O3`, no PGO, every frame drawn):
 
-| Game | Interpreter | Recompiler | Headroom at 60 fps |
-|---|---|---|---|
-| Burning Rangers | 3.21 | 1.16 | 14x |
-| Panzer Dragoon II | 2.69 | 0.89 | 19x |
-| Radiant Silvergun | 1.42 | 1.01 | 16x |
-| Marvel vs. SF | 3.74 | 1.40 | 12x |
-| X-Men vs. SF | 3.01 | 1.39 | 12x |
-
-## Building for Windows
-
-In `yabause/src/libretro`, with MinGW-w64 (cross-compiling from Linux here):
-
-```sh
-make platform=win CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar
-```
-
-The core is `yabanjin_libretro.dll`. It runs the SH-2 interpreter: the x86-64 recompiler assumes
-the System V calling convention (NOTES.md, Windows). The link is static, so the `.dll` needs only
-`KERNEL32.dll` and the Universal C Runtime that Windows 10 and later carry.
-
-**Checks:** under Wine, the `.dll` gives the same pictures and sound as the Linux build with
-`DYNAREC=0`, byte for byte: Batsugun, Burning Rangers, NiGHTS, Virtua Fighter 2, Fighters Megamix,
-Panzer Dragoon Saga, Sega Rally Championship Plus and Radiant Silvergun, 1,200 to 3,600 frames
-each.
+| Game | ms a frame | Headroom at 60 fps |
+|---|---|---|
+| Burning Rangers | 1.16 | 14x |
+| Panzer Dragoon II | 0.89 | 19x |
+| Radiant Silvergun | 1.01 | 16x |
+| Marvel vs. SF | 1.40 | 12x |
+| X-Men vs. SF | 1.39 | 12x |
 
 ## Building for Android
 

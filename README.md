@@ -46,9 +46,8 @@ any kind of depth: there have been no long play sessions.
 
 ## BIOS
 
-A real Saturn BIOS is required, because the SH-2 recompiler doesn't run the HLE BIOS. Without one,
-the core shows a screen asking for it instead of starting the game. Put one of these files in the
-frontend's system folder:
+A real Saturn BIOS is required. Without one, the core shows a screen asking for it instead of
+starting the game. Put one of these files in the frontend's system folder:
 
     sega_101.bin     Japan v1.01       md5 85ec9ca47d8f6807718151cbcca8b964
     mpr-17933.bin    USA/Europe v1.00  md5 3240872c70984b6cbfda1586cab68dbe
@@ -65,10 +64,10 @@ The Makefile is in `yabause/src/libretro`.
 - **For the host:** `make`. This is `platform=unix`. On an ARM64 host it includes the ARM64
   recompiler, and on Linux x86-64 the x86-64 recompiler.
 - **For Android:** `ndk-build` in `yabause/src/libretro/jni`.
-- **For Windows:** `make platform=win CC=x86_64-w64-mingw32-gcc`, with MinGW-w64. This build runs
-  the SH-2 interpreter.
 
-The core is `yabanjin_libretro.so`, or `yabanjin_libretro.dll` on Windows. Its core info file is `yabanjin_libretro.info`, beside the
+The SH-2s run on a recompiler only, so a target without one doesn't build.
+
+The core is `yabanjin_libretro.so`. Its core info file is `yabanjin_libretro.info`, beside the
 Makefile. Each build is described in DEVELOPMENT.md.
 
 ## Using it
@@ -96,8 +95,7 @@ The baseline is a Cortex-A53 or Cortex-A55 SoC, and anything above it:
   decently there.
 - **Allwinner H700:** the RG35XX H, RG35XX SP, RG34XX H and RG40XX V. None of these has been tried.
 - **Raspberry Pi 4,** maybe even a Pi 3.
-- **x86-64 PCs:** Linux with the x86-64 recompiler; Windows with the interpreter, tested under Wine
-  only.
+- **x86-64 PCs:** Linux, with the x86-64 recompiler.
 - **Unisoc T618, on Android:** tested on a Samsung Galaxy Tab A8. By extension, the Retroid Pocket 3+,
   RG405M and RG405V, RG505 and RG Rotate should run it.
 
@@ -186,8 +184,7 @@ authors, the MAME authors, or Anbernic. Please don't report Yabanjin problems to
 
 None of these is done.
 
-- Windows: the x86-64 recompiler with Win64's calling convention. The `.dll` runs the SH-2
-  interpreter.
+- Windows: the x86-64 recompiler with Win64's calling convention.
 - Recompiled code through a dual mapping. This is for Android devices and hosts that refuse memory
   that is both writable and executable.
 - Other controllers: the 3D Control Pad's analog mode, light guns, the mouse.
@@ -209,8 +206,6 @@ release, still to check.
 - The x86-64 recompiler differs from the ARM64 one in eight pictures of a recorded Burning Rangers
   session: polygon edges are a dot off.
 - With the x86-64 recompiler, King of Fighters '96's sound varies from run to run.
-- On the SH-2 interpreter, Astal and Soviet Strike stay black. In the PC build, Resident Evil stops
-  after the SEGA logo.
 - A game can store over code that comes later in the same compiled block. The block then runs the
   old instruction until it is left. No game is known to do this.
 - A truncated or altered save state is read past its end.
