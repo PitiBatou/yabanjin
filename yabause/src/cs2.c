@@ -367,9 +367,6 @@ void FASTCALL Cs2WriteWord(SH2_struct *sh, u32 addr, u16 val) {
     case 0x90008:
     case 0x9000A:
                   Cs2Area->reg.HIRQ &= val;
-                  /* DCHG is a flag like the others: a 0 written to it clears it (Mednafen's HIRQ) */
-                  if (!(val & CDB_HIRQ_DCHG))
-                     Cs2Area->isdiskchanged = 0;
                   return;
     case 0x9000C: 
     case 0x9000E: Cs2Area->reg.HIRQMASK = val;
