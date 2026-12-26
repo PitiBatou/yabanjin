@@ -1618,6 +1618,18 @@ u8 Cs2GetRegionID(void)
  * @param[in]  fp File pointer to write to
  * \return size of data written
  */
+/* An int kept in the state as one byte: its value, on either byte order */
+static void StateWriteByte(int v, void ** stream) {
+   u8 b = (u8)v;
+   MemStateWrite((void *) &b, 1, 1, stream);
+}
+
+static int StateReadByte(const void * stream) {
+   u8 b = 0;
+   MemStateRead((void *) &b, 1, 1, stream);
+   return b;
+}
+
 int Cs2SaveState(void ** stream) {
    int offset, i;
 
@@ -1654,14 +1666,14 @@ int Cs2SaveState(void ** stream) {
    MemStateWrite((void *) &Cs2Area->calcsize, 4, 1, stream);
    MemStateWrite((void *) &Cs2Area->infotranstype, 4, 1, stream);
    MemStateWrite((void *) &Cs2Area->datatranstype, 4, 1, stream);
-   MemStateWrite((void *) &Cs2Area->isonesectorstored, 1, 1, stream);
-   MemStateWrite((void *) &Cs2Area->isdiskchanged, 1, 1, stream);
-   MemStateWrite((void *) &Cs2Area->isbufferfull, 1, 1, stream);
-   MemStateWrite((void *) &Cs2Area->speed1x, 1, 1, stream);
-   MemStateWrite((void *) &Cs2Area->isaudio, 1, 1, stream);
+   StateWriteByte(Cs2Area->isonesectorstored, stream);
+   StateWriteByte(Cs2Area->isdiskchanged, stream);
+   StateWriteByte(Cs2Area->isbufferfull, stream);
+   StateWriteByte(Cs2Area->speed1x, stream);
+   StateWriteByte(Cs2Area->isaudio, stream);
    MemStateWrite((void *) &Cs2Area->transfileinfo, 1, 12, stream);
    MemStateWrite((void *) &Cs2Area->lastbuffer, 1, 1, stream);
-   MemStateWrite((void *) &Cs2Area->_command, 1, 1, stream);
+   StateWriteByte(Cs2Area->_command, stream);
    {
       u32 temp = (Cs2Area->_periodictiming + 3) / 3;
       MemStateWrite((void *) &temp, 4, 1, stream);
@@ -1847,15 +1859,15 @@ int Cs2LoadState(const void * stream, int version, int size) {
    MemStateRead((void *)&Cs2Area->calcsize, 4, 1, stream);
    MemStateRead((void *)&Cs2Area->infotranstype, 4, 1, stream);
    MemStateRead((void *)&Cs2Area->datatranstype, 4, 1, stream);
-   MemStateRead((void *)&Cs2Area->isonesectorstored, 1, 1, stream);
-   MemStateRead((void *)&Cs2Area->isdiskchanged, 1, 1, stream);
-   MemStateRead((void *)&Cs2Area->isbufferfull, 1, 1, stream);
-   MemStateRead((void *)&Cs2Area->speed1x, 1, 1, stream);
+   Cs2Area->isonesectorstored = StateReadByte(stream);
+   Cs2Area->isdiskchanged = StateReadByte(stream);
+   Cs2Area->isbufferfull = StateReadByte(stream);
+   Cs2Area->speed1x = StateReadByte(stream);
    if (version > 1)
-      MemStateRead((void *)&Cs2Area->isaudio, 1, 1, stream);
+      Cs2Area->isaudio = StateReadByte(stream);
    MemStateRead((void *)&Cs2Area->transfileinfo, 1, 12, stream);
    MemStateRead((void *)&Cs2Area->lastbuffer, 1, 1, stream);
-   MemStateRead((void *)&Cs2Area->_command, 1, 1, stream);
+   Cs2Area->_command = StateReadByte(stream);
    {
       u32 temp;
       MemStateRead((void *)&temp, 4, 1, stream);
