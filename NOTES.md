@@ -96,11 +96,11 @@ game by game.
   blocks interrupts for the instruction after LDC, LDS, STC and STS.
 - **Recompiler, a store over code later in the same block:** the block runs the old instruction
   until it is left. A loop that rewrites itself inside one block runs stale code. This is 4 of the
-  5 differences the SH-2 fuzzer (`checks/sh2/sh2gen.py`) finds against Mednafen and Ymir when
-  asked for these cases. It leaves them out by default.
+  5 differences the SH-2 fuzzer (`checks/sh2/sh2gen.py`) finds against Mednafen and Ymir with
+  `smc_near` on. It is off by default.
 - **An invalid opcode or a branch in a delay slot:** the chip raises the slot illegal instruction
   exception. That is vector 6, with the branch's target stacked (SH7604 hardware manual 4.5.3).
-  Neither SH-2 core does. This is the fifth fuzzer difference.
+  The recompiler doesn't. This is the fifth fuzzer difference.
 - **Recompiler, smaller:**
   - The first pass reads the previous block's length when it decides whether a literal lies inside
     the block. The effect is cancelled where register jumps are resolved. The root is left.
@@ -324,7 +324,6 @@ screen off.
     coordinate the x86-64 recompiler computes differently, not a race.
   - King of Fighters '96's last second of bench sound (frame 3,540) differs from run to run on
     the PC.
-  - A plain `make` on x86-64 builds the recompiler, with both differences.
 - **The recording's first picture hash** (frame 60) differs in every replay on any host. It is a
   black picture, 352 wide in the recording and 320 in a replay. The renderer keeps the last
   picture's size while the display is off, and that size is not in a save state.
@@ -346,8 +345,8 @@ screen off.
   - It needs three things. The buffers are allocated through one helper. The code that stores into
     the buffer and patches links uses the writable view. `__builtin___clear_cache` runs on the
     executable one.
-  - A shadow stack (CET) would refuse the return addresses that `verify_code` and the BIOS hooks
-    drop. Linux turns none on by default.
+  - A shadow stack (CET) would refuse the return addresses that `verify_code`
+    drops. Linux turns none on by default.
 - **Android, the rest:**
   - The scheduler policy call (`SCHED_BATCH` for the sound thread) needs a guard.
   - The bench's games are unrun on a device. The harness builds as a command-line binary over adb.
@@ -375,8 +374,7 @@ screen off.
   device:
   - `MemAvailable` and the frontend's resident memory after each game of one session, across
     several cores;
-  - the bench's pairs of games run one after another. The PC covers these only in part: the cache
-    effects and the VDP1 every-frame list run on the recompiler.
+  - the bench's pairs of games run one after another.
 
   On the PC, glibc keeps 7 MB of freed memory after Marvel vs. SF. A `malloc_trim(0)` in the
   frontend after each unload returns it.
@@ -408,7 +406,6 @@ screen off.
     - Lunar's text box, if it jumps in play.
   - The SH-2's stores to sound RAM must stay ordered with the threaded sound CPU's (Techno Motor's
     mailbox).
-  - Its notes on Area 51 and Cyberia are about its replacement BIOS.
 
 - **From 5thPlanet's notes** (an accuracy-first emulator in Rust, MIT; its timing numbers are
   Mednafen's, cited by file):

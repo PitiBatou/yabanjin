@@ -201,7 +201,7 @@ Each commit says what it changes, why, and what was checked.
 - A jump into another branch's delay slot assembles the slot's own instruction.
 - SLEEP branches on the flags of its own cycle count.
 - SH-2 cache effects are modelled per game: Astal, Dark Savior, Dragon Force II.
-- The frame loop is in C on ARM64 and x86-64 (`YabauseDynarecOneFrameExecC`). Each SH-2 runs five
+- The frame loop is in C on every backend (`YabauseDynarecOneFrameExecC`). Each SH-2 runs five
   tenths of a line before the other, and no turn crosses the start of the line's last tenth, where
   HBlank-IN comes.
 - Each SH-2 keeps one time account between its slices (`struct DynarecTime`, `yab_time`). A slice
@@ -305,6 +305,7 @@ Each commit says what it changes, why, and what was checked.
 - The clock change keeps its VBlanks pending.
 - SSHON leaves a running slave alone.
 - SYSRES resets the system.
+- OREG31 holds the command run, for every command, as Mednafen's SMPC does.
 - The 6Player works as Sega's:
   - It reads as connected whatever is behind it.
   - Each port counts its own players.
@@ -368,6 +369,7 @@ Each commit says what it changes, why, and what was checked.
 - The auto region prefers Japan, the USA or Europe over a minor first region.
 - The file system's scope is as Mednafen answers it.
 - Get CD Device Connection (0x31) returns the connection, as Mednafen's does.
+- A 0 written to HIRQ's DCHG clears the disc change, as Get Hardware Info does.
 - Its registers answer at every mirror of their addresses, in 16 and 32 bits. The data port gives the
   transfer in hand, information or sectors (`Cs2DataReadWord`, `Cs2SectorRead`).
 - The low-level CD block (its SH-1) is removed.
@@ -442,7 +444,7 @@ Each commit says what it changes, why, and what was checked.
   takes the frame's.
 - The blend mode (CCCTL bits 8 and 9) is per line when it changes inside the display.
 - Rotation coefficients come from colour RAM when CRKTE is set.
-- It is checked against Mednafen and Ymir with `vdp2fuzz`. The checks cover:
+- It is checked against Mednafen and Ymir (`checks/vdp2`). The checks cover:
   - NTSC's 224 and 240 lines;
   - RAMCTL read back;
   - NBG2 and NBG3 a cell late;
@@ -478,7 +480,7 @@ Each commit says what it changes, why, and what was checked.
 - Silent slots skip their stages.
 - The effect DSP is bit for bit as Mednafen's: the CD inputs 8 bits up, a 26-bit accumulator, signed
   ADRS, and MIXS wrapping at 20 bits.
-- The effect DSP is decoded once per program. On ARM64 hosts it is recompiled (`scsp_dsp_a64.c`).
+- The effect DSP is decoded once per program, the same on either byte order. On ARM64 hosts it is recompiled (`scsp_dsp_a64.c`).
 - The chip makes a sample every 256 cycles of the 68000. With the core option Sound Sample Timing on
   Sample, the default, each sample is made after the 68000 chunk it falls in. On Line, a line's
   samples are made at its end. With the sound thread, the samples' places ride in the entries the
@@ -523,6 +525,7 @@ Each commit says what it changes, why, and what was checked.
 - Each section has its own version; the sound section's is 10, and 7 to 9 load too. A section of another
   version fails the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
   picture is skipped at load.
+- The CD block's flags are kept as bytes, so a state reads the same on either byte order.
 - A state belongs to the build that wrote it. A state from an earlier format is refused. No build
   promises to load another's.
 - Backup RAM is written a second after the game writes it, atomically.
