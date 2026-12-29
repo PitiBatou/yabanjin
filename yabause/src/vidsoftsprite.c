@@ -185,10 +185,12 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
       Vdp2GetInterlaceInfo(&start_line, &line_increment);
 
       /* The common case gets a lean loop (identical output): 16-bit
-       * framebuffer, not rotated, no sprite window anywhere. The window
-       * tests become per-line tables, the framebuffer readout step is fixed
-       * per frame, and empty pixels cost a load and a compare. */
-      fast = vdp1pixelsize == 2 && !(vdp1_regs->TVMR & 2) && !sprite_window_enabled &&
+       * framebuffer, not rotated, the sprite window in no window of the
+       * layer's own. The window tests become per-line tables, the
+       * framebuffer readout step is fixed per frame, and empty pixels cost a
+       * load and a compare. With the sprite window on, a dot's top bit goes
+       * to the mask, and the layer's window hides palette dots only. */
+      fast = vdp1pixelsize == 2 && !(vdp1_regs->TVMR & 2) &&
              !(wctl & 0x20) && !((vdp2_regs->WCTLD >> 8) & 0x20) && vdp2width <= 704;
       if (fast)
       {
@@ -201,7 +203,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
          /* except for a 512-wide framebuffer on a low-res screen (x = i),
             the generic loop advances its readout position only for pixels
             that pass the window test: with a window that isn't the same */
-         if (!(vdp1width == 512 && !vdp2_x_hires) && (wctl & 0x2a))
+         if (!sprite_window_enabled && !(vdp1width == 512 && !vdp2_x_hires) && (wctl & 0x2a))
             fast = 0;
          ccwin_on = (vdp2_regs->CCCTL & 0x40) != 0;
          VidsoftWindowLine(vdp2_regs->WCTLD >> 8, colorcalcwindow, 0, vdp2width, ccwin);
@@ -260,7 +262,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                VidsoftWindowLine(vdp2_regs->WCTLD >> 8, colorcalcwindow, i2, vdp2width, ccline);
                cc = ccline;
             }
-            if (wall && !wval)
+            if (wall && !wval && !sprite_window_enabled)
             {
                output_y++;
                continue;
@@ -269,7 +271,7 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
             {
                x = xmode == 0 ? i : xmode == 1 ? i >> 1 : i << 1;
                pixel = row[x];
-               if (pixel == 0 || (!wall && !winline[i]))
+               if (pixel == 0 || (!sprite_window_enabled && !wall && !winline[i]))
                   continue;
                info.titan_shadow_type = 0;
                if (pixel & 0x8000 && colormode)
@@ -284,8 +286,9 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                      case 3: alpha = colorcalctable[0]; if (vdp2_regs->CCCTL & 0x300) alpha |= 0x80; break;
                      }
                   }
-                  /* (sprite window off: 0x8000 is drawn for sprite types below 8) */
-                  if (pixel != 0x8000 || vdp1spritetype < 8)
+                  /* 0x8000 is drawn for sprite types below 8, or below 2 with the sprite
+                     window on */
+                  if (pixel != 0x8000 || vdp1spritetype < (sprite_window_enabled ? 2 : 8))
                      VidsoftSpritePut(&sprite_line, prioritytable[0], i, output_y, SPRITE_POST(COLSAT2YAB16(alpha, pixel)), info.linescreen, &info, 1);
                }
                else
@@ -329,17 +332,30 @@ static void VidsoftDrawSpriteBand(Vdp2 * vdp2_regs, u8 * spr_window_mask, u8* vd
                   }
                   if (spi.msbshadow)
                   {
+                     /* the top bit is the sprite window's where that is on, and no shadow; alone,
+                        it leaves the dot transparent */
+                     if (sprite_window_enabled)
+                     {
+                        spr_window_mask[(y*vdp2width) + x] = 1;
+                        if (!(raw & 0x7FFF))
+                           continue;
+                     }
                      /* the top bit alone: a transparent shadow, where TPSDSL has those */
-                     if (!(raw & 0x7FFF))
+                     else if (!(raw & 0x7FFF))
                      {
                         info.titan_shadow_type = TITAN_NORMAL_SHADOW;
                         if (shadow_tp)
                            VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, COLSAT2YAB16(0x3f, 0), info.linescreen, &info, 0);
                         continue;
                      }
-                     info.titan_shadow_type = TITAN_MSB_SHADOW;
-                     self_shadow = 1;
+                     else
+                     {
+                        info.titan_shadow_type = TITAN_MSB_SHADOW;
+                        self_shadow = 1;
+                     }
                   }
+                  if (sprite_window_enabled && !(wall ? wval : winline[i]))
+                     continue;
                   VidsoftSpritePut(&sprite_line, prioritytable[spi.priority], i, output_y, SPRITE_POST(COLSAT2YAB32(alpha, dot)), info.linescreen, &info, 0);
                }
             }
