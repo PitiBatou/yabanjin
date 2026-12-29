@@ -125,6 +125,7 @@ int vidsoft_ofs_late;
 
 int VIDSoftInit(void)
 {
+   VIDSoftPictureOffForget();
    VidsoftInitMosaicTable();
 
    /* the render threads' copies of VDP1/VDP2 RAM start out stale */
@@ -404,6 +405,60 @@ void VIDSoftVdp2DrawStart(void)
 static int vidsoft_composite_pending;
 static int vidsoft_composite_repeat_field;   /* the interlace repeat below, decided at VBlank-IN */
 
+/* A picture started with the display off (VIDSoftVdp2DispOff): its back screen alone. When it is
+   one colour (TitanBackOnlyDot) its rows are filled, and once both fields' rows of the buffer hold
+   that colour, the same picture again is left out: the frontend shows the last one. known
+   holds which fields' rows have a colour in dot[] (bit = field), shown that the last picture handed
+   over was the whole buffer in colour shown_dot. */
+static int vidsoft_picture_off;
+static struct
+{
+   int known, shown, w, h;
+   u32 dot[2], shown_dot;
+   const pixel_t *buf;
+} vidsoft_off;
+
+/* The buffer's colours are no longer known: another picture went over, or into it */
+void VIDSoftPictureOffForget(void)
+{
+   vidsoft_off.known = vidsoft_off.shown = 0;
+}
+
+/* The display-off picture: 0 composited by Titan, 1 filled, 2 the picture shown already */
+static int VidsoftPictureOff(void)
+{
+   extern int Vdp2PictureRepeat(void);
+   int start, inc, f;
+   u32 dot;
+
+   if (!TitanBackOnlyDot(&dot))
+   {
+      VIDSoftPictureOffForget();
+      return 0;
+   }
+   if (vidsoft_off.w != vdp2width || vidsoft_off.h != vdp2height || vidsoft_off.buf != dispbuffer)
+   {
+      VIDSoftPictureOffForget();
+      vidsoft_off.w = vdp2width;
+      vidsoft_off.h = vdp2height;
+      vidsoft_off.buf = dispbuffer;
+   }
+   if (vidsoft_off.shown && vidsoft_off.shown_dot == dot && Vdp2PictureRepeat())
+      return 2;
+   TitanBackOnlyFill(dispbuffer, dot);
+   Vdp2GetInterlaceInfo(&start, &inc);
+   /* a progressive picture, or a field whose rows go over the other field's too */
+   f = inc == 1 || vidsoft_composite_repeat_field ? 3 : 1 << (start & 1);
+   if (f & 1)
+      vidsoft_off.dot[0] = dot;
+   if (f & 2)
+      vidsoft_off.dot[1] = dot;
+   vidsoft_off.known |= f;
+   vidsoft_off.shown = vidsoft_off.known == 3 && vidsoft_off.dot[0] == dot && vidsoft_off.dot[1] == dot;
+   vidsoft_off.shown_dot = dot;
+   return 1;
+}
+
 void VIDSoftCompositeFinish(void)
 {
    if (!vidsoft_composite_pending)
@@ -435,6 +490,10 @@ void VIDSoftCompositeFinish(void)
 
 void VIDSoftVdp2DrawEnd(void)
 {
+   const int picture_off = vidsoft_picture_off;
+   int off = 0;
+
+   vidsoft_picture_off = 0;
    if (vdp2_skip_draw)
    {
       // frameskip: VDP1 still ran this frame, only publish its framebuffer
@@ -447,8 +506,16 @@ void VIDSoftVdp2DrawEnd(void)
    vidsoft_composite_repeat_field = vdp2_interlace && vdp2_frame_number - vdp2_picture_frame != 1;
    if (vidsoft_band_major_frame)
       vidsoft_band_major_frame = 0;   /* composited band by band (VIDSoftVdp2DrawScreens) */
-   else
+   else if (!(picture_off && (off = VidsoftPictureOff()) != 0))
       TitanRender(dispbuffer);
+   if (!off)
+      VIDSoftPictureOffForget();
+   if (off == 2)
+   {
+      /* the picture shown already: no new one goes to the frontend */
+      VIDSoftVdp1SwapFrameBuffer();
+      return;
+   }
    vidsoft_composite_pending = 1;
 
    /* compositing reads the sprite layer, drawn at VBlank-OUT, not VDP1's framebuffers */
@@ -674,6 +741,7 @@ void VIDSoftGetGlSize(int *width, int *height)
 void VIDSoftVdp2DispOff()
 {
    if (vdp2_skip_draw) return;
+   vidsoft_picture_off = 1;
    if (vidsoft_bands_pending)   /* the band workers still composite */
       VidsoftWaitForLayerThreads();
    TitanErase();

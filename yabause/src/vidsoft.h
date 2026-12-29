@@ -48,6 +48,8 @@ void VIDSoftVdp2DrawEnd(void);
 void VIDSoftVdp2DrawScreens(void);
 void VIDSoftGetGlSize(int *width, int *height);
 void VIDSoftVdp2DispOff(void);
+/* The picture buffer's colours are no longer known (vidsoft.c, a display-off picture) */
+void VIDSoftPictureOffForget(void);
 /* per-pixel line colour for rotation screens (core option), see vidsoft.c */
 extern int vidsoft_rotation_dot_linecolor;
 

@@ -1548,6 +1548,9 @@ int TitanRenderInputsSame(void)
 static void TitanRenderAll(pixel_t * dispbuffer);
 void TitanRender(pixel_t * dispbuffer) { YAB_PROF_BEGIN(PROF_TITAN); TitanRenderAll(dispbuffer); YAB_PROF_END(PROF_TITAN); }
 
+/* The last setup's picture needs none of what only the per-pixel path does (TitanRenderSetup) */
+static int tt_setup_plain;
+
 /* The frame's compositing setup: the registers, whether the simplified path
    applies (returned), the layers' priorities and the active layers, those
    written this frame or, with all_layers, every layer (one with nothing
@@ -1560,7 +1563,7 @@ static int TitanRenderSetup(int all_layers)
 #else
    const int simple_allowed = 1;
 #endif
-   int can_use_simplified_rendering = simple_allowed;
+   int can_use_simplified_rendering = 1;
    int i;
 
    if (!tt_context.inited || (!tt_context.trans))
@@ -1611,7 +1614,8 @@ static int TitanRenderSetup(int all_layers)
    for (i = TITAN_SPRITE; i >= 0; i--)
       if (all_layers || tt_context.layer_dirtied[i])
          tt_context.active_layers[tt_context.num_active_layers++] = i;
-   return can_use_simplified_rendering;
+   tt_setup_plain = can_use_simplified_rendering;
+   return can_use_simplified_rendering && simple_allowed;
 }
 
 /* Band-major compositing (vidsoft.c, YAB_BAND_MAJOR): the frame's setup once,
@@ -1640,5 +1644,58 @@ static void TitanRenderAll(pixel_t * dispbuffer)
       return;
 
    TitanRenderSimplifiedCheck(dispbuffer, 0, tt_context.vdp2height, can_use_simplified_rendering);
+}
+
+/* A picture with no layer drawn since TitanErase (the display off) composites the back screen
+   alone. When it needs nothing of the per-pixel path's and every back screen line it reads holds
+   one colour, each dot it writes is the same: that dot into *dot, 1. Otherwise 0, and TitanRender
+   composites it. The per-pixel path, where it composites such a picture (TITAN_MIX8), takes a
+   back dot that isn't transparent as it is: its dot is then the simplified path's. */
+int TitanBackOnlyDot(u32 *dot)
+{
+   const struct PixelData *back = tt_context.backscreen;
+   const int w = tt_context.vdp2width;
+   const int simple = TitanRenderSetup(0);
+   int start, inc, y, row, rows;
+   u32 b = 0;
+
+   if (simple < 0 || !tt_setup_plain || tt_context.num_active_layers || back_fill_width != w)
+      return 0;
+   Vdp2GetInterlaceInfo(&start, &inc);
+   rows = (tt_context.vdp2height - start + inc - 1) / inc;
+   if (rows <= 0 || rows > 512)
+      return 0;
+   /* TitanRenderLinesSimplified's back dot: the line's (layer_y's), else dot y of the buffer */
+   for (row = 0; row < rows; row++)
+   {
+      if (!back_fill_valid[row] || back[row * w].pixel != back_fill_color[row] ||
+          (row && back_fill_color[row] != b))
+         return 0;
+      b = back_fill_color[row];
+   }
+   if (!simple && (!b || tt_line_excc_on || tt_line_mode_on || back->linescreen || back->shadow_type ||
+                   TitanTransM(tt_context.blend_mode, b)))
+      return 0;
+   if (!b)
+      for (y = start; y < tt_context.vdp2height; y += inc)
+         if (back[y].pixel)
+            return 0;
+   *dot = b ? TitanFixAlpha(b) : 0;
+   return 1;
+}
+
+/* The rows TitanRender writes, every dot of them dot (TitanBackOnlyDot) */
+void TitanBackOnlyFill(pixel_t *dispbuffer, u32 dot)
+{
+   const int w = tt_context.vdp2width;
+   int start, inc, x, y;
+
+   Vdp2GetInterlaceInfo(&start, &inc);
+   for (y = start; y < tt_context.vdp2height; y += inc)
+   {
+      pixel_t *row = dispbuffer + y * w;
+      for (x = 0; x < w; x++)
+         row[x] = dot;
+   }
 }
 

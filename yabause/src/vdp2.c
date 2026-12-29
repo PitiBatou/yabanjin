@@ -792,11 +792,22 @@ static void Vdp2ExactSkipDecide(void)
    reset, option change) */
 void Vdp2ExactSkipInvalidate(void)
 {
+   VIDSoftPictureOffForget();
    exactskip_valid = 0;
    sprreuse_valid = 0;
    exactskip_verify_same = 0;
    if (vdp2_skip_draw == 2)
       vdp2_skip_draw = 0;
+}
+
+/* vidsoft.c: is a display-off picture equal to the one shown left out? As the exact skip: not with
+   it off or a session log wanting the picture; in its check mode (YAB_EXACTSKIP=2) the picture is
+   drawn and compared with the last */
+int Vdp2PictureRepeat(void)
+{
+   if (exactskip_mode == 2)
+      exactskip_verify_same = 1;
+   return exactskip_mode == 1 && exactskip_allowed;
 }
 
 /* libretro.c: may the next field be skipped? (A session log wants its picture.) */

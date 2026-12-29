@@ -156,7 +156,7 @@ compare only with the same set.
 | `YAB_VDP1_EVERYFRAME=0/1` | VDP1 drawn every frame, over the core option. **Moves results** |
 | `YAB_VDP1TIME=0/2`, `YAB_VDP1TIMED=0` | VDP1's draw-time model off, or on for every list; the list's end not timed. **Moves results** |
 | `YAB_QUADREV=0` | Quads never drawn reversed |
-| `YAB_EXACTSKIP=0/2`, `YAB_SPRREUSE=0/1/2`, `YAB_LNKEEP=0/1/2` | Skipping unchanged frames, reusing the sprite layer, keeping unchanged lines: off, on with counts, or checked against drawing |
+| `YAB_EXACTSKIP=0/2`, `YAB_SPRREUSE=0/1/2`, `YAB_LNKEEP=0/1/2` | Skipping unchanged frames and unchanged display-off pictures, reusing the sprite layer, keeping unchanged lines: off, on with counts, or checked against drawing |
 | `YAB_SNAPSHOT_VERIFY=1` | The render threads' register snapshots checked |
 | `YAB_VDP1LOG=file`, `YAB_VDP1LOG_CHG=1`, `YAB_VDP1LOG_FRAMES=a-b` | VDP1's lists logged |
 | `YAB_VDP1_STATS=1` | VDP1 thread counts at exit |

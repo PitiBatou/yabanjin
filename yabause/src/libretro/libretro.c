@@ -680,6 +680,7 @@ void YuiSwapBuffers(void)
          /* above the bottom line, where RetroArch shows its own FPS counter */
          draw_text((pixel_t *)dispbuffer, game_width, game_height, 4, game_height - 37, l1);
          draw_text((pixel_t *)dispbuffer, game_width, game_height, 4, game_height - 26, l2);
+         VIDSoftPictureOffForget();
       }
    }
 #endif

@@ -149,6 +149,8 @@ u32 *TitanGetDotLineColors(int n);
 void TitanPutPixel(int priority, s32 x, s32 y, u32 color, int linescreen, vdp2draw_struct* info);
 
 void TitanRender(pixel_t * dispbuffer);
+int TitanBackOnlyDot(u32 *dot);
+void TitanBackOnlyFill(pixel_t *dispbuffer, u32 dot);
 void TitanRenderBandsBegin(void);
 void TitanRenderBand(pixel_t * dispbuffer, int start_line, int end_line);
 
