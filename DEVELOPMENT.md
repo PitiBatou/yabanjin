@@ -482,6 +482,9 @@ Each commit says what it changes, why, and what was checked.
 - These are as the chip: loops, noise, FM, the sound stack, the slot monitor, the key-on
   sample and the envelope's edges.
 - Silent slots skip their stages.
+- A sample in which no slot modulates (MDL 4 or less) runs each slot's stages in one go, and writes
+  the sound stack around them as the pipeline does (`generate_sample`). A sample with modulation
+  keeps the pipeline.
 - The effect DSP is bit for bit as Mednafen's: the CD inputs 8 bits up, a 26-bit accumulator, signed
   ADRS, and MIXS wrapping at 20 bits.
 - The effect DSP is decoded once per program, the same on either byte order. On ARM64 hosts it is recompiled (`scsp_dsp_a64.c`).
