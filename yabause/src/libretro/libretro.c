@@ -388,6 +388,19 @@ static int input_state_cb_wrapper(unsigned port, unsigned device, unsigned index
       return input_state_cb(port, device, index, id);
 }
 
+/* The left stick as a D-pad: each axis past half its travel presses that direction */
+#define STICK_DPAD_THRESHOLD 0x4000
+enum { STICK_UP = 1, STICK_DOWN = 2, STICK_LEFT = 4, STICK_RIGHT = 8 };
+
+static unsigned stick_dirs(unsigned port)
+{
+   int x = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
+   int y = input_state_cb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
+
+   return (y <= -STICK_DPAD_THRESHOLD ? STICK_UP : 0) | (y >= STICK_DPAD_THRESHOLD ? STICK_DOWN : 0) |
+          (x <= -STICK_DPAD_THRESHOLD ? STICK_LEFT : 0) | (x >= STICK_DPAD_THRESHOLD ? STICK_RIGHT : 0);
+}
+
 static int PERLIBRETROHandleEvents(void)
 {
    unsigned i = 0;
@@ -419,6 +432,12 @@ static int PERLIBRETROHandleEvents(void)
          for (k = 0; k < sizeof(map) / sizeof(map[0]); k++)
             if (input_state_cb_wrapper(p, RETRO_DEVICE_JOYPAD, 0, map[k].id))
                pad[p] |= map[k].bit;
+      for (p = 0; p < 2; p++)
+      {
+         unsigned d = stick_dirs(p);
+         pad[p] |= (d & STICK_UP ? 0x0010 : 0) | (d & STICK_DOWN ? 0x0020 : 0) |
+                   (d & STICK_LEFT ? 0x0040 : 0) | (d & STICK_RIGHT ? 0x0080 : 0);
+      }
       StvSetInput(pad[0], pad[1],
                   input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT) != 0,
                   input_state_cb_wrapper(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3) != 0,
@@ -463,20 +482,22 @@ static int PERLIBRETROHandleEvents(void)
                PerAxisValue((i << 8) + PERANALOG_AXIS1, (u8)((analog_left_x + 0x8000) >> 8));
 
             case RETRO_DEVICE_JOYPAD:
+            {
+               unsigned stick = stick_dirs(i);
 
-               if (input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP))
+               if ((stick & STICK_UP) || input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP))
                   PerKeyDown((i << 8) + PERPAD_UP);
                else
                   PerKeyUp((i << 8) + PERPAD_UP);
-               if (input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN))
+               if ((stick & STICK_DOWN) || input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN))
                   PerKeyDown((i << 8) + PERPAD_DOWN);
                else
                   PerKeyUp((i << 8) + PERPAD_DOWN);
-               if (input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT))
+               if ((stick & STICK_LEFT) || input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT))
                   PerKeyDown((i << 8) + PERPAD_LEFT);
                else
                   PerKeyUp((i << 8) + PERPAD_LEFT);
-               if (input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT))
+               if ((stick & STICK_RIGHT) || input_state_cb_wrapper(i, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT))
                   PerKeyDown((i << 8) + PERPAD_RIGHT);
                else
                   PerKeyUp((i << 8) + PERPAD_RIGHT);
@@ -526,6 +547,7 @@ static int PERLIBRETROHandleEvents(void)
                else
                   PerKeyUp((i << 8) + PERPAD_RIGHT_TRIGGER);
                break;
+            }
 
             case RETRO_DEVICE_MOUSE:
 

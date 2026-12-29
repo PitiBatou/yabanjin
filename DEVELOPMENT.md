@@ -559,6 +559,8 @@ Each commit says what it changes, why, and what was checked.
   calculation keeps 8 bits a channel, so dark fades and shadows keep their steps. `USE_RGB_888=0`
   builds the RGB565 output.
 - There is a 6Player option per port.
+- The left stick also works as the D-pad, on the Saturn pad and on the ST-V's controls: an axis
+  past half its travel presses that direction.
 - The disc drive's seeks and data reads light LED 1 of libretro's LED interface. A streamed play is
   left out.
 - There is no read-error light: dumps are expected to be good.
