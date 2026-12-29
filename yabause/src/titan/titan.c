@@ -1670,11 +1670,48 @@ static void TitanRenderAll(pixel_t * dispbuffer)
    TitanRenderSimplifiedCheck(dispbuffer, 0, tt_context.vdp2height, can_use_simplified_rendering);
 }
 
+/* TitanBackOnlyDot for a setup the per-pixel path composites (TitanRenderLines). With no screen
+   drawn, TitanLineM's dot is the line's back dot, its offset added (the back screen's line_ofs),
+   when the line has no extended colour calculation and the dot isn't transparent in the line's
+   blend mode; such a picture has nothing else of the setup's to read. 1 when every line's dot is
+   the same, into *dot. */
+static int TitanBackOnlyDotLines(u32 *dot, int rows)
+{
+   const struct PixelData *back = tt_context.backscreen;
+   const int w = tt_context.vdp2width;
+   int row;
+   u32 first = 0;
+
+   if (back->linescreen || back->shadow_type)
+      return 0;
+   for (row = 0; row < rows; row++)
+   {
+      const int ly = row < 270 ? row : 269;
+      const int mode = tt_line_mode_on ? tt_line_mode[ly] : tt_context.blend_mode;
+      u32 px, d;
+
+      if (!back_fill_valid[row] || back[row * w].pixel != back_fill_color[row])
+         return 0;
+      px = back_fill_color[row];
+      if ((tt_line_excc_on && (tt_line_excc[ly] & 0xFF)) || TitanTransM(mode, px))
+         return 0;
+      if (tt_line_ofs && (tt_line_ofs[ly][6][0] | tt_line_ofs[ly][6][1]))
+         px = TitanOffset(px, tt_line_ofs[ly][6]);
+      d = px ? TitanFixAlpha(px) : 0;
+      if (row && d != first)
+         return 0;
+      first = d;
+   }
+   *dot = first;
+   return 1;
+}
+
 /* A picture with no layer drawn since TitanErase (the display off) composites the back screen
    alone. When it needs nothing of the per-pixel path's and every back screen line it reads holds
    one colour, each dot it writes is the same: that dot into *dot, 1. Otherwise 0, and TitanRender
    composites it. The per-pixel path, where it composites such a picture (TITAN_MIX8), takes a
-   back dot that isn't transparent as it is: its dot is then the simplified path's. */
+   back dot that isn't transparent as it is: its dot is then the simplified path's. A setup only
+   the per-pixel path composites goes by TitanBackOnlyDotLines. */
 int TitanBackOnlyDot(u32 *dot)
 {
    const struct PixelData *back = tt_context.backscreen;
@@ -1683,12 +1720,14 @@ int TitanBackOnlyDot(u32 *dot)
    int start, inc, y, row, rows;
    u32 b = 0;
 
-   if (simple < 0 || !tt_setup_plain || tt_context.num_active_layers || back_fill_width != w)
+   if (simple < 0 || tt_context.num_active_layers || back_fill_width != w)
       return 0;
    Vdp2GetInterlaceInfo(&start, &inc);
    rows = (tt_context.vdp2height - start + inc - 1) / inc;
    if (rows <= 0 || rows > 512)
       return 0;
+   if (!tt_setup_plain)
+      return TitanBackOnlyDotLines(dot, rows);
    /* TitanRenderLinesSimplified's back dot: the line's (layer_y's), else dot y of the buffer */
    for (row = 0; row < rows; row++)
    {
