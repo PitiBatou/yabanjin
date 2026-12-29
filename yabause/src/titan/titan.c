@@ -1343,6 +1343,23 @@ static INLINE __attribute__((always_inline)) void TitanLineM(const int mode, con
          }
       }
 
+      /* No screen has a dot here: the back screen's, with no row to walk (an extended colour
+       * calculation looks at the rows even then). A plain back dot is taken as it is. */
+      if (!top && !excc)
+      {
+         const struct PixelData *back = &tt_context.backscreen[layer_pos];
+         if (!back->linescreen && !back->shadow_type && !TitanTransM(mode, back->pixel))
+         {
+            dot = late ? TitanOffset(back->pixel, ofs[num_rows]) : back->pixel;
+            disp_row[x] = dot ? TitanFixAlpha(dot) : 0;
+            continue;
+         }
+         dot = late ? TitanDigPixelOffset(mode, sprite_window, rows, 0, x, layer_pos, y, ofs + num_rows, 0, row_layer, grad) :
+                      TitanDigPixel(mode, sprite_window, rows, 0, x, layer_pos, y, 0, row_layer, grad);
+         disp_row[x] = dot ? TitanFixAlpha(dot) : 0;
+         continue;
+      }
+
 dig:
       dot = late ? TitanDigPixelOffset(mode, sprite_window, rows, num_rows, x, layer_pos, y, ofs, excc, row_layer, grad) :
                    TitanDigPixel(mode, sprite_window, rows, num_rows, x, layer_pos, y, excc, row_layer, grad);

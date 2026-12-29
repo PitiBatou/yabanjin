@@ -605,6 +605,10 @@ Each commit says what it changes, why, and what was checked.
   - A scroll screen's line with no dot gets a priority bound of 0 (`VidsoftLineEmpty`). The fast
     compositor (`TitanRenderLinesSimplified`) leaves such lines out of each dot's walk. The full
     compositor sorts them after every line with a dot.
+  - In the full compositor (`TitanLineM`) a dot where no screen has one takes the back screen's
+    with no row walked, unless the back dot takes part in colour calculation, is a line screen dot
+    or a shadow, or an extended colour calculation is on. The text screens of Parodius's intro,
+    VDP2 under qemu-ppc: 23.8 M to 14.9 M instructions a frame.
   - On ARM64 it does eight dots at once with NEON, every row compared with no test from dot to dot,
     and one test a row to stop once no row left can come on top (`TitanMix8`). Frames that the fast
     compositor (`TitanRenderLinesSimplified`) takes elsewhere take this path there. ARC-S at 1.104 GHz,
