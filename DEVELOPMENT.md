@@ -602,6 +602,9 @@ Each commit says what it changes, why, and what was checked.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
   with is inline there.
 - `titan/titan.c` composites the screens into the picture.
+  - A scroll screen's line with no dot gets a priority bound of 0 (`VidsoftLineEmpty`). The fast
+    compositor (`TitanRenderLinesSimplified`) leaves such lines out of each dot's walk. The full
+    compositor sorts them after every line with a dot.
   - On ARM64 it does eight dots at once with NEON, every row compared with no test from dot to dot,
     and one test a row to stop once no row left can come on top (`TitanMix8`). Frames that the fast
     compositor (`TitanRenderLinesSimplified`) takes elsewhere take this path there. ARC-S at 1.104 GHz,

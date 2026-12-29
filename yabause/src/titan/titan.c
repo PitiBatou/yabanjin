@@ -139,10 +139,12 @@ static INLINE int TitanRow(int layer, int y)
    return y < 256 ? y + tt_context.row_base[layer] : TITAN_ROWS - 1;
 }
 
+/* A layer's line as the fast compositor reads it: titan_empty_line for one not written this frame
+   or with no dot (a bound of 0, TitanSetLineMaxPriority) */
 static INLINE struct PixelData *TitanReadLine(int layer, int layer_y)
 {
    layer_y = TitanRow(layer, layer_y);
-   if (tt_context.line_frame[layer][layer_y] != tt_context.frame)
+   if (tt_context.line_frame[layer][layer_y] != tt_context.frame || !tt_context.line_maxprio[layer][layer_y])
       return titan_empty_line;
    return &tt_context.vdp2framebuffer[layer][layer_y * tt_context.vdp2width];
 }
@@ -239,20 +241,25 @@ void TitanRenderLinesSimplified(pixel_t * dispbuffer, int start_line, int end_li
        * sprite pixel if opaque, else the back screen; the same as walking
        * sorted_layers. The next layer's pixel is loaded before the current
        * one is tested (the in-order Cortex-A7 stalled on each test right
-       * after its load); srow[nbg] is an empty row so that stays in bounds. */
+       * after its load); srow[nrow] is an empty row so that stays in bounds. */
       struct PixelData *srow[8];
-      int kfor[8];
+      int kfor[8], sprio[8], nrow;
       const int nbg = num_layers - 1;
       struct PixelData *sprite_row;
 
+      /* the layers' empty lines drop out: they would give no dot */
       for (layer = 0; layer < 6; layer++)
          rows[layer] = TitanReadLine(layer, layer_y);
-      for (j = 0; j < nbg; j++)
-         srow[j] = rows[sorted_layers[j]];
-      srow[nbg] = titan_empty_line;
+      for (j = nrow = 0; j < nbg; j++)
+         if (rows[sorted_layers[j]] != titan_empty_line)
+         {
+            srow[nrow] = rows[sorted_layers[j]];
+            sprio[nrow++] = tt_context.layer_priority[sorted_layers[j]];
+         }
+      srow[nrow] = titan_empty_line;
       for (i = 0; i < 8; i++)
       {
-         for (j = 0; j < nbg && i < tt_context.layer_priority[sorted_layers[j]]; j++)
+         for (j = 0; j < nrow && i < sprio[j]; j++)
             ;
          kfor[i] = j;
       }

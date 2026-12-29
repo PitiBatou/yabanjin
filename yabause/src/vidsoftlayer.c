@@ -1287,6 +1287,20 @@ static void VidsoftCellScrollColumns(const Vdp2 *regs, const u8 *ram, int n, int
    walked for what they carry to the next (line scroll tables, line window addresses, the Titan row
    of each enabled line) and not drawn. info is the frame's: each band starts from a copy of it.
    The layer-line reuse ends its frame with the last band (last) */
+/* A line with no dot: every pixel and its meta 0, as a fresh line's transparent ones are written */
+static int VidsoftLineEmpty(const struct PixelData *line, int w)
+{
+   int x;
+   for (x = 0; x + 4 <= w; x += 4)
+      if (line[x].pixel | line[x].meta | line[x + 1].pixel | line[x + 1].meta |
+          line[x + 2].pixel | line[x + 2].meta | line[x + 3].pixel | line[x + 3].meta)
+         return 0;
+   for (; x < w; x++)
+      if (line[x].pixel | line[x].meta)
+         return 0;
+   return 1;
+}
+
 static void FASTCALL Vdp2DrawScrollBand(vdp2draw_struct *info, Vdp2* lines, Vdp2* regs, u8* ram, u8* color_ram, struct CellScrollData * cell_data,
                                          int band_y0, int band_y1, int last)
 {
@@ -1694,10 +1708,17 @@ transparent:
 
          /* This line holds only this layer's pixels, so tell the compositor
           * the highest priority it can contain: the layer priority, or with
-          * special priority per tile/pixel, that with the low bit set */
-         if (fresh)
-            TitanSetLineMaxPriority(layer, output_y, info->specialprimode == 0 ? info->priority :
-                                                     info->specialprimode <= 2 ? (info->priority | 1) : 7);
+          * special priority per tile/pixel, that with the low bit set; 0 for
+          * a line with no dot, which the compositor passes over. A kept row
+          * with its ends drawn now is never taken as empty. */
+         {
+            const int maxprio = info->specialprimode == 0 ? info->priority :
+                                info->specialprimode <= 2 ? (info->priority | 1) : 7;
+            if (fresh)
+               TitanSetLineMaxPriority(layer, output_y, VidsoftLineEmpty(titan_line, vdp2width) ? 0 : maxprio);
+            else if (ends && TitanLineMaxPriority(layer, output_y) == 0)
+               TitanSetLineMaxPriority(layer, output_y, maxprio);
+         }
       }
       output_y++;
    }    
