@@ -153,7 +153,7 @@ compare only with the same set.
 | `YAB_BANDS=N`, `YAB_BAND_STEAL=0/1` | The bands a frame is cut in, up to 8 (a band a worker); the emulation thread draws the bands no worker has begun (off) |
 | `YAB_BAND_TEST=N`, `YAB_BAND_MAJOR=1` | Layers drawn in bands of N lines, one after another; composited band by band |
 | `YAB_VDP1_SPLIT=0/2` | VDP1's list split across two threads: off, or every frame |
-| `YAB_VDP1_LAZY=0` | A skipped frame's VDP1 list drawn at once, not when a shown frame needs it |
+| `YAB_VDP1_LAZY=0` | A skipped or hidden frame's VDP1 list drawn at once, not when a shown frame needs it |
 | `YAB_VDP1_EVERYFRAME=0/1` | VDP1 drawn every frame, over the core option. **Moves results** |
 | `YAB_VDP1TIME=0/2`, `YAB_VDP1TIMED=0` | VDP1's draw-time model off, or on for every list; the list's end not timed. **Moves results** |
 | `YAB_QUADREV=0` | Quads never drawn reversed |
@@ -466,7 +466,9 @@ Each commit says what it changes, why, and what was checked.
   while the emulation goes on.
 - The frontend can hide a frame (`GET_AUDIO_VIDEO_ENABLE`). A hidden frame's screens are neither
   drawn nor composited (`Vdp2PictureShown`).
-- VDP1's lists are drawn all the same, as games read them back.
+- VDP1's lists are kept, as under frameskip. A list is drawn when a shown picture or the CPU needs
+  its framebuffer (`VIDSoftVdp1LazyCall`). The list a frame likely shown needs is drawn during the
+  frame before it. The guess follows the frontend's turns of hidden frames.
 - A field of a woven interlaced screen is drawn all the same too: the next picture holds its lines.
 
 **SCSP**

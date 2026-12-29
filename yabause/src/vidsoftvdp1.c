@@ -634,6 +634,24 @@ static void VidsoftVdp1Capture(int erase)
    vdp1_st_captured++;
 }
 
+/* A shown frame for the backoff below: more than 4 misses in 64 shown frames
+ * turn deferring off for 600 frames */
+static void VidsoftVdp1LazyCount(void)
+{
+   if (++vdp1_lazy_shown >= 64)
+   {
+      if (vdp1_lazy_misses > 4)
+      {
+         vdp1_lazy_backoff = 600;
+         vdp1_st_backoffs++;
+      }
+      vdp1_lazy_shown = vdp1_lazy_misses = 0;
+   }
+}
+
+/* True when this frame's end likely changes frames (the change cadence, VidsoftVdp1NoteSwap) */
+static int VidsoftVdp1SwapLikely(void);
+
 /* Called at every VBlank-OUT before the screens are drawn (vdp2.c): shown,
  * is this frame shown; next_shown, the next one; active, skipping with
  * exact VDP1 (lazy drawing applies). */
@@ -655,15 +673,8 @@ void VIDSoftVdp1LazyFrame(int active, int shown, int next_shown, int draw_due)
       vdp1_lazy_backoff--;
       active = 0;
    }
-   if (active && shown && ++vdp1_lazy_shown >= 64)
-   {
-      if (vdp1_lazy_misses > 4)
-      {
-         vdp1_lazy_backoff = 600;
-         vdp1_st_backoffs++;
-      }
-      vdp1_lazy_shown = vdp1_lazy_misses = 0;
-   }
+   if (active && shown)
+      VidsoftVdp1LazyCount();
    vdp1_lazy_active = active;
    vdp1_lazy_next_shown = next_shown;
 
@@ -694,7 +705,7 @@ void VIDSoftVdp1LazyFrame(int active, int shown, int next_shown, int draw_due)
       /* The frame before a shown one. Will its end change frames? Then
        * the shown frame gets the back buffer (this frame's draw, or what
        * is pending there), else the front. */
-      int predict_swap = vdp1_since_swap + 1 >= vdp1_swap_gap;
+      int predict_swap = VidsoftVdp1SwapLikely();
       if (!predict_swap)
          VidsoftVdp1RunJob(front);
       else if (!draw_due)
@@ -722,6 +733,41 @@ void VIDSoftVdp1LazyShown(void)
       VidsoftWaitForVdp1Thread();
 }
 
+/* A frontend's hidden frames (vdp2.c): a call's word, known as the call begins,
+ * after the VBlank-OUT that kept its list (VIDSoftVdp1LazyFrame, told neither
+ * picture was shown). A picture shown reads the front buffer: its kept list is
+ * drawn first, a miss of the guess in VIDSoftVdp1LazyNext. */
+void VIDSoftVdp1LazyCall(int shown)
+{
+   const int front = VidsoftFbIndex(vdp1frontframebuffer);
+
+   if (!shown)
+      return;
+   if (!vdp1_lazy_active)
+   {
+      VIDSoftVdp1LazyShown();
+      return;
+   }
+   VidsoftVdp1LazyCount();
+   if (vdp1_job[front].pending)
+   {
+      VidsoftVdp1RunJob(front);
+      vdp1_st_sync++;
+      vdp1_lazy_misses++;
+   }
+   if (vidsoft_vdp1_thread_context.back_framebuffer == vdp1frontframebuffer)
+      VidsoftWaitForVdp1Thread();
+}
+
+/* After the picture's start: the next frame is likely shown, so the list for
+ * the buffer it shows is drawn now, on the threads alongside this frame */
+void VIDSoftVdp1LazyNext(int next_shown)
+{
+   const int front = VidsoftFbIndex(vdp1frontframebuffer);
+   if (vdp1_lazy_active && next_shown)
+      VidsoftVdp1RunJob(VidsoftVdp1SwapLikely() ? !front : front);
+}
+
 /* Would a list drawn with the registers as they are change the framebuffer
  * mode (VidsoftVdp1SetMode)? The sprite layer of the picture started at the
  * same VBlank-OUT reads the old mode. */
@@ -745,6 +791,11 @@ static void VidsoftVdp1NoteSwap(int swapped)
    }
    else
       vdp1_since_swap++;
+}
+
+static int VidsoftVdp1SwapLikely(void)
+{
+   return vdp1_since_swap + 1 >= vdp1_swap_gap;
 }
 
 /* A frame change asked for during the VBlank, taken at VBlank-OUT (vdp2.c):

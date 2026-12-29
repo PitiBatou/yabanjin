@@ -2266,9 +2266,10 @@ void retro_run(void)
     * started at the last call's VBlank-OUT, so while frames are being hidden
     * (this one, or one of the two before) that start waits for this word
     * (vdp2.c, Vdp2PictureShown): a hidden frame's screens aren't drawn, a
-    * shown frame's are, as with no frame hidden. The emulation doesn't
-    * change: VDP1's lists, their timing and what the game reads back of them
-    * are as ever. With the core's own frameskip on, that decides. */
+    * shown frame's are, as with no frame hidden, and VDP1's lists are drawn
+    * only for the pictures shown. The emulation doesn't change: VDP1's
+    * lists, their timing and what the game reads back of them are as ever.
+    * With the core's own frameskip on, that decides. */
    {
       static unsigned hidden_lately;
       int av = 3;

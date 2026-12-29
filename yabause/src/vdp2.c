@@ -82,13 +82,18 @@ int vdp2_skip_draw=0;
    its timing and interrupt), and the screens are drawn, or left out as under
    frameskip, when the next call begins. Nothing runs between the two, so they
    are drawn from the state they would have been drawn from: a shown frame's
-   picture is the one a run with no frame hidden gives. VDP1's lists are drawn
-   as ever, on their threads. Not with the core's own frameskip on, which
-   decides ahead. */
+   picture is the one a run with no frame hidden gives. VDP1's lists are kept
+   and drawn when a shown picture or the CPU needs them, as under frameskip
+   (VIDSoftVdp1LazyCall); the list a likely shown frame needs is drawn on the
+   threads during the frame before it. Not with the core's own frameskip on,
+   which decides ahead. */
 static int vdp2_picture_defer;      /* the next picture's start waits */
 static int vdp2_picture_waiting;    /* a picture's start waits for Vdp2PictureShown */
 static int vdp2_frame_shown = 1;    /* the word for the frame whose call runs */
 static int vdp2_frame_fields = 1;   /* every field of an interlaced picture is wanted */
+/* Fast forward runs turns of hidden frames, each ended by a shown one: the
+   hidden frames since the last shown one, and in each of the last two turns */
+static int vdp2_hidden_run, vdp2_hidden_turns[2];
 /* Is a VDP1 draw due? With plot trigger mode 2 VDP1 starts drawing at a
    frame change, so in manual change mode (FBCR.FCM = 1) it draws only after
    the game asked for a change. Games running at 30 fps or less change every
@@ -1042,6 +1047,14 @@ static int Vdp2PictureSkipped(void)
    return !vdp2_frame_shown && !(vdp2_frame_fields && ((Vdp2Regs->TVMD >> 6) & 3) == 3);
 }
 
+/* The next frame is likely shown once a turn has as many hidden frames as
+   the shorter of the last two turns */
+static int Vdp2NextShownLikely(void)
+{
+   const int turn = vdp2_hidden_turns[0] < vdp2_hidden_turns[1] ? vdp2_hidden_turns[0] : vdp2_hidden_turns[1];
+   return vdp2_hidden_run >= turn;
+}
+
 /* The screens of the picture that starts with the frame: drawn, or not
    (vdp2_skip_draw) */
 static void Vdp2PictureStart(void)
@@ -1063,22 +1076,35 @@ static void Vdp2PictureStart(void)
 /* libretro.c, when a frame's call begins: is the frame shown, and does an
    interlaced picture need every field (both are sent woven)? A picture whose
    start waited for this (vdp2_picture_defer) starts now. */
-void Vdp2PictureShown(int shown, int fields)
+static void Vdp2PictureGo(void)
 {
-   vdp2_frame_shown = shown;
-   vdp2_frame_fields = fields;
+   extern void VIDSoftVdp1LazyCall(int shown);
+   extern void VIDSoftVdp1LazyNext(int next_shown);
    if (!vdp2_picture_waiting)
       return;
    vdp2_picture_waiting = 0;
    vdp2_skip_draw = Vdp2PictureSkipped();
+   VIDSoftVdp1LazyCall(!vdp2_skip_draw);
    if (!vdp2_skip_draw)
-   {
-      extern void VIDSoftVdp1LazyShown(void);
-      VIDSoftVdp1LazyShown();
       Vdp2ExactSkipDecide();
-   }
    VIDSoftVdp2DrawStart();
    Vdp2PictureStart();
+   VIDSoftVdp1LazyNext(Vdp2NextShownLikely());
+}
+
+void Vdp2PictureShown(int shown, int fields)
+{
+   vdp2_frame_shown = shown;
+   vdp2_frame_fields = fields;
+   if (shown)
+   {
+      vdp2_hidden_turns[1] = vdp2_hidden_turns[0];
+      vdp2_hidden_turns[0] = vdp2_hidden_run;
+      vdp2_hidden_run = 0;
+   }
+   else if (vdp2_hidden_run < 1000)
+      vdp2_hidden_run++;
+   Vdp2PictureGo();
 }
 
 /* Before a state is loaded over the machine's (memory.c): a picture whose
@@ -1087,7 +1113,10 @@ void Vdp2PictureShown(int shown, int fields)
 void Vdp2PictureBeforeLoad(void)
 {
    if (vdp2_picture_waiting)
-      Vdp2PictureShown(1, vdp2_frame_fields);
+   {
+      vdp2_frame_shown = 1;
+      Vdp2PictureGo();
+   }
 }
 
 /* libretro.c: frames are being hidden, so the picture that starts at this
@@ -1133,6 +1162,7 @@ static void Vdp2FrameStart(int hidden_frames)
       extern void VIDSoftVdp1LazyShown(void);
       extern int VIDSoftVdp1ModeChanges(void);
       const int draw_due = Vdp1Regs->PTMR == 2 && (vdp1_draw_pending || vdp1_draw_every_frame);
+      int mode_change = 0;
       /* a list drawn now that changes the framebuffer mode: the picture's
          sprite layer reads the mode as it is before the list, so the picture
          starts here, and is drawn as its word isn't known */
@@ -1140,14 +1170,16 @@ static void Vdp2FrameStart(int hidden_frames)
       {
          hidden_frames = 2;
          vdp2_skip_draw = 0;
+         mode_change = 1;
       }
       if (hidden_frames)
       {
-         /* which frames are shown isn't known a frame ahead, so no list is
-            kept back: a kept one would be drawn while its shown frame waits.
-            Each is drawn at once on VDP1's threads, as with no frame hidden. */
-         VIDSoftVdp1LazyFrame(0, 0, 0, draw_due);
-         if (hidden_frames == 2 && !vdp2_skip_draw)
+         /* the list drawn now is kept for the picture after this one (1: the
+            words come with the next call, VIDSoftVdp1LazyCall; 2: this one's
+            is known); not before a mode change, whose word isn't known */
+         const int known = hidden_frames == 2 && !mode_change;
+         VIDSoftVdp1LazyFrame(!mode_change, known && !vdp2_skip_draw, known && Vdp2NextShownLikely(), draw_due);
+         if (mode_change)
             VIDSoftVdp1LazyShown();
       }
       else
