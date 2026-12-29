@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 \brief Musashi 68000 interface.
 */
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -92,11 +93,7 @@ typedef struct
    s32 cdelta[IDLE_COUNTERS];
    u8 csize[IDLE_COUNTERS];
    u32 coff[IDLE_COUNTERS];              /* cycles into the pass when it steps */
-   /* every instruction of the pass: where it is, the registers before it,
-      and how many cycles into the pass it starts */
    int nsteps;
-   u32 spc[IDLE_STEPS], ssr[IDLE_STEPS], soff[IDLE_STEPS];
-   u32 sregs[IDLE_STEPS][16];
    /* the pass's other writes (stack slots, values stored again), to put
       memory in the state of any point of the pass */
    int nwrites;
@@ -107,7 +104,23 @@ typedef struct
    u32 vphase;                           /* where the skipped time has got to in the pass */
    int vvalid;
    int cand;                             /* the step the 68K is at (idle_match) */
+   /* every instruction of the pass: where it is, the registers before it,
+      and how many cycles into the pass it starts. Last in the structure:
+      only the first nsteps of each are set, read and copied. */
+   u32 spc[IDLE_STEPS], ssr[IDLE_STEPS], soff[IDLE_STEPS];
+   u32 sregs[IDLE_STEPS][16];
 } IdleLoop;
+
+/* Copies a loop with the steps it has */
+static void idle_loop_copy(IdleLoop *d, const IdleLoop *l)
+{
+   const size_t n = (size_t)l->nsteps;
+   memcpy(d, l, offsetof(IdleLoop, spc));
+   memcpy(d->spc, l->spc, n * sizeof(l->spc[0]));
+   memcpy(d->ssr, l->ssr, n * sizeof(l->ssr[0]));
+   memcpy(d->soff, l->soff, n * sizeof(l->soff[0]));
+   memcpy(d->sregs, l->sregs, n * sizeof(l->sregs[0]));
+}
 
 static IdleLoop idle_loops[IDLE_LOOPS];
 static int idle_env = -2, idle_log;      /* YAB_68K_IDLE, YAB_68K_IDLE_LOG */
@@ -227,7 +240,7 @@ static int probe_classify(int first, int last)
    int i, j, k, m0 = probe_st[first].memop, m1 = probe_st[last].memop;
    u32 lo = 0xFFFFFFFF, hi = 0;
 
-   memset(&l, 0, sizeof(l));
+   memset(&l, 0, offsetof(IdleLoop, spc));
    for (i = first; i < last; i++)
    {
       if (probe_st[i].pc < lo) lo = probe_st[i].pc;
@@ -369,7 +382,7 @@ static int probe_classify(int first, int last)
                i = j;
    }
    l.lastuse = idle_clock;
-   idle_loops[i] = l;
+   idle_loop_copy(&idle_loops[i], &l);
    return 1;
 }
 
@@ -855,7 +868,8 @@ void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
             not from where the skip began */
          if (idle_loops[i].vvalid)
             idle_resume(&idle_loops[i]);
-         idle_loops[i] = idle_loops[--idle_nloops];
+         if (i != --idle_nloops)
+            idle_loop_copy(&idle_loops[i], &idle_loops[idle_nloops]);
          i--;
       }
 }
