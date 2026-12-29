@@ -961,9 +961,15 @@ static pointer map_address(u32 address)
 //    loop from its instruction cache; here the page's old bytes are kept as
 //    the slave's shadow, and its blocks there are compiled from it, until the
 //    slave purges its cache or stays out of the page for 300 frames.
+//  - Fighters Megamix: when its attract loop restarts, the master starts the
+//    slave again, wakes it, then rebuilds the command list the slave reads.
+//    Mednafen's slave, slowed by its cache refills, reads the list after the
+//    rebuild. Here the master's first wake-up after SSHON reaches the slave at
+//    the end of the master's turn (SSH2InputCaptureFlush).
 #include "../cs2.h"
 #define CACHEFIX_MASKVAR      1
 #define CACHEFIX_SLAVE_ICACHE 2
+#define CACHEFIX_SLAVE_WAKE   4
 void invalidate_blocks(u32 firstblock,u32 lastblock);
 static int cachefix_flags=-1;
 static u8 icache_shadow[4096];
@@ -979,6 +985,8 @@ static int cachefix_get(void)
     { "MK-81304", CACHEFIX_SLAVE_ICACHE }, // Dark Savior (USA, Europe)
     { "T-22101G", CACHEFIX_SLAVE_ICACHE }, // Dark Savior (Japan)
     { "GS-9184",  CACHEFIX_SLAVE_ICACHE }, // Dragon Force II (Japan)
+    { "GS-9126",  CACHEFIX_SLAVE_WAKE },   // Fighters Megamix (Japan)
+    { "MK-81073", CACHEFIX_SLAVE_WAKE },   // Fighters Megamix (USA)
   };
   unsigned k;
   // Worked out once after each reset (SH2DynarecReset clears it); the disc's
@@ -989,6 +997,10 @@ static int cachefix_get(void)
   for(k=0;k<sizeof(db)/sizeof(db[0]);k++)
     if(!strcmp(cdip->itemnum,db[k].id)) cachefix_flags=db[k].flags;
   return cachefix_flags;
+}
+int DynarecSlaveWakeLate(void)
+{
+  return (cachefix_get()&CACHEFIX_SLAVE_WAKE)!=0;
 }
 static void icache_release(void)
 {
@@ -9420,6 +9432,7 @@ void YabauseDynarecOneFrameExecC(int m68kcycles, int m68kcenticycles)
             DynarecRunSlice(1, cycles);
             DynarecFRTExec(cycles);
          }
+         SSH2InputCaptureFlush();
          for (k = d; k < e; k++)
          {
             ScuDecilineTick(decilinecycles);

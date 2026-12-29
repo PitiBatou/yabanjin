@@ -387,6 +387,8 @@ void FASTCALL DataArrayWriteLong(SH2_struct *sh, u32 addr, u32 val);
 
 void FASTCALL MSH2InputCaptureWriteWord(SH2_struct *sh, u32 addr, u16 data);
 void FASTCALL SSH2InputCaptureWriteWord(SH2_struct *sh, u32 addr, u16 data);
+void SSH2InputCaptureStart(void);
+void SSH2InputCaptureFlush(void);
 
 int SH2SaveState(SH2_struct *context, void ** stream);
 int SH2LoadState(SH2_struct *context, const void * stream, int version, int size);

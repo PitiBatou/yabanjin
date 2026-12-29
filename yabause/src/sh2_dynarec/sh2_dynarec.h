@@ -53,4 +53,6 @@ void SH2DynarecWriteNotify(u32 start, u32 length);
 
 void DynarecCarryGet(int n, u32 v[4]);
 void DynarecCarrySet(int n, const u32 v[4]);
+/* Fighters Megamix's slave wakes late after SSHON (the cache effects in sh2_dynarec.c) */
+int DynarecSlaveWakeLate(void);
 #endif

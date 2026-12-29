@@ -358,6 +358,7 @@ int YabauseEmulate(void) {
 
 void YabauseStartSlave(void) {
    SH2PowerOn(SSH2);
+   SSH2InputCaptureStart();
 
    yabsys.IsSSH2Running = 1;
 }

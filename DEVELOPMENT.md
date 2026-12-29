@@ -200,7 +200,11 @@ Each commit says what it changes, why, and what was checked.
 - A block's decoding can't back up to a branch target forever.
 - A jump into another branch's delay slot assembles the slot's own instruction.
 - SLEEP branches on the flags of its own cycle count.
-- SH-2 cache effects are modelled per game: Astal, Dark Savior, Dragon Force II.
+- SH-2 cache effects are modelled per game: Astal, Dark Savior, Dragon Force II, Fighters Megamix.
+  - Fighters Megamix: the master's first input capture after SSHON reaches the slave at the end of
+    the master's turn. The game rebuilds the slave's command list straight after that wake-up.
+    Mednafen's slave, slowed by its cache refills, reads the list after the rebuild.
+  - A save state (SH-2 chunk version 3) holds whether that capture is still to come.
 - The frame loop is in C on every backend (`YabauseDynarecOneFrameExecC`). Each SH-2 runs five
   tenths of a line before the other, and no turn crosses the start of the line's last tenth, where
   HBlank-IN comes.

@@ -2095,7 +2095,40 @@ void FASTCALL MSH2InputCaptureWriteWord(SH2_struct *sh, UNUSED u32 addr, UNUSED 
 
 //////////////////////////////////////////////////////////////////////////////
 
+static void SSH2InputCapture(void);
+
+/* In a game that needs it (DynarecSlaveWakeLate), the master's first input capture after SSHON
+   reaches the slave at the end of the master's turn (SSH2InputCaptureFlush). */
+static u32 ssh2_capture_late;
+static int ssh2_capture_pending;
+
+void SSH2InputCaptureStart(void)
+{
+   ssh2_capture_late = DynarecSlaveWakeLate();
+}
+
+void SSH2InputCaptureFlush(void)
+{
+   if (ssh2_capture_pending)
+   {
+      ssh2_capture_pending = 0;
+      if (yabsys.IsSSH2Running)
+         SSH2InputCapture();
+   }
+}
+
 void FASTCALL SSH2InputCaptureWriteWord(SH2_struct *sh, UNUSED u32 addr, UNUSED u16 data)
+{
+   if (sh == MSH2 && ssh2_capture_late)
+   {
+      ssh2_capture_late = 0;
+      ssh2_capture_pending = 1;
+      return;
+   }
+   SSH2InputCapture();
+}
+
+static void SSH2InputCapture(void)
 {
    // Set Input Capture Flag
    SSH2->onchip.FTCSR |= 0x80;
@@ -2125,10 +2158,10 @@ int SH2SaveState(SH2_struct *context, void ** stream)
 
 	// Write header
 	if (context->isslave == 0)
-		offset = MemStateWriteHeader(stream, "MSH2", 2);
+		offset = MemStateWriteHeader(stream, "MSH2", 3);
 	else
 	{
-		offset = MemStateWriteHeader(stream, "SSH2", 2);
+		offset = MemStateWriteHeader(stream, "SSH2", 3);
 		MemStateWrite((void *)&yabsys.IsSSH2Running, 1, 1, stream);
 	}
 
@@ -2168,6 +2201,9 @@ int SH2SaveState(SH2_struct *context, void ** stream)
       DynarecCarryGet(context->isslave, carry);
       MemStateWrite((void *)carry, sizeof(u32), 4, stream);
    }
+   // Version 3: whether the slave's first input capture is still to come late
+   if (context->isslave)
+      MemStateWrite((void *)&ssh2_capture_late, sizeof(u32), 1, stream);
 
    return MemStateFinishHeader(stream, offset);
 }
@@ -2221,6 +2257,13 @@ int SH2LoadState(SH2_struct *context, const void * stream, int version, int size
       if (version >= 2)
          MemStateRead((void *)carry, sizeof(u32), 4, stream);
       DynarecCarrySet(context->isslave, carry);
+   }
+   if (context->isslave)
+   {
+      ssh2_capture_late = 0;
+      ssh2_capture_pending = 0;
+      if (version >= 3)
+         MemStateRead((void *)&ssh2_capture_late, sizeof(u32), 1, stream);
    }
 
    // The SH2 dynarec is resynchronised in YabLoadStateStream() once work
