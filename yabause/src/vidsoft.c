@@ -204,6 +204,8 @@ void VIDSoftDeInit(void)
 
    if (getenv("YAB_VDP1_STATS"))
    {
+      extern unsigned long vidsoft_bands_drawn, vidsoft_bands_taken;
+      fprintf(stderr, "VDP2 bands: %lu drawn, %lu of them on the emulation thread\n", vidsoft_bands_drawn, vidsoft_bands_taken);
       fprintf(stderr, "VDP1 frames: %lu split, %lu one thread, last split row %d\n",
               vdp1_frames_split, vdp1_frames_single, vdp1_split_row);
       fprintf(stderr, "VDP1 lazy: %lu drawn at once, %lu deferred, %lu deferred drawn (%lu at a shown frame), %lu replaced unseen, %lu backoffs\n",
@@ -620,18 +622,23 @@ void VIDSoftVdp2DrawScreens(void)
       if (!VidsoftBandMajor())
       {
          /* runs of lines a multiple of 16 high (even: an interlaced frame's
-            two fields), one per worker */
-         const int w = VidsoftBandWorkers(), run = ((h + w - 1) / w + 15) & ~15;
+            two fields), one per worker or more (VidsoftBandCount) */
+         const int w = VidsoftBandWorkers(), n = VidsoftBandCount(), run = ((h + n - 1) / n + 15) & ~15;
          int k;
-         for (k = 0; k < w; k++)
+         vidsoft_bands.n = n;
+         for (k = 0; k < n; k++)
          {
             vidsoft_bands.y0[k] = k * run;
             vidsoft_bands.y1[k] = (k + 1) * run;
             vidsoft_bands.done[k] = 0;
+            YabFlagSet(vidsoft_bands.claim[k], 0);
+         }
+         for (k = 0; k < w; k++)
+         {
             YabFlagSet(vidsoft_bands.need[k], 1);
             YabThreadWake(YAB_THREAD_VIDSOFT_BAND_0 + k);
          }
-         vidsoft_bands_pending = w;
+         vidsoft_bands_pending = n;
       }
       else
       {

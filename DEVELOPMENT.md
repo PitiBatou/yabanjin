@@ -150,6 +150,7 @@ compare only with the same set.
 | Switch | What it does |
 |---|---|
 | `YAB_BAND_WORKERS=N` | Drawing workers, 0 to 3 (3) |
+| `YAB_BANDS=N`, `YAB_BAND_STEAL=0/1` | The bands a frame is cut in, up to 8 (a band a worker); the emulation thread draws the bands no worker has begun (off) |
 | `YAB_BAND_TEST=N`, `YAB_BAND_MAJOR=1` | Layers drawn in bands of N lines, one after another; composited band by band |
 | `YAB_VDP1_SPLIT=0/2` | VDP1's list split across two threads: off, or every frame |
 | `YAB_VDP1_LAZY=0` | A skipped frame's VDP1 list drawn at once, not when a shown frame needs it |
@@ -159,7 +160,7 @@ compare only with the same set.
 | `YAB_EXACTSKIP=0/2`, `YAB_SPRREUSE=0/1/2`, `YAB_LNKEEP=0/1/2` | Skipping unchanged frames and unchanged display-off pictures, reusing the sprite layer, keeping unchanged lines: off, on with counts, or checked against drawing |
 | `YAB_SNAPSHOT_VERIFY=1` | The render threads' register snapshots checked |
 | `YAB_VDP1LOG=file`, `YAB_VDP1LOG_CHG=1`, `YAB_VDP1LOG_FRAMES=a-b` | VDP1's lists logged |
-| `YAB_VDP1_STATS=1` | VDP1 thread counts at exit |
+| `YAB_VDP1_STATS=1` | VDP1 thread counts at exit, and the bands the emulation thread drew |
 
 **Threads**
 
@@ -599,6 +600,9 @@ Each commit says what it changes, why, and what was checked.
   for the 8-bit framebuffer.
 - `vidsoftthread.c` has the VDP2 threads, the band workers. With fewer than four cores, or the
   thread option under 4, the layers are drawn and composited on the emulation thread.
+  - A frame's bands are claimed. A worker takes its own, then any other not begun.
+  - With `YAB_BAND_STEAL=1` the emulation thread draws the bands no worker has begun once it waits
+    for the picture.
 - `vidsoftpriv.h` holds what these files share. A per-pixel helper that more than one file draws
   with is inline there.
 - `titan/titan.c` composites the screens into the picture.

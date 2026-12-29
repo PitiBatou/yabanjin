@@ -88,6 +88,36 @@ int VidsoftBandWorkers(void)
    return vidsoft_band_workers;
 }
 
+/* The bands a frame is cut in, and whether the emulation thread draws the bands no worker has
+   begun once it waits for the picture. By default a band a worker and no taking: each worker
+   draws its own run. YAB_BANDS=N (up to 8) and YAB_BAND_STEAL=0/1 set both. */
+static int vidsoft_band_count = -1, vidsoft_band_steal = -1;
+int VidsoftBandCount(void)
+{
+   if (vidsoft_band_count < 0)
+   {
+      const char *e = getenv("YAB_BANDS");
+      int n = VidsoftBandWorkers();
+      if (e)
+         n = atoi(e);
+      if (n < VidsoftBandWorkers())
+         n = VidsoftBandWorkers();
+      if (n > VIDSOFT_MAX_BANDS)
+         n = VIDSOFT_MAX_BANDS;
+      vidsoft_band_count = n;
+   }
+   return vidsoft_band_count;
+}
+static int VidsoftBandSteal(void)
+{
+   if (vidsoft_band_steal < 0)
+   {
+      const char *e = getenv("YAB_BAND_STEAL");
+      vidsoft_band_steal = e ? e[0] == '1' : 0;
+   }
+   return vidsoft_band_steal;
+}
+
 /* The bands a layer h lines high draws now, one per call: [*y0, *y1), and
    whether it is its last; *y0 starts at -1, 0 is returned after the last.
    This thread's band alone if set (none if the layer ends above it), else
@@ -133,12 +163,23 @@ void VIDSoftSetThreads(int on)
 int vidsoft_bands_pending;
 
 struct VidsoftBands vidsoft_bands;
+unsigned long vidsoft_bands_drawn, vidsoft_bands_taken;   /* YAB_VDP1_STATS */
 void VidsoftWaitForLayerThreads(void)
 {
    YAB_PROF_BEGIN(PROF_WAIT_LAYERS);
    if (vidsoft_bands_pending)
    {
       int k;
+      /* the bands no worker has begun are drawn here, the last first */
+      if (VidsoftBandSteal())
+         for (k = vidsoft_bands_pending - 1; k >= 0; k--)
+            if (!__atomic_exchange_n(&vidsoft_bands.claim[k], 1, __ATOMIC_SEQ_CST))
+            {
+               VidsoftDrawBand(vidsoft_bands.y0[k], vidsoft_bands.y1[k]);
+               YabFlagSet(vidsoft_bands.done[k], 1);
+               vidsoft_bands_taken++;
+            }
+      vidsoft_bands_drawn += vidsoft_bands_pending;
       for (k = 0; k < vidsoft_bands_pending; k++)
          YabFlagWait(&vidsoft_bands.done[k]);
       vidsoft_bands_pending = 0;
@@ -203,12 +244,21 @@ void NAME(void * data) \
    { \
       if (YabFlagGet(vidsoft_bands.need[W])) \
       { \
+         int i; \
          vidsoft_bands.need[W] = 0; \
          YAB_PROF_TBEGIN(PROF_T_LAYERS); \
-         VidsoftDrawBand(vidsoft_bands.y0[W], vidsoft_bands.y1[W]); \
+         /* its own band first, then any other not begun */ \
+         for (i = 0; i < vidsoft_bands.n; i++) \
+         { \
+            const int k = (W + i) % vidsoft_bands.n; \
+            if (!__atomic_exchange_n(&vidsoft_bands.claim[k], 1, __ATOMIC_SEQ_CST)) \
+            { \
+               VidsoftDrawBand(vidsoft_bands.y0[k], vidsoft_bands.y1[k]); \
+               YabFlagSet(vidsoft_bands.done[k], 1); \
+               YabFlagNotify(); \
+            } \
+         } \
          YAB_PROF_TEND(PROF_T_LAYERS); \
-         YabFlagSet(vidsoft_bands.done[W], 1); \
-         YabFlagNotify(); \
       } \
       YabThreadSleep(); \
    } \

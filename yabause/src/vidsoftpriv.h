@@ -129,11 +129,15 @@ struct VidsoftThreadContext {
 };
 extern struct VidsoftThreadContext vidsoft_thread_context;
 
-/* The band workers' runs of lines (YAB_BAND_WORKERS) */
+/* The frame's bands (YAB_BAND_WORKERS, YAB_BANDS). A thread takes a band by setting its claim;
+   need tells a worker there are bands to look for. */
+#define VIDSOFT_MAX_BANDS 8
 struct VidsoftBands
 {
-   volatile int need[3], done[3];
-   int y0[3], y1[3];
+   volatile int need[3];
+   volatile int claim[VIDSOFT_MAX_BANDS], done[VIDSOFT_MAX_BANDS];
+   int y0[VIDSOFT_MAX_BANDS], y1[VIDSOFT_MAX_BANDS];
+   int n;
 };
 
 /* The layers' inputs for the bands of this frame (VIDSoftVdp2DrawScreens) */
@@ -195,6 +199,7 @@ extern struct VidsoftBands vidsoft_bands;
 extern struct VidsoftBandInputs vidsoft_band_in;
 int VidsoftBandMajor(void);
 int VidsoftBandWorkers(void);
+int VidsoftBandCount(void);
 void VidsoftDrawBand(int y0, int y1);
 void VidsoftWaitForLayerThreads(void);
 
