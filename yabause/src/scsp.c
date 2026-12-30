@@ -139,11 +139,34 @@ static u32 scsp_mon_entry;       // the queue entry that sets the monitor, while
 static u32 scsp_line_entry;      // the last line queued
 static int scsp_lines_queued;
 enum { SQ_RAMB, SQ_RAMW, SQ_RAML,   /* a sound RAM write: address, value */
+       SQ_RAMFILL,                  /* bytes of one value: lowest address, value | count << 8 */
+       SQ_RAMRUN,                   /* bytes in a row: lowest address, count; the bytes follow in
+                                       the next slots, 8 a slot, in address order */
        SQ_REGB, SQ_REGW,            /* a slot or DSP register write: address, value */
        SQ_MON,                      /* the monitor read from a slot's state: the slot */
        SQ_LINE,                     /* a line's samples */
        SQ_OUT };                    /* the frame's samples handed out: slot of sq_gen */
 static u32 ScspQueuePush(u32 type, u32 a, u32 b);
+/* A run of byte writes to adjacent addresses, rising or falling, is held back and queued as one
+   entry: before anything else is queued or waited for, before each 68K chunk and at the end of
+   each queued 68K entry. Its addresses are distinct, so it is the same as its bytes one by one. */
+#define SQ_RUN_DATA 64          // the bytes a run of different values holds
+static struct
+{
+  u32 n;                        // its bytes (0: none)
+  u32 next;                     // the address that extends it (none while it has one byte)
+  u32 dir;                      // 1 rising, -1 falling
+  int same;                     // every byte has the first's value (buf holds only the first)
+  u32 first;                    // the first byte's address
+  u8 buf[SQ_RUN_DATA];          // the bytes as written
+} sq_run = { 0, ~0u };
+#ifdef __GNUC__
+#define SQ_NOINLINE __attribute__((noinline))
+#else
+#define SQ_NOINLINE
+#endif
+static SQ_NOINLINE void ScspRunMiss(u32 addr, u8 val);
+static void ScspRunFlush(void);
 static void ScspQueueSync(void);
 static void ScspQueueDrainTo(u32 idx);
 static void ScspQueueMonitor(void);
@@ -176,7 +199,29 @@ scsp_ram_w8 (u32 addr, u8 val)
 {
   T2WriteByte(scsp_cpu_ram, addr, val);
   if (scsp_q)
-    ScspQueuePush(SQ_RAMB, addr, val);
+    {
+      if (addr == sq_run.next)
+        {
+          if (sq_run.same && val == sq_run.buf[0])
+            {
+              sq_run.n++;
+              sq_run.next += sq_run.dir;
+              return;
+            }
+          if (sq_run.n < SQ_RUN_DATA)
+            {
+              if (sq_run.same)
+                {
+                  memset(sq_run.buf + 1, sq_run.buf[0], sq_run.n - 1);
+                  sq_run.same = 0;
+                }
+              sq_run.buf[sq_run.n++] = val;
+              sq_run.next += sq_run.dir;
+              return;
+            }
+        }
+      ScspRunMiss(addr, val);
+    }
 }
 
 static INLINE void
@@ -2183,6 +2228,8 @@ static void
 M68KExecInline (s32 cycles)
 {
   s32 newcycles = savedcycles - cycles;
+  if (UNLIKELY(sq_run.n))
+    ScspRunFlush();
   if (LIKELY(IsM68KRunning))
     {
       if (LIKELY(newcycles < 0))
@@ -2337,11 +2384,35 @@ ScspQueueRunOne (void)
 {
   const u32 t = __atomic_load_n(&sq_tail, __ATOMIC_RELAXED);
   const u32 a = sq[t % SQ_SIZE].a, b = sq[t % SQ_SIZE].b;
+  u32 next = t + 1;
   switch (a >> 28)
   {
   case SQ_RAMB:
     T2WriteByte(SoundRam, a & 0x7FFFF, b);
     break;
+  case SQ_RAMFILL:
+  {
+    /* the pairs a byte swap exchanges are whole between e and f */
+    u32 e = a & 0x7FFFF, f = e + (b >> 8);
+    if (e & 1)
+      T2WriteByte(SoundRam, e++, b);
+    if ((f & 1) && f > e)
+      T2WriteByte(SoundRam, --f, b);
+    if (f > e)
+      memset(SoundRam + e, b & 0xFF, f - e);
+    break;
+  }
+  case SQ_RAMRUN:
+  {
+    u8 d[SQ_RUN_DATA];
+    u32 i, k = (b + 7) / 8;
+    for (i = 0; i < k; i++)
+      memcpy(d + 8 * i, &sq[(t + 1 + i) % SQ_SIZE], 8);
+    for (i = 0; i < b; i++)
+      T2WriteByte(SoundRam, (a & 0x7FFFF) + i, d[i]);
+    next += k;
+    break;
+  }
   case SQ_RAMW:
     T2WriteWord(SoundRam, a & 0x7FFFF, b);
     break;
@@ -2383,7 +2454,7 @@ ScspQueueRunOne (void)
     break;
   }
   }
-  __atomic_store_n(&sq_tail, t + 1, __ATOMIC_RELEASE);
+  __atomic_store_n(&sq_tail, next, __ATOMIC_RELEASE);
 }
 
 static INLINE int
@@ -2469,6 +2540,8 @@ M68KQueueRunOne (void)
     scsp_front_out((u32)arg);
     break;
   }
+  if (sq_run.n)
+    ScspRunFlush();
   m68k_job_defer = 0;
   m68kq[t % M68KQ_SIZE].res = (scsp.mcieb ? M68KQ_RES_MCI : 0) | (m68k_job_raised ? M68KQ_RES_INT : 0);
   __atomic_store_n(&m68kq_tail, t + 1, __ATOMIC_RELEASE);
@@ -2691,6 +2764,8 @@ ScspQueueDrainTo (u32 idx)
 static void
 ScspQueueSync (void)
 {
+  if (sq_run.n)
+    ScspRunFlush();
   if (sq_head != __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE))
     ScspQueueDrainTo(sq_head - 1);
   if (!scsp_mon_valid)
@@ -2768,20 +2843,23 @@ ScspQueueCheck (void)
 
 /* Queues an entry for the samples' side and returns its index. The first stage calls it, on
    either thread. A sleeping thread is woken once the emulation thread has queued sq_wake lines,
-   or the frame's hand-out. */
+   or the frame's hand-out. With k, k slots of data follow the entry. */
 static u32
-ScspQueuePush (u32 type, u32 a, u32 b)
+ScspQueuePushN (u32 type, u32 a, u32 b, const u8 *data, u32 k)
 {
   const u32 h = sq_head;
-  if (UNLIKELY(h - __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE) >= SQ_SIZE))
+  u32 i;
+  if (UNLIKELY(h + k - __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE) >= SQ_SIZE))
   {
     sq_stat[SQS_FULL]++;
     ScspQueueDrainTo(h - 1);
   }
   sq[h % SQ_SIZE].a = (type << 28) | a;
   sq[h % SQ_SIZE].b = b;
+  for (i = 0; i < k; i++)
+    memcpy(&sq[(h + 1 + i) % SQ_SIZE], data + 8 * i, 8);
   sq_stat[SQS_QUEUED]++;
-  __atomic_store_n(&sq_head, h + 1, __ATOMIC_RELEASE);
+  __atomic_store_n(&sq_head, h + 1 + k, __ATOMIC_RELEASE);
   /* The thread's sleep is looked at with a line and with the frame's hand-out only: the writes
      between two lines wait for the next one with it */
   if (type >= SQ_LINE)
@@ -2799,6 +2877,59 @@ ScspQueuePush (u32 type, u32 a, u32 b)
       sq_sleep_lines = 0;
   }
   return h;
+}
+
+/* A held run goes first */
+static u32
+ScspQueuePush (u32 type, u32 a, u32 b)
+{
+  if (UNLIKELY(sq_run.n))
+    ScspRunFlush();
+  return ScspQueuePushN(type, a, b, NULL, 0);
+}
+
+/* The run queued: one byte as itself, bytes of one value as a fill, others with their data */
+static void
+ScspRunFlush (void)
+{
+  const u32 n = sq_run.n;
+  const u32 lo = sq_run.dir == 1 ? sq_run.first : sq_run.first - (n - 1);
+  sq_run.n = 0;
+  sq_run.next = ~0u;
+  if (n == 1)
+    ScspQueuePushN(SQ_RAMB, sq_run.first, sq_run.buf[0], NULL, 0);
+  else if (sq_run.same)
+    ScspQueuePushN(SQ_RAMFILL, lo, sq_run.buf[0] | (n << 8), NULL, 0);
+  else
+  {
+    u8 d[SQ_RUN_DATA] = { 0 };
+    u32 i;
+    for (i = 0; i < n; i++)
+      d[i] = sq_run.buf[sq_run.dir == 1 ? i : n - 1 - i];
+    ScspQueuePushN(SQ_RAMRUN, lo, n, d, (n + 7) / 8);
+  }
+}
+
+/* A byte that doesn't extend the run: the run's direction from its second byte, or a new run */
+static SQ_NOINLINE void
+ScspRunMiss (u32 addr, u8 val)
+{
+  if (sq_run.n == 1 && (addr == sq_run.first + 1 || addr == sq_run.first - 1))
+  {
+    sq_run.dir = addr - sq_run.first;
+    sq_run.buf[1] = val;
+    sq_run.same = val == sq_run.buf[0];
+    sq_run.n = 2;
+    sq_run.next = addr + sq_run.dir;
+    return;
+  }
+  if (sq_run.n)
+    ScspRunFlush();
+  sq_run.first = addr;
+  sq_run.buf[0] = val;
+  sq_run.same = 1;
+  sq_run.n = 1;
+  sq_run.next = ~0u;
 }
 
 /* The sound RAM the effect DSP may write with the registers as the CPUs have set them, a bit for
@@ -2896,6 +3027,8 @@ ScspQueueOn (void)
 {
   memcpy(scsp_cpu_ram_own, SoundRam, 0x80000);
   scsp_cpu_ram = scsp_cpu_ram_own;
+  sq_run.n = 0;
+  sq_run.next = ~0u;
   scsp_hazard = 0;
   scsp_queue_resync();
   scsp_lines_queued = 0;

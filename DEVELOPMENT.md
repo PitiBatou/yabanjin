@@ -518,6 +518,11 @@ Each commit says what it changes, why, and what was checked.
   and makes the samples behind them (`scsp.c`, "Sound queue").
   - The samples are made from a sound RAM and slots of their own. Each write a CPU makes is queued
     for them, in order with the lines.
+  - Byte writes to adjacent sound RAM addresses, rising or falling, are queued as one entry
+    (`sq_run`): a fill when the bytes have one value, else up to 64 bytes with their data. The
+    entry goes in before anything else is queued or waited for, before each 68000 chunk and at
+    the end of each queued 68000 entry. A clear of sound RAM a byte at a time (Virtua Fighter 2,
+    Fighters Megamix) so takes an entry or two a line where it took one a byte.
   - The emulation thread waits for the 68000 before it touches sound hardware. It waits for
     samples only at the frame's end, and where a CPU reads what the samples' side makes: the
     slots' output stack, the effect DSP's data registers and the sound RAM the effect DSP writes.
