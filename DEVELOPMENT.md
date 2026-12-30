@@ -230,6 +230,9 @@ Each commit says what it changes, why, and what was checked.
   stays protected. The stub asks `store_code_test` whether a block was compiled from the word:
   the mark is per 4-byte word (`cached_code_words`). Only a word of code goes on to
   `invalidate_addr`.
+- A byte store a stub sends to C goes straight to the sound RAM handler when its address is
+  sound RAM in a page with no code (`sound_ram_byte`). It skips DynarecCacheWrite, which watches
+  work RAM only, and the memory map.
 - The linker takes a dirty block from the hash table before it walks the page's list.
 - Code the game rewrites is invalidated block by block. A changed word takes out only the blocks
   that hold it.

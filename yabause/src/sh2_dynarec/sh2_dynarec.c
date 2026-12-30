@@ -35,6 +35,7 @@
 #include "sh2_dynarec.h"
 #include "../yabprof.h"
 #include "../scu.h"
+#include "../scsp.h"
 
 /* Where a CPU may pause. Games built on SGL drive the slave through a command list and wake it
    with the FRT input capture; two races in that protocol depend on where a slice ends:
@@ -61,6 +62,15 @@ u32 FASTCALL DynarecReadByte(u32 addr) { return MappedMemoryReadByteNocache(Curr
 u32 FASTCALL DynarecReadWord(u32 addr) { return MappedMemoryReadWordNocache(CurrentSH2, addr); }
 u32 FASTCALL DynarecReadLong(u32 addr) { return MappedMemoryReadLongNocache(CurrentSH2, addr); }
 void FASTCALL DynarecWriteByte(u32 addr, u32 val) { MappedMemoryWriteByteNocache(CurrentSH2, addr, (u8)val); }
+/* An address MappedMemoryWriteByteNocache sends to sound RAM (0x5A0-0x5AF of its map, areas 0,
+   1 and 5). A stub's byte store there, in a page with no code, goes straight to the handler:
+   DynarecCacheWrite watches work RAM only. */
+static INLINE int sound_ram_byte(u32 addr) { return ((addr>>20)&0xFF)==0x5A&&((0x23>>(addr>>29))&1); }
+#ifdef __GNUC__
+#define DRC_NOINLINE __attribute__((noinline))
+#else
+#define DRC_NOINLINE
+#endif
 struct DynarecTime yab_time[2];
 extern int master_cc, slave_cc;
 /* A CPU wakes the other one by a word write to its FRT input capture (0x21000000 = slave,

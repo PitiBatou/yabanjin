@@ -2349,7 +2349,7 @@ void WriteInvalidateWord(u32 addr, u32 val)
   }
   DynarecWriteWord(addr,val);
 }
-void WriteInvalidateByte(u32 addr, u32 val)
+static DRC_NOINLINE void WriteInvalidateByteC(u32 addr, u32 val)
 {
   if(!DynarecCacheWrite(addr)) return;
   val&=0xFF;
@@ -2358,6 +2358,14 @@ void WriteInvalidateByte(u32 addr, u32 val)
     if(!m||T2ReadByte(m,addr&0xFFFFF)!=val) invalidate_addr(addr);
   }
   DynarecWriteByte(addr,val);
+}
+void WriteInvalidateByte(u32 addr, u32 val)
+{
+  if(sound_ram_byte(addr)&&!((cached_code[addr>>15]>>((addr>>12)&7))&1)) {
+    Sh2SoundRamWriteByte(CurrentSH2,addr,(u8)val);
+    return;
+  }
+  WriteInvalidateByteC(addr,val);
 }
 void WriteInvalidateByteSwapped(u32 addr, u32 val)
 {
