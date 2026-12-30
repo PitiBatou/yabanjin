@@ -63,6 +63,7 @@ static void NameSelf(int id)
 		[YAB_THREAD_SCSP] = "yab-sound", [YAB_THREAD_VIDSOFT_VDP1] = "yab-vdp1",
 		[YAB_THREAD_VIDSOFT_VDP1B] = "yab-vdp1b", [YAB_THREAD_VIDSOFT_BAND_0] = "yab-band0",
 		[YAB_THREAD_VIDSOFT_BAND_1] = "yab-band1", [YAB_THREAD_VIDSOFT_BAND_2] = "yab-band2",
+		[YAB_THREAD_CD_AHEAD] = "yab-cdread",
 	};
 	if (id >= 0 && id < YAB_NUM_THREADS && names[id])
 		sthread_setname(names[id]);

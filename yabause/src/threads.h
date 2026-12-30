@@ -34,6 +34,7 @@ enum {
    YAB_THREAD_VIDSOFT_BAND_0,
    YAB_THREAD_VIDSOFT_BAND_1,
    YAB_THREAD_VIDSOFT_BAND_2,
+   YAB_THREAD_CD_AHEAD,          /* the CHD reader's read-ahead (cd-libretro.c) */
    YAB_NUM_THREADS      // Total number of subthreads
 };
 

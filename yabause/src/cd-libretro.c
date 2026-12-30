@@ -36,6 +36,10 @@
 #include "miniz.h"   /* libchdr's: zlib's inflate and CRC-32 */
 // libchdr, upstream's (libchdr/): CHD images
 #include "libchdr/chd.h"
+#ifdef HAVE_THREADS
+#include "threads.h"
+#include "rthreads/rthreads.h"
+#endif
 
 #include "streams/file_stream.h"
 #include "compat/posix_string.h"
@@ -1748,10 +1752,174 @@ typedef struct ChdInfo_ {
 
 ChdInfo * pChdInfo = NULL;
 
+#ifdef HAVE_THREADS
+/* Read-ahead: after the emulation thread takes hunk h, a worker decompresses the next
+ * AHEAD_HUNKS hunks into slots with a handle of its own, so a stream usually finds its next
+ * hunk ready. Only the host's work moves: the bytes are chd_read's, and the CD block's timing
+ * doesn't depend on when they arrive. YAB_CHD_AHEAD=0 turns it off. */
+#define AHEAD_HUNKS 3
+enum { SLOT_FREE, SLOT_BUSY, SLOT_READY };
+static struct {
+  int on;
+  chd_file *chd;
+  slock_t *lock;      // guards the slots and want
+  scond_t *done;      // a busy slot became ready or free
+  struct { char *buf; int hunk; int state; } slot[AHEAD_HUNKS];
+  int want;           // the first hunk wanted next; -1 before the first read
+  int total;
+} ahead;
+
+/* The worker's next job: a wanted hunk no slot holds, and a slot to put it in (a free one,
+ * or a ready one outside the window). Called with the lock held. */
+static int CHDAheadPick(int *hunk)
+{
+  int i, j, s;
+  if (ahead.want < 0)
+    return -1;
+  for (i = 0; i < AHEAD_HUNKS; i++) {
+    const int k = ahead.want + i;
+    if (k >= ahead.total)
+      return -1;
+    for (j = 0; j < AHEAD_HUNKS && !(ahead.slot[j].state != SLOT_FREE && ahead.slot[j].hunk == k); j++) ;
+    if (j < AHEAD_HUNKS)
+      continue;
+    for (s = 0; s < AHEAD_HUNKS; s++) {
+      const int h = ahead.slot[s].hunk;
+      if (ahead.slot[s].state == SLOT_FREE ||
+          (ahead.slot[s].state == SLOT_READY && (h < ahead.want || h >= ahead.want + AHEAD_HUNKS))) {
+        *hunk = k;
+        return s;
+      }
+    }
+    return -1;
+  }
+  return -1;
+}
+
+static void CHDAheadThread(void *arg)
+{
+  (void)arg;
+  slock_lock(ahead.lock);
+  while (!YabThreadQuitting()) {
+    int k, s = CHDAheadPick(&k);
+    chd_error err;
+    if (s < 0) {
+      slock_unlock(ahead.lock);
+      YabThreadSleep();
+      slock_lock(ahead.lock);
+      continue;
+    }
+    ahead.slot[s].hunk = k;
+    ahead.slot[s].state = SLOT_BUSY;
+    slock_unlock(ahead.lock);
+    err = chd_read(ahead.chd, k, ahead.slot[s].buf);
+    slock_lock(ahead.lock);
+    ahead.slot[s].state = err == CHDERR_NONE ? SLOT_READY : SLOT_FREE;
+    if (err != CHDERR_NONE)
+      ahead.slot[s].hunk = -1;
+    scond_broadcast(ahead.done);
+  }
+  slock_unlock(ahead.lock);
+}
+
+static void CHDAheadStop(void)
+{
+  int i;
+  if (!ahead.on)
+    return;
+  YabThreadStop(YAB_THREAD_CD_AHEAD);
+  chd_close(ahead.chd);
+  for (i = 0; i < AHEAD_HUNKS; i++)
+    free(ahead.slot[i].buf);
+  scond_free(ahead.done);
+  slock_free(ahead.lock);
+  memset(&ahead, 0, sizeof(ahead));
+}
+
+/* A second handle on the image and the worker; on any failure the reader goes on without */
+static void CHDAheadStart(const char *chd_filename)
+{
+  const char *env = getenv("YAB_CHD_AHEAD");
+  int i;
+  memset(&ahead, 0, sizeof(ahead));
+  if (env && !atoi(env))
+    return;
+  if (chd_open(chd_filename, CHD_OPEN_READ, NULL, &ahead.chd) != CHDERR_NONE)
+    return;
+  ahead.lock = slock_new();
+  ahead.done = scond_new();
+  for (i = 0; i < AHEAD_HUNKS; i++) {
+    ahead.slot[i].buf = malloc(pChdInfo->header->hunkbytes);
+    ahead.slot[i].hunk = -1;
+  }
+  ahead.want = -1;
+  ahead.total = (int)pChdInfo->header->totalhunks;
+  ahead.on = 1;
+  for (i = 0; i < AHEAD_HUNKS && ahead.slot[i].buf; i++) ;
+  if (!ahead.lock || !ahead.done || i < AHEAD_HUNKS ||
+      YabThreadStart(YAB_THREAD_CD_AHEAD, CHDAheadThread, NULL) != 0) {
+    chd_close(ahead.chd);
+    for (i = 0; i < AHEAD_HUNKS; i++)
+      free(ahead.slot[i].buf);
+    if (ahead.done)
+      scond_free(ahead.done);
+    if (ahead.lock)
+      slock_free(ahead.lock);
+    memset(&ahead, 0, sizeof(ahead));
+  }
+}
+
+/* The emulation thread: hunk h from a slot into hunk_buffer (the buffers are swapped), after
+ * the worker's read of it if one is under way. 0: no slot holds it. */
+static int CHDAheadTake(int h)
+{
+  int i;
+  if (!ahead.on)
+    return 0;
+  slock_lock(ahead.lock);
+  for (i = 0; i < AHEAD_HUNKS; i++) {
+    if (ahead.slot[i].hunk != h || ahead.slot[i].state == SLOT_FREE)
+      continue;
+    while (ahead.slot[i].state == SLOT_BUSY)
+      scond_wait(ahead.done, ahead.lock);
+    if (ahead.slot[i].state == SLOT_READY && ahead.slot[i].hunk == h) {
+      char *b = pChdInfo->hunk_buffer;
+      pChdInfo->hunk_buffer = ahead.slot[i].buf;
+      ahead.slot[i].buf = b;
+      ahead.slot[i].state = SLOT_FREE;
+      ahead.slot[i].hunk = -1;
+      slock_unlock(ahead.lock);
+      return 1;
+    }
+    break;
+  }
+  slock_unlock(ahead.lock);
+  return 0;
+}
+
+/* The emulation thread: the hunks from next on are wanted; the slots behind them, or past
+ * the window after a seek, are left for reuse */
+static void CHDAheadWant(int next)
+{
+  if (!ahead.on)
+    return;
+  slock_lock(ahead.lock);
+  ahead.want = next;
+  slock_unlock(ahead.lock);
+  YabThreadWake(YAB_THREAD_CD_AHEAD);
+}
+#else
+static void CHDAheadStop(void) { }
+static void CHDAheadStart(const char *chd_filename) { (void)chd_filename; }
+static int CHDAheadTake(int h) { (void)h; return 0; }
+static void CHDAheadWant(int next) { (void)next; }
+#endif
+
 static void CHDClose(void)
 {
   if (pChdInfo == NULL)
     return;
+  CHDAheadStop();
   if (pChdInfo->chd != NULL)
     chd_close(pChdInfo->chd);
   free(pChdInfo->hunk_buffer);
@@ -1981,6 +2149,7 @@ static int LoadCHD(const char *chd_filename, RFILE *iso_file)
     return -1;
   }
   pChdInfo->current_hunk_id = -1;
+  CHDAheadStart(chd_filename);
 
   // libchdr reads the file itself; the stream ISOCDInit opened is not needed (LoadBinCue closes it too)
   filestream_close(iso_file);
@@ -2019,12 +2188,13 @@ static int ISOCDReadSectorFADFromCHD(u32 FAD, void *buffer) {
   int hunk_offset =  (chdlba*CD_FRAME_SIZE) % pChdInfo->header->hunkbytes;
 
   if (pChdInfo->current_hunk_id != hunkid) {
-    if (chd_read(pChdInfo->chd, hunkid, pChdInfo->hunk_buffer) != CHDERR_NONE) {
+    if (!CHDAheadTake(hunkid) && chd_read(pChdInfo->chd, hunkid, pChdInfo->hunk_buffer) != CHDERR_NONE) {
       pChdInfo->current_hunk_id = -1;
       CDLOG("Warning: CHD hunk %d unreadable", hunkid);
       return 0;
     }
     pChdInfo->current_hunk_id = hunkid;
+    CHDAheadWant(hunkid + 1);
   }
 
   if (track->ctl_addr == 0x01) {

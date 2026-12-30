@@ -169,6 +169,7 @@ compare only with the same set.
 | `YAB_AFFINITY=1-4` | Threads pinned to cores, for two-core devices |
 | `YAB_WORKER_NICE=N`, `YAB_WORKER_NICE_MASK=bits` | The workers' nice value; which threads get it |
 | `YAB_WORKER_BATCH=0/1` | The render threads' batch scheduling |
+| `YAB_CHD_AHEAD=0` | No read-ahead of CHD hunks |
 
 **Measurement and tests**
 
@@ -382,6 +383,13 @@ Each commit says what it changes, why, and what was checked.
   A missing or damaged track fails the load.
 - A CHD's track list is checked: 99 tracks at most, each field within its buffer, and whole frames
   in a hunk.
+- A CHD is read ahead (`cd-libretro.c`). A hunk (8 sectors in chdman's CD images) is decompressed whole. After
+  the CD block reads from hunk h, a worker decompresses hunks h+1 to h+3 with a handle of its own.
+  - A stream then finds its next hunk ready, and the emulation thread skips the decompression
+    (1.1-1.4 ms a hunk on the RK3566) and the reads from the card (up to 19 ms a hunk).
+  - The bytes are the same as without it, and the CD block keeps its own timing.
+  - After a seek the emulation thread reads the hunk itself, and the worker moves to the new place.
+  - It takes 3 hunks of memory and the handle's 0.5 MB.
 
 **VDP1**
 - Every list is timed. Its status changes at the first HBlank. Its draw end comes at its modelled
