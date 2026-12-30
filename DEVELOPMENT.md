@@ -216,6 +216,9 @@ Each commit says what it changes, why, and what was checked.
   the account (`DynarecFRTExec`), and a save state holds it.
 - A block may spill the cycle count to `master_cc` or `slave_cc`. The wake-up check after a word
   write then reads and sets the count there, on every backend.
+- Compiling costs a frame when a game loads new code, so the passes avoid needless work. Each
+  change gives the same code, byte for byte.
+  - Register allocation finds the jumps to an instruction from a table per block (`ba_first`).
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.

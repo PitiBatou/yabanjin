@@ -302,6 +302,7 @@ struct ll_entry
   signed char lt1[MAXBLOCK];
   int imm[MAXBLOCK];
   u32 ba[MAXBLOCK];
+  int ba_first[MAXBLOCK+1];
   char is_ds[MAXBLOCK];
   char ooo[MAXBLOCK];
   u64 unneeded_reg[MAXBLOCK];
@@ -7659,6 +7660,13 @@ static int sh2_recompile_block_body(int addr)
   
   /* Pass 3 - Register allocation */
 
+  // ba_first[k]: the lowest j whose ba[j] is instruction k's address, or slen
+  for(i=0;i<=slen;i++) ba_first[i]=slen;
+  for(j=slen-1;j>=0;j--) {
+    u32 o=ba[j]-start;
+    if(o<(u32)slen*2&&!(o&1)) ba_first[o>>1]=j;
+  }
+
   {
   struct regstat current; // Current register allocations/status
   int cc=0;
@@ -8063,7 +8071,8 @@ static int sh2_recompile_block_body(int addr)
           clear_all_regs(current.regmap);
           alloc_reg(&current,i,CCREG);
           dirty_reg(&current,CCREG);
-          for(j=i-1;j>=0;j--)
+          // Only the jumps from ba_first[i+1] up to i-1 can target i+1
+          for(j=i-1;j>=ba_first[i+1];j--)
           {
             if(ba[j]==start+i*2+2) {
               if(itype[j]==CJUMP) {
@@ -8076,7 +8085,7 @@ static int sh2_recompile_block_body(int addr)
               break;
             }
           }
-          while(j>=0) {
+          while(j>=ba_first[i+1]) {
             if(ba[j]==start+i*2+2) {
               for(hr=0;hr<HOST_REGS;hr++) {
                 if(itype[j]==CJUMP) {
