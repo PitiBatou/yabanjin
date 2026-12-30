@@ -5692,6 +5692,12 @@ static inline u32 rm_mac(int i,struct rmap p)
   return 0;
 }
 
+// registers holding the source g in the entry or the pre map (none for a negative g)
+static inline u32 rm_src(struct rmap E,struct rmap P,int g)
+{
+  return g>=0?rm_eq(E,g)|rm_eq(P,g):0;
+}
+
 // The delay slot's merges: what the loops over the host registers set, as masks over all of them
 // at once. S is the registers the loops visit.
 static inline u32 ds_will_u(int i,u32 w,u32 S,struct rmap R,struct rmap B)
@@ -6279,14 +6285,12 @@ static void cull_unused_regs(void)
   for (i=slen-1;i>=0;i--)
   {
     int hr;
-    u32 free_em=0,free_pem=0,m;
+    u32 free_em,free_pem,m;
+    const u32 all=(1u<<HOST_REGS)-1;
+    struct rmap E=rm_pack(regs[i].regmap_entry),R=rm_pack(regs[i].regmap),P=rm_pack(regmap_pre[i]);
     // free_em: entry and current map both -1; free_pem: also the pre map
-    for(hr=0;hr<HOST_REGS;hr++) {
-      if((regs[i].regmap_entry[hr]&regs[i].regmap[hr])==-1) {
-        free_em|=1<<hr;
-        if(regmap_pre[i][hr]==-1) free_pem|=1<<hr;
-      }
-    }
+    free_em=rm_free2(E,R)&all;
+    free_pem=free_em&rm_eq(P,-1);
     if(itype[i]==RJUMP||itype[i]==UJUMP||itype[i]==CJUMP||itype[i]==SJUMP)
     {
       if(ba[i]<start || ba[i]>=(start+slen*2))
@@ -6299,21 +6303,17 @@ static void cull_unused_regs(void)
         // Internal branch
         // Need whatever matches the target
         int t=(ba[i]-start)>>1;
-        nr=0;
-        for(hr=0;hr<HOST_REGS;hr++)
-        {
-          if(regs[i].regmap_entry[hr]>=0) {
-            if(regs[i].regmap_entry[hr]==regs[t].regmap_entry[hr]) nr|=1<<hr;
-          }
-        }
+        nr=rm_same(E,rm_pack(regs[t].regmap_entry))&~rm_neg(E)&all;
       }
       // Conditional branch may need registers for following instructions
       if(itype[i]==SJUMP)
       {
         if(i<slen-2) {
           nr|=needed_reg[i+2];
-          for(hr=0;hr<HOST_REGS;hr++)
+          // only a needed register can be dropped
+          for(m=(u32)nr&all;m;m&=m-1)
           {
+            hr=__builtin_ctz(m);
             if(regmap_pre[i+2][hr]>=0&&get_reg(regs[i+2].regmap_entry,regmap_pre[i+2][hr])<0) nr&=~(1<<hr);
           }
         }
@@ -6322,88 +6322,57 @@ static void cull_unused_regs(void)
       {
         if(i<slen-2) {
           nr|=needed_reg[i+1];
-          for(hr=0;hr<HOST_REGS;hr++)
+          for(m=(u32)nr&all;m;m&=m-1)
           {
+            hr=__builtin_ctz(m);
             if(regmap_pre[i+1][hr]>=0&&get_reg(regs[i+1].regmap_entry,regmap_pre[i+1][hr])<0) nr&=~(1<<hr);
           }
         }
       }
       // Don't need stuff which is overwritten
-      for(hr=0;hr<HOST_REGS;hr++) {
-        if(regs[i].regmap[hr]!=regmap_pre[i][hr]) nr&=~(1<<hr);
-        if(regs[i].regmap[hr]<0) nr&=~(1<<hr);
-      }
+      nr&=~(u64)((~rm_same(R,P)|rm_neg(R))&all);
       // Merge in delay slot
       if(itype[i]!=CJUMP) {
       if((rt1[i+1]>=0&&rt1[i+1]==(-1&63))||(rt2[i+1]>=0&&rt2[i+1]==(-1&63))) nr&=~(u64)free_pem;
-      for(m=~free_pem&((1<<HOST_REGS)-1);m;m&=m-1)
-      {
-        hr=__builtin_ctz(m);
-        // These are overwritten by the delay slot
-        if(rt1[i+1]>=0&&rt1[i+1]==(regs[i].regmap[hr]&63)) nr&=~(1<<hr);
-        if(rt2[i+1]>=0&&rt2[i+1]==(regs[i].regmap[hr]&63)) nr&=~(1<<hr);
-        if(rs1[i+1]>=0&&rs1[i+1]==regmap_pre[i][hr]) nr|=1<<hr;
-        if(rs2[i+1]>=0&&rs2[i+1]==regmap_pre[i][hr]) nr|=1<<hr;
-        if(rs3[i+1]>=0&&rs3[i+1]==regmap_pre[i][hr]) nr|=1<<hr;
-        if(rs1[i+1]>=0&&rs1[i+1]==regs[i].regmap_entry[hr]) nr|=1<<hr;
-        if(rs2[i+1]>=0&&rs2[i+1]==regs[i].regmap_entry[hr]) nr|=1<<hr;
-        if(rs3[i+1]>=0&&rs3[i+1]==regs[i].regmap_entry[hr]) nr|=1<<hr;
-        if(regs[i].regmap_entry[hr]==SR) nr|=1<<hr;
-        if(regs[i].regmap[hr]==SR) nr|=1<<hr;
-        if(regmap_pre[i][hr]==SR) nr|=1<<hr;
-      }
+      // These are overwritten by the delay slot; its sources are needed
+      nr&=~(u64)((rm_g(R,rt1[i+1])|rm_g(R,rt2[i+1]))&~free_pem&all);
+      nr|=(rm_src(E,P,rs1[i+1])|rm_src(E,P,rs2[i+1])|rm_src(E,P,rs3[i+1])|
+           rm_eq(E,SR)|rm_eq(R,SR)|rm_eq(P,SR))&~free_pem&all;
       }
     }
     else if(itype[i]==SYSTEM)
     {
       // TRAPA instruction (software interrupt)
-      nr=0;
-      for(hr=0;hr<HOST_REGS;hr++)
-      {
-        // Source registers are needed
-        if(regmap_pre[i][hr]==15) nr|=1<<hr;
-        if(regmap_pre[i][hr]==SR) nr|=1<<hr;
-        if(regmap_pre[i][hr]==VBR) nr|=1<<hr;
-        if(regmap_pre[i][hr]==CCREG) nr|=1<<hr;
-        if(regs[i].regmap_entry[hr]==15) nr|=1<<hr;
-        if(regs[i].regmap_entry[hr]==SR) nr|=1<<hr;
-        if(regs[i].regmap_entry[hr]==VBR) nr|=1<<hr;
-        if(regs[i].regmap_entry[hr]==CCREG) nr|=1<<hr;
-      }
+      // Source registers are needed
+      nr=(rm_eq(P,15)|rm_eq(P,SR)|rm_eq(P,VBR)|rm_eq(P,CCREG)|
+          rm_eq(E,15)|rm_eq(E,SR)|rm_eq(E,VBR)|rm_eq(E,CCREG))&all;
     }
     else // Non-branch
     {
       if(i<slen-1) {
-        for(hr=0;hr<HOST_REGS;hr++) {
-          if(regs[i].regmap[hr]<0) {nr&=~(1<<hr);continue;}
+        nr&=~(u64)((rm_neg(R)|~rm_same(R,rm_pack(regmap_pre[i+1]))|~rm_same(R,P))&all);
+        // only a register still needed can be dropped
+        for(m=(u32)nr&all;m;m&=m-1) {
+          hr=__builtin_ctz(m);
           if(regmap_pre[i+1][hr]>=0&&get_reg(regs[i+1].regmap_entry,regmap_pre[i+1][hr])<0) nr&=~(1<<hr);
-          if(regs[i].regmap[hr]!=regmap_pre[i+1][hr]) nr&=~(1<<hr);
-          if(regs[i].regmap[hr]!=regmap_pre[i][hr]) nr&=~(1<<hr);
         }
       }
     }
     if((rt1[i]>=0&&rt1[i]==(-1&63))||(rt2[i]>=0&&rt2[i]==(-1&63))) nr&=~(u64)free_pem;
-    for(m=~free_pem&((1<<HOST_REGS)-1);m;m&=m-1)
+    // Overwritten registers are not needed
+    nr&=~(u64)((rm_g(R,rt1[i])|rm_g(R,rt2[i]))&~free_pem&all);
+    // Source registers are needed
+    nr|=(rm_src(E,P,rs1[i])|rm_src(E,P,rs2[i])|rm_src(E,P,rs3[i])|
+         rm_eq(E,SR)|rm_eq(R,SR)|rm_eq(P,SR))&~free_pem&all;
+    // Don't store a register immediately after writing it,
+    // may prevent dual-issue.
+    // But do so if this is a branch target, otherwise we
+    // might have to load the register before the branch.
+    if(i>0&&!bt[i])
+    for(m=~free_pem&regs[i].wasdirty&all;m;m&=m-1)
     {
       hr=__builtin_ctz(m);
-      // Overwritten registers are not needed
-      if(rt1[i]>=0&&rt1[i]==(regs[i].regmap[hr]&63)) nr&=~(1<<hr);
-      if(rt2[i]>=0&&rt2[i]==(regs[i].regmap[hr]&63)) nr&=~(1<<hr);
-      // Source registers are needed
-      if(rs1[i]>=0&&rs1[i]==regmap_pre[i][hr]) nr|=1<<hr;
-      if(rs2[i]>=0&&rs2[i]==regmap_pre[i][hr]) nr|=1<<hr;
-      if(rs3[i]>=0&&rs3[i]==regmap_pre[i][hr]) nr|=1<<hr;
-      if(rs1[i]>=0&&rs1[i]==regs[i].regmap_entry[hr]) nr|=1<<hr;
-      if(rs2[i]>=0&&rs2[i]==regs[i].regmap_entry[hr]) nr|=1<<hr;
-      if(rs3[i]>=0&&rs3[i]==regs[i].regmap_entry[hr]) nr|=1<<hr;
-      if(regs[i].regmap_entry[hr]==SR) nr|=1<<hr;
-      if(regs[i].regmap[hr]==SR) nr|=1<<hr;
-      if(regmap_pre[i][hr]==SR) nr|=1<<hr;
-      // Don't store a register immediately after writing it,
-      // may prevent dual-issue.
-      // But do so if this is a branch target, otherwise we
-      // might have to load the register before the branch.
-      if(i>0&&!bt[i]&&((regs[i].wasdirty>>hr)&1)) {
+      {
         if(regmap_pre[i][hr]>=0&&!((unneeded_reg[i]>>regmap_pre[i][hr])&1)) {
           if(rt1[i-1]==(regmap_pre[i][hr]&63)) nr|=1<<hr;
           if(rt2[i-1]==(regmap_pre[i][hr]&63)) nr|=1<<hr;

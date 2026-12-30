@@ -221,6 +221,8 @@ Each commit says what it changes, why, and what was checked.
   - Register allocation finds the jumps to an instruction from a table per block (`ba_first`).
   - The clean and dirty pass (`clean_registers`) tests all host registers at once. Each map is
     packed a byte a register, and the tests give a bit per register (`rm_eq`, `rm_g`, `rm_same`).
+  - The pass that culls unused host registers (`cull_unused_regs`) uses the same masks. It looks
+    up a register's next mapping (`get_reg`) only for a register still needed.
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.
