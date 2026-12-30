@@ -21,6 +21,7 @@
 #include "scsp.h"
 #include "scspdsp.h"
 #include "scsp_dsp_a64.h"
+#include <stdlib.h>
 
 struct ScspDsp scsp_dsp;
 
@@ -118,6 +119,15 @@ static struct DspStep dsp_steps[128];
 static int dsp_nsteps, dsp_dirty = 1;
 /* the decoded program recompiled (scsp_dsp_a64.c), or NULL */
 static ScspDspJitFn dsp_jit;
+/* A program is recompiled once it has run DSP_JIT_SETTLE samples unchanged, and interpreted
+   until then: a driver writes its 512 program words over many samples, and a recompile at
+   each would cost a frame. The two give the same results. */
+#define DSP_JIT_SETTLE 128
+static u32 dsp_settle = DSP_JIT_SETTLE;
+/* YAB_SCSP_DSP_JIT_LOG=1: a line at each recompile, with the samples interpreted since the
+   program first changed, and one each second it stays interpreted */
+static int dsp_jit_log = -1;
+static u32 dsp_log_run;
 
 static void dsp_decode(const struct ScspDsp *dsp)
 {
@@ -404,8 +414,22 @@ void scsp_dsp_int_exec()
    if (dsp_dirty)
    {
       dsp_decode(&scsp_dsp);
-      dsp_jit = ScspDspJitCompile(dsp_steps, dsp_nsteps);
+      dsp_jit = NULL;
+      dsp_settle = 0;
       dsp_dirty = 0;
+   }
+   if (dsp_settle < DSP_JIT_SETTLE)
+   {
+      dsp_log_run++;
+      if (++dsp_settle == DSP_JIT_SETTLE)
+      {
+         dsp_jit = ScspDspJitCompile(dsp_steps, dsp_nsteps);
+         if (dsp_jit_log > 0)
+            fprintf(stderr, "scsp dsp: recompiled after %u samples interpreted\n", dsp_log_run);
+         dsp_log_run = 0;
+      }
+      else if (dsp_jit_log > 0 && dsp_log_run % 44100 == 0)
+         fprintf(stderr, "scsp dsp: still interpreted after %u samples\n", dsp_log_run);
    }
    if (dsp_jit && scsp_dsp_jit_on)
       dsp_jit(&scsp_dsp, (u16 *)SoundRam);
@@ -422,6 +446,11 @@ void scsp_dsp_int_init()
 {
    memset(&scsp_dsp, 0, sizeof(struct ScspDsp));
    dsp_dirty = 1;
+   if (dsp_jit_log < 0)
+   {
+      const char *env = getenv("YAB_SCSP_DSP_JIT_LOG");
+      dsp_jit_log = env && atoi(env);
+   }
 
    dsp_inf.get_effect_out = int_get_effect_out;
    dsp_inf.set_coef = int_set_coef;

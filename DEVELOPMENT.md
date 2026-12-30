@@ -142,7 +142,7 @@ compare only with the same set.
 | `YAB_SCSP_QUEUE_CHECK=1` | Each queued step checked against the step run in place |
 | `YAB_SCSP_SAMPLE_STEP=0/1` | Each sample made after its 68000 chunk, over the core option. **Moves results** |
 | `YAB_68K_IDLE=0/1`, `YAB_68K_IDLE_LOG=1` | The 68000's idle-loop skipping, over the core option; its log. **Moves results** |
-| `YAB_SCSP_DSP_JIT=0` | The sound DSP interpreted (ARM64) |
+| `YAB_SCSP_DSP_JIT=0`, `YAB_SCSP_DSP_JIT_LOG=1` | The sound DSP interpreted (ARM64); a line at each recompile, with the samples interpreted before it |
 | `YAB_SCU_DSP_JIT=0`, `YAB_DSPJIT_CHECK=1`, `YAB_DSPJIT_LOG=1` | The SCU DSP interpreted (ARM64); compiled code checked against the interpreter; a log |
 
 **Video**
@@ -499,6 +499,10 @@ Each commit says what it changes, why, and what was checked.
 - The effect DSP is bit for bit as Mednafen's: the CD inputs 8 bits up, a 26-bit accumulator, signed
   ADRS, and MIXS wrapping at 20 bits.
 - The effect DSP is decoded once per program, the same on either byte order. On ARM64 hosts it is recompiled (`scsp_dsp_a64.c`).
+  - A changed program is interpreted until it has run 128 samples unchanged, then recompiled. A
+    driver writes its program over many samples. Recompiled at each one, Virtua Fighter 2's
+    opening spent about 30 ms of one frame on 41-50 recompiles on the RK3566. The interpreter and
+    the recompiled code give the same results.
 - The chip makes a sample every 256 cycles of the 68000. With the core option Sound Sample Timing on
   Sample, the default, each sample is made after the 68000 chunk it falls in. On Line, a line's
   samples are made at its end. With the sound thread, the samples' places ride in the entries the
