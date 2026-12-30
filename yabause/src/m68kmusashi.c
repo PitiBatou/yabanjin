@@ -131,6 +131,19 @@ static u32 stat_steps_found, stat_steps_fail, stat_fail_reason[4];
 #include <time.h>
 static double stat_now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 static int idle_nloops;
+static u32 idle_span_lo, idle_span_hi;   /* the code all loops span, hi exclusive (empty: 0, 0) */
+
+/* The span is taken again after the loops change */
+static void idle_span(void)
+{
+   int i;
+   idle_span_lo = idle_span_hi = 0;
+   for (i = 0; i < idle_nloops; i++)
+   {
+      if (!i || idle_loops[i].lo < idle_span_lo) idle_span_lo = idle_loops[i].lo;
+      if (idle_loops[i].hi > idle_span_hi) idle_span_hi = idle_loops[i].hi;
+   }
+}
 static u32 idle_clock;                   /* counts slices, for replacing the least recently used loop */
 static u32 probe_wait, probe_interval = 16;   /* probe_wait: 68K cycles since the last probe */
 static u32 relearn_interval = IDLE_REPROBE;   /* doubles while relearning fails */
@@ -383,6 +396,7 @@ static int probe_classify(int first, int last)
    }
    l.lastuse = idle_clock;
    idle_loop_copy(&idle_loops[i], &l);
+   idle_span();
    return 1;
 }
 
@@ -706,6 +720,7 @@ void M68KMusashiIdleReset(void)
    probe_session = 0;
    relearn_interval = IDLE_REPROBE;
    idle_nloops = 0;
+   idle_span();
    probe_wait = 0;
    relearn_wait = 0;
    probe_interval = 16;
@@ -861,6 +876,8 @@ void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
    int i;
    idle_last = NULL;
    address &= 0x7FFFF;
+   if (address >= idle_span_hi || idle_span_lo >= address + size)
+      return;
    for (i = 0; i < idle_nloops; i++)
       if (address < idle_loops[i].hi && idle_loops[i].lo < address + size)
       {
@@ -872,6 +889,7 @@ void FASTCALL M68KMusashiWriteNotify(u32 address, u32 size) {
             idle_loop_copy(&idle_loops[i], &idle_loops[idle_nloops]);
          i--;
       }
+   idle_span();
 }
 
 /* Data accesses; with M68K_SEPARATE_READS instruction fetches go through

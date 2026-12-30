@@ -544,6 +544,8 @@ Each commit says what it changes, why, and what was checked.
 - Its address space is as Mednafen's: nothing at 0x80000-0xFFFFF, and a halt above 0x1FFFFF.
 - Idle loops are skipped. That includes a driver that polls the slot monitor. The skip is exact
   against a run in full.
+- A write to sound RAM from the SH-2s or a DMA is checked first against the span of every learnt
+  loop's code. Only a write inside it looks at the loops one by one.
 
 **Save states and saves**
 - A state keeps the sound chip's whole state, with where the sound frame is, the frame's samples
