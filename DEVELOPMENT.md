@@ -219,6 +219,8 @@ Each commit says what it changes, why, and what was checked.
 - Compiling costs a frame when a game loads new code, so the passes avoid needless work. Each
   change gives the same code, byte for byte.
   - Register allocation finds the jumps to an instruction from a table per block (`ba_first`).
+  - The clean and dirty pass (`clean_registers`) tests all host registers at once. Each map is
+    packed a byte a register, and the tests give a bit per register (`rm_eq`, `rm_g`, `rm_same`).
 
 **SH-2 recompiler: code the game writes over**
 - A store of the value already in RAM leaves compiled code alone.

@@ -5622,9 +5622,107 @@ void unneeded_registers(int istart,int iend,int r)
 // its rt1 and rt2 (those are the two address registers): counted here, the
 // registers holding them stay dirty past the branch and the sum is written
 // back
-static int mac_slot_target(int i,int reg)
+// A host register map packed a byte a register: register r in byte r%8 of w[r/8]. The masks
+// below test every register at once and give bit r for register r.
+struct rmap { u64 w[2]; };
+#define RM_ONES 0x0101010101010101ULL
+#define RM_LOW7 0x7F7F7F7F7F7F7F7FULL
+static inline struct rmap rm_pack(const signed char *m)
 {
-  return (reg==MACH||reg==MACL)&&itype[i+1]==COMPLEX&&(opcode[i+1]|4)==4&&opcode2[i+1]==15;
+  struct rmap p={{0,0}};
+  int r;
+  for(r=0;r<HOST_REGS;r++) p.w[r>>3]|=(u64)(u8)m[r]<<((r&7)*8);
+  return p;
+}
+// bit k of the result: the top bit of byte k
+static inline u32 rm_tops(u64 y)
+{
+  y=(y>>7)&RM_ONES;
+  y|=y>>7; y|=y>>14; y|=y>>28;
+  return (u32)(y&0xFF);
+}
+static inline u32 rm_bits(u64 y0,u64 y1)
+{
+  return (rm_tops(y0)|rm_tops(y1)<<8)&((1u<<HOST_REGS)-1);
+}
+// the top bit of each byte of z that is zero
+static inline u64 rm_zero(u64 z)
+{
+  return ~(((z&RM_LOW7)+RM_LOW7)|z|RM_LOW7);
+}
+// registers whose map is v
+static inline u32 rm_eq(struct rmap p,signed char v)
+{
+  u64 b=(u64)(u8)v*RM_ONES;
+  return rm_bits(rm_zero(p.w[0]^b),rm_zero(p.w[1]^b));
+}
+// registers mapped alike in p and q
+static inline u32 rm_same(struct rmap p,struct rmap q)
+{
+  return rm_bits(rm_zero(p.w[0]^q.w[0]),rm_zero(p.w[1]^q.w[1]));
+}
+// registers whose map is -1 in both p and q
+static inline u32 rm_free2(struct rmap p,struct rmap q)
+{
+  return rm_bits(rm_zero(~(p.w[0]&q.w[0])),rm_zero(~(p.w[1]&q.w[1])));
+}
+// registers whose map&63 is the guest register g (none for a negative g)
+static inline u32 rm_g(struct rmap p,int g)
+{
+  u64 b,m=0x3F3F3F3F3F3F3F3FULL;
+  if(g<0||g>63) return 0;
+  b=(u64)g*RM_ONES;
+  return rm_bits(rm_zero((p.w[0]&m)^b),rm_zero((p.w[1]&m)^b));
+}
+// registers whose map&63 is above TBIT
+static inline u32 rm_gt_tbit(struct rmap p)
+{
+  u64 m=0x3F3F3F3F3F3F3F3FULL,a=(u64)(127-TBIT)*RM_ONES;
+  return rm_bits((p.w[0]&m)+a,(p.w[1]&m)+a);
+}
+// registers whose map is negative
+static inline u32 rm_neg(struct rmap p)
+{
+  return rm_bits(p.w[0],p.w[1]);
+}
+// registers holding MACH or MACL when the delay slot is a MAC.L/MAC.W
+static inline u32 rm_mac(int i,struct rmap p)
+{
+  if(itype[i+1]==COMPLEX&&(opcode[i+1]|4)==4&&opcode2[i+1]==15) return rm_eq(p,MACH)|rm_eq(p,MACL);
+  return 0;
+}
+
+// The delay slot's merges: what the loops over the host registers set, as masks over all of them
+// at once. S is the registers the loops visit.
+static inline u32 ds_will_u(int i,u32 w,u32 S,struct rmap R,struct rmap B)
+{
+  w|=(rm_g(B,rt1[i])|rm_g(B,rt2[i])|rm_g(B,rt1[i+1])|rm_g(B,rt2[i+1])|rm_mac(i,B))&S;
+  w&=~((rm_gt_tbit(B)|rm_neg(B))&S);
+  w|=rm_eq(B,CCREG)&S;
+  w|=(rm_g(R,rt1[i])|rm_g(R,rt2[i])|rm_g(R,rt1[i+1])|rm_g(R,rt2[i+1])|rm_mac(i,R))&S;
+  w&=~((rm_gt_tbit(R)|rm_neg(R))&S);
+  w|=rm_eq(R,CCREG)&S;
+  if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) w|=(rm_eq(R,SR)|rm_eq(B,SR))&S;
+  return w;
+}
+// the /S branch's merge; negb: the branch map's free registers are dropped too
+static inline u32 ds_will_s(int i,u32 w,u32 S,struct rmap R,struct rmap B,int negb)
+{
+  w|=(rm_g(B,rt1[i])|rm_g(B,rt2[i])|rm_g(B,rt1[i+1])|rm_g(B,rt2[i+1])|rm_mac(i,B))&S;
+  w&=~((rm_gt_tbit(B)|(negb?rm_neg(B):0))&S);
+  w|=rm_eq(B,CCREG)&S;
+  w|=(rm_g(R,rt1[i+1])|rm_g(R,rt2[i+1])|rm_mac(i,R))&S;
+  w&=~((rm_gt_tbit(R)|rm_neg(R))&S);
+  w|=rm_eq(R,CCREG)&S;
+  if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) w|=(rm_eq(R,SR)|rm_eq(B,SR))&S;
+  return w;
+}
+static inline u32 ds_wont(int i,u32 S,struct rmap R,struct rmap B)
+{
+  u32 w=rm_g(R,rt1[i])|rm_g(R,rt2[i])|rm_g(R,rt1[i+1])|rm_g(R,rt2[i+1])|rm_mac(i,R)|rm_eq(R,CCREG)|
+        rm_g(B,rt1[i])|rm_g(B,rt2[i])|rm_g(B,rt1[i+1])|rm_g(B,rt2[i+1])|rm_mac(i,B)|rm_eq(B,CCREG);
+  if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) w|=rm_eq(R,SR)|rm_eq(B,SR);
+  return w&S;
 }
 
 void clean_registers(int istart,int iend,int wr)
@@ -5634,6 +5732,7 @@ void clean_registers(int istart,int iend,int wr)
   u32 freem,m;
   u32 will_dirty_i,will_dirty_next,temp_will_dirty;
   u32 wont_dirty_i,wont_dirty_next,temp_wont_dirty;
+  const u32 S=((1u<<HOST_REGS)-1)&~(1u<<EXCLUDE_REG);
   if(iend==slen-1) {
     will_dirty_i=will_dirty_next=0;
     wont_dirty_i=wont_dirty_next=0;
@@ -5643,105 +5742,33 @@ void clean_registers(int istart,int iend,int wr)
   }
   for (i=iend;i>=istart;i--)
   {
+    struct rmap R=rm_pack(regs[i].regmap);
     if(itype[i]==RJUMP||itype[i]==UJUMP||itype[i]==CJUMP||itype[i]==SJUMP)
     {
+      struct rmap B=rm_pack(branch_regs[i].regmap);
       if(ba[i]<start || ba[i]>=(start+slen*2))
       {
         // Branch out of this block, flush all regs
         if(itype[i]==RJUMP||itype[i]==UJUMP)
         {
           // Unconditional branch
-          will_dirty_i=0;
+          will_dirty_i=ds_will_u(i,0,S,R,B);
           wont_dirty_i=0;
-          // Merge in delay slot (will dirty)
-          for(r=0;r<HOST_REGS;r++) {
-            if(r!=EXCLUDE_REG) {
-              if((branch_regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-              if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-              if(branch_regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-              if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-              if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-              if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-              if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-              if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                if(regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-                if(branch_regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-              }
-            }
-          }
         }
         else
         {
           // Conditional branch
-          will_dirty_i=0;
+          will_dirty_i=itype[i]==SJUMP?ds_will_s(i,0,S,R,B,0):0;
           wont_dirty_i=wont_dirty_next;
-          // Merge in delay slot (will dirty)
-          for(r=0;r<HOST_REGS;r++) {
-            if(r!=EXCLUDE_REG) {
-              if(itype[i]==SJUMP) {
-                // Only conditional branches with delay slots
-                if((branch_regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-                if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-                if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-                if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-                if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-                if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-                if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                  if(regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-                  if(branch_regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-                }
-              }
-            }
-          }
         }
         // Merge in delay slot (wont dirty)
-        for(r=0;r<HOST_REGS;r++) {
-          if(r!=EXCLUDE_REG) {
-            if((regs[i].regmap[r]&63)==rt1[i]) wont_dirty_i|=1<<r;
-            if((regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
-            if((regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
-            if((regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
-            if(mac_slot_target(i,regs[i].regmap[r])) wont_dirty_i|=1<<r;
-            if(regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
-            if((branch_regs[i].regmap[r]&63)==rt1[i]) wont_dirty_i|=1<<r;
-            if((branch_regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
-            if((branch_regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
-            if((branch_regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
-            if(mac_slot_target(i,branch_regs[i].regmap[r])) wont_dirty_i|=1<<r;
-            if(branch_regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
-            if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-              if(regs[i].regmap[r]==SR) wont_dirty_i|=1<<r;
-              if(branch_regs[i].regmap[r]==SR) wont_dirty_i|=1<<r;
-            }
-            if(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==2)
-            {
-              // RTE instruction (return from interrupt)
-              if(regs[i].regmap[r]==15||branch_regs[i].regmap[r]==15) {
-                wont_dirty_i|=1<<r;
-                will_dirty_i|=1<<r;
-              }
-              if(regs[i].regmap[r]==SR||branch_regs[i].regmap[r]==SR) {
-                wont_dirty_i|=1<<r;
-                will_dirty_i|=1<<r;
-              }
-            }
-          }
+        wont_dirty_i|=ds_wont(i,S,R,B);
+        if(opcode[i]==0&&opcode2[i]==11&&opcode3[i]==2)
+        {
+          // RTE instruction (return from interrupt)
+          u32 rte=(rm_eq(R,15)|rm_eq(B,15)|rm_eq(R,SR)|rm_eq(B,SR))&S;
+          wont_dirty_i|=rte;
+          will_dirty_i|=rte;
         }
         if(wr) {
           branch_regs[i].dirty&=wont_dirty_i;
@@ -5756,99 +5783,27 @@ void clean_registers(int istart,int iend,int wr)
           if(itype[i]==RJUMP||itype[i]==UJUMP)
           {
             // Unconditional branch
-            temp_will_dirty=0;
+            temp_will_dirty=ds_will_u(i,0,S,R,B);
             temp_wont_dirty=0;
-            // Merge in delay slot (will dirty)
-            for(r=0;r<HOST_REGS;r++) {
-              if(r!=EXCLUDE_REG) {
-                if((branch_regs[i].regmap[r]&63)==rt1[i]) temp_will_dirty|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt2[i]) temp_will_dirty|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
-                if(mac_slot_target(i,branch_regs[i].regmap[r])) temp_will_dirty|=1<<r;
-                if((branch_regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
-                if(branch_regs[i].regmap[r]<0) temp_will_dirty&=~(1<<r);
-                if(branch_regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
-                if((regs[i].regmap[r]&63)==rt1[i]) temp_will_dirty|=1<<r;
-                if((regs[i].regmap[r]&63)==rt2[i]) temp_will_dirty|=1<<r;
-                if((regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
-                if((regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
-                if(mac_slot_target(i,regs[i].regmap[r])) temp_will_dirty|=1<<r;
-                if((regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
-                if(regs[i].regmap[r]<0) temp_will_dirty&=~(1<<r);
-                if(regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
-                if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                  if(regs[i].regmap[r]==SR) temp_will_dirty|=1<<r;
-                  if(branch_regs[i].regmap[r]==SR) temp_will_dirty|=1<<r;
-                }
-              }
-            }
           } else {
             // Conditional branch (not taken case)
-            temp_will_dirty=will_dirty_next;
+            temp_will_dirty=itype[i]==SJUMP?ds_will_s(i,will_dirty_next,S,R,B,0):will_dirty_next;
             temp_wont_dirty=wont_dirty_next;
-            // Merge in delay slot (will dirty)
-            for(r=0;r<HOST_REGS;r++) {
-              if(r!=EXCLUDE_REG) {
-                if(itype[i]==SJUMP) {
-                  // Only /S instructions have a delay slot
-                  if((branch_regs[i].regmap[r]&63)==rt1[i]) temp_will_dirty|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)==rt2[i]) temp_will_dirty|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
-                  if(mac_slot_target(i,branch_regs[i].regmap[r])) temp_will_dirty|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
-                  if(branch_regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
-                  if((regs[i].regmap[r]&63)==rt1[i+1]) temp_will_dirty|=1<<r;
-                  if((regs[i].regmap[r]&63)==rt2[i+1]) temp_will_dirty|=1<<r;
-                  if(mac_slot_target(i,regs[i].regmap[r])) temp_will_dirty|=1<<r;
-                  if((regs[i].regmap[r]&63)>TBIT) temp_will_dirty&=~(1<<r);
-                  if(regs[i].regmap[r]<0) temp_will_dirty&=~(1<<r);
-                  if(regs[i].regmap[r]==CCREG) temp_will_dirty|=1<<r;
-                  if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                    if(regs[i].regmap[r]==SR) temp_will_dirty|=1<<r;
-                    if(branch_regs[i].regmap[r]==SR) temp_will_dirty|=1<<r;
-                  }
-                }
-              }
-            }
           }
           // Merge in delay slot (wont dirty)
-          for(r=0;r<HOST_REGS;r++) {
-            if(r!=EXCLUDE_REG) {
-              if((regs[i].regmap[r]&63)==rt1[i]) temp_wont_dirty|=1<<r;
-              if((regs[i].regmap[r]&63)==rt2[i]) temp_wont_dirty|=1<<r;
-              if((regs[i].regmap[r]&63)==rt1[i+1]) temp_wont_dirty|=1<<r;
-              if((regs[i].regmap[r]&63)==rt2[i+1]) temp_wont_dirty|=1<<r;
-              if(mac_slot_target(i,regs[i].regmap[r])) temp_wont_dirty|=1<<r;
-              if(regs[i].regmap[r]==CCREG) temp_wont_dirty|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt1[i]) temp_wont_dirty|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt2[i]) temp_wont_dirty|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt1[i+1]) temp_wont_dirty|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt2[i+1]) temp_wont_dirty|=1<<r;
-              if(mac_slot_target(i,branch_regs[i].regmap[r])) temp_wont_dirty|=1<<r;
-              if(branch_regs[i].regmap[r]==CCREG) temp_wont_dirty|=1<<r;
-              if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                if(regs[i].regmap[r]==SR) temp_wont_dirty|=1<<r;
-                if(branch_regs[i].regmap[r]==SR) temp_wont_dirty|=1<<r;
-              }
-            }
-          }
+          temp_wont_dirty|=ds_wont(i,S,R,B);
           // Deal with changed mappings
           if(i<iend) {
-            for(r=0;r<HOST_REGS;r++) {
-              if(r!=EXCLUDE_REG) {
-                if(regs[i].regmap[r]!=regmap_pre[i][r]) {
-                  temp_will_dirty&=~(1<<r);
-                  temp_wont_dirty&=~(1<<r);
-                  if((regmap_pre[i][r]&63)>=0 && (regmap_pre[i][r]&63)<TBIT) {
-                    temp_will_dirty|=((unneeded_reg[i]>>(regmap_pre[i][r]&63))&1)<<r;
-                    temp_wont_dirty|=((unneeded_reg[i]>>(regmap_pre[i][r]&63))&1)<<r;
-                  } else {
-                    temp_will_dirty|=1<<r;
-                    temp_wont_dirty|=1<<r;
-                  }
-                }
+            for(m=~rm_same(R,rm_pack(regmap_pre[i]))&S;m;m&=m-1) {
+              r=__builtin_ctz(m);
+              temp_will_dirty&=~(1<<r);
+              temp_wont_dirty&=~(1<<r);
+              if((regmap_pre[i][r]&63)>=0 && (regmap_pre[i][r]&63)<TBIT) {
+                temp_will_dirty|=((unneeded_reg[i]>>(regmap_pre[i][r]&63))&1)<<r;
+                temp_wont_dirty|=((unneeded_reg[i]>>(regmap_pre[i][r]&63))&1)<<r;
+              } else {
+                temp_will_dirty|=1<<r;
+                temp_wont_dirty|=1<<r;
               }
             }
           }
@@ -5865,48 +5820,20 @@ void clean_registers(int istart,int iend,int wr)
         }
         /*else*/ if(1)
         {
+          int t=(ba[i]-start)>>1;
           if(itype[i]==RJUMP||itype[i]==UJUMP)
           {
             // Unconditional branch
-            will_dirty_i=0;
-            wont_dirty_i=0;
-            for(r=0;r<HOST_REGS;r++) {
-              if(r!=EXCLUDE_REG) {
-                if(branch_regs[i].regmap[r]==regs[(ba[i]-start)>>1].regmap_entry[r]) {
-                  will_dirty_i|=will_dirty[(ba[i]-start)>>1]&(1<<r);
-                  wont_dirty_i|=wont_dirty[(ba[i]-start)>>1]&(1<<r);
-                }
-                if(branch_regs[i].regmap[r]>=0) {
-                  will_dirty_i|=((unneeded_reg[(ba[i]-start)>>1]>>branch_regs[i].regmap[r])&1)<<r;
-                  wont_dirty_i|=((unneeded_reg[(ba[i]-start)>>1]>>branch_regs[i].regmap[r])&1)<<r;
-                }
-              }
+            u32 same=rm_same(B,rm_pack(regs[t].regmap_entry))&S;
+            will_dirty_i=will_dirty[t]&same;
+            wont_dirty_i=wont_dirty[t]&same;
+            for(m=~rm_neg(B)&S;m;m&=m-1) {
+              r=__builtin_ctz(m);
+              will_dirty_i|=((unneeded_reg[t]>>branch_regs[i].regmap[r])&1)<<r;
+              wont_dirty_i|=((unneeded_reg[t]>>branch_regs[i].regmap[r])&1)<<r;
             }
             // Merge in delay slot
-            for(r=0;r<HOST_REGS;r++) {
-              if(r!=EXCLUDE_REG) {
-                if((branch_regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-                if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
-                if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-                if(branch_regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-                if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-                if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
-                if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-                if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-                if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-                if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                  if(regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-                  if(branch_regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-                }
-              }
-            }
+            will_dirty_i=ds_will_u(i,will_dirty_i,S,R,B);
           } else {
             // Conditional branch
             will_dirty_i=will_dirty_next;
@@ -5914,64 +5841,21 @@ void clean_registers(int istart,int iend,int wr)
             for(r=0;r<HOST_REGS;r++) {
               if(r!=EXCLUDE_REG) {
                 signed char target_reg=(itype[i]==CJUMP)?regs[i].regmap[r]:branch_regs[i].regmap[r];
-                if(target_reg==regs[(ba[i]-start)>>1].regmap_entry[r]) {
-                  will_dirty_i&=will_dirty[(ba[i]-start)>>1]&(1<<r);
-                  wont_dirty_i|=wont_dirty[(ba[i]-start)>>1]&(1<<r);
+                if(target_reg==regs[t].regmap_entry[r]) {
+                  will_dirty_i&=will_dirty[t]&(1<<r);
+                  wont_dirty_i|=wont_dirty[t]&(1<<r);
                 }
                 else if(target_reg>=0) {
-                  will_dirty_i&=((unneeded_reg[(ba[i]-start)>>1]>>target_reg)&1)<<r;
-                  wont_dirty_i|=((unneeded_reg[(ba[i]-start)>>1]>>target_reg)&1)<<r;
+                  will_dirty_i&=((unneeded_reg[t]>>target_reg)&1)<<r;
+                  wont_dirty_i|=((unneeded_reg[t]>>target_reg)&1)<<r;
                 }
               }
             }
             // Merge in delay slot
-            for(r=0;r<HOST_REGS;r++) {
-              if(r!=EXCLUDE_REG) {
-                if(itype[i]==SJUMP) {
-                  // Only /S branches have delay slots
-                  if((branch_regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-                  if(mac_slot_target(i,branch_regs[i].regmap[r])) will_dirty_i|=1<<r;
-                  if((branch_regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-                  if(branch_regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-                  if(branch_regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-                  if((regs[i].regmap[r]&63)==rt1[i+1]) will_dirty_i|=1<<r;
-                  if((regs[i].regmap[r]&63)==rt2[i+1]) will_dirty_i|=1<<r;
-                  if(mac_slot_target(i,regs[i].regmap[r])) will_dirty_i|=1<<r;
-                  if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-                  if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-                  if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-                  if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                    if(regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-                    if(branch_regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-                  }
-                }
-              }
-            }
+            if(itype[i]==SJUMP) will_dirty_i=ds_will_s(i,will_dirty_i,S,R,B,1);
           }
           // Merge in delay slot (won't dirty)
-          for(r=0;r<HOST_REGS;r++) {
-            if(r!=EXCLUDE_REG) {
-              if((regs[i].regmap[r]&63)==rt1[i]) wont_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
-              if((regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
-              if(mac_slot_target(i,regs[i].regmap[r])) wont_dirty_i|=1<<r;
-              if(regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt1[i]) wont_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt1[i+1]) wont_dirty_i|=1<<r;
-              if((branch_regs[i].regmap[r]&63)==rt2[i+1]) wont_dirty_i|=1<<r;
-              if(mac_slot_target(i,branch_regs[i].regmap[r])) wont_dirty_i|=1<<r;
-              if(branch_regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
-              if(rt1[i]==TBIT||rt2[i]==TBIT||rt1[i+1]==TBIT||rt2[i+1]==TBIT) {
-                if(regs[i].regmap[r]==SR) wont_dirty_i|=1<<r;
-                if(branch_regs[i].regmap[r]==SR) wont_dirty_i|=1<<r;
-              }
-            }
-          }
+          wont_dirty_i|=ds_wont(i,S,R,B);
           if(wr) {
             branch_regs[i].dirty&=wont_dirty_i;
             branch_regs[i].dirty|=will_dirty_i;
@@ -5990,48 +5874,26 @@ void clean_registers(int istart,int iend,int wr)
     // A register free in the current map (-1) ends up not "will dirty", and
     // "won't dirty" only if an instruction's target is (-1&63): no need to
     // test each one
-    freem=0;
-    for(r=0;r<HOST_REGS;r++)
-      if(r!=EXCLUDE_REG&&regs[i].regmap[r]==-1) freem|=1<<r;
+    freem=rm_eq(R,-1)&S;
     will_dirty_i&=~freem;
     if(rt1[i]==(-1&63)||rt2[i]==(-1&63)||
        (i>istart&&itype[i]!=RJUMP&&itype[i]!=UJUMP&&itype[i]!=CJUMP&&itype[i]!=SJUMP&&
         (rt1[i-1]==(-1&63)||rt2[i-1]==(-1&63))))
       wont_dirty_i|=freem;
-    for(m=~freem&((1<<HOST_REGS)-1);m;m&=m-1) {
-      r=__builtin_ctz(m);
-      if(r!=EXCLUDE_REG) {
-        if((regs[i].regmap[r]&63)==rt1[i]) will_dirty_i|=1<<r;
-        if((regs[i].regmap[r]&63)==rt2[i]) will_dirty_i|=1<<r;
-        if(rt1[i]==TBIT||rt2[i]==TBIT)
-          if(regs[i].regmap[r]==SR) will_dirty_i|=1<<r;
-        if((regs[i].regmap[r]&63)>TBIT) will_dirty_i&=~(1<<r);
-        if(regs[i].regmap[r]<0) will_dirty_i&=~(1<<r);
-        if(regs[i].regmap[r]==CCREG) will_dirty_i|=1<<r;
-        if((regs[i].regmap[r]&63)==rt1[i]) wont_dirty_i|=1<<r;
-        if((regs[i].regmap[r]&63)==rt2[i]) wont_dirty_i|=1<<r;
-        if(rt1[i]==TBIT||rt2[i]==TBIT)
-          if(regs[i].regmap[r]==SR) wont_dirty_i|=1<<r;
-        if(regs[i].regmap[r]==CCREG) wont_dirty_i|=1<<r;
-        if(itype[i]==COMPLEX)
-        {
-          if((opcode[i]|4)==4&&opcode2[i]==15) { // MAC.L/MAC.W
-            if(regs[i].regmap[r]==MACL||regs[i].regmap[r]==MACH) {
-              wont_dirty_i|=1<<r;
-              will_dirty_i|=1<<r;
-            }
-          }
-        }
-        if(i>istart) {
-          if(itype[i]!=RJUMP&&itype[i]!=UJUMP&&itype[i]!=CJUMP&&itype[i]!=SJUMP) 
-          {
-            // Don't store a register immediately after writing it,
-            // may prevent dual-issue.
-            if((regs[i].regmap[r]&63)==rt1[i-1]) wont_dirty_i|=1<<r;
-            if((regs[i].regmap[r]&63)==rt2[i-1]) wont_dirty_i|=1<<r;
-          }
-        }
-      }
+    {
+      // the registers in use
+      u32 O=~freem&S,mac=0,t=rm_g(R,rt1[i])|rm_g(R,rt2[i]);
+      if(rt1[i]==TBIT||rt2[i]==TBIT) t|=rm_eq(R,SR);
+      if(itype[i]==COMPLEX&&(opcode[i]|4)==4&&opcode2[i]==15) // MAC.L/MAC.W
+        mac=rm_eq(R,MACL)|rm_eq(R,MACH);
+      will_dirty_i|=t&O;
+      will_dirty_i&=~((rm_gt_tbit(R)|rm_neg(R))&O);
+      will_dirty_i|=(rm_eq(R,CCREG)|mac)&O;
+      wont_dirty_i|=(t|rm_eq(R,CCREG)|mac)&O;
+      if(i>istart&&itype[i]!=RJUMP&&itype[i]!=UJUMP&&itype[i]!=CJUMP&&itype[i]!=SJUMP)
+        // Don't store a register immediately after writing it,
+        // may prevent dual-issue.
+        wont_dirty_i|=(rm_g(R,rt1[i-1])|rm_g(R,rt2[i-1]))&O;
     }
     // Save it
     will_dirty[i]=will_dirty_i;
@@ -6042,27 +5904,13 @@ void clean_registers(int istart,int iend,int wr)
       regs[i].dirty&=wont_dirty_i;
       if(itype[i]==RJUMP||itype[i]==UJUMP||itype[i]==SJUMP)
       {
-        if(i<iend-1&&itype[i]!=RJUMP&&itype[i]!=UJUMP) {
-          for(r=0;r<HOST_REGS;r++) {
-            if(r!=EXCLUDE_REG) {
-              if(regs[i].regmap[r]==regmap_pre[i+2][r]) {
-                regs[i+2].wasdirty&=wont_dirty_i|~(1<<r);
-              }
-            }
-          }
-        }
+        if(i<iend-1&&itype[i]!=RJUMP&&itype[i]!=UJUMP)
+          regs[i+2].wasdirty&=~(rm_same(R,rm_pack(regmap_pre[i+2]))&S&~wont_dirty_i);
       }
       else
       {
-        if(i<iend) {
-          for(r=0;r<HOST_REGS;r++) {
-            if(r!=EXCLUDE_REG) {
-              if(regs[i].regmap[r]==regmap_pre[i+1][r]) {
-                regs[i+1].wasdirty&=wont_dirty_i|~(1<<r);
-              }
-            }
-          }
-        }
+        if(i<iend)
+          regs[i+1].wasdirty&=~(rm_same(R,rm_pack(regmap_pre[i+1]))&S&~wont_dirty_i);
       }
     }
     // Deal with changed mappings
@@ -6070,24 +5918,22 @@ void clean_registers(int istart,int iend,int wr)
     temp_wont_dirty=wont_dirty_i;
     // registers free in both maps keep their will/won't bits: only wasdirty
     // changes for them, the same way for all
-    freem=0;
-    for(r=0;r<HOST_REGS;r++)
-      if(r!=EXCLUDE_REG&&(regs[i].regmap[r]&regmap_pre[i][r])==-1) freem|=1<<r;
-    if(wr) {
-      regs[i].wasdirty&=wont_dirty_i|~freem;
-      regs[i].wasdirty|=will_dirty_i&freem;
-    }
-    for(m=~freem&((1<<HOST_REGS)-1);m;m&=m-1) {
-      r=__builtin_ctz(m);
-      if(r!=EXCLUDE_REG) {
+    {
+      struct rmap P=rm_pack(regmap_pre[i]);
+      u32 same;
+      freem=rm_free2(R,P)&S;
+      same=rm_same(R,P)&~freem&S;
+      if(wr) {
+        regs[i].wasdirty&=wont_dirty_i|~freem;
+        regs[i].wasdirty|=will_dirty_i&freem;
+        // a register mapped as before keeps its bits
+        regs[i].wasdirty&=wont_dirty_i|~same;
+        regs[i].wasdirty|=will_dirty_i&same;
+      }
+      for(m=~freem&~same&S;m;m&=m-1) {
         int nr;
-        if(regs[i].regmap[r]==regmap_pre[i][r]) {
-          if(wr) {
-            regs[i].wasdirty&=wont_dirty_i|~(1<<r);
-            regs[i].wasdirty|=will_dirty_i&(1<<r);
-          }
-        }
-        else if(regmap_pre[i][r]>=0&&(nr=get_reg(regs[i].regmap,regmap_pre[i][r]))>=0) {
+        r=__builtin_ctz(m);
+        if(regmap_pre[i][r]>=0&&(nr=get_reg(regs[i].regmap,regmap_pre[i][r]))>=0) {
           // Register moved to a different register
           will_dirty_i&=~(1<<r);
           wont_dirty_i&=~(1<<r);
