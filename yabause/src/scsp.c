@@ -2336,7 +2336,10 @@ static u32 sq_gens;                       // OUT entries queued so far
 static u32 sq_gen_entry;                  // queue index of the last one
 #define SQ_SIZE 8192                      // a power of 2
 static struct { u32 a, b; } sq[SQ_SIZE];  // a: type << 28 | address
-static volatile u32 sq_head, sq_tail;     // next entry to queue / to run
+/* next entry to queue / to run, each on its own cache line: the two threads write one each */
+static volatile u32 sq_head ALIGNED(64);
+static volatile u32 sq_tail ALIGNED(64);
+static u32 sq_tail_seen ALIGNED(64);      // sq_tail as the queuing side last read it
 static volatile int sq_lock;              // held while entries run
 static int m68k_thread_on = -1;           // the thread runs; -1: not decided yet
 static int m68k_thread_log;
@@ -2849,7 +2852,9 @@ ScspQueuePushN (u32 type, u32 a, u32 b, const u8 *data, u32 k)
 {
   const u32 h = sq_head;
   u32 i;
-  if (UNLIKELY(h + k - __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE) >= SQ_SIZE))
+  /* the tail only moves on, so room seen once is still there */
+  if (UNLIKELY(h + k - sq_tail_seen >= SQ_SIZE) &&
+      h + k - (sq_tail_seen = __atomic_load_n(&sq_tail, __ATOMIC_ACQUIRE)) >= SQ_SIZE)
   {
     sq_stat[SQS_FULL]++;
     ScspQueueDrainTo(h - 1);

@@ -526,6 +526,8 @@ Each commit says what it changes, why, and what was checked.
     entry goes in before anything else is queued or waited for, before each 68000 chunk and at
     the end of each queued 68000 entry. A clear of sound RAM a byte at a time (Virtua Fighter 2,
     Fighters Megamix) so takes an entry or two a line where it took one a byte.
+  - The queue's head and tail are on cache lines of their own. The queuing side reads the tail
+    again only when the queue looks full.
   - The emulation thread waits for the 68000 before it touches sound hardware. It waits for
     samples only at the frame's end, and where a CPU reads what the samples' side makes: the
     slots' output stack, the effect DSP's data registers and the sound RAM the effect DSP writes.
