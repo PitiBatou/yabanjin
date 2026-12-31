@@ -20,7 +20,7 @@ second of sound. It runs in three places:
 
 ## Games that don't work or play wrong
 
-These are seen on an earlier release and are still to check.
+These were seen on an earlier release and are not yet checked again.
 
 - **Magic Carpet (USA), its speed:** its game loop runs about a fifth faster than in Mednafen and
   Ymir. Its 3D view changes 39 times in 200 frames here, 32 in both. The panel's icons blink every
@@ -240,7 +240,7 @@ screen off.
     mode 1: 38 % of the VDP1 thread's samples on 0.5.3.
 - **The sound queue's costs** (DEVELOPMENT.md, SCSP):
   - **Radiant Silvergun is slower with it: 8.90 ms a frame against 8.34 without**, in plain
-    builds over four rounds. Its driver reads every slot's monitor in turn, 6.8 reads a frame, and each read waits
+    builds before 0.6.0, over four rounds. Its driver reads every slot's monitor in turn, 6.8 reads a frame, and each read waits
     for all the samples queued. The 68K holds the first stage meanwhile, and the emulation thread
     spins on it. Stepping every slot it reads is slower still. Daytona USA CE reads the monitors
     the same way.

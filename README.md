@@ -195,8 +195,8 @@ None of these is done.
 
 ## Known issues
 
-[NOTES.md](NOTES.md) has the findings behind each, and the games seen playing wrong on an earlier
-release, still to check.
+[NOTES.md](NOTES.md) has the findings behind each. It also lists the games seen playing wrong on an
+earlier release, not yet checked again.
 
 - Fast forward gains nothing on a woven interlaced screen (Virtua Fighter 2, Fighting Vipers).
   With the Bob deinterlacer, the hidden fields are skipped.

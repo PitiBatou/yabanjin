@@ -396,7 +396,7 @@ Each commit says what it changes, why, and what was checked.
 - A CHD is read ahead (`cd-libretro.c`). A hunk (8 sectors in chdman's CD images) is decompressed whole. After
   the CD block reads from hunk h, a worker decompresses hunks h+1 to h+3 with a handle of its own.
   - A stream then finds its next hunk ready, and the emulation thread skips the decompression
-    (1.1-1.4 ms a hunk on the RK3566) and the reads from the card (up to 19 ms a hunk).
+    (1.1-1.4 ms a hunk on the RK3566) and the reads from the card (17-19 ms a hunk in Grandia's opening movie).
   - The bytes are the same as without it, and the CD block keeps its own timing.
   - After a seek the emulation thread reads the hunk itself, and the worker moves to the new place.
   - It takes 3 hunks of memory and the handle's 0.5 MB.
@@ -488,6 +488,10 @@ Each commit says what it changes, why, and what was checked.
   its framebuffer (`VIDSoftVdp1LazyCall`). The list a frame likely shown needs is drawn during the
   frame before it. The guess follows the frontend's turns of hidden frames.
 - A field of a woven interlaced screen is drawn all the same too: the next picture holds its lines.
+- A picture made with the display off shows the back screen alone. When that is one colour, its rows
+  are filled without compositing (`TitanBackOnlyDot`, `TitanBackOnlyFill`), in the per-pixel path's
+  setups too. Once the whole picture holds the colour, it is not handed over again while unchanged,
+  and the frontend shows the last one (`Vdp2PictureRepeat`, off with `YAB_EXACTSKIP=0`).
 
 **SCSP**
 - There is one sound model, and it works per sample. It is d356's, as YabaSanshiro 1.20.55 brought
@@ -510,9 +514,9 @@ Each commit says what it changes, why, and what was checked.
   ADRS, and MIXS wrapping at 20 bits.
 - The effect DSP is decoded once per program, the same on either byte order. On ARM64 hosts it is recompiled (`scsp_dsp_a64.c`).
   - A changed program is interpreted until it has run 128 samples unchanged, then recompiled. A
-    driver writes its program over many samples. Recompiled at each one, Virtua Fighter 2's
-    opening spent about 30 ms of one frame on 41-50 recompiles on the RK3566. The interpreter and
-    the recompiled code give the same results.
+    driver writes its program over many samples. Recompiled at each change, Virtua Fighter 2's
+    opening takes 41-50 recompiles, about 30 ms, in each of five frames on the RK3566. The
+    interpreter and the recompiled code give the same results.
 - The chip makes a sample every 256 cycles of the 68000. With the core option Sound Sample Timing on
   Sample, the default, each sample is made after the 68000 chunk it falls in. On Line, a line's
   samples are made at its end. With the sound thread, the samples' places ride in the entries the
@@ -525,7 +529,8 @@ Each commit says what it changes, why, and what was checked.
     (`sq_run`): a fill when the bytes have one value, else up to 64 bytes with their data. The
     entry goes in before anything else is queued or waited for, before each 68000 chunk and at
     the end of each queued 68000 entry. A clear of sound RAM a byte at a time (Virtua Fighter 2,
-    Fighters Megamix) so takes an entry or two a line where it took one a byte.
+    Fighters Megamix) so takes an entry or two a line, against one a byte (about 117,000 a frame)
+    without the runs.
   - The queue's head and tail are on cache lines of their own. The queuing side reads the tail
     again only when the queue looks full.
   - The emulation thread waits for the 68000 before it touches sound hardware. It waits for
@@ -563,8 +568,8 @@ Each commit says what it changes, why, and what was checked.
   samples at the same frames as the run that saved it.
 - The state's header is version 4: the signature, the byte order, the version and the size. The
   VDP1's timing section ends the state.
-- Each section has its own version; the sound section's is 10, and 7 to 9 load too. A section of another
-  version fails the load. The SH-2's pending-interrupt count and the saved picture's size are checked. The
+- Each section has its own version, and most load their older versions too. The sound section is
+  at 10 and loads 7 to 9. The SH-2s' is at 3. The SH-2's pending-interrupt count and the saved picture's size are checked. The
   picture is skipped at load.
 - The CD block's flags are kept as bytes, so a state reads the same on either byte order.
 - A state belongs to the build that wrote it. A state from an earlier format is refused. No build
@@ -632,7 +637,8 @@ Each commit says what it changes, why, and what was checked.
   `Vdp2ColorRamGetColorCM`, `DoColorOffset`, `Vdp2FetchPixelCN` and `Vdp2FetchPixel`. Without it,
   35 calls to per-pixel helpers in `vidsoftlayer.c`'s loops stay out of line.
 - `vidsoftsprite.c` draws the sprite layer from the VDP1 framebuffer. `vidsoftsprite8.c` is its loop
-  for the 8-bit framebuffer.
+  for the 8-bit framebuffer. Its lean loop also takes a layer with the sprite window on (SPCTL bit 4)
+  that its own window doesn't use.
 - `vidsoftthread.c` has the VDP2 threads, the band workers. With fewer than four cores, or the
   thread option under 4, the layers are drawn and composited on the emulation thread.
   - A frame's bands are claimed. A worker takes its own, then any other not begun.
